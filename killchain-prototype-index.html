@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kill Chain</title>
+<meta name="claude:search" content="Kill Chain is a turn-based browser strategy game about drone warfare on a hex map where enemies have no fixed path. The player places FPV drone spots, recon UAV wings, hidden outposts and supply hubs to defend a warehouse across five waves under fog of war. Enemies remember where they took losses and route around them, hide in forests, and bring anti-air and electronic warfare units. It plays like an open-map tower defense game.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1d2218;--pn:#283020;--ln:#3b4430;--ink:#ecebe0;--mute:#a7ab96;--blue:#5b9cff;--red:#e5533c;--gold:#ffd166}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",sans-serif;line-height:1.05;margin:0}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:#151a10;border-bottom:1px solid var(--ln)}
+.hd{max-width:1240px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
+h1{font-size:34px;letter-spacing:.5px}
+h1 i{font-style:normal;color:var(--blue)}
+.tag{color:var(--mute);font-size:14px;margin-top:2px}
+#stats{display:flex;gap:6px;flex-wrap:wrap}
+.st{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:4px 10px;min-width:64px}
+.st span{display:block;font-size:12px;color:var(--mute)}
+.st b{font:700 20px/1.1 "Barlow Condensed",sans-serif}
+.st small{color:#8fd18a;font-size:13px}
+.pip{display:inline-block;width:11px;height:11px;border-radius:2px;background:var(--blue);margin-right:3px}
+.pip.x{background:#4a2a24}
+</style>
+<header><div class="hd">
+<div><h1>Kill <i>Chain</i></h1><div class="tag">Spot it, reach it, keep the drones coming. Hold the warehouse for 5 waves.</div></div>
+<div id="stats"></div>
+</div></header>
+
+<style>
+.game{max-width:1240px;margin:0 auto;padding:12px 16px 24px;display:grid;gap:14px}
+@media(min-width:900px){.game{grid-template-columns:minmax(0,1fr) 380px;align-items:start}}
+#mapbox{position:relative;background:#11150c;border:1px solid var(--ln);border-radius:10px;padding:6px;display:flex;justify-content:center;touch-action:manipulation}
+#map{display:block;cursor:pointer}
+#over{position:absolute;inset:0;display:none;place-items:center;background:rgba(10,12,8,.78);border-radius:10px;text-align:center;padding:20px}
+#over h2{font-size:44px;margin-bottom:6px}
+#over p{color:var(--mute);margin:0 0 16px}
+.side{display:grid;gap:12px}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:12px}
+.card h2{font-size:22px;margin-bottom:4px}
+.card p{margin:4px 0;font-size:15px}
+.mute{color:var(--mute)}
+#hint{min-height:22px;font-size:15px;color:var(--gold);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#hint:empty{display:none}
+.btn{min-height:44px;padding:0 14px;border-radius:8px;background:var(--ln);border:0;font-weight:600;font-size:15px;cursor:pointer}
+.btn:hover{filter:brightness(1.15)}
+.btn:disabled{opacity:.4;cursor:default;filter:none}
+.btn.pri{background:var(--blue);color:#0b1830}
+.btn.red{background:var(--red);color:#1d0904}
+.btn.on{outline:2px solid var(--gold);outline-offset:1px}
+.btn.sm{min-height:36px;font-size:14px;padding:0 10px}
+.big{width:100%;font-size:18px;min-height:50px;margin-top:10px}
+.build{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.build .btn{padding:4px;line-height:1.15;display:grid;place-items:center}
+.build small{display:block;font-weight:500;color:var(--mute);font-size:12px}
+.build .on small,.build .pri small{color:inherit}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:15px;margin-top:6px}
+.kv span{color:var(--mute)}
+#log{list-style:none;margin:0;padding:0;font-size:14px;display:grid;gap:3px}
+#log li{padding-left:10px;border-left:3px solid var(--ln)}
+#log li.bad{border-color:var(--red)}
+#log li.good{border-color:#8fd18a}
+.proto{font-size:13px;color:var(--mute)}
+</style>
+<main class="game">
+<div>
+<div id="mapbox"><canvas id="map" aria-label="Battle map"></canvas>
+<div id="over"><div><h2 id="ovT"></h2><p id="ovP"></p><button class="btn pri" data-a="new">New game</button></div></div>
+</div>
+<div id="hint" style="margin-top:8px"></div>
+</div>
+<div class="side">
+<div class="card" id="act"></div>
+<div class="card" id="sel"></div>
+<div class="card"><h2>Field log</h2><ul id="log"></ul></div>
+</div>
+</main>
+
+<style>
+.help{max-width:1240px;margin:0 auto;padding:0 16px 40px}
+.help details{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:12px 14px}
+.help summary{font:700 22px "Barlow Condensed",sans-serif;cursor:pointer}
+.help ul{padding-left:20px;margin:8px 0}
+.help li{margin:4px 0;max-width:75ch}
+</style>
+<section class="help">
+<details><summary>How to play</summary>
+<ul>
+<li><b>Planning:</b> choose a unit, then tap a hex to place it. Red edge hexes show where intel expects the next wave. Press <b>Start wave</b>.</li>
+<li><b>Fog:</b> you only see enemies under a flying UAV (blue circle) or within 2 hexes of an outpost or the warehouse. Forest hides them well: a UAV spots open ground 90% of the time, forest only 40%.</li>
+<li><b>FPV spot:</b> tap a detected enemy, then <b>Strike</b>. Range 4, one launch per spot per turn, 75% hit. Uses one drone from stock.</li>
+<li><b>Recon wing:</b> select it, press <b>Launch</b>, tap where the UAV should circle (within 6 hexes). It flies 6 turns, then recharges 3. You can re-task it once per turn. AA teams can shoot it down.</li>
+<li><b>Hidden outpost:</b> always spots adjacent enemies. When firing, it pins every adjacent enemy in place (an easy FPV target) but reveals itself. On <b>Hold fire</b> it stays hidden and just watches. 3 HP.</li>
+<li><b>Supply hub:</b> a supply line runs from the warehouse to the hub. Every turn, each FPV spot within 1 hex of a hub (or of the warehouse) gets 1 drone for 2 supply. The warehouse stores at most 30 supply. An enemy standing on the line cuts it. Up to 3 hubs.</li>
+<li>FPV spots, recon wings and hubs are destroyed by the first enemy that reaches them, and that enemy keeps going.</li>
+<li><b>Territory:</b> income is 1 + 1 per village. An enemy passing a village cuts its income for 3 turns.</li>
+<li><b>Enemies adapt:</b> where they lose units, later waves avoid going. Toggle <b>Enemy memory</b> to see it.</li>
+<li>Enemy types: <b>I</b> infantry (prefers forest), <b>R</b> raider (fast, hunts your FPV spots, recon wings and hubs), <b>T</b> armor (3 HP, hunts revealed outposts), <b>A</b> AA team (downs UAVs within 3 hexes), <b>E</b> EW truck (jams FPVs within 3 hexes: hit chance drops to 40%).</li>
+</ul>
+<p class="proto">Prototype. Balance numbers are first guesses.</p>
+</details>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const W=11,H=15,SQ=Math.sqrt(3);
+const F=0,FO=1,RU=2,RV=3,FD=4,VI=5;
+const TN=['Open field','Forest','Ruins','River','Ford','Village'];
+const TC=['#bfb98f','#5d7b46','#a39e92','#4c83ab','#8db3c9','#cfb37b'];
+const DET=[.9,.4,.6,0,.9,.75];
+const COST={fpv:8,recon:10,post:6,hub:4},CAP=30,DRONE=2;
+const UN={fpv:'FPV spot',recon:'Recon wing',post:'Hidden outpost',hub:'Supply hub'};
+const SHORT={fpv:'FPV',recon:'Recon',post:'Outpost',hub:'Hub'};
+const EN={inf:{n:'Infantry',hp:1,mp:1,dmg:1,l:'I'},rdr:{n:'Raider',hp:1,mp:2,dmg:1,l:'R'},arm:{n:'Armor',hp:3,mp:1,dmg:2,l:'T'},aa:{n:'AA team',hp:1,mp:1,dmg:0,l:'A'},ew:{n:'EW truck',hp:2,mp:1,dmg:0,l:'E'}};
+const ED={inf:'Slow. Prefers forest and ruins, heads for the warehouse.',rdr:'Fast. Hunts FPV spots, recon wings and hubs within 6 hexes.',arm:'Tough (3 HP). Hunts revealed outposts and does 2 damage per hit.',aa:'Shoots down UAVs circling within 3 hexes (30% per turn). Kill it first.',ew:'Jams FPVs aimed within 3 hexes (hit chance 40%) and makes nearby units harder to spot.'};
+const DW={inf:1,rdr:.6,arm:.3,aa:.8,ew:.8};
+const WAVES=[{inf:5},{inf:4,rdr:2},{inf:4,rdr:2,arm:1,aa:1},{inf:5,rdr:2,arm:1,aa:1,ew:1},{inf:6,rdr:3,arm:2,aa:2,ew:1}];
+const WH={c:5,r:13};
+const SN={NW:'north-west',N:'north',NE:'north-east',W:'west',E:'east'};
+const SECT={NW:[],N:[],NE:[],W:[],E:[]};
+for(let c=0;c<W;c++)SECT[c<4?'NW':c<7?'N':'NE'].push([c,0]);
+for(let r=1;r<3;r++){SECT.NW.push([0,r]);SECT.NE.push([W-1,r])}
+for(let r=3;r<6;r++){SECT.W.push([0,r]);SECT.E.push([W-1,r])}
+const SPAWN=new Set(Object.values(SECT).flat().map(([c,r])=>r*W+c));
+
+const idx=(c,r)=>r*W+c, cr=i=>[i%W,(i/W)|0];
+const inb=(c,r)=>c>=0&&c<W&&r>=0&&r<H;
+const cube=(c,r)=>{const q=c-(r-(r&1))/2;return[q,r,-q-r]};
+const dist=(a,b,c,d)=>{const x=cube(a,b),y=cube(c,d);return Math.max(Math.abs(x[0]-y[0]),Math.abs(x[1]-y[1]),Math.abs(x[2]-y[2]))};
+const DE=[[1,0],[0,-1],[-1,-1],[-1,0],[-1,1],[0,1]],DO=[[1,0],[1,-1],[0,-1],[-1,0],[0,1],[1,1]];
+const nb=(c,r)=>(r&1?DO:DE).map(([dc,dr])=>[c+dc,r+dr]).filter(([x,y])=>inb(x,y));
+const rnd=Math.random,pick=a=>a[(rnd()*a.length)|0];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=(rnd()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+
+let S,fx=[],tmpHint='',tmpT=0;
+
+function genMap(){
+  const t=new Array(W*H).fill(F);
+  const grow=(c,r,v,p)=>{t[idx(c,r)]=v;for(const[x,y]of nb(c,r))if(rnd()<p){t[idx(x,y)]=v;for(const[a,b]of nb(x,y))if(rnd()<p*.4)t[idx(a,b)]=v}};
+  for(let k=0;k<7;k++)grow((rnd()*W)|0,1+((rnd()*12)|0),FO,.55);
+  for(let k=0;k<4;k++){const c=(rnd()*W)|0,r=2+((rnd()*10)|0);t[idx(c,r)]=RU;const n=pick(nb(c,r));if(rnd()<.6)t[idx(n[0],n[1])]=RU}
+  const fords=new Set();while(fords.size<3)fords.add(1+((rnd()*(W-2))|0));
+  let rr=6+((rnd()*2)|0);
+  for(let c=0;c<W;c++){const prev=rr;if(c>0&&rnd()<.35)rr=Math.max(5,Math.min(8,rr+(rnd()<.5?-1:1)));const v=fords.has(c)?FD:RV;t[idx(c,rr)]=v;if(prev!==rr)t[idx(c,prev)]=v}
+  const riverRow=c=>{for(let r=H-1;r>=0;r--)if(t[idx(c,r)]===RV||t[idx(c,r)]===FD)return r;return 8};
+  let v=0,g=0;
+  while(v<3&&g++<300){const c=(rnd()*W)|0,r=9+((rnd()*5)|0);if(r<=riverRow(c)+1||dist(c,r,WH.c,WH.r)<2||t[idx(c,r)]===VI||nb(c,r).some(([a,b])=>t[idx(a,b)]===VI))continue;t[idx(c,r)]=VI;v++}
+  g=0;while(g++<300){const c=1+((rnd()*(W-2))|0),r=3+((rnd()*2)|0);if(t[idx(c,r)]===RV||t[idx(c,r)]===FD)continue;t[idx(c,r)]=VI;break}
+  t[idx(WH.c,WH.r)]=F;
+  return t;
+}
+
+function newGame(){
+  S={t:genMap(),danger:new Array(W*H).fill(0),loot:new Array(W*H).fill(0),units:[],en:[],q:[],sp:30,whp:3,wave:0,turn:0,phase:'plan',mode:null,sel:null,log:[],nid:1,showD:false,intel:null,over:null,kills:0};
+  fx=[];prepWave();
+  log('Place your defenses, then start the wave. Suggested: a hub near the front, an FPV spot and an outpost beside it, a recon wing behind.');
+}
+function log(m,k=''){S.log.unshift({m,k});if(S.log.length>8)S.log.length=8}
+function fxText(c,r,txt,col,delay=0){fx.push({k:'t',c,r,txt,col,t:performance.now()+delay})}
+function say(m){tmpHint=m;tmpT=performance.now()}
+
+function prepWave(){
+  const w=WAVES[S.wave],keys=Object.keys(SECT);
+  const n=rnd()<.5?1:2,act=[];
+  while(act.length<n){const k=pick(keys);if(!act.includes(k))act.push(k)}
+  const shown=[...act];
+  if(n===1&&rnd()<.6){let k;do k=pick(keys);while(shown.includes(k));shown.push(k)}
+  const q=[];for(const k in w)for(let i=0;i<w[k];i++)q.push(k);
+  shuffle(q);
+  S.q=q.map(type=>({type,s:pick(act)}));
+  S.intel={est:Math.max(2,q.length+((rnd()*3)|0)-1),types:Object.keys(w),shown:shown.sort()};
+}
+
+const uAt=(c,r)=>S.units.find(u=>u.c===c&&u.r===r);
+const uById=id=>S.units.find(u=>u.id===id);
+const eById=id=>S.en.find(e=>e.id===id);
+const hubs=()=>S.units.filter(u=>u.type==='hub');
+const income=()=>{let n=1;for(let i=0;i<W*H;i++)if(S.t[i]===VI&&!S.loot[i])n++;return n};
+function supplied(u){return dist(u.c,u.r,WH.c,WH.r)<=1||hubs().some(h=>!h.cut&&dist(h.c,h.r,u.c,u.r)<=1)}
+function canBuild(c,r){const i=idx(c,r);return r>=3&&!SPAWN.has(i)&&S.t[i]!==RV&&!uAt(c,r)&&!(c===WH.c&&r===WH.r)}
+function linePath(c,r,avoid){
+  const s=idx(WH.c,WH.r),t=idx(c,r),p=new Array(W*H).fill(-2);p[s]=-1;const Q=[s];
+  while(Q.length){const b=Q.shift();if(b===t)break;const[x,y]=cr(b);
+    for(const[a,d]of nb(x,y)){const j=idx(a,d);if(p[j]!==-2||S.t[j]===RV)continue;if(avoid&&S.en.some(e=>e.c===a&&e.r===d))continue;p[j]=b;Q.push(j)}}
+  if(p[t]===-2)return null;
+  const out=[];for(let i=p[t];i!==s&&i>=0;i=p[i])out.push(i);return out.reverse();
+}
+function place(type,c,r){
+  if(!canBuild(c,r)){say('You can’t build there.');return false}
+  if(S.sp<COST[type]){say('Not enough supply.');return false}
+  const u={id:S.nid++,type,c,r};
+  if(type==='hub'){if(hubs().length>=3){say('Maximum 3 hubs.');return false}const l=linePath(c,r);if(!l){say('No route for a supply line.');return false}u.line=l;u.cut=false}
+  if(type==='fpv'){u.stock=2;u.fired=false}
+  if(type==='recon'){u.uav='ready';u.left=0;u.t=0;u.rt=-1}
+  if(type==='post'){u.hp=3;u.hold=false;u.rev=false}
+  S.sp-=COST[type];S.units.push(u);S.sel={k:'u',id:u.id};return true;
+}
+function removeUnit(u){S.units=S.units.filter(x=>x!==u);if(S.sel&&S.sel.k==='u'&&S.sel.id===u.id)S.sel=null;if(S.mode&&S.mode.id===u.id)S.mode=null}
+
+function startWave(){S.phase='wave';S.turn=1;S.mode=null;spawn(2);detect();log(`Wave ${S.wave+1} begins.`)}
+
+function endTurn(){
+  if(S.phase!=='wave'||S.over)return;
+  aaPhase();moveEnemies();combat();cutLines();
+  S.turn++;spawn(2);upkeep();detect();checkEnd();
+}
+function aaPhase(){
+  for(const u of S.units)if(u.type==='recon'&&u.uav==='fly'){
+    for(const e of S.en)if(e.type==='aa'&&dist(e.c,e.r,u.uc,u.ur)<=3&&rnd()<.3){u.uav='lost';log('UAV shot down by AA fire.','bad');fxText(u.uc,u.ur,'UAV DOWN','#ff7a63');break}
+  }
+}
+function mpCost(type,ti){if(ti===RV)return Infinity;const foot=type==='inf'||type==='aa';if(ti===FO)return foot?1:2;if(ti===RU)return foot?1:1.5;if(ti===FD)return 1.5;return 1}
+function pathCost(e,i){
+  const ti=S.t[i];let c=mpCost(e.type,ti);if(c===Infinity)return c;
+  if(e.type==='inf'&&ti!==FO&&ti!==RU)c+=.6;
+  c+=S.danger[i]*DW[e.type];
+  if(e.type!=='arm'){const[x,y]=cr(i);for(const u of S.units)if(u.type==='post'&&u.rev&&dist(x,y,u.c,u.r)<=1)c+=3}
+  return c;
+}
+function goalFor(e){
+  if(e.type==='rdr'){let b=null,bd=7;for(const u of S.units)if(u.type!=='post'){const d=dist(e.c,e.r,u.c,u.r);if(d<bd){bd=d;b=u}}if(b)return b}
+  if(e.type==='arm'){let b=null,bd=7;for(const u of S.units)if(u.type==='post'&&u.rev){const d=dist(e.c,e.r,u.c,u.r);if(d<bd){bd=d;b=u}}if(b)return b}
+  return WH;
+}
+function path(e,g){
+  const N=W*H,d=new Array(N).fill(Infinity),p=new Array(N).fill(-1),done=new Array(N).fill(false);
+  const s=idx(e.c,e.r),t=idx(g.c,g.r);d[s]=0;
+  for(;;){let b=-1,bv=Infinity;for(let i=0;i<N;i++)if(!done[i]&&d[i]<bv){bv=d[i];b=i}
+    if(b<0||b===t)break;done[b]=true;const[x,y]=cr(b);
+    for(const[a,c2]of nb(x,y)){const j=idx(a,c2),w=pathCost(e,j);if(d[b]+w<d[j]){d[j]=d[b]+w;p[j]=b}}}
+  if(d[t]===Infinity)return null;
+  const out=[];for(let i=t;i!==s;i=p[i])out.push(i);return out.reverse();
+}
+const pinPost=e=>S.units.find(u=>u.type==='post'&&!u.hold&&dist(u.c,u.r,e.c,e.r)===1);
+function moveEnemies(){
+  for(const e of S.en){
+    if(e.dead||pinPost(e))continue;
+    const mp=EN[e.type].mp;e.bank=Math.min(e.bank+mp,mp+1);
+    let steps=0;
+    while(!e.dead&&steps<4){
+      const pth=path(e,goalFor(e));if(!pth||!pth.length)break;
+      const ni=pth[0],[nc,nr]=cr(ni),cost=mpCost(e.type,S.t[ni]);
+      if(e.bank<cost)break;
+      const post=S.units.find(u=>u.type==='post'&&u.c===nc&&u.r===nr);
+      if(post){if(post.hold||!post.rev)log('An enemy stumbled onto a hidden outpost.','bad');post.hold=false;post.rev=true;e.bank=0;break}
+      if(S.en.filter(o=>!o.dead&&o!==e&&o.c===nc&&o.r===nr).length>=2)break;
+      e.bank-=cost;e.c=nc;e.r=nr;steps++;enter(e,ni);
+      if(pinPost(e))break;
+    }
+  }
+  S.en=S.en.filter(e=>!e.dead);
+}
+function enter(e,i){
+  const[c,r]=cr(i);
+  if(c===WH.c&&r===WH.r){S.whp--;e.dead=true;log(`${EN[e.type].n} reached the warehouse!`,'bad');fxText(c,r,'WAREHOUSE HIT','#ff7a63');return}
+  const u=S.units.find(u=>u.type!=='post'&&u.c===c&&u.r===r);
+  if(u){removeUnit(u);log(`${UN[u.type]} overrun by ${EN[e.type].n.toLowerCase()}.`,'bad');fxText(c,r,'LOST','#ff7a63')}
+  if(S.t[i]===VI){if(!S.loot[i])log('Village raided: its income is gone for 3 turns.','bad');S.loot[i]=3}
+}
+function addDanger(c,r){for(let i=0;i<W*H;i++){const[x,y]=cr(i),d=dist(c,r,x,y);if(d===0)S.danger[i]+=3;else if(d===1)S.danger[i]+=1.5;else if(d===2)S.danger[i]+=.5}}
+function damage(e,n,delay=0){
+  e.hp-=n;
+  if(e.hp<=0){e.dead=true;S.kills++;addDanger(e.c,e.r);fxText(e.c,e.r,'KILL','#ffd166',delay)}
+  else fxText(e.c,e.r,'HIT','#ffd166',delay);
+}
+function combat(){
+  for(const u of S.units.filter(u=>u.type==='post'&&!u.hold)){
+    const adj=S.en.filter(e=>!e.dead&&dist(e.c,e.r,u.c,u.r)===1);
+    if(!adj.length)continue;
+    if(!u.rev){u.rev=true;log('Outpost opened fire. Its position is revealed.')}
+    const tg=adj.sort((a,b)=>a.hp-b.hp)[0];
+    if(rnd()<(tg.type==='arm'?.3:.55)){damage(tg,1);if(tg.dead)log(`Outpost killed ${EN[tg.type].n.toLowerCase()}.`,'good')}else fxText(tg.c,tg.r,'miss','#ecebe0');
+  }
+  for(const e of S.en){
+    if(e.dead)continue;const u=pinPost(e);if(!u)continue;
+    const dmg=EN[e.type].dmg;if(!dmg)continue;
+    u.hp-=dmg;fxText(u.c,u.r,`-${dmg}`,'#ff7a63');
+    if(u.hp<=0){removeUnit(u);log('Outpost destroyed.','bad')}
+  }
+  S.en=S.en.filter(e=>!e.dead);
+}
+function cutLines(){for(const h of hubs())if(!h.cut&&h.line.some(i=>S.en.some(e=>idx(e.c,e.r)===i))){h.cut=true;log('Supply line cut!','bad')}}
+function spawn(n){
+  for(let k=0;k<n&&S.q.length;k++){
+    const{type,s}=S.q[0];
+    const cells=SECT[s].filter(([c,r])=>S.en.filter(e=>e.c===c&&e.r===r).length<2);
+    if(!cells.length)break;
+    S.q.shift();const[c,r]=pick(cells);
+    S.en.push({id:S.nid++,type,c,r,hp:EN[type].hp,bank:0,seen:-9,lc:null,det:false});
+  }
+}
+function upkeep(){
+  for(let i=0;i<W*H;i++)if(S.loot[i]>0)S.loot[i]--;
+  S.sp=Math.min(CAP,S.sp+income());
+  for(const u of S.units){
+    if(u.type==='fpv'){u.fired=false;if(u.stock<4&&supplied(u)&&S.sp>=DRONE){u.stock++;S.sp-=DRONE}}
+    if(u.type==='recon'){
+      if(u.uav==='fly'){if(--u.left<=0){u.uav='charge';u.t=3;log('UAV out of battery, returning to recharge.')}}
+      else if(u.uav==='charge'){if(--u.t<=0){u.uav='ready';log('UAV ready to launch.','good')}}
+    }
+  }
+}
+function jamAt(c,r,onlyKnown){return S.en.some(w=>w.type==='ew'&&!w.dead&&(!onlyKnown||w.det)&&dist(w.c,w.r,c,r)<=3)}
+function detect(){
+  const uavs=S.units.filter(u=>u.type==='recon'&&u.uav==='fly'),posts=[...S.units.filter(u=>u.type==='post'),WH];
+  for(const e of S.en){
+    const ti=S.t[idx(e.c,e.r)],jam=jamAt(e.c,e.r)?.6:1;let det=false;
+    for(const p of posts){const d=dist(p.c,p.r,e.c,e.r);if(d<=1)det=true;else if(d===2&&rnd()<(ti===FO?.3:.6)*jam)det=true}
+    if(!det)for(const u of uavs)if(dist(u.uc,u.ur,e.c,e.r)<=2&&rnd()<DET[ti]*jam){det=true;break}
+    e.det=det;if(det){e.seen=S.turn;e.lc=[e.c,e.r]}
+  }
+}
+function scan(u){
+  for(const e of S.en){if(e.det||dist(u.uc,u.ur,e.c,e.r)>2)continue;
+    if(rnd()<DET[S.t[idx(e.c,e.r)]]*(jamAt(e.c,e.r)?.6:1)){e.det=true;e.seen=S.turn;e.lc=[e.c,e.r]}}
+}
+function task(u,c,r){
+  if(u.uav==='ready'){u.uav='fly';u.left=6;log('UAV launched.')}else log('UAV re-tasked.');
+  u.uc=c;u.ur=r;u.rt=S.turn;if(S.phase==='wave')scan(u);
+}
+function bestFpv(e){return S.units.filter(u=>u.type==='fpv'&&!u.fired&&u.stock>0&&dist(u.c,u.r,e.c,e.r)<=4).sort((a,b)=>dist(a.c,a.r,e.c,e.r)-dist(b.c,b.r,e.c,e.r))[0]}
+function strike(f,e){
+  f.stock--;f.fired=true;
+  const jam=jamAt(e.c,e.r),ch=jam?.4:.75;
+  fx.push({k:'l',a:[f.c,f.r],b:[e.c,e.r],t:performance.now()});
+  if(rnd()<ch){damage(e,1,250);log(`FPV hit ${EN[e.type].n.toLowerCase()}${e.dead?' and destroyed it':''}.`,e.dead?'good':'')}
+  else{fxText(e.c,e.r,'DUD','#ecebe0',250);log(jam&&!jamAt(e.c,e.r,true)?'FPV lost signal. Possible jamming nearby.':'FPV was a dud.')}
+  S.en=S.en.filter(x=>!x.dead);if(e.dead)S.sel=null;checkEnd();
+}
+function checkEnd(){
+  if(S.over)return;
+  if(S.whp<=0){S.over='lose';log('The warehouse has fallen.','bad');return}
+  if(S.phase==='wave'&&!S.q.length&&!S.en.length){
+    S.wave++;
+    if(S.wave>=WAVES.length){S.over='win';log('All waves held.','good');return}
+    S.phase='plan';S.turn=0;S.sp=Math.min(CAP,S.sp+5);S.mode=null;
+    for(let i=0;i<W*H;i++){S.danger[i]*=.85;S.loot[i]=0}
+    for(const u of S.units){if(u.type==='post'&&supplied(u))u.hp=3;if(u.type==='recon'&&(u.uav==='fly'||u.uav==='charge'))u.uav='ready';if(u.type==='fpv')u.fired=false}
+    log(`Wave ${S.wave} cleared. +5 supply. Supplied outposts are repaired.`,'good');
+    prepWave();
+  }
+}
+
+function onCell(c,r){
+  if(S.over)return;
+  const m=S.mode;
+  if(m&&m.k==='build'){if(place(m.t,c,r))S.mode=null;return}
+  if(m&&m.k==='aim'){const u=uById(m.id);if(u&&dist(u.c,u.r,c,r)<=6){task(u,c,r);S.mode=null}else say('Too far: pick a hex within 6 of the recon wing.');return}
+  const here=S.en.filter(e=>e.det&&e.c===c&&e.r===r);
+  if(here.length){const cur=S.sel&&S.sel.k==='en'?here.findIndex(e=>e.id===S.sel.id):-1;S.sel={k:'en',id:here[(cur+1)%here.length].id};return}
+  const u=uAt(c,r);
+  if(u)S.sel={k:'u',id:u.id};else if(c===WH.c&&r===WH.r)S.sel={k:'wh'};else S.sel={k:'cell',c,r};
+}
+
+function act(a,v){
+  const su=S.sel&&S.sel.k==='u'?uById(S.sel.id):null;
+  switch(a){
+    case'build':S.mode=S.mode&&S.mode.k==='build'&&S.mode.t===v?null:{k:'build',t:v};break;
+    case'cancel':S.mode=null;break;
+    case'start':startWave();break;
+    case'end':endTurn();break;
+    case'strike':{const e=S.sel&&S.sel.k==='en'?eById(S.sel.id):null,f=e&&bestFpv(e);if(e&&f&&S.phase==='wave')strike(f,e);break}
+    case'aim':if(su)S.mode={k:'aim',id:su.id};break;
+    case'land':if(su&&su.uav==='fly'){su.uav='charge';su.t=Math.max(1,3-Math.floor(su.left/2));log('UAV recalled.')}break;
+    case'rebuild':if(su&&su.uav==='lost'&&S.sp>=4&&supplied(su)){S.sp-=4;su.uav='charge';su.t=2;log('New UAV on the way.')}break;
+    case'hold':if(su)su.hold=!su.hold;break;
+    case'repair':if(su&&su.cut&&S.sp>=2){const l=linePath(su.c,su.r,true);if(l){su.line=l;su.cut=false;S.sp-=2;log('Supply line re-laid.','good')}else say('No safe route right now.')}break;
+    case'remove':if(su&&S.phase==='plan'){S.sp+=Math.floor(COST[su.type]/2);removeUnit(su)}break;
+    case'danger':S.showD=!S.showD;break;
+    case'new':newGame();break;
+  }
+}
+
+/* ---------- drawing ---------- */
+const cv=$('map'),ctx=cv.getContext('2d');let sz=20,ox=0,oy=0,CW=0,CH=0;
+function layout(){
+  const box=$('mapbox'),w=box.clientWidth-14;
+  const maxH=innerWidth>=900?innerHeight-110:Math.max(380,innerHeight*.72);
+  sz=Math.max(12,Math.min(w/(SQ*(W+.5)),maxH/(1.5*H+.5)));
+  CW=SQ*sz*(W+.5);CH=sz*(1.5*H+.5);const dpr=devicePixelRatio||1;
+  cv.width=Math.round(CW*dpr);cv.height=Math.round(CH*dpr);cv.style.width=CW+'px';cv.style.height=CH+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);ox=SQ*sz/2;oy=sz;
+}
+const ctr=(c,r)=>[ox+SQ*sz*(c+.5*(r&1)),oy+1.5*sz*r];
+function cellAt(x,y){
+  const px=x-ox,py=y-oy;let q=(SQ/3*px-py/3)/sz,r=(2/3*py)/sz,s=-q-r;
+  let rq=Math.round(q),rr=Math.round(r),rs=Math.round(s);
+  const dq=Math.abs(rq-q),dr=Math.abs(rr-r),ds=Math.abs(rs-s);
+  if(dq>dr&&dq>ds)rq=-rr-rs;else if(dr>ds)rr=-rq-rs;
+  const c=rq+(rr-(rr&1))/2;return inb(c,rr)?[c,rr]:null;
+}
+function hexP(x,y,s){ctx.beginPath();for(let k=0;k<6;k++){const a=Math.PI/180*(60*k-30);ctx.lineTo(x+s*Math.cos(a),y+s*Math.sin(a))}ctx.closePath()}
+function rrect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function diamond(x,y,s){ctx.beginPath();ctx.moveTo(x,y-s);ctx.lineTo(x+s,y);ctx.lineTo(x,y+s);ctx.lineTo(x-s,y);ctx.closePath()}
+function wing(x,y,a,col,s){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(s,s*.6);ctx.lineTo(0,s*.15);ctx.lineTo(-s,s*.6);ctx.closePath();ctx.fillStyle=col;ctx.fill();ctx.restore()}
+function pips(x,y,n,max,col){const g=sz*.26;for(let k=0;k<max;k++){ctx.beginPath();ctx.arc(x+(k-(max-1)/2)*g,y,sz*.09,0,7);ctx.fillStyle=k<n?col:'rgba(0,0,0,.45)';ctx.fill()}}
+function deco(ti,x,y,i){
+  const s=sz;
+  if(ti===FO){ctx.fillStyle='#46622f';for(const[dx,dy]of[[-.35,-.15],[.3,-.25],[0,.3]]){ctx.beginPath();ctx.arc(x+dx*s,y+dy*s,s*.22,0,7);ctx.fill()}}
+  else if(ti===RU){ctx.fillStyle='#7d786d';ctx.fillRect(x-s*.4,y-s*.1,s*.3,s*.3);ctx.fillRect(x+s*.05,y-s*.35,s*.25,s*.2);ctx.fillRect(x+.1*s,y+.15*s,s*.32,s*.14)}
+  else if(ti===RV||ti===FD){ctx.strokeStyle=ti===RV?'rgba(255,255,255,.25)':'rgba(255,255,255,.55)';ctx.lineWidth=1.2;ctx.beginPath();for(const dy of ti===RV?[-.2,.2]:[-.3,0,.3]){ctx.moveTo(x-s*.45,y+dy*s);ctx.quadraticCurveTo(x,y+dy*s-s*.15,x+s*.45,y+dy*s)}ctx.stroke()}
+  else if(ti===VI){ctx.fillStyle='#7c5b2e';for(const dx of[-.28,.22]){const hx=x+dx*s,hy=y+s*.12;ctx.fillRect(hx-s*.15,hy-s*.1,s*.3,s*.25);ctx.beginPath();ctx.moveTo(hx-s*.2,hy-s*.1);ctx.lineTo(hx,hy-s*.3);ctx.lineTo(hx+s*.2,hy-s*.1);ctx.fill()}
+    if(S.loot[i]>0){ctx.strokeStyle='#c2321c';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(x-s*.4,y-s*.4);ctx.lineTo(x+s*.4,y+s*.4);ctx.moveTo(x+s*.4,y-s*.4);ctx.lineTo(x-s*.4,y+s*.4);ctx.stroke()}}
+}
+function observed(){
+  const o=new Uint8Array(W*H),uavs=S.units.filter(u=>u.type==='recon'&&u.uav==='fly'),posts=[...S.units.filter(u=>u.type==='post'),WH];
+  for(let i=0;i<W*H;i++){const[c,r]=cr(i);if(uavs.some(u=>dist(u.uc,u.ur,c,r)<=2))o[i]=2;else if(posts.some(p=>dist(p.c,p.r,c,r)<=2))o[i]=1}
+  return o;
+}
+function icon(u,x,y){
+  const s=sz*.42;ctx.strokeStyle='#eef4ff';ctx.fillStyle='#eef4ff';ctx.lineWidth=1.6;
+  if(u.type==='fpv'){ctx.beginPath();ctx.moveTo(x-s*.7,y-s*.7);ctx.lineTo(x+s*.7,y+s*.7);ctx.moveTo(x+s*.7,y-s*.7);ctx.lineTo(x-s*.7,y+s*.7);ctx.stroke();for(const[dx,dy]of[[-1,-1],[1,-1],[1,1],[-1,1]]){ctx.beginPath();ctx.arc(x+dx*s*.7,y+dy*s*.7,s*.32,0,7);ctx.stroke()}}
+  else if(u.type==='recon'){wing(x,y,0,u.uav==='fly'?'rgba(238,244,255,.35)':'#eef4ff',s*.95)}
+  else if(u.type==='post'){ctx.beginPath();ctx.arc(x,y+s*.45,s*.85,Math.PI,0);ctx.stroke();ctx.beginPath();ctx.moveTo(x-s,y+s*.45);ctx.lineTo(x+s,y+s*.45);ctx.stroke();ctx.beginPath();ctx.arc(x,y+s*.1,s*.22,0,7);ctx.fill()}
+  else if(u.type==='hub'){ctx.strokeRect(x-s*.7,y-s*.6,s*1.4,s*1.2);ctx.beginPath();ctx.moveTo(x-s*.7,y-s*.6);ctx.lineTo(x+s*.7,y+s*.6);ctx.moveTo(x+s*.7,y-s*.6);ctx.lineTo(x-s*.7,y+s*.6);ctx.stroke()}
+}
+function draw(now){
+  if(!S||!CW)return;
+  ctx.clearRect(0,0,CW,CH);
+  const obs=observed(),N=W*H;
+  for(let i=0;i<N;i++){const[c,r]=cr(i),[x,y]=ctr(c,r),ti=S.t[i];hexP(x,y,sz+.6);ctx.fillStyle=TC[ti];ctx.fill();deco(ti,x,y,i)}
+  ctx.strokeStyle='rgba(20,24,14,.2)';ctx.lineWidth=1;
+  for(let i=0;i<N;i++){const[c,r]=cr(i),[x,y]=ctr(c,r);hexP(x,y,sz);ctx.stroke()}
+  if(S.phase==='plan'&&S.intel)for(const k of S.intel.shown)for(const[c,r]of SECT[k]){const[x,y]=ctr(c,r);hexP(x,y,sz);ctx.fillStyle='rgba(229,83,60,.45)';ctx.fill()}
+  if(S.showD)for(let i=0;i<N;i++)if(S.danger[i]>.05){const[c,r]=cr(i),[x,y]=ctr(c,r);hexP(x,y,sz);ctx.fillStyle=`rgba(200,40,20,${Math.min(.65,S.danger[i]*.13)})`;ctx.fill()}
+  for(let i=0;i<N;i++)if(!obs[i]){const[c,r]=cr(i),[x,y]=ctr(c,r);hexP(x,y,sz+.6);ctx.fillStyle=S.phase==='plan'?'rgba(14,17,10,.2)':'rgba(14,17,10,.38)';ctx.fill()}
+  const m=S.mode,su=S.sel&&S.sel.k==='u'?uById(S.sel.id):null,se=S.sel&&S.sel.k==='en'?eById(S.sel.id):null;
+  if(m&&m.k==='build')for(let i=0;i<N;i++){const[c,r]=cr(i);if(!canBuild(c,r))continue;const[x,y]=ctr(c,r);hexP(x,y,sz*.82);ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1.2;ctx.stroke()}
+  if(m&&m.k==='aim'){const u=uById(m.id);if(u)for(let i=0;i<N;i++){const[c,r]=cr(i);if(dist(u.c,u.r,c,r)>6)continue;const[x,y]=ctr(c,r);hexP(x,y,sz);ctx.fillStyle='rgba(91,156,255,.2)';ctx.fill()}}
+  if(su&&su.type==='fpv')for(let i=0;i<N;i++){const[c,r]=cr(i);if(dist(su.c,su.r,c,r)>4)continue;const[x,y]=ctr(c,r);hexP(x,y,sz*.88);ctx.strokeStyle='rgba(140,185,255,.8)';ctx.lineWidth=1.2;ctx.stroke()}
+  for(const h of hubs()){
+    ctx.beginPath();[[WH.c,WH.r],...h.line.map(cr),[h.c,h.r]].forEach(([c,r],k)=>{const[x,y]=ctr(c,r);k?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+    ctx.setLineDash([6,4]);ctx.strokeStyle=h.cut?'#e5533c':'#244f9e';ctx.lineWidth=su===h?4:2.6;ctx.stroke();ctx.setLineDash([]);
+  }
+  for(const u of S.units)if(u.type==='recon'&&u.uav==='fly'){
+    const[x,y]=ctr(u.uc,u.ur),[sx,sy]=ctr(u.c,u.r);
+    ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(x,y);ctx.strokeStyle='rgba(140,185,255,.35)';ctx.lineWidth=1;ctx.stroke();
+    ctx.beginPath();ctx.arc(x,y,sz*SQ*2.35,0,7);ctx.fillStyle='rgba(91,156,255,.1)';ctx.fill();ctx.setLineDash([4,5]);ctx.strokeStyle='rgba(150,195,255,.95)';ctx.lineWidth=1.6;ctx.stroke();ctx.setLineDash([]);
+    const a=now/1500+u.id,R=sz*SQ*1.1;wing(x+Math.cos(a)*R,y+Math.sin(a)*R,a+Math.PI,'#eef4ff',sz*.4);
+  }
+  {const[x,y]=ctr(WH.c,WH.r),s=sz*.92;rrect(x-s,y-s*.85,2*s,1.7*s,4);ctx.fillStyle='#2f6fd6';ctx.fill();ctx.strokeStyle='#0b1830';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle='#eef4ff';ctx.beginPath();ctx.moveTo(x-s*.6,y-s*.05);ctx.lineTo(x,y-s*.55);ctx.lineTo(x+s*.6,y-s*.05);ctx.lineTo(x+s*.6,y+s*.45);ctx.lineTo(x-s*.6,y+s*.45);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#2f6fd6';ctx.fillRect(x-s*.2,y+s*.1,s*.4,s*.35);pips(x,y+s*1.05,S.whp,3,'#8fd18a')}
+  for(const u of S.units){
+    const[x,y]=ctr(u.c,u.r),s=sz*.74;
+    ctx.globalAlpha=u.type==='post'&&!u.rev?.72:1;
+    rrect(x-s,y-s,2*s,2*s,s*.3);ctx.fillStyle=u.type==='post'?'#3f6f3a':'#2f6fd6';ctx.fill();ctx.strokeStyle='#0b1830';ctx.lineWidth=1.5;ctx.stroke();
+    if(u.type==='fpv'&&u.fired&&S.phase==='wave'){ctx.globalAlpha=.55}
+    icon(u,x,y);ctx.globalAlpha=1;
+    if(u.type==='fpv')pips(x,y+s+sz*.18,u.stock,4,supplied(u)?'#8fd18a':'#e8a33c');
+    if(u.type==='post'){pips(x,y+s+sz*.18,u.hp,3,'#8fd18a');if(u.rev){ctx.fillStyle='#e5533c';ctx.beginPath();ctx.arc(x-s*.75,y-s*.75,sz*.15,0,7);ctx.fill()}if(u.hold){ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(x+s*.75,y-s*.75,sz*.15,0,7);ctx.fill()}}
+    if(u.type==='recon'&&u.uav==='lost'){ctx.strokeStyle='#e5533c';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-s*.6,y-s*.6);ctx.lineTo(x+s*.6,y+s*.6);ctx.stroke()}
+    if(u.type==='hub'&&u.cut){ctx.fillStyle='#e5533c';ctx.beginPath();ctx.arc(x+s*.75,y-s*.75,sz*.15,0,7);ctx.fill()}
+  }
+  if(se)for(const f of S.units)if(f.type==='fpv'&&dist(f.c,f.r,se.c,se.r)<=4){const[x1,y1]=ctr(f.c,f.r),[x2,y2]=ctr(se.c,se.r);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.setLineDash([3,4]);ctx.strokeStyle=f.fired||!f.stock?'rgba(255,255,255,.3)':'rgba(255,209,102,.9)';ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([])}
+  const cnt={};
+  for(const e of S.en){
+    if(e.det){
+      const key=e.c+','+e.r,k=cnt[key]=(cnt[key]||0)+1,same=S.en.filter(o=>o.det&&o.c===e.c&&o.r===e.r).length;
+      let[x,y]=ctr(e.c,e.r);if(same>1)x+=(k===1?-1:1)*sz*.3;
+      diamond(x,y,sz*.62);ctx.fillStyle='#d8432c';ctx.fill();ctx.strokeStyle='#3a0f08';ctx.lineWidth=1.5;ctx.stroke();
+      ctx.fillStyle='#fff';ctx.font=`700 ${Math.round(sz*.62)}px "Barlow Condensed",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(EN[e.type].l,x,y+1);
+      if(EN[e.type].hp>1)pips(x,y+sz*.8,e.hp,EN[e.type].hp,'#ffb3a6');
+      if(se===e){diamond(x,y,sz*.82);ctx.strokeStyle='#ffd166';ctx.lineWidth=2.5;ctx.stroke()}
+    }else if(e.lc&&S.turn-e.seen<=2){
+      const[x,y]=ctr(e.lc[0],e.lc[1]);ctx.globalAlpha=.75-.2*(S.turn-e.seen);
+      diamond(x,y,sz*.5);ctx.setLineDash([3,3]);ctx.strokeStyle='#e5533c';ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle='#e5533c';ctx.font=`700 ${Math.round(sz*.55)}px "Barlow Condensed",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('?',x,y+1);ctx.globalAlpha=1;
+    }
+  }
+  if(S.sel&&S.sel.k!=='en'){let c,r;if(S.sel.k==='cell'){c=S.sel.c;r=S.sel.r}else if(S.sel.k==='wh'){c=WH.c;r=WH.r}else if(su){c=su.c;r=su.r}
+    if(c!=null){const[x,y]=ctr(c,r);hexP(x,y,sz-1);ctx.strokeStyle='#ffd166';ctx.lineWidth=2.5;ctx.stroke()}}
+  fx=fx.filter(f=>now-f.t<1300);
+  for(const f of fx){
+    const p=(now-f.t)/1300;if(p<0)continue;
+    if(f.k==='t'){const[x,y]=ctr(f.c,f.r);ctx.globalAlpha=Math.max(0,1-p);ctx.font=`700 ${Math.max(13,Math.round(sz*.72))}px "Barlow Condensed",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';const ty=y-sz*.7-p*sz;ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(f.txt,x,ty);ctx.fillStyle=f.col;ctx.fillText(f.txt,x,ty);ctx.globalAlpha=1}
+    else if(f.k==='l'&&p<.4){const[x1,y1]=ctr(...f.a),[x2,y2]=ctr(...f.b),q=Math.min(1,p*5);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1+(x2-x1)*q,y1+(y2-y1)*q);ctx.strokeStyle='#ffd166';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(x1+(x2-x1)*q,y1+(y2-y1)*q,3,0,7);ctx.fillStyle='#fff';ctx.fill()}
+  }
+}
+function loop(now){draw(now);if(tmpHint&&now-tmpT>2500){tmpHint='';renderHint()}requestAnimationFrame(loop)}
+
+/* ---------- panel ---------- */
+const P=(n,max)=>Array.from({length:max},(_,k)=>`<i class="pip${k<n?'':' x'}"></i>`).join('');
+function renderHint(){
+  const m=S.mode;let h='';
+  if(tmpHint)h=tmpHint;
+  else if(m&&m.k==='build')h=`Tap a marked hex to place a ${UN[m.t].toLowerCase()}. <button class="btn sm" data-a="cancel">Cancel</button>`;
+  else if(m&&m.k==='aim')h=`Tap a hex within 6 of the recon wing to send the UAV there. <button class="btn sm" data-a="cancel">Cancel</button>`;
+  $('hint').innerHTML=h;
+}
+function renderUI(){
+  $('stats').innerHTML=[['Wave',`${Math.min(S.wave+1,WAVES.length)}/${WAVES.length}`],['Turn',S.phase==='wave'?S.turn:'Plan'],['Supply',`${S.sp}<small style="color:var(--mute)">/${CAP}</small> <small>+${income()}</small>`],['Warehouse',P(S.whp,3)]].map(([k,v])=>`<div class="st"><span>${k}</span><b>${v}</b></div>`).join('');
+  const a=$('act');
+  if(S.over)a.innerHTML=`<h2>${S.over==='win'?'Territory held':'Warehouse lost'}</h2><p class="mute">Enemies destroyed: ${S.kills}</p><button class="btn pri big" data-a="new">New game</button>`;
+  else if(S.phase==='plan'){
+    const it=S.intel;
+    a.innerHTML=`<h2>Wave ${S.wave+1} intel</h2><p>About ${it.est} units. Signals: ${it.types.map(t=>EN[t].n).join(', ')}.</p><p>Likely approach: <b>${it.shown.map(k=>SN[k]).join(' or ')}</b> (red on the map).</p>
+    <div class="build">${Object.keys(COST).map(t=>`<button class="btn${S.mode&&S.mode.k==='build'&&S.mode.t===t?' on':''}" data-a="build" data-v="${t}" ${S.sp<COST[t]||(t==='hub'&&hubs().length>=3)?'disabled':''}>${SHORT[t]}<small>${COST[t]} supply</small></button>`).join('')}</div>
+    <div class="acts"><button class="btn sm${S.showD?' on':''}" data-a="danger">Enemy memory</button></div>
+    <button class="btn pri big" data-a="start">Start wave ${S.wave+1}</button>`;
+  }else{
+    const vis=S.en.filter(e=>e.det).length;
+    a.innerHTML=`<h2>Wave ${S.wave+1} · turn ${S.turn}</h2><p class="mute">${vis} ${vis===1?'enemy':'enemies'} spotted · ${S.q.length} more still to arrive</p>
+    <div class="acts"><button class="btn sm${S.showD?' on':''}" data-a="danger">Enemy memory</button></div>
+    <button class="btn pri big" data-a="end">End turn</button>`;
+  }
+  $('sel').innerHTML=selCard();
+  $('log').innerHTML=S.log.map(l=>`<li class="${l.k}">${l.m}</li>`).join('');
+  renderHint();
+  $('over').style.display=S.over?'grid':'none';
+  if(S.over){$('ovT').textContent=S.over==='win'?'Territory held':'Warehouse lost';$('ovP').textContent=S.over==='win'?`All ${WAVES.length} waves stopped. ${S.kills} enemies destroyed.`:`You held out until wave ${S.wave+1}. ${S.kills} enemies destroyed.`}
+  try{localStorage.setItem('killchain-v1',JSON.stringify(S))}catch(e){}
+}
+function selCard(){
+  const s=S.sel,plan=S.phase==='plan';
+  if(!s)return`<h2>Nothing selected</h2><p class="mute">Tap a unit, an enemy or a hex to see details.</p>`;
+  if(s.k==='en'){
+    const e=eById(s.id);if(!e||!e.det){S.sel=null;return selCard()}
+    const f=bestFpv(e),known=jamAt(e.c,e.r,true),ch=known?40:75;
+    let why='';if(!f){const inR=S.units.filter(u=>u.type==='fpv'&&dist(u.c,u.r,e.c,e.r)<=4);why=!inR.length?'No FPV spot within 4 hexes.':inR.every(u=>!u.stock)?'FPV spots in range are out of drones.':'FPV spots in range have already launched this turn.'}
+    return`<h2>${EN[e.type].n}</h2><p>${ED[e.type]}</p><div class="kv"><span>Health</span><b>${e.hp}/${EN[e.type].hp}</b><span>Terrain</span><b>${TN[S.t[idx(e.c,e.r)]]}</b></div>
+    ${f?`<button class="btn red big" data-a="strike">Strike · ${ch}% hit${known?' (jammed)':''}</button>`:`<p class="mute">${why}</p>`}`;
+  }
+  if(s.k==='wh')return`<h2>Warehouse</h2><p>Income per turn: 1 base + ${income()-1} from villages. FPV spots within 1 hex are supplied directly. Its guards spot enemies like an outpost does.</p><div class="kv"><span>Hits left</span><b>${S.whp}</b></div>`;
+  if(s.k==='cell'){const ti=S.t[idx(s.c,s.r)],i=idx(s.c,s.r);
+    return`<h2>${TN[ti]}</h2><p class="mute">${ti===RV?'Impassable.':`UAV spot chance here: ${Math.round(DET[ti]*100)}%.`}${ti===FO?' Vehicles move at half speed.':''}${ti===VI?(S.loot[i]?` Raided: no income for ${S.loot[i]} turns.`:' Gives +1 supply per turn.'):''}${S.showD&&S.danger[i]>.05?` Enemy memory: ${S.danger[i].toFixed(1)}.`:''}</p>`}
+  const u=uById(s.id);if(!u){S.sel=null;return selCard()}
+  const rm=plan?`<button class="btn sm" data-a="remove">Remove (+${Math.floor(COST[u.type]/2)})</button>`:'';
+  const sup=supplied(u)?'Yes':'<span style="color:#e8a33c">No</span>';
+  if(u.type==='fpv')return`<h2>FPV spot</h2><p class="mute">Strike range 4. Tap a spotted enemy to attack it.</p><div class="kv"><span>Drones</span><b>${u.stock}/4</b><span>Supplied</span><b>${sup}</b><span>This turn</span><b>${u.fired?'Launched':'Ready'}</b></div><div class="acts">${rm}</div>`;
+  if(u.type==='recon'){
+    const st={ready:'Ready',fly:`Flying (${u.left} turns of battery)`,charge:`Recharging (${u.t} turns)`,lost:'Shot down'}[u.uav];
+    const canRe=plan||u.rt!==S.turn;
+    let b='';if(u.uav==='ready')b=`<button class="btn pri" data-a="aim">Launch UAV</button>`;
+    else if(u.uav==='fly')b=`<button class="btn pri" data-a="aim" ${canRe?'':'disabled'}>${canRe?'Re-task UAV':'Re-tasked this turn'}</button><button class="btn" data-a="land">Recall</button>`;
+    else if(u.uav==='lost')b=`<button class="btn pri" data-a="rebuild" ${S.sp>=4&&supplied(u)?'':'disabled'}>New UAV (4)</button>${supplied(u)?'':'<span class="mute">Needs supply</span>'}`;
+    return`<h2>Recon wing</h2><p class="mute">The UAV circles a 2-hex area for 6 turns. AA teams within 3 hexes can shoot it down.</p><div class="kv"><span>UAV</span><b>${st}</b><span>Supplied</span><b>${sup}</b></div><div class="acts">${b}${rm}</div>`;
+  }
+  if(u.type==='post')return`<h2>Hidden outpost</h2><p class="mute">${u.hold?'Holding fire: watches quietly, enemies walk past.':'Firing: pins and shoots adjacent enemies, but reveals itself.'}</p><div class="kv"><span>Health</span><b>${u.hp}/3</b><span>Position</span><b>${u.rev?'<span style="color:#e5533c">Revealed</span>':'Hidden'}</b><span>Supplied</span><b>${sup}</b></div><div class="acts"><button class="btn${u.hold?' on':''}" data-a="hold">Hold fire: ${u.hold?'on':'off'}</button>${rm}</div>`;
+  if(u.type==='hub')return`<h2>Supply hub</h2><p class="mute">Resupplies FPV spots within 1 hex: 1 drone per turn each, 2 supply per drone.</p><div class="kv"><span>Line</span><b>${u.cut?'<span style="color:#e5533c">Cut</span>':'Open'} · ${u.line.length+1} hexes</b></div><div class="acts">${u.cut?`<button class="btn pri" data-a="repair" ${S.sp>=2?'':'disabled'}>Re-lay line (2)</button>`:''}${rm}</div>`;
+  return'';
+}
+
+cv.addEventListener('click',ev=>{const b=cv.getBoundingClientRect(),c=cellAt(ev.clientX-b.left,ev.clientY-b.top);if(c){onCell(c[0],c[1]);renderUI()}});
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b||b.disabled)return;act(b.dataset.a,b.dataset.v);renderUI();
+  if(S.mode&&(b.dataset.a==='aim'||b.dataset.a==='build')){const r=$('mapbox').getBoundingClientRect();if(r.top<0||r.bottom>innerHeight+40)$('mapbox').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}});
+addEventListener('keydown',ev=>{if(ev.key==='Escape'&&S.mode){S.mode=null;renderUI()}});
+const ro=new ResizeObserver(()=>layout());ro.observe($('mapbox'));
+
+const hot=window.claude&&window.claude.hot;
+function start(d){
+  if(d&&d.S&&d.S.t)S=d.S;
+  else{try{const x=JSON.parse(localStorage.getItem('killchain-v1'));if(x&&x.t&&x.units)S=x}catch(e){}}
+  if(!S)newGame();
+  layout();renderUI();requestAnimationFrame(loop);
+}
+if(hot&&hot.snapshot)hot.snapshot(()=>({S}));
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data||{});
+}
+</script>
+</body></html>
