@@ -1,0 +1,163 @@
+# Kill Chain — design decisions for v1
+
+This document records the decisions taken on top of the original spec
+([`docs/spec/original-spec.md`](spec/original-spec.md)) and the prototype
+([`docs/prototype/index.html`](prototype/index.html)).
+**Where this document and the original spec disagree, this document wins.**
+Everything not mentioned here follows the original spec. Numbers marked
+*(tunable)* are starting values; the balance milestone may change them, and
+`docs/BALANCE.md` records the reasons.
+
+## 1. Decided open questions
+
+| Question (original spec) | Decision |
+| --- | --- |
+| Turn-based or real-time with pause | **Strictly turn-based.** Planning phase + discrete wave turns, deterministic resolution order. |
+| Supply: instant delivery or trucks | **Trucks.** Supply is carried by a limited fleet of truck units (section 2). Supply hubs and abstract supply lines are removed. |
+| Art direction | **Polished tactical map.** Everything drawn procedurally on Canvas 2D (terrain, unit symbols, drones, effects). No bitmap assets. Fonts are bundled with the app (no third-party font CDN). |
+| Publishing | **GitHub Pages**, deployed by a GitHub Actions workflow on pushes to `main`. |
+| License | Not decided by the owner yet — do not add a license file. |
+| Wave 1 difficulty, outpost cap | Decided with simulator data in the balance milestone. |
+
+## 2. Logistics: the truck fleet
+
+Supply is still one shared pool at the warehouse (start 30, cap 30, income
+1 + 1 per un-raided village, +5 per cleared wave). What changes is how that
+supply reaches the front: **trucks**.
+
+### 2.1 Fleet
+
+- The player starts with **1 truck** *(tunable)*.
+- **Buy a truck:** 6 supply *(tunable)*, maximum fleet size 4 *(tunable)*.
+  Allowed in planning and during a wave; a truck bought during a wave is ready
+  at the warehouse on the next turn.
+- Trucks are lost when destroyed (overrun or ambushed). A destroyed truck is
+  gone: buy another to replace it.
+- Idle trucks wait at the warehouse hex and are safe there.
+
+### 2.2 What trucks carry
+
+- A truck carries up to **2 crates** *(tunable)*. One crate costs **2 supply**
+  *(tunable)*, paid from the pool **when the truck loads** at the warehouse.
+- 1 crate = 1 FPV drone. A replacement UAV for a recon wing = 2 crates.
+- Outposts do not take crates. They heal to full between waves (section 2.6).
+
+### 2.3 Requests and dispatch (automatic, one unit at a time)
+
+- A **supply request** exists for: every FPV spot below its maximum stock
+  (4), and every recon wing whose UAV was lost **and** whose owner pressed
+  "Order new UAV".
+- During the logistics step (section 2.5) every idle truck at the warehouse
+  takes the best request that no other truck is already serving:
+  1. units the player flagged **Priority** first;
+  2. then FPV spots by lowest stock, then UAV orders;
+  3. ties broken by shortest route, then by unit id.
+- The truck loads `min(capacity, what the unit needs)` crates, but only as
+  many as the pool can pay for; with too little supply for one crate it
+  stays at the warehouse.
+- One truck serves **one unit per trip**: with a single truck, units are
+  supplied one by one.
+- **Hold convoy** (global toggle): no new dispatches while on; trucks already
+  out finish their trip.
+
+### 2.4 Movement, routing and danger
+
+- Trucks have **3 move points per turn** *(tunable)* and use vehicle terrain
+  costs (forest 2, ruins 1.5, ford 1.5, river impassable). Unspent points are
+  lost (no bank).
+- Route = shortest path over what the **player knows**:
+  - impassable: river, hexes holding a detected enemy, revealed mines (v1);
+  - +3 cost for each hex adjacent to a detected enemy;
+  - +1.5 cost for a hex with a last-seen "?" marker.
+  If no route exists the truck waits (at the warehouse, or where it stands).
+- Routes are recomputed every step, so trucks swerve around newly detected
+  enemies.
+- **Delivery:** entering the target unit's hex delivers the cargo at once
+  (drones up to the unit's maximum; for a UAV order the wing goes to
+  "recharging" for 2 turns). Surplus crates stay on the truck. The truck then
+  drives back to the warehouse; on arrival any surplus is refunded to the pool
+  and the truck becomes idle (it can be dispatched again on the next
+  logistics step).
+- If the target is destroyed while the truck is on its way, the truck turns
+  back and its cargo is refunded on arrival.
+- **Recall** (per truck): turn back now; cargo refunded on arrival.
+
+### 2.5 When trucks act: updated turn resolution order
+
+The original order is kept, with step 5 removed and a logistics step added
+after detection (so trucks route on the freshest information):
+
+1. Player phase (strikes, UAV launch/re-task, toggles, purchases).
+2. AA fire.
+3. Enemy movement, in spawn order. An enemy entering a hex holding a truck
+   destroys the truck (like any support unit) and keeps moving.
+4. Outpost combat.
+5. *(removed — no supply lines to cut)*
+6. Turn counter +1.
+7. Spawn.
+8. Upkeep: raid counters tick, income, UAV timers, FPV launch flags reset,
+   trucks bought last turn join the fleet.
+9. Detection.
+10. **Logistics:** dispatch idle trucks (section 2.3), then move every truck in
+    transit (section 2.4), in truck id order. A truck that steps into a hex
+    holding an **undetected** enemy (or a hidden mine, v1) is **ambushed**:
+    it is destroyed, its cargo is lost, and the ambushing enemy becomes
+    detected for this turn (logged as "Truck ambushed").
+11. End check.
+
+### 2.6 Between waves
+
+When a wave is cleared: trucks in transit return to the warehouse at once and
+their cargo is refunded; outposts heal to full; then a **lull restock** fills
+every FPV spot to full stock (2 supply per drone, priority units first, then
+unit order) as far as the pool allows. During planning no turns pass, so
+trucks do not move.
+
+### 2.7 Enemy interaction
+
+- Raiders hunt the nearest FPV spot, recon wing, decoy **or truck in transit**
+  within 6 hexes.
+- Enemies know where trucks are (like other support units).
+- "Supplied" in the UI now means "a truck can currently reach this unit"
+  (a route exists from the warehouse). The FPV stock pips are green when
+  reachable and orange when not.
+
+### 2.8 Player-facing feedback
+
+- Trucks are drawn on the map with their planned route as a dashed line and
+  a cargo indicator; deliveries, ambushes and refunds appear in the field log.
+- The panel shows the fleet (idle / en route / returning, cargo), the request
+  queue in dispatch order, and buttons: Buy truck, Hold convoy, per-unit
+  Priority, per-truck Recall.
+
+## 3. Changes to v1 content in the original spec
+
+- **Supply hub removed** (and with it: max 3 hubs, supply lines, cutting and
+  re-laying lines). Player unit types: FPV spot, recon wing, hidden outpost,
+  decoy (v1), plus trucks.
+- **Sapper (v1) redesigned:** HP 1, MP 1, goal = the nearest hex within 6 that
+  a truck used in the last 5 turns, else the warehouse. On such a hex it
+  plants a mine (carries 2, at most one per turn). Mines are hidden until a
+  sensor detects that hex (same chances as spotting an infantry there).
+  A truck entering a hidden mine is destroyed; revealed mines are avoided by
+  routing and can be cleared by an FPV strike.
+- **Upgrades:** "Field depot" becomes **Motor pool** (+1 maximum fleet size and
+  trucks get 4 move points); "Quick repair" becomes **Armored cabs** (each
+  truck survives its first ambush or overrun per wave, turning back
+  immediately). The other six upgrades stay as specified.
+- **Difficulty settings** scale the supply cap and the income, not enemy stats
+  (as in the original spec).
+
+## 4. Engineering rules (all milestones)
+
+- TypeScript strict, Vite, Vitest, Canvas 2D. Node 22.
+- `src/core` is pure and deterministic: no DOM, no `Math.random`, no
+  `Date.now`; all randomness from the seeded generator stored in the state.
+  A game is fully described by `seed + options + action list`.
+- The client only talks to the engine through its public API
+  (`newGame`, `apply`, `legalActions`, `view`, and save/load helpers) and
+  never reads hidden information.
+- Every module has TSDoc on its exports; rules code cites the section of this
+  document or the original spec it implements.
+- Every rule has unit tests; golden replays guard against accidental balance
+  changes.
