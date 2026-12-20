@@ -24,7 +24,7 @@ const IMPURE_GLOBALS = [
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'docs/prototype/**'],
+    ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'docs/prototype/**', '.claude/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
