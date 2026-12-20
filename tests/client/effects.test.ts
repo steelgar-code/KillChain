@@ -192,7 +192,7 @@ describe('scheduleEffects', () => {
     expect(texts(fx)[0]?.start).toBe(50);
   });
 
-  it('stacks texts on the same hex', () => {
+  it('stacks different texts on the same hex and counts repeats', () => {
     const hit = (hitsLeft: number): GameEvent => ({
       type: 'warehouseHit',
       hex: 100,
@@ -200,8 +200,42 @@ describe('scheduleEffects', () => {
       enemyKind: 'raider',
       hitsLeft,
     });
-    const fx = texts(scheduleEffects([hit(5), hit(4), hit(3), hit(2), hit(1), hit(0)], AFTER, 0));
-    expect(fx.map((t) => t.slot)).toEqual([0, 1, 2, 3, 3, 3]);
+    const lost = (unitId: number, hex: number): GameEvent => ({
+      type: 'outpostDestroyed',
+      unitId,
+      hex,
+    });
+    const fx = texts(
+      scheduleEffects(
+        [
+          hit(2),
+          lost(1, 100),
+          hit(1),
+          hit(0),
+          { type: 'uavDown', unitId: 2, center: 100, enemyId: null },
+          {
+            type: 'truckAmbushed',
+            truckId: 3,
+            hex: 100,
+            enemyId: 4,
+            enemyKind: 'aa',
+            cargoLost: 0,
+          },
+          { type: 'villageRaided', hex: 100, turns: 2, enemyId: null, enemyKind: null },
+          lost(5, 101),
+        ],
+        AFTER,
+        0,
+      ),
+    );
+    expect(fx.map((t) => [t.hex, t.text, t.slot])).toEqual([
+      [100, 'WAREHOUSE HIT ×3', 0],
+      [100, 'LOST', 1],
+      [100, 'UAV DOWN', 2],
+      [100, 'AMBUSH', 3],
+      [100, 'RAIDED', 3],
+      [101, 'LOST', 0],
+    ]);
   });
 });
 
@@ -229,7 +263,15 @@ describe('EffectQueue', () => {
   it('stacks texts above those of earlier actions still showing', () => {
     const q = new EffectQueue();
     const lost: GameEvent = { type: 'outpostDestroyed', unitId: 3, hex: 40 };
-    q.push(scheduleEffects([lost, lost], AFTER, 0));
+    const bumped: GameEvent = {
+      type: 'outpostBumped',
+      unitId: 3,
+      hex: 40,
+      enemyId: null,
+      enemyKind: 'raider',
+      enemyHex: 41,
+    };
+    q.push(scheduleEffects([bumped, lost], AFTER, 0));
     q.push(scheduleEffects([lost], AFTER, 300));
     q.push(scheduleEffects([{ type: 'outpostDestroyed', unitId: 4, hex: 41 }], AFTER, 300));
     q.push(scheduleEffects([lost], AFTER, 10_000));

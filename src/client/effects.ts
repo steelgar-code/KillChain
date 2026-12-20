@@ -130,6 +130,7 @@ export function scheduleEffects(
   const out: Effect[] = [];
   const motion = !timing.reducedMotion;
   const textSlots = new Map<HexIndex, number>();
+  const repeats = new Map<string, { index: number; effect: TextEffect; count: number }>();
   let cursor = now;
   // Current movement block: its kind ('enemy' / 'truck'), start, paths and end.
   let block = null as MoveBlock | null;
@@ -154,9 +155,18 @@ export function scheduleEffects(
   };
 
   const text = (at: number, hex: HexIndex, label: string, tone: FxTone): void => {
+    // Repeats of a label on one hex become "LABEL ×n" (three warehouse hits
+    // in one turn read better as one line than as three stacked ones).
+    const repeatKey = `${String(hex)}|${label}`;
+    const repeat = repeats.get(repeatKey);
+    if (repeat) {
+      repeat.count++;
+      out[repeat.index] = { ...repeat.effect, text: `${label} ×${String(repeat.count)}` };
+      return;
+    }
     const slot = textSlots.get(hex) ?? 0;
     textSlots.set(hex, slot + 1);
-    out.push({
+    const effect: TextEffect = {
       kind: 'text',
       hex,
       text: label,
@@ -164,7 +174,9 @@ export function scheduleEffects(
       start: at,
       duration: timing.textMs,
       slot: Math.min(MAX_TEXT_SLOT, slot),
-    });
+    };
+    repeats.set(repeatKey, { index: out.length, effect, count: 1 });
+    out.push(effect);
   };
   const trail = (at: number, from: HexIndex, to: HexIndex, tone: FxTone, ms: number): void => {
     out.push({ kind: 'trail', from, to, tone, start: at, duration: ms });

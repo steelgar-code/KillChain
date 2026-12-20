@@ -27,7 +27,7 @@ export function drawEffects(
       case 'text': {
         const c = hexCenter(layout, e.hex);
         const rise = reducedMotion ? 0 : p * s;
-        const y = c.y - s * 0.7 - e.slot * s * 0.62 - rise;
+        const y = c.y - s * 0.7 - e.slot * s * 0.82 - rise;
         ctx.globalAlpha = Math.max(0, p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3);
         ctx.font = `700 ${Math.max(13, Math.round(s * 0.72))}px ${MAP_FONT}`;
         ctx.textAlign = 'center';

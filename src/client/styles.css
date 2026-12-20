@@ -186,9 +186,15 @@ h1 i {
 .game {
   max-width: 1320px;
   margin: 0 auto;
-  padding: 10px 12px 20px;
+  padding: 8px 6px 20px;
   display: grid;
   gap: 12px;
+}
+
+@media (min-width: 600px) {
+  .game {
+    padding: 10px 12px 20px;
+  }
 }
 
 @media (min-width: 900px) {
@@ -208,10 +214,20 @@ h1 i {
 
 .mapbox {
   position: relative;
-  background: #0e120a;
+  /* A dark map table with a faint survey grid around the field. */
+  background-color: #0e120a;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(74, 90, 48, 0.32), transparent 70%),
+    linear-gradient(rgba(220, 230, 200, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(220, 230, 200, 0.035) 1px, transparent 1px);
+  background-size:
+    auto,
+    28px 28px,
+    28px 28px;
+  background-position: center;
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 6px;
+  padding: 3px;
   display: flex;
   justify-content: center;
   touch-action: manipulation;
