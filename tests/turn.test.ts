@@ -4,7 +4,7 @@ import { collectIncome, tickRaids } from '../src/core/economy.ts';
 import { newGame } from '../src/core/game.ts';
 import { incomePerTurn } from '../src/core/queries.ts';
 import { prepareWave, spawnEnemies } from '../src/core/waves.ts';
-import { BASE_RULES, ENEMY_KINDS, SECTOR_IDS } from '../src/data/index.ts';
+import { BASE_RULES, SECTOR_IDS } from '../src/data/index.ts';
 import {
   ALWAYS,
   NEVER,
@@ -143,7 +143,8 @@ describe('waves, spawning and intel', () => {
     prepareWave(ctx);
     expect(ctx.s.intel.sectors).toHaveLength(2);
     expect(ctx.s.queue).toHaveLength(14);
-    expect(ctx.s.intel.kinds).toEqual(ENEMY_KINDS);
+    // Wave 5 brings every prototype kind (the v1 kinds come later).
+    expect(ctx.s.intel.kinds).toEqual(['infantry', 'raider', 'armor', 'aa', 'ew']);
   });
 
   it('never estimates fewer than 2', () => {

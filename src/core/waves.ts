@@ -8,8 +8,9 @@ import { ENEMY_KINDS, SECTOR_IDS } from '../data/index.ts';
 import type { EnemyKind, SectorId } from '../data/index.ts';
 import { overrunSupportAt } from './ai.ts';
 import { emit, type Ctx } from './context.ts';
-import { enemiesAt } from './queries.ts';
+import { groundEnemiesAt, isAirborne } from './queries.ts';
 import { shuffle } from './rng.ts';
+import { revealAround } from './scout.ts';
 import type { Enemy, QueuedEnemy } from './state.ts';
 
 /**
@@ -54,9 +55,11 @@ export function prepareWave(ctx: Ctx): void {
 
 /**
  * Turn step 7: up to `maxSpawnsPerTurn` queued enemies appear on a random hex
- * of their sector holding fewer than 2 enemies. If the head of the queue has
- * no free hex, spawning stops for this turn. Spawning onto a truck destroys
- * it (DESIGN.md 5.14).
+ * of their sector holding fewer than 2 ground enemies. If the head of the
+ * queue has no free hex, spawning stops for this turn. Spawning onto a truck
+ * destroys it (DESIGN.md 5.14). A flying enemy may spawn on any hex of its
+ * sector, destroys nothing and reveals the outposts around it at once
+ * (DESIGN.md 5.27).
  */
 export function spawnEnemies(ctx: Ctx): void {
   const { s, rules, rng } = ctx;
@@ -65,8 +68,9 @@ export function spawnEnemies(ctx: Ctx): void {
     if (!head) {
       return;
     }
+    const flies = isAirborne(rules, head.kind);
     const free = s.map.sectors[head.sector].filter(
-      (h) => enemiesAt(s, h).length < rules.ai.maxEnemiesPerHex,
+      (h) => flies || groundEnemiesAt(s, rules, h).length < rules.ai.maxEnemiesPerHex,
     );
     if (free.length === 0) {
       return;
@@ -82,6 +86,7 @@ export function spawnEnemies(ctx: Ctx): void {
       detected: false,
       lastSeenHex: null,
       lastSeenTurn: null,
+      swept: [],
     };
     s.enemies.push(enemy);
     emit(ctx, {
@@ -91,6 +96,10 @@ export function spawnEnemies(ctx: Ctx): void {
       hex,
       sector: head.sector,
     });
-    overrunSupportAt(ctx, hex, enemy);
+    if (flies) {
+      revealAround(ctx, enemy);
+    } else {
+      overrunSupportAt(ctx, hex, enemy);
+    }
   }
 }

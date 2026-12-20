@@ -13,8 +13,13 @@
 /** Terrain types of a map hex (original spec, "Map and terrain"). */
 export type TerrainId = 'field' | 'forest' | 'ruins' | 'river' | 'ford' | 'village';
 
-/** How a unit moves: foot units and vehicles pay different terrain costs. */
-export type MovementClass = 'foot' | 'vehicle';
+/**
+ * How a unit moves: foot units and vehicles pay different terrain costs.
+ * `air` (scout drones) flies: cost 1 everywhere, and the ground rules do not
+ * apply to it (stacking, cover, pinning, bumps, overruns, raids, ambushes;
+ * DESIGN.md 5.27).
+ */
+export type MovementClass = 'foot' | 'vehicle' | 'air';
 
 /** One row of the terrain table (original spec, "Map and terrain"). */
 export interface TerrainDef {
@@ -131,11 +136,14 @@ export interface UnitDefs {
 /** Any player unit definition. */
 export type UnitDef = UnitDefs[UnitKind];
 
-/** Kinds of enemy units. v1 adds `scout` and `sapper`. */
-export type EnemyKind = 'infantry' | 'raider' | 'armor' | 'aa' | 'ew';
+/** Kinds of enemy units. v1 adds `scout` (M3a) and `sapper`. */
+export type EnemyKind = 'infantry' | 'raider' | 'armor' | 'aa' | 'ew' | 'scout';
 
 /** Things an enemy can hunt instead of heading for the warehouse. */
 export type HuntTarget = 'fpv' | 'recon' | 'truck' | 'revealedOutpost';
+
+/** Player units a scout flies over (static ones only; DESIGN.md 5.27). */
+export type SweepTarget = 'fpv' | 'recon';
 
 /**
  * Where an enemy wants to go (original spec, "Enemy units", Goal column, and
@@ -146,6 +154,9 @@ export type HuntTarget = 'fpv' | 'recon' | 'truck' | 'revealedOutpost';
  * - `hunt`: the nearest target of the listed kinds within `range` hexes.
  * - `escort`: the nearest enemy of a `leaders` kind within `range`, keeping
  *   within `followDistance` hexes of it (it trails behind; DESIGN.md 5.24).
+ * - `sweep` (scout): fly over every player unit of the `targets` kinds,
+ *   nearest first, then over the warehouse, then leave the map through the
+ *   nearest spawn hex (DESIGN.md 5.27). It never ends at the warehouse.
  */
 export type EnemyGoal =
   | { readonly kind: 'warehouse' }
@@ -155,7 +166,8 @@ export type EnemyGoal =
       readonly leaders: readonly EnemyKind[];
       readonly range: number;
       readonly followDistance: number;
-    };
+    }
+  | { readonly kind: 'sweep'; readonly targets: readonly SweepTarget[] };
 
 /** Anti-air ability (AA team). */
 export interface AntiAirSpec {
@@ -169,6 +181,15 @@ export interface AntiAirSpec {
 export interface JammerSpec {
   /** Hexes from the jammer within which targets count as jammed. */
   readonly range: number;
+}
+
+/**
+ * Revealing ability (scout drone; spec, "Detection and fog of war", (v1)):
+ * every outpost within `radius` of a hex the enemy enters (or spawns on) is
+ * revealed to the enemy, as if it had fired.
+ */
+export interface RevealerSpec {
+  readonly radius: number;
 }
 
 /** Path preference: hexes of other terrain cost extra (infantry). */
@@ -199,6 +220,7 @@ export interface EnemyDef {
   readonly terrainPreference: TerrainPreference | null;
   readonly antiAir: AntiAirSpec | null;
   readonly jammer: JammerSpec | null;
+  readonly revealer: RevealerSpec | null;
   /** Player-facing one-line description. */
   readonly description: string;
 }

@@ -8,6 +8,7 @@
 import type { EnemyKind, Rules } from '../data/index.ts';
 import { hexDistance, neighbours, type Grid, type HexIndex } from './hex.ts';
 import { dijkstra, type CostField, type ShortestPaths } from './pathfinding.ts';
+import { isAirborne } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { GameState } from './state.ts';
 
@@ -44,7 +45,9 @@ export function lastSeenMarkers(state: GameState, rules: Rules): LastSeenMarker[
  * - +`enemyAdjacentPenalty` (3) for a hex adjacent to any detected enemy;
  * - +`lastSeenPenalty` (1.5) for a hex holding a last-seen marker.
  *
- * Each penalty counts once per hex (DESIGN.md 5.10).
+ * Each penalty counts once per hex (DESIGN.md 5.10). Flying enemies (scout
+ * drones) and their markers are ignored: they cannot harm a truck
+ * (DESIGN.md 5.27).
  */
 export function truckCostField(state: GameState, rules: Rules, grid: Grid): CostField {
   const field = new Float64Array(grid.size);
@@ -55,7 +58,7 @@ export function truckCostField(state: GameState, rules: Rules, grid: Grid): Cost
   const blocked = new Set<HexIndex>();
   const adjacent = new Set<HexIndex>();
   for (const e of state.enemies) {
-    if (e.detected) {
+    if (e.detected && !isAirborne(rules, e.kind)) {
       blocked.add(e.hex);
       for (const n of neighbours(grid, e.hex)) {
         adjacent.add(n);
@@ -65,7 +68,11 @@ export function truckCostField(state: GameState, rules: Rules, grid: Grid): Cost
   for (const h of adjacent) {
     field[h] = (field[h] ?? 0) + rules.logistics.enemyAdjacentPenalty;
   }
-  const marked = new Set(lastSeenMarkers(state, rules).map((m) => m.hex));
+  const marked = new Set(
+    lastSeenMarkers(state, rules)
+      .filter((m) => !isAirborne(rules, m.enemyKind))
+      .map((m) => m.hex),
+  );
   for (const h of marked) {
     field[h] = (field[h] ?? 0) + rules.logistics.lastSeenPenalty;
   }

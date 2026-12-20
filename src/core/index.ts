@@ -19,7 +19,14 @@
 export { apply, checkAction, isWellFormedAction } from './actions.ts';
 export type { Action, ActionType, ApplyResult, RejectReason } from './actions.ts';
 export { visibleEvents } from './events.ts';
-export type { EventOfType, GameEvent, GameEventType, SpotCause, TurnBackReason } from './events.ts';
+export type {
+  EventOfType,
+  GameEvent,
+  GameEventType,
+  RevealCause,
+  SpotCause,
+  TurnBackReason,
+} from './events.ts';
 export { DEFAULT_OPTIONS, newGame } from './game.ts';
 export {
   cubeToOffset,

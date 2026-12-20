@@ -291,3 +291,24 @@ Each is covered by tests; the balance milestone may revisit any of them.
     Measured: a 40-enemy turn on 11 × 15 takes about 2 ms; 80 enemies on
     21 × 29 about 12 ms (the M1 search took about 15 ms without lane
     spread). `tests/perf.test.ts` guards both with generous bounds.
+
+**New enemy types (M3a)**
+
+27. **Scout drone** (spec "(v1)") *(M3a)*. Letter S, HP 1, 3 move points,
+    harmless (damage 0). It **flies**: a new movement class `air` with cost 1
+    on every terrain, river included; it ignores the stacking limit and does
+    not count for it, is never pinned, never bumps outposts, and outposts
+    never engage it (nor does it fire back). It never overruns units or
+    trucks, raids villages, ambushes trucks or hits the warehouse, and truck
+    routing ignores scouts and their last-seen markers. It has no terrain
+    cover: sensors see it at their open-field chance (jamming still
+    applies). FPV spots strike it like any enemy, and a kill leaves danger
+    memory as usual. Every outpost within 2 hexes of the hex it spawns on or
+    enters is **revealed** (`outpostRevealed`, cause `scouted`; holding fire
+    does not help), so armor can hunt it from the same turn on. Its goal is a
+    **sweep**: the nearest FPV spot or recon wing it has not flown over yet
+    (ties: lowest id), then the warehouse (flying over does nothing), then
+    the nearest spawn hex of any sector (ties: lowest index; a map without
+    spawn hexes uses the nearest edge hex), where it **leaves the map**
+    (`enemyLeft`; not a kill, no danger memory), so a scout-only wave always
+    ends. Flyers neither pay nor add lane traffic (5.25).

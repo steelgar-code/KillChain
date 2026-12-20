@@ -8,13 +8,16 @@
  * - a flying UAV rolls the terrain's UAV chance for enemies within its loiter
  *   radius (field 90%, forest 40%, ruins 60%, village 75%, ford 90%);
  * - every rolled chance is multiplied by 0.6 if an EW truck is within 3 hexes
- *   of the enemy (the sure 1-hex spot is not affected).
+ *   of the enemy (the sure 1-hex spot is not affected);
+ * - a flying enemy (scout drone) gets no cover from terrain: it is rolled
+ *   with the open-field chances wherever it is (DESIGN.md 5.27).
  *
  * @module
  */
+import type { TerrainDef } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, type HexIndex } from './hex.ts';
-import { isJammed } from './queries.ts';
+import { isAirborne, isJammed } from './queries.ts';
 import type { SpotCause } from './events.ts';
 import type { Enemy } from './state.ts';
 
@@ -39,6 +42,17 @@ function uavCenters(ctx: Ctx): HexIndex[] {
     }
   }
   return out;
+}
+
+/**
+ * The terrain whose spot chances apply to an enemy: its hex's terrain, or
+ * open field for a flying enemy (no cover; DESIGN.md 5.27).
+ */
+function coverOf(ctx: Ctx, enemy: Enemy): TerrainDef {
+  const { terrain } = ctx.rules;
+  return isAirborne(ctx.rules, enemy.kind)
+    ? terrain.field
+    : terrain[ctx.s.map.terrain[enemy.hex] ?? 'field'];
 }
 
 /** Detection multiplier for an enemy's hex (jamming). */
@@ -70,8 +84,8 @@ export function markDetected(ctx: Ctx, enemy: Enemy, cause: SpotCause): void {
 
 /** Rolls whether one enemy is detected this turn. Stops rolling at the first success. */
 function rollDetection(ctx: Ctx, enemy: Enemy, ground: HexIndex[], uavs: HexIndex[]): boolean {
-  const { sensors, terrain, units } = ctx.rules;
-  const t = terrain[ctx.s.map.terrain[enemy.hex] ?? 'field'];
+  const { sensors, units } = ctx.rules;
+  const t = coverOf(ctx, enemy);
   for (const g of ground) {
     if (hexDistance(ctx.grid, g, enemy.hex) <= sensors.groundSureRange) {
       return true;
@@ -115,12 +129,12 @@ export function runDetection(ctx: Ctx): void {
  * already detected this turn, so it can never un-detect anything.
  */
 export function uavScan(ctx: Ctx, center: HexIndex): void {
-  const { terrain, units } = ctx.rules;
+  const { units } = ctx.rules;
   for (const e of ctx.s.enemies) {
     if (e.detected || hexDistance(ctx.grid, center, e.hex) > units.recon.loiterRadius) {
       continue;
     }
-    const t = terrain[ctx.s.map.terrain[e.hex] ?? 'field'];
+    const t = coverOf(ctx, e);
     if (ctx.rng.chance(t.uavSpotChance * jamFactor(ctx, e.hex))) {
       markDetected(ctx, e, 'uavScan');
     }

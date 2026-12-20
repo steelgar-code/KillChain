@@ -35,13 +35,15 @@ function mapRecords(
 
 /**
  * Version 1 (M1/M2) to version 2 (M3a). Adds, with neutral values:
- * - `dudStreak: 0` on every FPV spot (streak protection, DESIGN.md 5.23).
+ * - `dudStreak: 0` on every FPV spot (streak protection, DESIGN.md 5.23);
+ * - `swept: []` on every enemy (scout sweeps, DESIGN.md 5.27).
  */
 export function migrateV1ToV2(raw: Record<string, unknown>): Record<string, unknown> {
   return {
     ...raw,
     version: 2,
     units: mapRecords(raw['units'], (u) => (u['kind'] === 'fpv' ? { dudStreak: 0, ...u } : u)),
+    enemies: mapRecords(raw['enemies'], (e) => ({ swept: [], ...e })),
   };
 }
 

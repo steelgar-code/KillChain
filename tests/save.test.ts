@@ -105,6 +105,9 @@ describe('rejecting bad saves', () => {
   });
 });
 
+/** Fields version 2 added (M3a); everything else must survive the migration as is. */
+const M3A_FIELDS = ['dudStreak', 'swept'];
+
 /** A real version 1 save (wave 2, turn 11), written by the M1 engine. */
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
@@ -123,11 +126,13 @@ describe('migrations', () => {
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
+    expect(s.enemies.length).toBeGreaterThan(0);
+    for (const e of s.enemies) expect(e.swept).toEqual([]);
     // Everything that existed in version 1 is kept as it was.
     const keep = (state: Record<string, unknown>): unknown => {
       const { version: _v, ...rest } = state;
       return JSON.parse(
-        JSON.stringify(rest, (k, v: unknown) => (k === 'dudStreak' ? undefined : v)),
+        JSON.stringify(rest, (k, v: unknown) => (M3A_FIELDS.includes(k) ? undefined : v)),
       ) as unknown;
     };
     expect(keep(JSON.parse(serialize(s)) as Record<string, unknown>)).toEqual(keep(before));

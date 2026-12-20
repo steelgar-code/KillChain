@@ -288,7 +288,13 @@ describe('outpost combat (turn step 4)', () => {
     expect(hit.s.enemies).toHaveLength(0);
     expect(hit.s.units[0]).toMatchObject({ revealed: true, hp: 3 });
     expect(eventsOf(hit.events, 'outpostRevealed')).toEqual([
-      { type: 'outpostRevealed', unitId: 1, hex: hexOf(hit.s, 5, 5), cause: 'fired' },
+      {
+        type: 'outpostRevealed',
+        unitId: 1,
+        hex: hexOf(hit.s, 5, 5),
+        cause: 'fired',
+        enemyId: null,
+      },
     ]);
     expect(eventsOf(hit.events, 'outpostFired')[0]).toMatchObject({
       outcome: 'kill',

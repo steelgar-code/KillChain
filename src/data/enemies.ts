@@ -1,14 +1,22 @@
 /**
  * Enemy table (original spec, "Enemy units" and "Enemy AI and pathfinding"
  * incl. "(v1) improvements"; DESIGN.md 2.7 adds trucks in transit to the
- * raider's targets, DESIGN.md 5.24 makes AA teams and EW trucks escorts).
+ * raider's targets, DESIGN.md 5.24 makes AA teams and EW trucks escorts,
+ * 5.27 defines the scout drone).
  *
  * @module
  */
 import type { EnemyDef, EnemyKind } from './types.ts';
 
 /** Enemy kinds in spawn-table order. */
-export const ENEMY_KINDS: readonly EnemyKind[] = ['infantry', 'raider', 'armor', 'aa', 'ew'];
+export const ENEMY_KINDS: readonly EnemyKind[] = [
+  'infantry',
+  'raider',
+  'armor',
+  'aa',
+  'ew',
+  'scout',
+];
 
 /** Base enemy definitions. */
 export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
@@ -27,6 +35,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     terrainPreference: { preferred: ['forest', 'ruins'], penalty: 0.6 },
     antiAir: null,
     jammer: null,
+    revealer: null,
     description: 'Slow. Prefers forest and ruins, heads for the warehouse.',
   },
   raider: {
@@ -44,6 +53,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     terrainPreference: null,
     antiAir: null,
     jammer: null,
+    revealer: null,
     description: 'Fast. Hunts FPV spots, recon wings and trucks within 6 hexes.',
   },
   armor: {
@@ -61,6 +71,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     terrainPreference: null,
     antiAir: null,
     jammer: null,
+    revealer: null,
     description: 'Tough (3 HP). Hunts revealed outposts and does 2 damage per hit.',
   },
   aa: {
@@ -78,6 +89,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     terrainPreference: null,
     antiAir: { range: 3, chance: 0.3 },
     jammer: null,
+    revealer: null,
     description:
       'Escorts the nearest infantry. Shoots down UAVs circling within 3 hexes (30% per turn).',
   },
@@ -96,7 +108,27 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     terrainPreference: null,
     antiAir: null,
     jammer: { range: 3 },
+    revealer: null,
     description:
       'Escorts the nearest infantry. Jams FPVs aimed within 3 hexes (hit chance 40%) and hides nearby enemies.',
+  },
+  scout: {
+    kind: 'scout',
+    name: 'Scout drone',
+    letter: 'S',
+    maxHp: 1,
+    movePoints: 3,
+    damage: 0,
+    movement: 'air',
+    dangerWeight: 0.5,
+    goal: { kind: 'sweep', targets: ['fpv', 'recon'] },
+    armored: false,
+    avoidsRevealedOutposts: false,
+    terrainPreference: null,
+    antiAir: null,
+    jammer: null,
+    revealer: { radius: 2 },
+    description:
+      'Flies over your FPV spots, recon wings and the warehouse, revealing outposts within 2 hexes, then leaves. Harmless.',
   },
 };

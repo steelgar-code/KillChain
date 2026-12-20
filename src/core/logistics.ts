@@ -17,7 +17,7 @@ import { addSupply, spendSupply } from './economy.ts';
 import type { Grid, HexIndex } from './hex.ts';
 import { truckCostField, truckRoutesFromWarehouse } from './knowledge.ts';
 import { findPath, type ShortestPaths } from './pathfinding.ts';
-import { findUnit } from './queries.ts';
+import { findUnit, groundEnemiesAt } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { Enemy, FpvSpot, GameState, PlayerUnit, ReconWing, Truck } from './state.ts';
 
@@ -265,9 +265,10 @@ export function overrunTrucksAt(ctx: Ctx, hex: HexIndex, enemy: Enemy): void {
 }
 
 /**
- * A truck that steps into a hex holding undetected enemies is ambushed
- * (DESIGN.md 2.5 step 10): destroyed with its cargo, and every enemy in that
- * hex becomes detected for this turn (DESIGN.md 5.12).
+ * A truck that steps into a hex holding undetected ground enemies is
+ * ambushed (DESIGN.md 2.5 step 10): destroyed with its cargo, and every
+ * ground enemy in that hex becomes detected for this turn (DESIGN.md 5.12).
+ * Flying scouts never ambush (DESIGN.md 5.27).
  */
 function ambush(ctx: Ctx, truck: Truck, enemies: Enemy[]): void {
   const first = enemies[0];
@@ -355,7 +356,7 @@ function moveTruck(ctx: Ctx, truck: Truck): void {
     const from = truck.hex;
     truck.hex = next;
     emit(ctx, { type: 'truckMoved', truckId: truck.id, from, to: next });
-    const hidden = s.enemies.filter((e) => e.hex === next);
+    const hidden = groundEnemiesAt(s, rules, next);
     if (hidden.length > 0) {
       ambush(ctx, truck, hidden);
       return;

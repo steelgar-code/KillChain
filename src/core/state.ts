@@ -153,6 +153,11 @@ export interface Enemy {
   lastSeenHex: HexIndex | null;
   /** Turn of that sighting, or `null`. */
   lastSeenTurn: number | null;
+  /**
+   * Scouts: target hexes already flown over this wave (player units and the
+   * warehouse; DESIGN.md 5.27). Empty for every other kind.
+   */
+  swept: HexIndex[];
 }
 
 /** An enemy waiting in the spawn queue. */

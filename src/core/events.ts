@@ -19,6 +19,9 @@ import type { GameState, Outcome } from './state.ts';
 /** How an enemy came into view. */
 export type SpotCause = 'sensor' | 'uavScan' | 'ambush';
 
+/** Why an outpost became known to the enemy. */
+export type RevealCause = 'fired' | 'bumped' | 'scouted';
+
 /** Why a truck turned back early. */
 export type TurnBackReason = 'recalled' | 'targetLost';
 
@@ -100,7 +103,18 @@ export type GameEvent =
       enemyKind: EnemyKind;
       enemyHex: HexIndex;
     }
-  | { type: 'outpostRevealed'; unitId: number; hex: HexIndex; cause: 'fired' | 'bumped' }
+  | {
+      type: 'outpostRevealed';
+      unitId: number;
+      hex: HexIndex;
+      /** Fired at an enemy, bumped into, or seen by a scout drone (DESIGN.md 5.27). */
+      cause: RevealCause;
+      /**
+       * The bumping enemy or the scout; `null` when the outpost revealed itself
+       * by firing, and in player-visible events when that enemy is hidden.
+       */
+      enemyId: number | null;
+    }
   | {
       type: 'outpostFired';
       unitId: number;
@@ -121,6 +135,15 @@ export type GameEvent =
       enemyKind: EnemyKind;
     }
   | { type: 'outpostDestroyed'; unitId: number; hex: HexIndex }
+  | {
+      /** A scout drone flew off the map (DESIGN.md 5.27). */
+      type: 'enemyLeft';
+      enemyId: number;
+      enemyKind: EnemyKind;
+      hex: HexIndex;
+      /** The enemy was detected when it left; the event is hidden otherwise. */
+      tracked: boolean;
+    }
   | {
       type: 'unitOverrun';
       unitId: number;
@@ -207,8 +230,10 @@ export type EventOfType<T extends GameEventType> = Extract<GameEvent, { type: T 
  *   `enemyMoved` only for steps of an enemy that was tracked when it moved
  *   and is still detected in `after` (other steps would reveal hidden
  *   positions; a newly spotted enemy appears through `enemySpotted`);
+ * - `enemyLeft` is kept only if the scout was tracked when it left;
  * - contact events (overrun, warehouse hit, bump, outpost fire and damage,
- *   UAV downed) are kept, because a friendly unit observed the contact, but
+ *   UAV downed, outpost revealed by a bump or a scout) are kept, because a
+ *   friendly unit observed the contact (an outpost knows it was seen), but
  *   the id of a hidden enemy is replaced by `null` so it cannot be tracked;
  * - a village raid by a hidden enemy loses both id and kind (villages are not
  *   sensors);
@@ -235,6 +260,11 @@ export function visibleEvents(events: readonly GameEvent[], after: GameState): G
           out.push(ev);
         }
         break;
+      case 'enemyLeft':
+        if (ev.tracked) {
+          out.push(ev);
+        }
+        break;
       case 'uavDown':
       case 'outpostBumped':
       case 'outpostFired':
@@ -242,6 +272,7 @@ export function visibleEvents(events: readonly GameEvent[], after: GameState): G
       case 'unitOverrun':
       case 'warehouseHit':
       case 'truckOverrun':
+      case 'outpostRevealed':
         out.push({ ...ev, enemyId: redact(ev.enemyId) });
         break;
       case 'villageRaided': {

@@ -305,7 +305,7 @@ describe('stacking, pinning and bumping', () => {
       enemies: [{ kind: 'raider', at: [5, 5], bank: 0 }],
     });
     expect(ctx.s.enemies[0]).toMatchObject({ hex: hexOf(ctx.s, 5, 5), bank: 0 });
-    expect(isPinned(ctx.s, grid, ctx.s.enemies[0] ?? ({} as never))).toBe(true);
+    expect(isPinned(ctx.s, BASE_RULES, grid, ctx.s.enemies[0] ?? ({} as never))).toBe(true);
   });
 
   it('an enemy stops when it steps next to a firing outpost', () => {
@@ -315,7 +315,7 @@ describe('stacking, pinning and bumping', () => {
     });
     const raider = ctx.s.enemies[0];
     expect(eventsOf(ctx.events, 'enemyMoved')).toHaveLength(2);
-    expect(raider && isPinned(ctx.s, grid, raider)).toBe(true);
+    expect(raider && isPinned(ctx.s, BASE_RULES, grid, raider)).toBe(true);
     expect(raider?.bank).toBe(0);
   });
 
@@ -359,7 +359,7 @@ describe('stacking, pinning and bumping', () => {
     expect(eventsOf(ctx.events, 'outpostBumped')).toHaveLength(1);
     expect(ctx.s.units[0]).toMatchObject({ holdFire: false });
     const armor = ctx.s.enemies[0];
-    expect(armor && isPinned(ctx.s, grid, armor)).toBe(true);
+    expect(armor && isPinned(ctx.s, BASE_RULES, grid, armor)).toBe(true);
   });
 });
 

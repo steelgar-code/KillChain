@@ -9,7 +9,7 @@
 import type { Rules } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
-import { isJammed } from './queries.ts';
+import { isAirborne, isJammed } from './queries.ts';
 import type { Enemy, FpvSpot, GameState, Outpost } from './state.ts';
 
 /**
@@ -215,21 +215,30 @@ function destroyOutpost(ctx: Ctx, outpost: Outpost): void {
 }
 
 /**
- * Turn step 4, outpost combat: each firing outpost with an adjacent enemy
- * reveals itself and shoots the lowest-HP neighbour (ties: spawn order) at
- * 55%, or 30% against armor. Then each enemy next to a firing outpost hits the
- * first such outpost for its damage value.
+ * Turn step 4, outpost combat: each firing outpost with an adjacent ground
+ * enemy reveals itself and shoots the lowest-HP neighbour (ties: spawn order)
+ * at 55%, or 30% against armor. Then each ground enemy next to a firing
+ * outpost hits the first such outpost for its damage value. Outposts do not
+ * engage flying enemies (scout drones; DESIGN.md 5.27).
  */
 export function outpostCombat(ctx: Ctx): void {
   const outposts = ctx.s.units.filter((u): u is Outpost => u.kind === 'outpost' && !u.holdFire);
   for (const o of outposts) {
-    const adjacent = ctx.s.enemies.filter((e) => hexDistance(ctx.grid, e.hex, o.hex) === 1);
+    const adjacent = ctx.s.enemies.filter(
+      (e) => !isAirborne(ctx.rules, e.kind) && hexDistance(ctx.grid, e.hex, o.hex) === 1,
+    );
     if (adjacent.length === 0) {
       continue;
     }
     if (!o.revealed) {
       o.revealed = true;
-      emit(ctx, { type: 'outpostRevealed', unitId: o.id, hex: o.hex, cause: 'fired' });
+      emit(ctx, {
+        type: 'outpostRevealed',
+        unitId: o.id,
+        hex: o.hex,
+        cause: 'fired',
+        enemyId: null,
+      });
     }
     let target: Enemy | undefined;
     for (const e of adjacent) {
@@ -258,7 +267,7 @@ export function outpostCombat(ctx: Ctx): void {
       damageEnemy(ctx, target, def.damage, 'outpost');
     }
   }
-  for (const e of [...ctx.s.enemies]) {
+  for (const e of ctx.s.enemies.filter((x) => !isAirborne(ctx.rules, x.kind))) {
     const o = firingOutpostNear(ctx.s, ctx.grid, e.hex);
     const damage = ctx.rules.enemies[e.kind].damage;
     if (!o || damage <= 0) {

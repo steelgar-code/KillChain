@@ -16,13 +16,14 @@
  *   each hex this turn. Enemies pay `ai.laneSpreadCost` (0.5) per such route
  *   on a hex, so a wave that shares a sector splits across 2 or 3 lanes.
  *   "Already" means earlier in spawn order: an enemy's own route is added
- *   only after it has moved.
+ *   only after it has moved. Flying enemies neither pay nor add traffic.
  *
  * @module
  */
 import type { EnemyKind } from '../data/index.ts';
 import type { Ctx } from './context.ts';
 import { hexDistance, type HexIndex } from './hex.ts';
+import { isAirborne } from './queries.ts';
 import {
   descend,
   descentPath,
@@ -76,9 +77,9 @@ export class MovePlanner {
     this.laneDistances.clear();
   }
 
-  /** True if lane spread applies to this kind (DESIGN.md 5.25). */
-  private spreads(_kind: EnemyKind): boolean {
-    return true;
+  /** True if lane spread applies to this kind: ground enemies only (DESIGN.md 5.25). */
+  private spreads(kind: EnemyKind): boolean {
+    return !isAirborne(this.ctx.rules, kind);
   }
 
   private baseField(kind: EnemyKind): CostField {

@@ -53,6 +53,8 @@ export interface EnemySpec {
   bank?: number;
   detected?: boolean;
   lastSeen?: { at: At; turn: number };
+  /** Scouts: target hexes already swept. */
+  swept?: readonly At[];
 }
 
 /** A truck to place in a scenario (default: idle at the warehouse). */
@@ -190,6 +192,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
     detected: e.detected ?? false,
     lastSeenHex: e.lastSeen ? at(e.lastSeen.at) : e.detected ? at(e.at) : null,
     lastSeenTurn: e.lastSeen ? e.lastSeen.turn : e.detected ? s.turn : null,
+    swept: (e.swept ?? []).map(at),
   }));
 
   for (const [c, r, v] of spec.danger ?? []) {
