@@ -1,10 +1,16 @@
 /**
  * Shortest paths over the hex grid (original spec, "Enemy AI and
- * pathfinding"; DESIGN.md 2.4 for trucks).
+ * pathfinding" incl. its "(v1) improvements"; DESIGN.md 2.4 for trucks).
  *
  * {@link dijkstra} uses a binary heap and breaks ties by hex index, so paths
  * are fully deterministic. Costs are *enter* costs: the cost of a path is the
  * sum of the costs of every hex entered (the start hex is free).
+ *
+ * Enemies move on *distance fields* ("flow fields"): {@link distanceField}
+ * runs one Dijkstra backwards from a goal and gives every hex its cost to
+ * reach it; {@link descend} then picks the next hex of a cheapest path from
+ * anywhere in O(neighbours). One field serves every enemy with the same
+ * goal and costs, and every step of a turn (DESIGN.md 5.26).
  *
  * @module
  */
@@ -165,6 +171,87 @@ export function findPath(
   cost: CostField,
 ): HexIndex[] | null {
   return pathFrom(dijkstra(grid, from, cost, to), to);
+}
+
+/**
+ * Cost of a cheapest path from every hex to `goal` (enter costs, the start
+ * hex free): one Dijkstra run backwards from the goal. `Infinity` where the
+ * goal cannot be reached; 0 at the goal. A hex whose own cost is `Infinity`
+ * still gets a distance (an enemy may stand there), but no path enters it.
+ */
+export function distanceField(grid: Grid, goal: HexIndex, cost: CostField): Float64Array {
+  const dist = new Float64Array(grid.size).fill(Infinity);
+  const done = new Uint8Array(grid.size);
+  dist[goal] = 0;
+  const heap = new HexHeap();
+  heap.push(0, goal);
+  while (heap.size > 0) {
+    const [d, n] = heap.pop();
+    if (done[n] === 1) {
+      continue;
+    }
+    done[n] = 1;
+    // Every neighbour h reaches the goal through n by entering n.
+    const nd = d + (cost[n] ?? Infinity);
+    if (nd === Infinity) {
+      continue;
+    }
+    for (const h of grid.neighbours[n] ?? []) {
+      if (done[h] === 0 && nd < (dist[h] ?? Infinity)) {
+        dist[h] = nd;
+        heap.push(nd, h);
+      }
+    }
+  }
+  return dist;
+}
+
+/**
+ * The next hex of a cheapest path from `from` to the goal of `dist` (a
+ * {@link distanceField} over the same `cost`): the passable neighbour with
+ * the lowest `cost + dist`, ties broken by the lowest hex index. `null` at
+ * the goal or when the goal cannot be reached.
+ */
+export function descend(
+  grid: Grid,
+  from: HexIndex,
+  cost: CostField,
+  dist: Float64Array,
+): HexIndex | null {
+  const here = dist[from] ?? Infinity;
+  if (here === 0 || here === Infinity) {
+    return null;
+  }
+  let best: HexIndex | null = null;
+  let bestValue = Infinity;
+  for (const n of grid.neighbours[from] ?? []) {
+    const v = (cost[n] ?? Infinity) + (dist[n] ?? Infinity);
+    if (v < bestValue || (v === bestValue && best !== null && n < best)) {
+      best = n;
+      bestValue = v;
+    }
+  }
+  return bestValue === Infinity ? null : best;
+}
+
+/**
+ * The hexes a {@link descend} walk enters from `from` until it reaches the
+ * goal (excluding `from`; `[]` at the goal or when unreachable).
+ */
+export function descentPath(
+  grid: Grid,
+  from: HexIndex,
+  cost: CostField,
+  dist: Float64Array,
+): HexIndex[] {
+  const out: HexIndex[] = [];
+  // Costs are positive, so each step strictly lowers the distance; the
+  // bound is a safety net.
+  for (let h = descend(grid, from, cost, dist); h !== null && out.length < grid.size;) {
+    out.push(h);
+    h = descend(grid, h, cost, dist);
+  }
+  return out;
 }
 
 /** Sum of enter costs along a path (excluding its start). */

@@ -264,3 +264,30 @@ Each is covered by tests; the balance milestone may revisit any of them.
     bonus per spot (`streakBonus`), each striker's odds (`strikerChances`)
     and uses the first striker's odds as `strikeChance`; `strike` events
     carry the `streakBonus` that was included in `chance`.
+
+**Enemy AI (M3a)**
+
+24. **Escorts** (spec "(v1) improvements") *(M3a)*. AA teams and EW trucks
+    pick the nearest infantry within 6 hexes (ties: lowest id; re-evaluated
+    before every step) and move until they are within 1 hex of it. An escort
+    next to its leader waits for it (also while the leader is pinned) and
+    trails it as it moves on, so it ends up 1 to 2 hexes behind; it never
+    enters its leader's hex on purpose. With no infantry within 6 hexes (none
+    left, or too far) it heads for the warehouse as before.
+25. **Lane spread** (spec "(v1) improvements") *(M3a)*. During enemy
+    movement each enemy, in spawn order, plans its route to its goal at the
+    start of its move; after it has moved, that route is added to the turn's
+    lane traffic. Every later enemy pays +0.5 path cost per route already
+    planned through a hex. All ground enemies spread (hunters and escorts
+    too); pinned enemies plan nothing. Lane traffic lives only for one
+    movement step and is not saved. On a map with two equal fords, a wave
+    from one sector now uses both.
+26. **Distance fields** (spec "(v1) improvements") *(M3a)*. Enemies no longer
+    run a Dijkstra per step: each step descends a distance field to the
+    goal (one backwards Dijkstra), cached for the turn per enemy kind, cost
+    field and goal, and shared by every enemy and step that uses it. A step
+    is still a cheapest-path step with the goal re-evaluated first; only the
+    tie-break between equally cheap paths changed (lowest neighbour index).
+    Measured: a 40-enemy turn on 11 × 15 takes about 2 ms; 80 enemies on
+    21 × 29 about 12 ms (the M1 search took about 15 ms without lane
+    spread). `tests/perf.test.ts` guards both with generous bounds.

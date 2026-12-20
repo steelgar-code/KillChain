@@ -300,17 +300,18 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
   it('a UAV launched before the wave flies for 6 turns, then recharges 3', () => {
     let s = scenario({
       phase: 'planning',
-      units: [{ kind: 'recon', at: [5, 10] }],
+      // Far from every lane of the east sector, so no enemy overruns it.
+      units: [{ kind: 'recon', at: [0, 14] }],
       queue: Array.from({ length: 30 }, () => ({
         kind: 'infantry' as const,
-        sector: 'W' as const,
+        sector: 'E' as const,
       })),
     });
-    s = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 6) }).state;
+    s = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 2, 9) }).state;
     s = act(s, { type: 'startWave' }).state;
     const states: string[] = [];
     for (let t = 0; t < 10; t++) {
-      const u = unitAt(s, 5, 10);
+      const u = unitAt(s, 0, 14);
       states.push(u.kind === 'recon' ? u.uav.status : '');
       s = act(s, { type: 'endTurn' }).state;
     }

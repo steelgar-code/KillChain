@@ -15,4 +15,5 @@ export const AI: AiRules = {
   bankExtra: 1,
   maxStepsPerTurn: 4,
   maxEnemiesPerHex: 2,
+  laneSpreadCost: 0.5,
 };

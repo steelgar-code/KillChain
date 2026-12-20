@@ -1,6 +1,7 @@
 /**
- * Enemy table (original spec, "Enemy units" and "Enemy AI and pathfinding";
- * DESIGN.md 2.7 adds trucks in transit to the raider's targets).
+ * Enemy table (original spec, "Enemy units" and "Enemy AI and pathfinding"
+ * incl. "(v1) improvements"; DESIGN.md 2.7 adds trucks in transit to the
+ * raider's targets, DESIGN.md 5.24 makes AA teams and EW trucks escorts).
  *
  * @module
  */
@@ -71,13 +72,14 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     damage: 0,
     movement: 'foot',
     dangerWeight: 0.8,
-    goal: { kind: 'warehouse' },
+    goal: { kind: 'escort', leaders: ['infantry'], range: 6, followDistance: 1 },
     armored: false,
     avoidsRevealedOutposts: true,
     terrainPreference: null,
     antiAir: { range: 3, chance: 0.3 },
     jammer: null,
-    description: 'Shoots down UAVs circling within 3 hexes (30% per turn).',
+    description:
+      'Escorts the nearest infantry. Shoots down UAVs circling within 3 hexes (30% per turn).',
   },
   ew: {
     kind: 'ew',
@@ -88,12 +90,13 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     damage: 0,
     movement: 'vehicle',
     dangerWeight: 0.8,
-    goal: { kind: 'warehouse' },
+    goal: { kind: 'escort', leaders: ['infantry'], range: 6, followDistance: 1 },
     armored: false,
     avoidsRevealedOutposts: true,
     terrainPreference: null,
     antiAir: null,
     jammer: { range: 3 },
-    description: 'Jams FPVs aimed within 3 hexes (hit chance 40%) and hides nearby enemies.',
+    description:
+      'Escorts the nearest infantry. Jams FPVs aimed within 3 hexes (hit chance 40%) and hides nearby enemies.',
   },
 };

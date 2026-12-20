@@ -138,13 +138,24 @@ export type EnemyKind = 'infantry' | 'raider' | 'armor' | 'aa' | 'ew';
 export type HuntTarget = 'fpv' | 'recon' | 'truck' | 'revealedOutpost';
 
 /**
- * Where an enemy wants to go (original spec, "Enemy units", Goal column;
- * DESIGN.md 2.7). A hunter falls back to the warehouse when nothing it hunts
- * is within range.
+ * Where an enemy wants to go (original spec, "Enemy units", Goal column, and
+ * "(v1) improvements"; DESIGN.md 2.7 and 3). Every goal falls back to the
+ * warehouse when it has nothing to go for.
+ *
+ * - `warehouse`: straight for the warehouse.
+ * - `hunt`: the nearest target of the listed kinds within `range` hexes.
+ * - `escort`: the nearest enemy of a `leaders` kind within `range`, keeping
+ *   within `followDistance` hexes of it (it trails behind; DESIGN.md 5.24).
  */
 export type EnemyGoal =
   | { readonly kind: 'warehouse' }
-  | { readonly kind: 'hunt'; readonly targets: readonly HuntTarget[]; readonly range: number };
+  | { readonly kind: 'hunt'; readonly targets: readonly HuntTarget[]; readonly range: number }
+  | {
+      readonly kind: 'escort';
+      readonly leaders: readonly EnemyKind[];
+      readonly range: number;
+      readonly followDistance: number;
+    };
 
 /** Anti-air ability (AA team). */
 export interface AntiAirSpec {
@@ -252,6 +263,12 @@ export interface AiRules {
   readonly bankExtra: number;
   readonly maxStepsPerTurn: number;
   readonly maxEnemiesPerHex: number;
+  /**
+   * Lane spread (original spec, "(v1) improvements"; DESIGN.md 5.25): path
+   * cost added to a hex per enemy that already planned its route through it
+   * this turn, so a wave splits across lanes.
+   */
+  readonly laneSpreadCost: number;
 }
 
 /** One wave's composition. */
