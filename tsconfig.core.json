@@ -1,0 +1,10 @@
+{
+  // Purity check for the engine: no DOM and no Node types are visible here,
+  // so any use of window, document, process, setTimeout, console, ... fails.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/core", "src/data"]
+}
