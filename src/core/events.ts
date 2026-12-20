@@ -37,6 +37,8 @@ export type GameEvent =
       target: HexIndex;
       /** The hit chance the player was shown (counts only detected EW trucks). */
       chance: number;
+      /** Streak protection bonus included in `chance` (0 if none; DESIGN.md 5.23). */
+      streakBonus: number;
       outcome: 'hit' | 'kill' | 'dud';
       /** A dud caused by an undetected EW truck: log "possible jamming nearby". */
       possibleJamming: boolean;

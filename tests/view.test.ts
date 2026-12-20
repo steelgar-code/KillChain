@@ -60,6 +60,40 @@ describe('view: enemies', () => {
   it('lists strikers nearest first, skipping spent and empty spots', () => {
     // Spot 1 at distance 3, spot 3 at distance 2; spot 2 launched, spot 4 empty.
     expect(v.enemies[0]?.strikers).toEqual([3, 1]);
+    expect(v.enemies[0]?.strikerChances).toEqual([fpv.hitChance, fpv.hitChance]);
+  });
+
+  it('includes streak protection in the odds of each striker (DESIGN.md 5.23)', () => {
+    const streak = structuredClone(s);
+    const spot = streak.units.find((u) => u.id === 1);
+    if (spot?.kind !== 'fpv') throw new Error('no spot');
+    spot.dudStreak = 2;
+    const sv = view(streak);
+    expect(sv.enemies[0]).toMatchObject({
+      strikers: [3, 1],
+      strikerChances: [0.75, 0.9],
+      strikeChance: 0.75,
+    });
+    expect(sv.units.find((u) => u.id === 1)).toMatchObject({ dudStreak: 2, streakBonus: 0.15 });
+    expect(sv.units.find((u) => u.id === 3)).toMatchObject({ dudStreak: 0, streakBonus: 0 });
+    // The first striker's bonus shows in strikeChance (the Strike button's odds).
+    const first = streak.units.find((u) => u.id === 3);
+    if (first?.kind !== 'fpv') throw new Error('no spot');
+    first.dudStreak = 5;
+    expect(view(streak).enemies[0]?.strikeChance).toBe(0.9);
+  });
+
+  it('shows the plain odds when no spot can strike (planning)', () => {
+    const planning = scenario({
+      phase: 'planning',
+      units: [{ kind: 'fpv', at: [5, 10], dudStreak: 2 }],
+      enemies: [{ kind: 'infantry', at: [5, 7], detected: true }],
+    });
+    expect(view(planning).enemies[0]).toMatchObject({
+      strikers: [],
+      strikerChances: [],
+      strikeChance: fpv.hitChance,
+    });
   });
 
   it('shows last-seen markers (not current positions) for 2 turns', () => {

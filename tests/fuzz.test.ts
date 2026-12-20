@@ -52,6 +52,7 @@ function checkInvariants(s: GameState, events: readonly GameEvent[]): void {
     if (u.kind === 'fpv') {
       if (u.stock < 0 || u.stock > R.units.fpv.maxStock) fail(`fpv stock ${u.stock}`);
       if (u.launches < 0 || u.launches > R.units.fpv.launchesPerTurn) fail('fpv launches');
+      if (!Number.isInteger(u.dudStreak) || u.dudStreak < 0) fail(`fpv dud streak ${u.dudStreak}`);
     } else if (u.kind === 'outpost') {
       if (u.hp < 1 || u.hp > R.units.outpost.maxHp) fail(`outpost hp ${u.hp}`);
     } else if (u.uav.status === 'flying' || u.uav.status === 'recharging') {

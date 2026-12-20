@@ -12,7 +12,7 @@
  * @module
  */
 import type { EnemyKind, Rules, SectorId, TerrainId } from '../data/index.ts';
-import { strikeChance } from './combat.ts';
+import { fpvHitChance, strikeChance, streakBonus } from './combat.ts';
 import { getGrid, hexDistance, type HexIndex } from './hex.ts';
 import {
   coverage,
@@ -53,9 +53,18 @@ export interface UnitLogistics {
   readonly servedBy: number | null;
 }
 
+/** Extra view fields of an FPV spot. */
+export interface FpvExtras {
+  /**
+   * Streak protection bonus the spot's next strike gets (0 or +0.15;
+   * DESIGN.md 5.23). Already included in the strike odds of the view.
+   */
+  readonly streakBonus: number;
+}
+
 /** A player unit as the player sees it. */
 export type UnitView =
-  | (Readonly<FpvSpot> & UnitLogistics)
+  | (Readonly<FpvSpot> & UnitLogistics & FpvExtras)
   | (Readonly<ReconWing> & UnitLogistics)
   | (Readonly<Outpost> & UnitLogistics);
 
@@ -75,6 +84,9 @@ export interface FleetView {
   readonly canBuy: boolean;
 }
 
+/** Strike odds on a target hex, as the player is shown them. */
+type StrikeOdds = Pick<EnemyView, 'strikeChance' | 'jammed' | 'strikers' | 'strikerChances'>;
+
 /** A detected enemy. */
 export interface EnemyView {
   readonly id: number;
@@ -82,12 +94,18 @@ export interface EnemyView {
   readonly hex: HexIndex;
   readonly hp: number;
   readonly maxHp: number;
-  /** Hit chance shown for a strike on it (counts only detected EW trucks). */
+  /**
+   * Hit chance shown for a strike on it (counts only detected EW trucks): the
+   * chance of the first striker, including its streak protection bonus, or
+   * the plain chance when no spot can strike it now.
+   */
   readonly strikeChance: number;
   /** A detected EW truck jams it. */
   readonly jammed: boolean;
   /** FPV spots that can strike it now, nearest first. */
   readonly strikers: readonly number[];
+  /** Shown hit chance of each striker (same order as `strikers`; DESIGN.md 5.23). */
+  readonly strikerChances: readonly number[];
 }
 
 /** A village and its raid status. */
@@ -149,11 +167,12 @@ export function view(state: GameState): PlayerView {
   const routes = truckRoutesFromWarehouse(state, rules, grid);
   const reachable = (hex: HexIndex): boolean => (routes.dist[hex] ?? Infinity) !== Infinity;
 
-  const units: UnitView[] = state.units.map((u) => ({
-    ...cloneJson(u),
-    reachable: reachable(u.hex),
-    servedBy: servingTruck(state, u.id),
-  }));
+  const units: UnitView[] = state.units.map((u): UnitView => {
+    const logistics = { reachable: reachable(u.hex), servedBy: servingTruck(state, u.id) };
+    return u.kind === 'fpv'
+      ? { ...cloneJson(u), ...logistics, streakBonus: streakBonus(rules, u) }
+      : { ...cloneJson(u), ...logistics };
+  });
 
   const trucks: TruckView[] = state.trucks.map((t) => ({
     ...t,
@@ -162,6 +181,31 @@ export function view(state: GameState): PlayerView {
 
   const fpv = rules.units.fpv;
   const spots = state.units.filter((u): u is FpvSpot => u.kind === 'fpv');
+  /** FPV spots that can strike `hex` now, nearest first (none during planning). */
+  const strikersOf = (hex: HexIndex): FpvSpot[] =>
+    state.phase === 'wave'
+      ? spots
+          .filter(
+            (s) =>
+              s.stock > 0 &&
+              s.launches < fpv.launchesPerTurn &&
+              hexDistance(grid, s.hex, hex) <= fpv.range,
+          )
+          .sort(
+            (a, b) => hexDistance(grid, a.hex, hex) - hexDistance(grid, b.hex, hex) || a.id - b.id,
+          )
+      : [];
+  /** Shown strike odds on `hex`: the first striker's chance and every striker's. */
+  const oddsOn = (hex: HexIndex): StrikeOdds => {
+    const strikers = strikersOf(hex);
+    const strikerChances = strikers.map((s) => fpvHitChance(state, rules, grid, s, hex, true));
+    return {
+      strikeChance: strikerChances[0] ?? strikeChance(state, rules, grid, hex, true),
+      jammed: isJammed(state, rules, grid, hex, true),
+      strikers: strikers.map((s) => s.id),
+      strikerChances,
+    };
+  };
   const enemies: EnemyView[] = state.enemies
     .filter((e) => e.detected)
     .map((e) => ({
@@ -170,23 +214,7 @@ export function view(state: GameState): PlayerView {
       hex: e.hex,
       hp: e.hp,
       maxHp: rules.enemies[e.kind].maxHp,
-      strikeChance: strikeChance(state, rules, grid, e.hex, true),
-      jammed: isJammed(state, rules, grid, e.hex, true),
-      strikers:
-        state.phase === 'wave'
-          ? spots
-              .filter(
-                (s) =>
-                  s.stock > 0 &&
-                  s.launches < fpv.launchesPerTurn &&
-                  hexDistance(grid, s.hex, e.hex) <= fpv.range,
-              )
-              .sort(
-                (a, b) =>
-                  hexDistance(grid, a.hex, e.hex) - hexDistance(grid, b.hex, e.hex) || a.id - b.id,
-              )
-              .map((s) => s.id)
-          : [],
+      ...oddsOn(e.hex),
     }));
 
   const occupied = new Set(state.units.map((u) => u.hex));

@@ -43,7 +43,7 @@ export type { CargoKind, RankedRequest, SupplyRequest } from './logistics.ts';
 export { ReplayError, canonicalJson, replay, stateHash } from './replay.ts';
 export type { Seed } from './rng.ts';
 export { rulesFor } from './rules.ts';
-export { MIGRATIONS, SaveError, deserialize, migrate, serialize } from './save.ts';
+export { MIGRATIONS, SaveError, deserialize, migrate, migrateV1ToV2, serialize } from './save.ts';
 export type { Migration } from './save.ts';
 export { STATE_VERSION } from './state.ts';
 export type {
@@ -68,6 +68,7 @@ export { view } from './view.ts';
 export type {
   EnemyView,
   FleetView,
+  FpvExtras,
   PlayerRules,
   PlayerView,
   TruckView,

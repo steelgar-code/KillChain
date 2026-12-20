@@ -20,8 +20,12 @@ import type { EnemyKind, MapSizeId, SectorId, TerrainId, UnitKind } from '../dat
 import type { HexIndex } from './hex.ts';
 import type { Seed } from './rng.ts';
 
-/** Version of the state shape; bump it and add a migration in `save.ts` on change. */
-export const STATE_VERSION = 1;
+/**
+ * Version of the state shape; bump it and add a migration in `save.ts` on
+ * change. Version 2 (M3a) added FPV dud streaks, mines, truck traffic and
+ * per-enemy sapper / scout state.
+ */
+export const STATE_VERSION = 2;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -81,6 +85,11 @@ export interface FpvSpot {
   launches: number;
   /** Served first by trucks (DESIGN.md 2.3). */
   priority: boolean;
+  /**
+   * Duds in a row since this spot's last hit; streak protection applies from
+   * `streakProtection.duds` on (DESIGN.md 5.23).
+   */
+  dudStreak: number;
 }
 
 /** Recon wing with its UAV. */

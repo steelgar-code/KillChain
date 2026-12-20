@@ -258,6 +258,7 @@ function perform(ctx: Ctx, action: Action): void {
               stock: rules.units.fpv.startStock,
               launches: 0,
               priority: false,
+              dudStreak: 0,
             }
           : action.unit === 'recon'
             ? { id, kind: 'recon', hex: action.hex, uav: { status: 'ready' }, priority: false }

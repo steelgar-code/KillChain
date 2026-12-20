@@ -69,6 +69,22 @@ export interface FpvDef extends UnitDefBase {
   readonly jammedHitChance: number;
   /** Damage of one hit. */
   readonly damage: number;
+  /** Streak protection for strikes from this spot (DESIGN.md 5.23). */
+  readonly streakProtection: StreakProtection;
+}
+
+/**
+ * FPV streak protection (original spec, "Turn resolution order", (v1)): after
+ * `duds` duds in a row from the same spot, its strikes get `bonus` extra hit
+ * chance, never above `maxChance`, until one of them hits (DESIGN.md 5.23).
+ */
+export interface StreakProtection {
+  /** Duds in a row that trigger the bonus. */
+  readonly duds: number;
+  /** Added to the hit chance while the streak lasts. */
+  readonly bonus: number;
+  /** The bonus never lifts a chance above this. */
+  readonly maxChance: number;
 }
 
 /** Recon wing operating one UAV (original spec, "Recon wing"). */

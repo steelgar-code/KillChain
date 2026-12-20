@@ -4,12 +4,12 @@
   "seed": "golden-7",
   "options": {},
   "expected": {
-    "hash": "ddc678323f1b87da",
+    "hash": "30d767231e00b522",
     "outcome": "defeat",
     "wave": 3,
     "turn": 20,
     "kills": 13,
-    "actions": 97
+    "actions": 95
   },
   "actions": [
     {"type":"place","unit":"outpost","hex":82},
@@ -99,13 +99,11 @@
     {"type":"strike","unitId":5,"enemyId":28},
     {"type":"endTurn"},
     {"type":"strike","unitId":5,"enemyId":28},
-    {"type":"strike","unitId":4,"enemyId":28},
     {"type":"endTurn"},
     {"type":"endTurn"},
     {"type":"endTurn"},
     {"type":"endTurn"},
     {"type":"endTurn"},
-    {"type":"strike","unitId":5,"enemyId":25},
     {"type":"endTurn"},
     {"type":"endTurn"},
     {"type":"endTurn"}

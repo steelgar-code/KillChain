@@ -23,6 +23,7 @@ export const UNITS: UnitDefs = {
     hitChance: 0.75,
     jammedHitChance: 0.4,
     damage: 1,
+    streakProtection: { duds: 2, bonus: 0.15, maxChance: 0.95 },
   },
   recon: {
     kind: 'recon',

@@ -250,3 +250,17 @@ Each is covered by tests; the balance milestone may revisit any of them.
 22. **Enemies still to arrive.** The view shows how many enemies of the
     current wave have not spawned yet (as the prototype does), but not their
     kinds or sectors. Whether this count should be hidden is open.
+
+**FPV strikes (M3a)**
+
+23. **Streak protection** (spec "(v1)") *(M3a)*. Each FPV spot counts its
+    duds in a row (`dudStreak`). From 2 duds on, every strike from that spot
+    gets +0.15 hit chance until one hits (a hit resets the count to 0); the
+    bonus does not stack. The bonus never lifts a chance above 0.95 and never
+    lowers one that is already higher (upgrades). It applies to the jammed
+    chance too (0.40 → 0.55), to strikes on mines, and to the shown and the
+    real chance alike, so "possible jamming" hints still work. Streaks are
+    kept across waves ("the next strike" is literal). The view shows the
+    bonus per spot (`streakBonus`), each striker's odds (`strikerChances`)
+    and uses the first striker's odds as `strikeChance`; `strike` events
+    carry the `streakBonus` that was included in `chance`.

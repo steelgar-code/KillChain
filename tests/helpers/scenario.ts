@@ -34,7 +34,14 @@ const TERRAIN_CHARS: Readonly<Record<string, TerrainId>> = {
 
 /** A unit to place in a scenario. */
 export type UnitSpec =
-  | { kind: 'fpv'; at: At; stock?: number; launches?: number; priority?: boolean }
+  | {
+      kind: 'fpv';
+      at: At;
+      stock?: number;
+      launches?: number;
+      priority?: boolean;
+      dudStreak?: number;
+    }
   | { kind: 'recon'; at: At; uav?: UavState; priority?: boolean }
   | { kind: 'outpost'; at: At; hp?: number; holdFire?: boolean; revealed?: boolean };
 
@@ -133,6 +140,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
           stock: u.stock ?? 2,
           launches: u.launches ?? 0,
           priority: u.priority ?? false,
+          dudStreak: u.dudStreak ?? 0,
         };
       case 'recon':
         return {
