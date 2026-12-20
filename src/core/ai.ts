@@ -17,7 +17,7 @@ import { firingOutpostNear } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
 import { raidVillage } from './economy.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
-import { findPath, type CostField } from './pathfinding.ts';
+import { withinWalk, type CostField } from './pathfinding.ts';
 import { overrunTrucksAt } from './logistics.ts';
 import { mineTargetHex, tryPlantMine } from './mines.ts';
 import { MovePlanner, type RouteTarget } from './planner.ts';
@@ -82,12 +82,8 @@ export function goalTargetFor(
       // range" in a straight line but far by road, so a hunter at the edge of
       // its range flipped between hunting and marching on the warehouse and
       // oscillated forever. With a cost field the walk must also fit the range.
-      const candidates = goal.targets
-        .flatMap((t) => huntCandidates(state, t))
-        .filter(
-          (c) =>
-            !cost || (findPath(grid, enemy.hex, c.hex, cost)?.length ?? Infinity) <= goal.range,
-        );
+      const all = goal.targets.flatMap((t) => huntCandidates(state, t));
+      const candidates = cost ? withinWalk(grid, enemy.hex, all, goal.range, cost) : all;
       const target = nearest(grid, enemy.hex, candidates, goal.range);
       if (target) {
         return { hex: target.hex, stopWithin: 0 };
@@ -95,9 +91,9 @@ export function goalTargetFor(
       break;
     }
     case 'escort': {
-      const leaders = state.enemies.filter(
-        (e) => e.id !== enemy.id && goal.leaders.includes(e.kind),
-      );
+      // Same walk rule as hunters (DESIGN.md 5.29).
+      const all = state.enemies.filter((e) => e.id !== enemy.id && goal.leaders.includes(e.kind));
+      const leaders = cost ? withinWalk(grid, enemy.hex, all, goal.range, cost) : all;
       const leader = nearest(grid, enemy.hex, leaders, goal.range);
       if (leader) {
         return { hex: leader.hex, stopWithin: goal.followDistance };
@@ -110,7 +106,7 @@ export function goalTargetFor(
         stopWithin: 0,
       };
     case 'truckRoutes': {
-      const hex = mineTargetHex(state, rules, grid, enemy);
+      const hex = mineTargetHex(state, rules, grid, enemy, cost);
       if (hex !== null) {
         return { hex, stopWithin: 0 };
       }
@@ -232,6 +228,53 @@ function bump(ctx: Ctx, enemy: Enemy, outpostId: number): void {
 }
 
 /**
+ * An enemy on the full hex `hex` that makes way for `mover` by swapping
+ * places with it (DESIGN.md 5.30), or `undefined`. It must not be pinned and
+ * must be able to enter the mover's hex, and either
+ * - be an escort waiting for its leader (it would not move on its own), or
+ * - want to step into the mover's hex itself (head-on: they pass).
+ *
+ * The first such enemy in spawn order.
+ */
+function yielderAt(ctx: Ctx, planner: MovePlanner, hex: HexIndex, mover: Enemy): Enemy | undefined {
+  const { s, rules, grid } = ctx;
+  const terrain = s.map.terrain[mover.hex] ?? 'river';
+  return groundEnemiesAt(s, rules, hex).find((e) => {
+    if (
+      isPinned(s, rules, grid, e) ||
+      !Number.isFinite(moveCost(rules, rules.enemies[e.kind].movement, terrain))
+    ) {
+      return false;
+    }
+    const target = goalTargetFor(s, rules, grid, e, planner.costField(e.kind));
+    if (hexDistance(grid, e.hex, target.hex) <= target.stopWithin) {
+      // Only an escort near its leader stops short of its goal: it is waiting.
+      return target.stopWithin > 0;
+    }
+    return planner.nextStep(e.kind, e.hex, target.hex) === mover.hex;
+  });
+}
+
+/**
+ * An enemy making way steps into the hex the mover just left (a swap, so no
+ * hex ever holds more enemies than before). It spends no move points; the
+ * hex it enters applies as usual (DESIGN.md 5.30).
+ */
+function makeWay(ctx: Ctx, yielder: Enemy, to: HexIndex): void {
+  const from = yielder.hex;
+  yielder.hex = to;
+  emit(ctx, {
+    type: 'enemyMoved',
+    enemyId: yielder.id,
+    enemyKind: yielder.kind,
+    from,
+    to,
+    tracked: yielder.detected,
+  });
+  enterHex(ctx, yielder);
+}
+
+/**
  * One enemy's steps for this turn: step while the bank covers the next
  * hex's move cost (max 4 steps), re-evaluating the goal and route before
  * every step:
@@ -239,7 +282,9 @@ function bump(ctx: Ctx, enemy: Enemy, outpostId: number): void {
  * - a sapper on a minable hex plants a mine and stops (DESIGN.md 5.28);
  * - within `stopWithin` of the goal (escorts): stop;
  * - next hex holds an outpost: bump, stop (ground enemies only);
- * - next hex holds 2 ground enemies: stop (ground enemies only);
+ * - next hex holds 2 ground enemies: stop, unless one of them makes way by
+ *   swapping places (a waiting escort, or head-on; DESIGN.md 5.30) (ground
+ *   enemies only);
  * - move, then apply the hex (warehouse hit, overrun, village raid; for a
  *   scout: reveal outposts, sweep, leave);
  * - a sapper now on a minable hex plants a mine and stops;
@@ -274,8 +319,12 @@ function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
       }
       return;
     }
+    let yielder: Enemy | undefined;
     if (!flies && groundEnemiesAt(s, rules, next).length >= rules.ai.maxEnemiesPerHex) {
-      return;
+      yielder = yielderAt(ctx, planner, next, enemy);
+      if (!yielder) {
+        return;
+      }
     }
     enemy.bank -= cost;
     const from = enemy.hex;
@@ -289,6 +338,9 @@ function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
       to: next,
       tracked: enemy.detected,
     });
+    if (yielder) {
+      makeWay(ctx, yielder, from);
+    }
     const entered = enterHex(ctx, enemy);
     if (entered === 'revealed') {
       planner.invalidate(); // a scout revealed an outpost: avoid costs change

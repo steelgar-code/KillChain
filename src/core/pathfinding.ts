@@ -15,7 +15,7 @@
  * @module
  */
 import type { EnemyKind, MovementClass, Rules, TerrainId } from '../data/index.ts';
-import { hexesWithin, type Grid, type HexIndex } from './hex.ts';
+import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
 import { moveCost } from './rules.ts';
 import type { GameState } from './state.ts';
 
@@ -161,6 +161,46 @@ export function pathFrom(paths: ShortestPaths, target: HexIndex): HexIndex[] | n
     out.push(h);
   }
   return out.reverse();
+}
+
+/**
+ * Steps (hexes entered) of the cheapest path from the source of `paths` to
+ * `target`: 0 at the source, `Infinity` if unreachable or longer than
+ * `limit`.
+ */
+export function pathSteps(paths: ShortestPaths, target: HexIndex, limit = Infinity): number {
+  if ((paths.dist[target] ?? Infinity) === Infinity) {
+    return Infinity;
+  }
+  let steps = 0;
+  for (let h = target; h !== paths.source; h = paths.prev[h] ?? -1) {
+    steps++;
+    if (h < 0 || steps > limit) {
+      return Infinity;
+    }
+  }
+  return steps;
+}
+
+/**
+ * The candidates an enemy at `from` can *walk* to within `range` steps over
+ * `cost` (the steps of its cheapest path), not just reach in a straight line
+ * (DESIGN.md 5.29). Candidates more than `range` hexes away are dropped
+ * without a search; one Dijkstra serves all the others. Keeps their order.
+ */
+export function withinWalk<T extends { readonly hex: HexIndex }>(
+  grid: Grid,
+  from: HexIndex,
+  candidates: readonly T[],
+  range: number,
+  cost: CostField,
+): T[] {
+  const near = candidates.filter((c) => hexDistance(grid, from, c.hex) <= range);
+  if (near.length === 0) {
+    return near;
+  }
+  const paths = dijkstra(grid, from, cost);
+  return near.filter((c) => pathSteps(paths, c.hex, range) <= range);
 }
 
 /** Cheapest path from `from` to `to` over `cost`; see {@link pathFrom}. */

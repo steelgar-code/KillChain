@@ -3,6 +3,7 @@ import { goalFor, goalTargetFor, isPinned, moveEnemies } from '../src/core/ai.ts
 import { createCtx, type Ctx } from '../src/core/context.ts';
 import { getGrid, hexDistance } from '../src/core/hex.ts';
 import { enemyCostField, findPath } from '../src/core/pathfinding.ts';
+import type { GameState } from '../src/core/state.ts';
 import { BASE_RULES, type Rules } from '../src/data/index.ts';
 import {
   ALWAYS,
@@ -39,6 +40,39 @@ describe('hunter oscillation (simulator finding)', () => {
     const cost = enemyCostField(s, BASE_RULES, grid, 'raider');
     expect(goalFor(s, BASE_RULES, grid, raider)).toBe(hexOf(s, 5, 8));
     expect(goalFor(s, BASE_RULES, grid, raider, cost)).toBe(s.map.warehouse);
+  });
+});
+
+describe('walk rule for escorts and sappers (DESIGN.md 5.29)', () => {
+  // A river across row 6 with a single ford at its east end.
+  const map = openMap().map((r, row) => (row === 6 ? '~~~~~~~~~~=' : r));
+
+  it('an escort ignores a leader that is close in a line but far by road', () => {
+    const s = scenario({
+      map,
+      enemies: [
+        { kind: 'aa', at: [5, 4] },
+        { kind: 'infantry', at: [5, 8] },
+      ],
+    });
+    const aa = s.enemies[0];
+    if (!aa) throw new Error('no aa');
+    const cost = enemyCostField(s, BASE_RULES, grid, 'aa');
+    expect(goalFor(s, BASE_RULES, grid, aa)).toBe(hexOf(s, 5, 8));
+    expect(goalFor(s, BASE_RULES, grid, aa, cost)).toBe(s.map.warehouse);
+  });
+
+  it('a sapper ignores a truck hex that is close in a line but far by road', () => {
+    const s = scenario({
+      map,
+      enemies: [{ kind: 'sapper', at: [5, 4] }],
+      truckTraffic: [[5, 8, 1]],
+    });
+    const sapper = s.enemies[0];
+    if (!sapper) throw new Error('no sapper');
+    const cost = enemyCostField(s, BASE_RULES, grid, 'sapper');
+    expect(goalFor(s, BASE_RULES, grid, sapper)).toBe(hexOf(s, 5, 8));
+    expect(goalFor(s, BASE_RULES, grid, sapper, cost)).toBe(s.map.warehouse);
   });
 });
 
@@ -286,6 +320,100 @@ describe('escorts (spec "(v1) improvements"; DESIGN.md 5.24)', () => {
     expect(hexDistance(grid, aa.hex, s.map.warehouse)).toBe(
       hexDistance(grid, hexOf(s, 5, 3), s.map.warehouse) - 1,
     );
+  });
+});
+
+describe('no permanent stalls (simulator finding; DESIGN.md 5.30)', () => {
+  /** A one-hex-wide corridor down column 5 to the warehouse at (5, 13). */
+  const corridor = openMap().map((r) => `${'~'.repeat(5)}${r[5] ?? '.'}${'~'.repeat(5)}`);
+  const maxPerHex = (s: GameState): number => {
+    const n = new Map<number, number>();
+    for (const e of s.enemies) n.set(e.hex, (n.get(e.hex) ?? 0) + 1);
+    return Math.max(0, ...n.values());
+  };
+
+  it('a leader swaps places with an escort waiting on its next hex', () => {
+    const ctx = move({
+      map: corridor,
+      enemies: [
+        { kind: 'infantry', at: [5, 5] }, // id 2
+        { kind: 'aa', at: [5, 6] }, // id 3, waiting ahead of its leader
+        { kind: 'aa', at: [5, 6] }, // id 4
+      ],
+    });
+    expect(eventsOf(ctx.events, 'enemyMoved')).toEqual([
+      expect.objectContaining({ enemyId: 2, from: hexOf(ctx.s, 5, 5), to: hexOf(ctx.s, 5, 6) }),
+      expect.objectContaining({ enemyId: 3, from: hexOf(ctx.s, 5, 6), to: hexOf(ctx.s, 5, 5) }),
+    ]);
+    expect(ctx.s.enemies.map((e) => e.hex)).toEqual([
+      hexOf(ctx.s, 5, 6),
+      hexOf(ctx.s, 5, 5),
+      hexOf(ctx.s, 5, 6),
+    ]);
+    // Making way costs the escort nothing.
+    expect(ctx.s.enemies[1]?.bank).toBe(1);
+  });
+
+  it('escorts never stall their leader: it reaches the warehouse', () => {
+    let s = scenario({
+      map: corridor,
+      enemies: [
+        { kind: 'infantry', at: [5, 5] },
+        { kind: 'aa', at: [5, 6] },
+        { kind: 'ew', at: [5, 6] },
+      ],
+    });
+    let hit = false;
+    for (let t = 0; t < 12 && !hit; t++) {
+      const ctx = createCtx(s, NEVER);
+      moveEnemies(ctx);
+      hit = eventsOf(ctx.events, 'warehouseHit').some((e) => e.enemyKind === 'infantry');
+      s = ctx.s;
+      expect(maxPerHex(s)).toBeLessThanOrEqual(BASE_RULES.ai.maxEnemiesPerHex);
+    }
+    expect(hit).toBe(true);
+  });
+
+  it('two pairs meeting head-on pass each other', () => {
+    const ctx = move({
+      map: corridor,
+      units: [{ kind: 'fpv', at: [5, 2] }],
+      enemies: [
+        { kind: 'infantry', at: [5, 5] }, // id 3, heading south to the warehouse
+        { kind: 'infantry', at: [5, 5] }, // id 4
+        { kind: 'raider', at: [5, 6] }, // id 5, hunting the FPV spot to the north
+        { kind: 'raider', at: [5, 6] }, // id 6
+      ],
+    });
+    const [i1, i2, r1, r2] = ctx.s.enemies;
+    expect([i1?.hex, i2?.hex]).toEqual([hexOf(ctx.s, 5, 6), hexOf(ctx.s, 5, 6)]);
+    for (const r of [r1, r2]) {
+      expect(Math.floor((r?.hex ?? 0) / 11)).toBeLessThan(5);
+    }
+    expect(maxPerHex(ctx.s)).toBeLessThanOrEqual(2);
+  });
+
+  it('enemies that would move on anyway do not make way', () => {
+    // Two infantry queue behind two others that are blocked further ahead:
+    // nobody swaps, everyone waits for the front to clear.
+    const ctx = move({
+      map: corridor,
+      units: [{ kind: 'outpost', at: [5, 9], holdFire: true }],
+      enemies: [
+        { kind: 'infantry', at: [5, 7] },
+        { kind: 'infantry', at: [5, 7] },
+        { kind: 'infantry', at: [5, 6] },
+        { kind: 'infantry', at: [5, 6] },
+        { kind: 'infantry', at: [5, 8] },
+        { kind: 'infantry', at: [5, 8] },
+      ],
+    });
+    // The front pair bumps the outpost; the pairs behind cannot move up.
+    expect(ctx.s.enemies.slice(2, 4).map((e) => e.hex)).toEqual([
+      hexOf(ctx.s, 5, 6),
+      hexOf(ctx.s, 5, 6),
+    ]);
+    expect(maxPerHex(ctx.s)).toBeLessThanOrEqual(2);
   });
 });
 

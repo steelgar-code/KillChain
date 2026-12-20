@@ -353,3 +353,22 @@ Each is covered by tests; the balance milestone may revisit any of them.
       `minePlanted` is shown only if that mine is revealed by the end of the
       action, without the id of a hidden sapper; `mineRevealed`,
       `truckMined`, `mineStrike` and `minesSwept` are always shown.
+
+**Simulator findings**
+
+29. **Range means walking distance** *(simulator finding)*. A hunter's
+    target, an escort's leader and a sapper's truck hex count as "within
+    range" (6) only if the enemy's cheapest path there (under its own cost
+    field) also takes at most 6 steps. Before, a raider at the edge of its
+    range with the target across a river flipped between hunting and
+    marching on the warehouse and walked back and forth forever. One
+    Dijkstra from the enemy serves all candidates within 6 hexes.
+30. **Enemies make way** *(simulator finding)*. A ground enemy whose next hex
+    already holds 2 enemies swaps places with one of them, if that enemy is
+    not pinned, can enter the mover's hex and either is an escort waiting
+    for its leader, or wants to step into the mover's hex itself (two groups
+    meeting head-on pass each other). The first such enemy in spawn order
+    makes way; it spends no move points, the hex it enters applies as
+    usual, and no hex ever holds more than 2 enemies. Otherwise the mover
+    waits as before. Without this, escorts waiting on their leader's next
+    hex (5.24) blocked it forever and some waves never ended.
