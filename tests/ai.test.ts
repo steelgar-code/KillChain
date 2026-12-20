@@ -26,6 +26,22 @@ function move(spec: ScenarioSpec, rules?: Rules): Ctx {
 
 const forestMap = (): string[] => openMap().map((r) => r.replace(/\./g, 'F'));
 
+describe('hunter oscillation (simulator finding)', () => {
+  it('ignores a target that is within 6 hexes in a line but far by road', () => {
+    const map = openMap().map((r, row) => (row === 6 ? '~'.repeat(11) : r));
+    const s = scenario({
+      map,
+      units: [{ kind: 'fpv', at: [5, 8] }],
+      enemies: [{ kind: 'raider', at: [5, 3] }],
+    });
+    const raider = s.enemies[0];
+    if (!raider) throw new Error('no raider');
+    const cost = enemyCostField(s, BASE_RULES, grid, 'raider');
+    expect(goalFor(s, BASE_RULES, grid, raider)).toBe(hexOf(s, 5, 8));
+    expect(goalFor(s, BASE_RULES, grid, raider, cost)).toBe(s.map.warehouse);
+  });
+});
+
 describe('goal selection (original spec; DESIGN.md 2.7)', () => {
   it('infantry, AA and EW head for the warehouse', () => {
     const s = scenario({

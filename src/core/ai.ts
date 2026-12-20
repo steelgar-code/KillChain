@@ -44,7 +44,13 @@ function huntCandidates(state: GameState, target: HuntTarget): { id: number; hex
  * id, DESIGN.md 5.19); everything else, and a hunter with nothing in range, heads for the
  * warehouse. Re-evaluated before every step.
  */
-export function goalFor(state: GameState, rules: Rules, grid: Grid, enemy: Enemy): HexIndex {
+export function goalFor(
+  state: GameState,
+  rules: Rules,
+  grid: Grid,
+  enemy: Enemy,
+  cost?: CostField,
+): HexIndex {
   const goal = rules.enemies[enemy.kind].goal;
   if (goal.kind === 'hunt') {
     let best: { id: number; hex: HexIndex } | null = null;
@@ -53,6 +59,13 @@ export function goalFor(state: GameState, rules: Rules, grid: Grid, enemy: Enemy
       for (const c of huntCandidates(state, target)) {
         const d = hexDistance(grid, enemy.hex, c.hex);
         if (d > goal.range) {
+          continue;
+        }
+        // Simulator finding: a target across a river is "within range" by
+        // straight distance but far by road, so a hunter at the edge of its
+        // range flipped between hunting and marching on the warehouse and
+        // oscillated forever. With a cost field the walk must also fit the range.
+        if (cost && (findPath(grid, enemy.hex, c.hex, cost)?.length ?? Infinity) > goal.range) {
           continue;
         }
         if (d < bestDist || (d === bestDist && best !== null && c.id < best.id)) {
@@ -178,8 +191,9 @@ export function moveEnemies(ctx: Ctx): void {
     const def = rules.enemies[enemy.kind];
     enemy.bank = Math.min(enemy.bank + def.movePoints, def.movePoints + rules.ai.bankExtra);
     for (let steps = 0; steps < rules.ai.maxStepsPerTurn;) {
-      const goal = goalFor(s, rules, grid, enemy);
-      const next = findPath(grid, enemy.hex, goal, costFieldFor(enemy.kind))?.[0];
+      const costField = costFieldFor(enemy.kind);
+      const goal = goalFor(s, rules, grid, enemy, costField);
+      const next = findPath(grid, enemy.hex, goal, costField)?.[0];
       if (next === undefined) {
         break;
       }
