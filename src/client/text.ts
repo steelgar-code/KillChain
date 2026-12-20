@@ -1,0 +1,610 @@
+/**
+ * Every player-facing string of the client: field-log lines for engine
+ * events, messages for rejected actions, unit and status descriptions, the
+ * end-of-game summary and the "How to play" section.
+ *
+ * Numbers in descriptions come from the player-visible rules in the view
+ * (`PlayerView.rules`), so the texts follow balance changes automatically.
+ *
+ * Exhaustiveness: {@link EVENT_TEXT} and {@link REJECT_TEXT} are typed as
+ * complete records over `GameEventType` and `RejectReason`, so adding an event
+ * or a reject reason to the engine fails the type check until it has a text
+ * (and `tests/client/text.test.ts` checks the same at run time).
+ *
+ * @module
+ */
+import type {
+  Action,
+  EventOfType,
+  GameEvent,
+  GameEventType,
+  GameStats,
+  Outcome,
+  PlayerRules,
+  PlayerView,
+  RejectReason,
+  TruckView,
+  UavState,
+  UnitView,
+} from '../core/index.ts';
+import { SECTOR_NAMES, type SectorId } from '../core/index.ts';
+
+/** How a log line or notice reads: good news, bad news, neutral, or a turn divider. */
+export type Tone = 'good' | 'bad' | 'neutral' | 'turn';
+
+/** One line of the field log. */
+export interface LogLine {
+  readonly text: string;
+  readonly tone: Tone;
+}
+
+/** Names the formatters need; build one with {@link textContext}. */
+export interface TextContext {
+  /** Display name of a unit by id, e.g. "FPV spot #7". */
+  unit(id: number): string;
+  /** Display name of an enemy kind, e.g. "Infantry"; unknown kinds fall back to the id. */
+  enemy(kind: string): string;
+  /** Display name of a unit kind, e.g. "Recon wing". */
+  unitKind(kind: string): string;
+  /** Drones per crate, to turn delivered crates into drones. */
+  readonly dronesPerCrate: number;
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+/** `"1 turn"`, `"3 turns"`. */
+export function plural(n: number, word: string, many = `${word}s`): string {
+  return `${n} ${n === 1 ? word : many}`;
+}
+
+/** A probability as a whole percentage, e.g. `0.75` -> `"75%"`. */
+export function pct(p: number): string {
+  return `${Math.round(p * 100)}%`;
+}
+
+/**
+ * Lower-cases a display name for use inside a sentence, keeping acronyms:
+ * "Infantry" -> "infantry", "AA team" -> "AA team".
+ */
+export function inSentence(name: string): string {
+  const second = name.charAt(1);
+  if (second !== '' && second === second.toUpperCase() && second !== second.toLowerCase()) {
+    return name;
+  }
+  return name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+/** Capitalises the first letter. */
+export function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Player-facing name of a spawn sector, e.g. "north-west". */
+export function sectorName(id: SectorId): string {
+  return (SECTOR_NAMES as Readonly<Partial<Record<string, string>>>)[id] ?? id;
+}
+
+/** Short build-button labels; unknown kinds fall back to the rules name. */
+const SHORT_UNIT_NAMES: Readonly<Partial<Record<string, string>>> = {
+  fpv: 'FPV spot',
+  recon: 'Recon wing',
+  outpost: 'Outpost',
+};
+
+/** Short label of a unit kind for buttons. */
+export function shortUnitName(kind: string, rules: PlayerRules): string {
+  return SHORT_UNIT_NAMES[kind] ?? unitKindName(kind, rules);
+}
+
+/** Display name of a unit kind from the rules, e.g. "Hidden outpost". */
+export function unitKindName(kind: string, rules: PlayerRules): string {
+  const defs = rules.units as unknown as Readonly<Partial<Record<string, { name: string }>>>;
+  return defs[kind]?.name ?? capitalize(kind);
+}
+
+/** Display name of an enemy kind from the rules, e.g. "AA team". */
+export function enemyKindName(kind: string, rules: PlayerRules): string {
+  const defs = rules.enemies as Readonly<Partial<Record<string, { name: string }>>>;
+  return defs[kind]?.name ?? capitalize(kind);
+}
+
+/** Map letter of an enemy kind (data letter, else the first letter of the kind). */
+export function enemyLetter(kind: string, rules: PlayerRules): string {
+  const defs = rules.enemies as Readonly<Partial<Record<string, { letter: string }>>>;
+  return defs[kind]?.letter ?? (kind.charAt(0).toUpperCase() || '?');
+}
+
+/** Display name of a terrain id, e.g. "Open field". */
+export function terrainName(id: string, rules: PlayerRules): string {
+  const defs = rules.terrain as Readonly<Partial<Record<string, { name: string }>>>;
+  return defs[id]?.name ?? capitalize(id);
+}
+
+/** Display name of a unit: kind name plus id, e.g. "FPV spot #7". */
+export function unitName(unit: { readonly id: number; readonly kind: string }, rules: PlayerRules) {
+  return `${unitKindName(unit.kind, rules)} #${unit.id}`;
+}
+
+/** Display name of a truck, e.g. "Truck #3". */
+export function truckName(id: number): string {
+  return `Truck #${id}`;
+}
+
+/**
+ * A {@link TextContext} that knows every unit of the given views. Pass the
+ * views before and after an action so units destroyed by it still have names.
+ */
+export function textContext(views: readonly PlayerView[]): TextContext {
+  const last = views[views.length - 1];
+  const rules = last?.rules;
+  const units = new Map<number, string>();
+  for (const v of views) {
+    for (const u of v.units) {
+      units.set(u.id, unitName(u, v.rules));
+    }
+  }
+  return {
+    unit: (id) => units.get(id) ?? `Unit #${id}`,
+    enemy: (kind) => (rules ? enemyKindName(kind, rules) : capitalize(kind)),
+    unitKind: (kind) => (rules ? unitKindName(kind, rules) : capitalize(kind)),
+    dronesPerCrate: rules?.logistics.dronesPerCrate ?? 1,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Field log
+// ---------------------------------------------------------------------------
+
+const good = (text: string): LogLine => ({ text, tone: 'good' });
+const bad = (text: string): LogLine => ({ text, tone: 'bad' });
+const neutral = (text: string): LogLine => ({ text, tone: 'neutral' });
+
+/** Formats one event of type `K`; `null` means "not logged" (shown on the map instead). */
+export type EventFormatter<K extends GameEventType> = (
+  ev: EventOfType<K>,
+  ctx: TextContext,
+) => LogLine | null;
+
+/**
+ * Field-log text for every engine event type. Silent events return `null`:
+ * movement (animated on the map), income (shown in the header), outpost shots
+ * (floating text) and events another line already covers.
+ */
+export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = {
+  unitPlaced: (e, c) => neutral(`${c.unitKind(e.unitKind)} placed (−${e.cost} supply).`),
+  unitRemoved: (e, c) => neutral(`${c.unitKind(e.unitKind)} removed (+${e.refund} supply).`),
+  waveStarted: (e) => neutral(`Wave ${e.wave} begins.`),
+  strike: (e, c) => {
+    const name = inSentence(c.enemy(e.enemyKind));
+    if (e.outcome === 'kill') return good(`FPV strike destroyed the ${name}.`);
+    if (e.outcome === 'hit') return good(`FPV hit the ${name} (${pct(e.chance)} shot).`);
+    return e.possibleJamming
+      ? neutral('FPV lost its signal: possible jamming nearby.')
+      : neutral(`FPV strike on the ${name} was a dud.`);
+  },
+  uavLaunched: (e, c) => neutral(`${c.unit(e.unitId)} launched its UAV.`),
+  uavRetasked: (e, c) => neutral(`UAV of ${c.unit(e.unitId)} re-tasked.`),
+  uavRecalled: (e, c) =>
+    neutral(
+      e.rechargeTurns > 0
+        ? `UAV of ${c.unit(e.unitId)} recalled: recharging ${plural(e.rechargeTurns, 'turn')}.`
+        : `UAV of ${c.unit(e.unitId)} recalled.`,
+    ),
+  uavOrdered: (e, c) =>
+    neutral(`Replacement UAV ordered for ${c.unit(e.unitId)}: a truck will bring it.`),
+  holdFireToggled: (e, c) =>
+    neutral(`${c.unit(e.unitId)} ${e.holdFire ? 'holds fire' : 'is cleared to fire'}.`),
+  priorityToggled: (e, c) =>
+    neutral(
+      e.priority
+        ? `${c.unit(e.unitId)} now has truck priority.`
+        : `${c.unit(e.unitId)} no longer has truck priority.`,
+    ),
+  holdConvoyToggled: (e) =>
+    neutral(e.holdConvoy ? 'Convoys on hold: no new truck dispatches.' : 'Convoys resume.'),
+  truckBought: (e) =>
+    e.truckId === null
+      ? good(`Truck bought (−${e.cost} supply): it joins the fleet next turn.`)
+      : good(`${truckName(e.truckId)} bought (−${e.cost} supply) and ready.`),
+  truckRecalled: (e) => neutral(`${truckName(e.truckId)} recalled.`),
+  turnStarted: (e) => ({ text: `Turn ${e.turn}`, tone: 'turn' }),
+  uavDown: (e, c) => bad(`UAV of ${c.unit(e.unitId)} shot down by AA fire!`),
+  uavLanded: (e, c) =>
+    neutral(
+      `UAV of ${c.unit(e.unitId)} out of battery: recharging ${plural(e.rechargeTurns, 'turn')}.`,
+    ),
+  uavReady: (e, c) => good(`UAV of ${c.unit(e.unitId)} ready to launch.`),
+  enemySpawned: () => null,
+  enemyMoved: () => null,
+  enemySpotted: (e, c) =>
+    e.cause === 'ambush' ? null : neutral(`${c.enemy(e.enemyKind)} spotted.`),
+  enemyKilled: (e, c) =>
+    e.by === 'outpost' ? good(`Outpost killed the ${inSentence(c.enemy(e.enemyKind))}.`) : null,
+  outpostBumped: (e, c) =>
+    bad(
+      `${capitalize(article(inSentence(c.enemy(e.enemyKind))))} stumbled onto ${c.unit(e.unitId)}!`,
+    ),
+  outpostRevealed: (e, c) =>
+    e.cause === 'fired'
+      ? neutral(`${c.unit(e.unitId)} opened fire: position revealed.`)
+      : e.cause === 'scouted'
+        ? bad(`A scout drone spotted ${c.unit(e.unitId)}: its position is revealed.`)
+        : null,
+  outpostFired: () => null,
+  outpostDamaged: (e, c) =>
+    bad(
+      `${c.unit(e.unitId)} hit by ${article(inSentence(c.enemy(e.enemyKind)))}: ${e.hp} HP left.`,
+    ),
+  outpostDestroyed: (e, c) => bad(`${c.unit(e.unitId)} destroyed.`),
+  unitOverrun: (e, c) =>
+    bad(`${c.unit(e.unitId)} overrun by ${article(inSentence(c.enemy(e.enemyKind)))}.`),
+  warehouseHit: (e, c) =>
+    bad(`${c.enemy(e.enemyKind)} reached the warehouse! ${plural(e.hitsLeft, 'hit')} left.`),
+  villageRaided: (e, c) =>
+    bad(
+      e.enemyKind === null
+        ? `A village was raided: no income for ${plural(e.turns, 'turn')}.`
+        : `${c.enemy(e.enemyKind)} raided a village: no income for ${plural(e.turns, 'turn')}.`,
+    ),
+  income: () => null,
+  truckJoined: (e) => good(`${truckName(e.truckId)} joined the fleet.`),
+  truckDispatched: (e, c) =>
+    neutral(
+      `${truckName(e.truckId)} dispatched to ${c.unit(e.unitId)} with ${plural(e.crates, 'crate')} (−${e.cost} supply).`,
+    ),
+  truckMoved: () => null,
+  truckDelivered: (e, c) =>
+    good(
+      e.cargo === 'uav'
+        ? `${truckName(e.truckId)} delivered a replacement UAV to ${c.unit(e.unitId)}.`
+        : `${truckName(e.truckId)} delivered ${plural(e.crates * c.dronesPerCrate, 'drone')} to ${c.unit(e.unitId)}.`,
+    ),
+  truckTurnedBack: (e) =>
+    e.reason === 'targetLost'
+      ? neutral(`${truckName(e.truckId)} turning back: its destination is gone.`)
+      : null,
+  truckReturned: (e) =>
+    neutral(
+      e.refund > 0
+        ? `${truckName(e.truckId)} back at the warehouse (+${e.refund} supply refunded).`
+        : `${truckName(e.truckId)} back at the warehouse.`,
+    ),
+  truckBlocked: (e) => neutral(`${truckName(e.truckId)} has no safe route and waits.`),
+  truckAmbushed: (e, c) =>
+    bad(
+      `${truckName(e.truckId)} ambushed by a hidden ${inSentence(c.enemy(e.enemyKind))}!` +
+        (e.cargoLost > 0 ? ` ${plural(e.cargoLost, 'crate')} lost.` : ''),
+    ),
+  truckOverrun: (e, c) =>
+    bad(`${truckName(e.truckId)} overrun by ${article(inSentence(c.enemy(e.enemyKind)))}.`),
+  enemyLeft: (e, c) => neutral(`${c.enemy(e.enemyKind)} left the area.`),
+  minePlanted: () => bad('A sapper planted a mine on a truck route.'),
+  mineRevealed: () => neutral('Mine spotted on a truck route. Trucks will avoid it.'),
+  mineStrike: (e) =>
+    e.outcome === 'cleared'
+      ? good(`FPV strike cleared the mine (${pct(e.chance)} shot).`)
+      : e.possibleJamming
+        ? neutral('FPV lost its signal: possible jamming nearby.')
+        : neutral('FPV strike on the mine was a dud.'),
+  truckMined: (e) =>
+    bad(
+      `${truckName(e.truckId)} hit a hidden mine!` +
+        (e.cargoLost > 0 ? ` ${plural(e.cargoLost, 'crate')} lost.` : ''),
+    ),
+  minesSwept: (e) =>
+    e.hexes.length > 0 ? neutral(`Engineers swept ${plural(e.hexes.length, 'mine')}.`) : null,
+  waveCleared: (e) =>
+    good(e.bonus > 0 ? `Wave ${e.wave} cleared! +${e.bonus} supply.` : `Wave ${e.wave} cleared!`),
+  lullRestock: (e, c) =>
+    good(`Restocked ${c.unit(e.unitId)}: +${plural(e.drones, 'drone')} (−${e.cost} supply).`),
+  gameOver: (e) =>
+    e.outcome === 'victory'
+      ? good('All waves held. The territory is yours.')
+      : bad('The warehouse has fallen.'),
+};
+
+/** "a raider", "an AA team", "an infantry squad"-style article. */
+function article(noun: string): string {
+  return /^[aeiou]/i.test(noun) ? `an ${noun}` : `a ${noun}`;
+}
+
+/** Log line of one event, or `null` if the event is not logged. */
+export function eventLine(ev: GameEvent, ctx: TextContext): LogLine | null {
+  const table = EVENT_TEXT as Readonly<
+    Partial<Record<string, (e: GameEvent, c: TextContext) => LogLine | null>>
+  >;
+  const fmt = table[ev.type];
+  return fmt ? fmt(ev, ctx) : neutral(`Unrecognised report (${ev.type}).`);
+}
+
+/**
+ * Log lines for the visible events of one action, in order. Consecutive
+ * sightings are merged into one line ("Spotted: Infantry ×2, Raider.").
+ */
+export function logLines(events: readonly GameEvent[], ctx: TextContext): LogLine[] {
+  const out: LogLine[] = [];
+  let spotted: string[] = [];
+  const flush = (): void => {
+    if (spotted.length === 0) return;
+    const counts = new Map<string, number>();
+    for (const name of spotted) counts.set(name, (counts.get(name) ?? 0) + 1);
+    const parts = [...counts].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name));
+    out.push(neutral(`Spotted: ${parts.join(', ')}.`));
+    spotted = [];
+  };
+  for (const ev of events) {
+    if (ev.type === 'enemySpotted' && ev.cause !== 'ambush') {
+      spotted.push(ctx.enemy(ev.enemyKind));
+      continue;
+    }
+    const line = eventLine(ev, ctx);
+    if (line) {
+      flush();
+      out.push(line);
+    }
+  }
+  flush();
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Rejected actions
+// ---------------------------------------------------------------------------
+
+/** Message for every reject reason (generic; {@link rejectText} adds context). */
+export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
+  malformedAction: 'That order is not valid.',
+  gameOver: 'The game is over. Start a new game.',
+  notPlanning: 'Only possible while planning between waves.',
+  notInWave: 'Only possible during a wave.',
+  unknownUnit: 'That unit no longer exists.',
+  wrongUnitKind: 'That unit cannot do this.',
+  enemyNotVisible: 'That enemy is not in sight.',
+  mineNotVisible: 'No known mine there.',
+  unknownTruck: 'That truck no longer exists.',
+  invalidHex: 'That hex is off the map.',
+  notBuildable: 'You can’t build there. Use a highlighted hex.',
+  hexOccupied: 'That hex is already occupied.',
+  notEnoughSupply: 'Not enough supply.',
+  outOfRange: 'Out of range.',
+  noDrones: 'This FPV spot is out of drones.',
+  alreadyLaunched: 'This FPV spot already launched this turn.',
+  uavNotReady: 'The UAV is not ready to launch.',
+  uavNotFlying: 'The UAV is not in the air.',
+  uavAlreadyTasked: 'The UAV was already tasked this turn.',
+  sameLoiterCenter: 'The UAV is already circling there.',
+  uavNotLost: 'The UAV is not lost.',
+  uavAlreadyOrdered: 'A replacement UAV is already on order.',
+  fleetFull: 'The truck fleet is at its maximum size.',
+  truckNotOutbound: 'Only a truck on its way out can be recalled.',
+};
+
+/** Message for a rejected action, with action-specific detail where it helps. */
+export function rejectText(reason: RejectReason, action?: Action, rules?: PlayerRules): string {
+  if (reason === 'outOfRange' && action && rules) {
+    if (action.type === 'strike') {
+      return `Out of FPV range (${plural(rules.units.fpv.range, 'hex', 'hexes')}).`;
+    }
+    if (action.type === 'launchUav' || action.type === 'retaskUav') {
+      return `Too far: the UAV must circle within ${plural(rules.units.recon.uavRange, 'hex', 'hexes')} of its wing.`;
+    }
+  }
+  if (reason === 'notEnoughSupply' && action && rules) {
+    if (action.type === 'place') {
+      const cost = (rules.units as unknown as Readonly<Partial<Record<string, { cost: number }>>>)[
+        action.unit
+      ]?.cost;
+      if (cost !== undefined) return `Not enough supply (needs ${cost}).`;
+    }
+    if (action.type === 'buyTruck') {
+      return `Not enough supply (a truck costs ${rules.logistics.truckCost}).`;
+    }
+  }
+  return (REJECT_TEXT as Readonly<Partial<Record<string, string>>>)[reason] ?? 'Not possible.';
+}
+
+/**
+ * Why no FPV spot can strike an enemy, summarised from the engine's reject
+ * reasons for each spot (one entry per FPV spot; `null` entries, spots that
+ * could strike, are ignored). Use it when the enemy has no strikers.
+ */
+export function noStrikeText(
+  reasons: readonly (RejectReason | null)[],
+  rules: PlayerRules,
+): string {
+  if (reasons.length === 0) {
+    return 'No FPV spot placed.';
+  }
+  if (reasons.includes('notInWave')) {
+    return 'Strikes are possible during a wave.';
+  }
+  const counts = new Map<RejectReason, number>();
+  for (const r of reasons) {
+    if (r !== null) counts.set(r, (counts.get(r) ?? 0) + 1);
+  }
+  const range = plural(rules.units.fpv.range, 'hex', 'hexes');
+  if (counts.size === 1 && counts.has('outOfRange')) {
+    return `No FPV spot within ${range}.`;
+  }
+  const parts: string[] = [];
+  for (const [r, n] of counts) {
+    const who = n === 1 ? '1 spot' : `${n} spots`;
+    if (r === 'noDrones') parts.push(`${who} out of drones`);
+    else if (r === 'alreadyLaunched') parts.push(`${who} already launched this turn`);
+    else if (r === 'outOfRange') parts.push(`${who} out of range`);
+    else parts.push(`${who}: ${inSentence(rejectText(r, undefined, rules)).replace(/\.$/, '')}`);
+  }
+  return `No FPV spot can strike now: ${parts.join(', ')}.`;
+}
+
+// ---------------------------------------------------------------------------
+// Units, trucks and status
+// ---------------------------------------------------------------------------
+
+/** One-paragraph description of a unit kind, with numbers from the rules. */
+export function unitDescription(kind: string, rules: PlayerRules): string {
+  const { fpv, recon, outpost } = rules.units;
+  switch (kind) {
+    case 'fpv':
+      return `Launches strike drones at spotted enemies within ${plural(fpv.range, 'hex', 'hexes')}: ${pct(fpv.hitChance)} hit (${pct(fpv.jammedHitChance)} when jammed), one launch per turn. Holds up to ${fpv.maxStock} drones; trucks bring more.`;
+    case 'recon':
+      return `Flies a UAV that watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes away, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. AA teams can shoot it down.`;
+    case 'outpost':
+      return `Always spots adjacent enemies. When firing it pins them and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. ${outpost.maxHp} HP, heals between waves.`;
+    default:
+      return unitKindName(kind, rules);
+  }
+}
+
+/** One-line description of an enemy kind (from the rules data). */
+export function enemyDescription(kind: string, rules: PlayerRules): string {
+  const defs = rules.enemies as Readonly<Partial<Record<string, { description: string }>>>;
+  return defs[kind]?.description ?? 'Unknown enemy type.';
+}
+
+/** UAV state for the recon wing card. */
+export function uavStatusText(uav: UavState): string {
+  switch (uav.status) {
+    case 'ready':
+      return 'Ready to launch';
+    case 'flying':
+      return `Flying, ${plural(uav.turnsLeft, 'turn')} of battery`;
+    case 'recharging':
+      return `Recharging, ${plural(uav.turnsLeft, 'turn')}`;
+    case 'lost':
+      return uav.ordered ? 'Shot down, replacement ordered' : 'Shot down';
+    default:
+      return 'Unknown';
+  }
+}
+
+/** Status of a truck for the logistics card, e.g. "To FPV spot #7, 2 crates". */
+export function truckStatusText(truck: TruckView, ctx: TextContext): string {
+  const cargo = truck.cargo > 0 ? `, ${plural(truck.cargo, 'crate')}` : '';
+  switch (truck.status) {
+    case 'idle':
+      return 'Idle at the warehouse';
+    case 'outbound': {
+      const dest = truck.targetUnitId === null ? 'the front' : ctx.unit(truck.targetUnitId);
+      const blocked = truck.route === null ? ' (no safe route, waiting)' : '';
+      return `To ${dest}${cargo}${blocked}`;
+    }
+    case 'returning':
+      return `Returning${cargo}`;
+    default:
+      return 'Unknown';
+  }
+}
+
+/** Short label of a unit's supply status (DESIGN.md 2.7: "a truck can reach it"). */
+export function supplyStatusText(unit: UnitView): string {
+  if (unit.servedBy !== null) {
+    return `${truckName(unit.servedBy)} on the way`;
+  }
+  return unit.reachable ? 'Trucks can reach it' : 'Cut off: no truck route';
+}
+
+/** Header label of the turn: "Plan", a turn number or "Over". */
+export function turnLabel(view: PlayerView): string {
+  if (view.phase === 'planning') return 'Plan';
+  if (view.phase === 'over') return 'Over';
+  return String(view.turn);
+}
+
+// ---------------------------------------------------------------------------
+// Game over
+// ---------------------------------------------------------------------------
+
+/** Title of the end screen. */
+export function outcomeTitle(outcome: Outcome | null): string {
+  return outcome === 'victory' ? 'Territory held' : 'Warehouse lost';
+}
+
+/** One-sentence summary of the end screen. */
+export function outcomeSummary(view: PlayerView): string {
+  const kills = plural(view.stats.kills, 'enemy', 'enemies');
+  return view.outcome === 'victory'
+    ? `All ${view.totalWaves} waves stopped. ${capitalize(kills)} destroyed.`
+    : `You held out until wave ${view.wave} of ${view.totalWaves}. ${capitalize(kills)} destroyed.`;
+}
+
+/** Labelled statistics for the end screen. */
+export function statLines(stats: Readonly<GameStats>): [string, string][] {
+  return [
+    ['Enemies destroyed', String(stats.kills)],
+    ['FPV strikes', `${stats.strikes} (${stats.duds} duds)`],
+    ['Drones delivered', String(stats.dronesDelivered)],
+    ['Units lost', String(stats.unitsLost)],
+    ['Trucks lost', String(stats.trucksLost)],
+    ['Supply wasted at the cap', String(stats.supplyWasted)],
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// How to play
+// ---------------------------------------------------------------------------
+
+/** One entry of the "How to play" list: a bold term and its explanation. */
+export interface HelpItem {
+  readonly term: string;
+  readonly text: string;
+}
+
+/** The "How to play" section, with numbers from the rules. */
+export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
+  const { fpv, recon, outpost } = rules.units;
+  const l = rules.logistics;
+  const e = rules.economy;
+  const enemies = Object.values(rules.enemies)
+    .map((d) => `${d.letter} ${inSentence(d.name)}: ${inSentence(d.description)}`)
+    .join(' ');
+  return [
+    {
+      term: 'Goal',
+      text: `Hold the warehouse for ${totalWaves} waves. It survives ${plural(e.warehouseHits, 'hit')}: every enemy that reaches it costs one.`,
+    },
+    {
+      term: 'Planning',
+      text: 'Pick a unit, then tap a highlighted hex to place it. Red edge hexes show where intel expects the next wave. Press Start wave when ready.',
+    },
+    {
+      term: 'Fog of war',
+      text: `You only see enemies under a flying UAV (blue circle) or within ${rules.sensors.groundRange} hexes of an outpost or the warehouse. Hatched hexes are unobserved. Forest hides enemies well. A "?" marks where an enemy was last seen.`,
+    },
+    {
+      term: 'FPV spot',
+      text: `Tap a spotted enemy, then Strike. Range ${fpv.range}, one launch per spot per turn, ${pct(fpv.hitChance)} hit (${pct(fpv.jammedHitChance)} when jammed). Each strike uses one drone.`,
+    },
+    {
+      term: 'Recon wing',
+      text: `Select it, press Launch UAV, then tap where the UAV should circle (within ${recon.uavRange} hexes). It flies ${recon.flightTurns} turns, then recharges ${recon.rechargeTurns}. Re-task it once per turn. If AA shoots it down, order a new UAV: a truck brings it.`,
+    },
+    {
+      term: 'Hidden outpost',
+      text: `Always spots adjacent enemies. Firing, it pins every adjacent enemy in place (an easy FPV target) but reveals itself. On Hold fire it stays hidden and watches. ${outpost.maxHp} HP, heals between waves.`,
+    },
+    {
+      term: 'Trucks',
+      text: `Drones reach the front only by truck. A truck carries ${plural(l.truckCapacity, 'crate')}; a crate is one drone and costs ${l.crateCost} supply when loaded (a new UAV takes ${recon.replacementCrates}). Idle trucks drive out on their own, one unit per trip: Priority units first, then the emptiest FPV spots. Buy more trucks (${l.truckCost} supply, up to ${l.maxFleet}) to supply several units at once or replace losses.`,
+    },
+    {
+      term: 'Convoy danger',
+      text: 'Trucks route around enemies you can see. A hidden enemy on the route ambushes the truck and its cargo is lost. Drone pips are green when a truck can reach the spot and orange when it is cut off. Hold convoy stops new dispatches; Recall turns a truck back.',
+    },
+    {
+      term: 'Losses',
+      text: 'FPV spots, recon wings and trucks on the road are destroyed by the first enemy that reaches them, and that enemy keeps going.',
+    },
+    {
+      term: 'Territory',
+      text: `Income is ${e.baseIncome} + 1 per village each turn; the warehouse stores at most ${e.supplyCap}. An enemy passing a village cuts its income for ${plural(e.raidTurns, 'turn')}. Clearing a wave gives +${e.waveBonus}.`,
+    },
+    {
+      term: 'Enemies adapt',
+      text: 'Where they lose units, later waves avoid going. Toggle Enemy memory to see it.',
+    },
+    { term: 'Enemy types', text: enemies },
+  ];
+}

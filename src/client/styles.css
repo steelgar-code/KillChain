@@ -1,0 +1,658 @@
+/*
+ * Kill Chain client styles. Colours come from CSS custom properties set from
+ * src/client/theme.ts (UI tokens). Phone-first: one column; from 900 px the
+ * map sits left with a 380 px side panel.
+ */
+:root {
+  color-scheme: dark;
+  --bg: #1d2218;
+  --bg-deep: #151a10;
+  --panel: #283020;
+  --panel-raised: #313a27;
+  --line: #3b4430;
+  --ink: #ecebe0;
+  --mute: #a7ab96;
+  --blue: #5b9cff;
+  --blue-ink: #0b1830;
+  --red: #e5533c;
+  --red-ink: #1d0904;
+  --gold: #ffd166;
+  --green: #8fd18a;
+  --orange: #e8a33c;
+  --head: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.5 Barlow,
+    system-ui,
+    sans-serif;
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--head);
+  line-height: 1.05;
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- header ---- */
+.top {
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--line);
+}
+
+.hd {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h1 {
+  font-size: 32px;
+  letter-spacing: 0.5px;
+}
+
+h1 i {
+  font-style: normal;
+  color: var(--blue);
+}
+
+.tag {
+  color: var(--mute);
+  font-size: 14px;
+  margin: 2px 0 0;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1 1 360px;
+  max-width: 520px;
+}
+
+.st {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.st > span {
+  display: block;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.st b {
+  font: 700 21px/1.15 var(--head);
+  display: block;
+}
+
+.st small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.st small.inc {
+  color: var(--green);
+}
+
+.st small.cap,
+.st b small.cap {
+  color: var(--mute);
+  display: inline;
+  font: 600 14px var(--head);
+}
+
+.st:last-child small.cap {
+  display: block;
+  font:
+    12px/1.2 Barlow,
+    sans-serif;
+}
+
+/* ---- pips ---- */
+.pips {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+.pip {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--green);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+.pip.warn {
+  background: var(--orange);
+}
+
+.pip.bad {
+  background: var(--red);
+}
+
+.pip.enemy {
+  background: #ffb3a6;
+}
+
+.pip.x {
+  background: #4a2a24;
+  opacity: 0.8;
+}
+
+/* ---- layout ---- */
+.game {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 8px 6px 20px;
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 600px) {
+  .game {
+    padding: 10px 12px 20px;
+  }
+}
+
+@media (min-width: 900px) {
+  .game {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+  }
+
+  .side {
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    position: sticky;
+    top: 10px;
+    padding-right: 2px;
+  }
+}
+
+.mapbox {
+  position: relative;
+  /* A dark map table with a faint survey grid around the field. */
+  background-color: #0e120a;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(74, 90, 48, 0.32), transparent 70%),
+    linear-gradient(rgba(220, 230, 200, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(220, 230, 200, 0.035) 1px, transparent 1px);
+  background-size:
+    auto,
+    28px 28px,
+    28px 28px;
+  background-position: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+  display: flex;
+  justify-content: center;
+  touch-action: manipulation;
+  scroll-margin-top: 8px;
+}
+
+.mapbox.aiming {
+  border-color: var(--gold);
+}
+
+canvas.map {
+  display: block;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.over {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: rgba(10, 12, 8, 0.8);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.over.show {
+  display: grid;
+}
+
+.overbox {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px;
+  max-width: 380px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.overbox h2 {
+  font-size: 40px;
+  margin-bottom: 4px;
+}
+
+.overbox .kv {
+  text-align: left;
+  margin: 10px 0;
+}
+
+.hint {
+  min-height: 0;
+  margin-top: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.hint:empty {
+  display: none;
+}
+
+.hint p {
+  margin: 0;
+  font-size: 15px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.hint .mode {
+  color: var(--gold);
+}
+
+.hint .notice {
+  display: block;
+  color: #ffb09f;
+  background: rgba(229, 83, 60, 0.12);
+  border-left: 3px solid var(--red);
+  padding: 6px 10px;
+  border-radius: 4px;
+}
+
+.hint .notice.good,
+.hint .notice.neutral {
+  color: var(--ink);
+  border-left-color: var(--gold);
+  background: rgba(255, 209, 102, 0.1);
+}
+
+/* ---- cards ---- */
+.side {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.card h2 {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+
+.card h3 {
+  font-size: 17px;
+  margin: 12px 0 4px;
+  color: var(--mute);
+  letter-spacing: 0.3px;
+}
+
+.card p {
+  margin: 4px 0;
+  font-size: 15px;
+}
+
+.mute {
+  color: var(--mute);
+}
+
+.small {
+  font-size: 13px;
+}
+
+.withbadge {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font: 700 16px var(--head);
+  transform: rotate(45deg);
+  border-radius: 3px;
+}
+
+.badge.hostile {
+  background: var(--red);
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px #3a0f08;
+}
+
+.badge > span {
+  transform: rotate(-45deg);
+}
+
+.status.good {
+  color: var(--green);
+}
+
+.status.warn {
+  color: var(--orange);
+}
+
+.status.bad {
+  color: #ff8c78;
+}
+
+/* ---- buttons ---- */
+.btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 2px 14px;
+  border-radius: 8px;
+  background: var(--line);
+  border: 0;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  line-height: 1.15;
+}
+
+.btn small {
+  display: block;
+  font-weight: 500;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+.btn:hover:not(.off) {
+  filter: brightness(1.15);
+}
+
+/* Disabled with a reason: still focusable, pressing it explains why. */
+.btn.off {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn.pri {
+  background: var(--blue);
+  color: var(--blue-ink);
+}
+
+.btn.red {
+  background: var(--red);
+  color: var(--red-ink);
+}
+
+.btn.pri small,
+.btn.red small {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.btn.on {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+  background: #4b5537;
+}
+
+.btn.sm {
+  font-size: 14px;
+  padding: 2px 10px;
+}
+
+.btn.big {
+  width: 100%;
+  font-size: 18px;
+  min-height: 52px;
+  margin-top: 10px;
+}
+
+.build {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.build .btn {
+  padding: 4px;
+  min-height: 52px;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.acts:empty {
+  display: none;
+}
+
+/* ---- key/value ---- */
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  font-size: 15px;
+  margin: 6px 0 0;
+}
+
+.kv dt {
+  color: var(--mute);
+}
+
+.kv dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* ---- logistics ---- */
+.fleet,
+.reqs {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.fleet li,
+.reqs li {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.rowbtn {
+  flex: 1;
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  text-align: left;
+  background: var(--panel-raised);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.rowbtn:hover {
+  border-color: var(--line);
+}
+
+.truck.sel .rowbtn {
+  border-color: var(--gold);
+}
+
+.truck.returning .rowbtn b::after {
+  content: ' ↩';
+  color: var(--mute);
+}
+
+.tagp {
+  color: var(--gold);
+  font-size: 13px;
+}
+
+.tagw {
+  color: var(--orange);
+  font-size: 13px;
+}
+
+/* ---- log ---- */
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  display: grid;
+  gap: 3px;
+}
+
+.log li {
+  padding-left: 8px;
+  border-left: 3px solid var(--line);
+}
+
+.log li.bad {
+  border-color: var(--red);
+}
+
+.log li.good {
+  border-color: var(--green);
+}
+
+.log li.turn {
+  border: 0;
+  padding: 4px 0 0;
+  color: var(--mute);
+  font: 600 13px var(--head);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.log .glyph {
+  display: inline-block;
+  width: 12px;
+  font-weight: 700;
+  color: var(--mute);
+}
+
+.log li.bad .glyph {
+  color: var(--red);
+}
+
+.log li.good .glyph {
+  color: var(--green);
+}
+
+/* ---- help and footer ---- */
+.help {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 12px 16px;
+}
+
+.help details {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.help summary {
+  font: 700 22px var(--head);
+  cursor: pointer;
+  min-height: 32px;
+}
+
+.help ul {
+  padding-left: 20px;
+  margin: 8px 0;
+}
+
+.help li {
+  margin: 5px 0;
+  max-width: 80ch;
+}
+
+.foot {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 12px 32px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.foot code {
+  font: 600 15px var(--head);
+  letter-spacing: 1px;
+  background: var(--panel);
+  padding: 2px 8px;
+  border-radius: 4px;
+  user-select: all;
+}

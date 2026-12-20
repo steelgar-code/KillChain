@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+/**
+ * The DOM panels (src/client/ui/) mounted in jsdom over a real controller:
+ * what each phase shows, buttons driven by the engine, notices, focus and the
+ * game-over overlay. The canvas is not drawn here (see the e2e smoke test).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GameController } from '../../src/client/controller.ts';
+import { attachInput } from '../../src/client/input.ts';
+import { MemoryStore } from '../../src/client/save.ts';
+import { mountUi, NOTICE_MS, type UiShell } from '../../src/client/ui/app.ts';
+import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
+
+let root: HTMLElement;
+
+beforeEach(() => {
+  root = document.createElement('div');
+  document.body.replaceChildren(root);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function mount(c: GameController): UiShell {
+  return mountUi(root, c);
+}
+
+function fresh(seed = 'ui-test'): GameController {
+  return new GameController({ store: new MemoryStore(), makeSeed: () => seed });
+}
+
+function fromScenario(spec: ScenarioSpec): GameController {
+  return new GameController({ initialState: scenario(spec), store: null });
+}
+
+/** The button whose label starts with `label`. */
+function buttonNamed(label: string | RegExp): HTMLButtonElement {
+  const all = [...root.querySelectorAll<HTMLButtonElement>('button')];
+  const found = all.find((b) => {
+    const name = b.querySelector('.lbl')?.textContent ?? b.textContent;
+    return typeof label === 'string' ? name.startsWith(label) : label.test(name);
+  });
+  if (!found) {
+    const names = all.map((b) => b.textContent).join(' | ');
+    throw new Error(`no button ${String(label)} in: ${names}`);
+  }
+  return found;
+}
+
+function text(selector: string): string {
+  return root.querySelector(selector)?.textContent ?? '';
+}
+
+describe('planning', () => {
+  it('shows status, intel, build buttons and the seed', () => {
+    const c = fresh();
+    mount(c);
+    expect(text('.stats')).toMatch(/Wave\s*1/);
+    expect(text('.stats')).toContain('30/30');
+    expect(text('[aria-label="Orders"]')).toContain('Wave 1 intel');
+    expect(text('[data-testid="seed"]')).toBe('ui-test');
+    for (const label of ['FPV spot', 'Recon wing', 'Outpost', 'Buy truck', 'Start wave 1']) {
+      expect(buttonNamed(label).getAttribute('aria-disabled')).toBeNull();
+    }
+    expect(text('.log')).toContain('New game. Seed ui-test.');
+    expect(text('.help')).toContain('How to play');
+  });
+
+  it('enters build mode with a hint and a Cancel button', () => {
+    const c = fresh();
+    const ui = mount(c);
+    buttonNamed('Outpost').click();
+    expect(c.mode).toEqual({ kind: 'build', unit: 'outpost' });
+    expect(buttonNamed('Outpost').getAttribute('aria-pressed')).toBe('true');
+    expect(text('.hint')).toContain('Tap a marked hex to place the Outpost (6 supply).');
+    expect(ui.mapbox.classList.contains('aiming')).toBe(true);
+    buttonNamed('Cancel').click();
+    expect(c.mode.kind).toBe('none');
+    expect(text('.hint')).toBe('');
+  });
+
+  it('explains disabled buttons when pressed', () => {
+    vi.useFakeTimers();
+    const c = fromScenario({ phase: 'planning', supply: 4 });
+    mount(c);
+    const recon = buttonNamed('Recon wing');
+    expect(recon.getAttribute('aria-disabled')).toBe('true');
+    expect(recon.title).toBe('Not enough supply (needs 10).');
+    // Everything is too expensive, so the card says why once.
+    expect(text('[aria-label="Orders"] .build + .mute')).toBe(
+      'Not enough supply: the cheapest unit costs 6. Income arrives each turn.',
+    );
+
+    recon.click();
+    expect(c.mode.kind).toBe('none');
+    expect(text('.hint .notice')).toContain('Not enough supply (needs 10).');
+    vi.advanceTimersByTime(NOTICE_MS + 10);
+    expect(text('.hint')).toBe('');
+  });
+
+  it('keeps keyboard focus across re-renders', () => {
+    const c = fresh();
+    mount(c);
+    buttonNamed('Enemy memory').focus();
+    buttonNamed('Enemy memory').click();
+    expect(c.showMemory).toBe(true);
+    const active = document.activeElement as HTMLElement | null;
+    expect(active?.dataset['key']).toBe('memory');
+    expect(active?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('asks before starting over', () => {
+    const c = fresh('first');
+    mount(c);
+    buttonNamed('New game').click();
+    expect(c.seed).toBe('first');
+    buttonNamed('Tap again to start over').click();
+    expect(text('[data-testid="seed"]')).toBe('first');
+  });
+});
+
+describe('wave', () => {
+  const spec: ScenarioSpec = {
+    units: [
+      { kind: 'fpv', at: [5, 9], stock: 2 },
+      { kind: 'recon', at: [5, 11] },
+      { kind: 'outpost', at: [5, 7] },
+    ],
+    enemies: [
+      { kind: 'armor', at: [5, 6], detected: true },
+      { kind: 'infantry', at: [1, 1] },
+    ],
+  };
+
+  it('shows the wave orders and logistics', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    expect(text('[aria-label="Orders"]')).toContain('Wave 1 · turn 1');
+    expect(text('[aria-label="Orders"]')).toContain('1 enemy spotted');
+    expect(buttonNamed('End turn').getAttribute('aria-disabled')).toBeNull();
+    expect(text('[aria-label="Logistics"]')).toContain('Idle at the warehouse');
+    expect(text('[aria-label="Logistics"]')).toMatch(/Hold convoy/);
+  });
+
+  it('strikes a selected enemy and logs the result', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    const enemy = c.view.enemies[0];
+    if (!enemy) throw new Error('no visible enemy');
+    c.tapHex(enemy.hex);
+    expect(text('[aria-label="Selection"]')).toContain('Armor');
+    const strike = buttonNamed(/^Strike/);
+    expect(strike.textContent).toContain('from FPV spot #1');
+    strike.click();
+    expect(text('.log')).toMatch(/FPV (hit|strike)/);
+    // The spot already launched this turn: no strike button, a reason instead.
+    if (c.view.enemies.some((e) => e.id === enemy.id)) {
+      expect(text('[aria-label="Selection"]')).toContain('already launched this turn');
+    }
+  });
+
+  it('describes every kind of unit, a truck, the warehouse and a hex', () => {
+    const c = fromScenario({
+      ...spec,
+      trucks: [{ at: [5, 10], target: [5, 9], cargo: 2 }, {}],
+    });
+    mount(c);
+    const sel = (): string => text('[aria-label="Selection"]');
+    c.select({ kind: 'unit', id: 1 });
+    expect(sel()).toContain('FPV spot #1');
+    expect(sel()).toMatch(/Drones/);
+    c.select({ kind: 'unit', id: 2 });
+    expect(sel()).toContain('Ready to launch');
+    buttonNamed('Launch UAV').click();
+    expect(c.mode).toMatchObject({ kind: 'aim', unitId: 2 });
+    expect(text('.hint')).toContain('send the UAV of Recon wing #2');
+    c.escape();
+    c.select({ kind: 'unit', id: 3 });
+    expect(sel()).toContain('Hidden outpost #3');
+    expect(buttonNamed('Hold fire').getAttribute('aria-pressed')).toBe('false');
+    c.select({ kind: 'truck', id: 4 });
+    expect(sel()).toContain('To FPV spot #1, 2 crates');
+    expect(buttonNamed('Recall').getAttribute('aria-disabled')).toBeNull();
+    c.select({ kind: 'warehouse' });
+    expect(sel()).toContain('Warehouse');
+    c.select({ kind: 'hex', hex: 3 * c.view.width + 2 });
+    expect(sel()).toMatch(/Open field|Forest|Ruins|River|Ford|Village/);
+  });
+});
+
+describe('game over', () => {
+  it('shows the result with a New game button', () => {
+    const state = scenario({ phase: 'wave' });
+    state.phase = 'over';
+    state.outcome = 'defeat';
+    const c = new GameController({ initialState: state, store: null, makeSeed: () => 'again' });
+    const ui = mount(c);
+    const dialog = root.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Warehouse lost');
+    expect(dialog?.textContent).toContain('Enemies destroyed');
+    expect(ui.mapbox.querySelector('.over')?.classList.contains('show')).toBe(true);
+    const again = dialog?.querySelector('button');
+    again?.click();
+    expect(c.seed).toBe('again');
+    expect(c.view.phase).toBe('planning');
+    expect(ui.mapbox.querySelector('.over')?.classList.contains('show')).toBe(false);
+  });
+});
+
+describe('map input', () => {
+  it('turns clicks into hex taps and Escape into cancel', () => {
+    const canvas = document.createElement('canvas');
+    root.append(canvas);
+    const tap = vi.fn();
+    const hover = vi.fn();
+    const escape = vi.fn();
+    const locator = { hexAtClient: (x: number, y: number) => (x < 0 ? null : x + y) };
+    const detach = attachInput(canvas, locator, { tap, hover, escape });
+
+    canvas.dispatchEvent(new MouseEvent('click', { clientX: 10, clientY: 5, bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent('click', { clientX: -1, clientY: 5, bubbles: true }));
+    expect(tap.mock.calls).toEqual([[15]]);
+
+    canvas.dispatchEvent(new Event('pointerleave'));
+    expect(hover).toHaveBeenCalledWith(null);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(escape).toHaveBeenCalledTimes(1);
+
+    detach();
+    canvas.dispatchEvent(new MouseEvent('click', { clientX: 1, clientY: 1 }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(tap).toHaveBeenCalledTimes(1);
+    expect(escape).toHaveBeenCalledTimes(1);
+  });
+});

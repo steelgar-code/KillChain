@@ -1,0 +1,427 @@
+/**
+ * The client's game controller (src/client/controller.ts): modes, selection,
+ * dispatching through the engine, notices from reject reasons and the
+ * autosave round trip. Runs without a DOM.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { newGame, view, type GameEvent } from '../../src/core/index.ts';
+import { GameController, sameSelection } from '../../src/client/controller.ts';
+import { MemoryStore, SAVE_KEY, SaveSlot } from '../../src/client/save.ts';
+import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
+
+/** Hex index of (col, row) on the controller's map. */
+function at(c: GameController, col: number, row: number): number {
+  return row * c.view.width + col;
+}
+
+/** A controller over a hand-made scenario (no saving unless a store is given). */
+function controllerFor(spec: ScenarioSpec, store: MemoryStore | null = null): GameController {
+  return new GameController({ initialState: scenario(spec), store });
+}
+
+/** A planning-phase controller over a real generated game. */
+function freshGame(store = new MemoryStore()): { c: GameController; store: MemoryStore } {
+  const c = new GameController({ store, makeSeed: () => 'unit-test-seed' });
+  return { c, store };
+}
+
+/** The first hex where the engine allows placing a unit of this kind. */
+function firstTarget(c: GameController): number {
+  const hex = [...c.targets()][0];
+  if (hex === undefined) throw new Error('no target hex');
+  return hex;
+}
+
+describe('starting', () => {
+  it('starts a new game with a fresh seed and saves it', () => {
+    const { c, store } = freshGame();
+    expect(c.seed).toBe('unit-test-seed');
+    expect(c.view.phase).toBe('planning');
+    expect(c.log[0]?.text).toBe('New game. Seed unit-test-seed.');
+    expect(store.getItem(SAVE_KEY)).not.toBeNull();
+  });
+
+  it('uses the seed from the URL when there is no save', () => {
+    const c = new GameController({ store: new MemoryStore(), seed: 'from-url' });
+    expect(c.seed).toBe('from-url');
+  });
+
+  it('works without storage', () => {
+    const c = new GameController({ store: null, makeSeed: () => 'no-store' });
+    c.beginBuild('outpost');
+    expect(c.dispatch({ type: 'place', unit: 'outpost', hex: firstTarget(c) })).toBe(true);
+  });
+
+  it('resumes the autosave after every action', () => {
+    const { c, store } = freshGame();
+    c.beginBuild('outpost');
+    c.tapHex(firstTarget(c));
+    c.toggleMemory();
+    c.dispatch({ type: 'startWave' });
+    c.dispatch({ type: 'endTurn' });
+
+    const resumed = new GameController({ store, makeSeed: () => 'other' });
+    expect(resumed.view).toEqual(c.view);
+    expect(resumed.seed).toBe('unit-test-seed');
+    expect(resumed.showMemory).toBe(true);
+    expect(resumed.log.map((l) => l.text)).toEqual([...c.log.map((l) => l.text), 'Game resumed.']);
+    // The resumed game continues identically.
+    c.dispatch({ type: 'endTurn' });
+    resumed.dispatch({ type: 'endTurn' });
+    expect(resumed.view).toEqual(c.view);
+  });
+
+  it('resumes when the URL names the saved seed, else starts that seed', () => {
+    const { c, store } = freshGame();
+    c.dispatch({ type: 'startWave' });
+    expect(new GameController({ store, seed: 'unit-test-seed' }).view.phase).toBe('wave');
+
+    const other = new GameController({ store, seed: 'another-seed' });
+    expect(other.seed).toBe('another-seed');
+    expect(other.view.phase).toBe('planning');
+    // ...and that new game replaced the save.
+    expect(new GameController({ store }).seed).toBe('another-seed');
+  });
+
+  it.each([
+    ['not JSON', '{oops'],
+    ['an old envelope', JSON.stringify({ format: 0, game: '{}' })],
+    ['a broken game', JSON.stringify({ format: 1, game: '{"version":1}' })],
+    ['a number', '42'],
+  ])('starts a new game when the save is %s', (_name, text) => {
+    const store = new MemoryStore();
+    store.setItem(SAVE_KEY, text);
+    const c = new GameController({ store, makeSeed: () => 'recovered' });
+    expect(c.seed).toBe('recovered');
+    expect(c.log[0]).toMatchObject({ text: 'The saved game could not be loaded.', tone: 'bad' });
+    expect(new SaveSlot(store).load().kind).toBe('ok');
+  });
+});
+
+describe('build mode', () => {
+  it('highlights legal hexes and places on tap', () => {
+    const { c } = freshGame();
+    const supply = c.view.supply;
+    c.beginBuild('fpv');
+    expect(c.mode).toEqual({ kind: 'build', unit: 'fpv' });
+    const targets = c.targets();
+    const legal = c.legalActions().filter((a) => a.type === 'place' && a.unit === 'fpv');
+    expect(targets.size).toBe(legal.length);
+    expect(targets.size).toBeGreaterThan(0);
+
+    const hex = firstTarget(c);
+    c.tapHex(hex);
+    const unit = c.view.units.find((u) => u.hex === hex);
+    expect(unit?.kind).toBe('fpv');
+    expect(c.mode.kind).toBe('none');
+    expect(c.selection).toEqual({ kind: 'unit', id: unit?.id });
+    expect(c.view.supply).toBe(supply - c.view.rules.units.fpv.cost);
+    expect(c.log.at(-1)?.text).toBe('FPV spot placed (−8 supply).');
+  });
+
+  it('explains an illegal tap and stays in build mode', () => {
+    const { c } = freshGame();
+    c.beginBuild('outpost');
+    const listener = vi.fn();
+    c.onChange(listener);
+    c.tapHex(at(c, 5, 0)); // row 0 is never buildable
+    expect(c.mode.kind).toBe('build');
+    expect(c.notice?.text).toBe('You can’t build there. Use a highlighted hex.');
+    expect(listener).toHaveBeenCalled();
+  });
+
+  it('toggles off with the same button, Escape or Cancel', () => {
+    const { c } = freshGame();
+    c.beginBuild('recon');
+    c.beginBuild('recon');
+    expect(c.mode.kind).toBe('none');
+    c.beginBuild('recon');
+    c.beginBuild('fpv');
+    expect(c.mode).toEqual({ kind: 'build', unit: 'fpv' });
+    c.escape();
+    expect(c.mode.kind).toBe('none');
+    expect(c.cancelMode()).toBe(false);
+  });
+
+  it('says why a unit cannot be built', () => {
+    const poor = controllerFor({ phase: 'planning', supply: 5 });
+    poor.beginBuild('recon');
+    expect(poor.mode.kind).toBe('none');
+    expect(poor.notice?.text).toBe('Not enough supply (needs 10).');
+
+    const inWave = controllerFor({ phase: 'wave' });
+    inWave.beginBuild('outpost');
+    expect(inWave.notice?.text).toBe('Only possible while planning between waves.');
+  });
+
+  it('leaves build mode when the wave starts', () => {
+    const { c } = freshGame();
+    c.beginBuild('outpost');
+    c.dispatch({ type: 'startWave' });
+    expect(c.mode.kind).toBe('none');
+  });
+});
+
+describe('selection', () => {
+  const stacked: ScenarioSpec = {
+    units: [{ kind: 'outpost', at: [5, 7] }],
+    enemies: [
+      { kind: 'infantry', at: [5, 6], detected: true },
+      { kind: 'raider', at: [5, 6], detected: true },
+      { kind: 'infantry', at: [2, 3] },
+    ],
+  };
+
+  it('cycles through everything on a stacked hex', () => {
+    const c = controllerFor(stacked);
+    const ids = c.view.enemies.filter((e) => e.hex === at(c, 5, 6)).map((e) => e.id);
+    expect(ids).toHaveLength(2);
+    c.tapHex(at(c, 5, 6));
+    expect(c.selection).toEqual({ kind: 'enemy', id: ids[0] });
+    c.tapHex(at(c, 5, 6));
+    expect(c.selection).toEqual({ kind: 'enemy', id: ids[1] });
+    c.tapHex(at(c, 5, 6));
+    expect(c.selection).toEqual({ kind: 'enemy', id: ids[0] });
+  });
+
+  it('selects units, the warehouse and empty hexes', () => {
+    const c = controllerFor(stacked);
+    c.tapHex(at(c, 5, 7));
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+    c.tapHex(c.view.warehouse);
+    expect(c.selection).toEqual({ kind: 'warehouse' });
+    // A hidden enemy is never selectable: the hex looks empty.
+    c.tapHex(at(c, 2, 3));
+    expect(c.selection).toEqual({ kind: 'hex', hex: at(c, 2, 3) });
+    c.escape();
+    expect(c.selection).toBeNull();
+  });
+
+  it('selects a truck on the road', () => {
+    const c = controllerFor({
+      units: [{ kind: 'fpv', at: [5, 9] }],
+      trucks: [{ at: [5, 11], target: [5, 9], cargo: 2 }],
+    });
+    const truck = c.view.trucks[0];
+    c.tapHex(at(c, 5, 11));
+    expect(c.selection).toEqual({ kind: 'truck', id: truck?.id });
+  });
+
+  it('drops the selection when its unit is gone', () => {
+    const c = controllerFor({ phase: 'planning', units: [{ kind: 'outpost', at: [5, 7] }] });
+    c.select({ kind: 'unit', id: 1 });
+    expect(c.dispatch({ type: 'remove', unitId: 1 })).toBe(true);
+    expect(c.selection).toBeNull();
+  });
+
+  it('compares selections', () => {
+    expect(sameSelection({ kind: 'unit', id: 1 }, { kind: 'unit', id: 1 })).toBe(true);
+    expect(sameSelection({ kind: 'unit', id: 1 }, { kind: 'enemy', id: 1 })).toBe(false);
+    expect(sameSelection({ kind: 'hex', hex: 3 }, { kind: 'hex', hex: 4 })).toBe(false);
+    expect(sameSelection({ kind: 'warehouse' }, { kind: 'warehouse' })).toBe(true);
+    expect(sameSelection(null, null)).toBe(true);
+    expect(sameSelection(null, { kind: 'warehouse' })).toBe(false);
+  });
+});
+
+describe('UAV aiming', () => {
+  const spec: ScenarioSpec = {
+    units: [
+      { kind: 'recon', at: [5, 11] },
+      { kind: 'fpv', at: [4, 11] },
+    ],
+    // A distant enemy keeps the wave going.
+    enemies: [{ kind: 'infantry', at: [0, 1] }],
+  };
+
+  it('launches where the player taps, then re-tasks next turn', () => {
+    const c = controllerFor(spec);
+    c.beginAim(1);
+    expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'launchUav' });
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+    const legal = c.legalActions().filter((a) => a.type === 'launchUav');
+    expect(c.targets().size).toBe(legal.length);
+
+    c.tapHex(at(c, 5, 6));
+    expect(c.mode.kind).toBe('none');
+    const wing = c.view.units[0];
+    expect(wing?.kind === 'recon' && wing.uav.status).toBe('flying');
+
+    c.beginAim(1);
+    expect(c.mode.kind).toBe('none');
+    expect(c.notice?.text).toBe('The UAV was already tasked this turn.');
+
+    c.dispatch({ type: 'endTurn' });
+    c.beginAim(1);
+    expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'retaskUav' });
+  });
+
+  it('explains taps out of range and keeps aiming', () => {
+    const c = controllerFor(spec);
+    c.beginAim(1);
+    c.tapHex(at(c, 5, 0));
+    expect(c.mode.kind).toBe('aim');
+    expect(c.notice?.text).toBe('Too far: the UAV must circle within 6 hexes of its wing.');
+  });
+
+  it('refuses units without a UAV', () => {
+    const c = controllerFor(spec);
+    c.beginAim(2);
+    expect(c.notice?.text).toBe('That unit cannot do this.');
+    c.beginAim(99);
+    expect(c.notice?.text).toBe('That unit no longer exists.');
+  });
+});
+
+describe('strikes and dispatch', () => {
+  it('strikes from the nearest FPV spot', () => {
+    const c = controllerFor({
+      units: [
+        { kind: 'fpv', at: [5, 12] },
+        { kind: 'fpv', at: [5, 9] },
+      ],
+      enemies: [{ kind: 'armor', at: [5, 6], detected: true }],
+    });
+    const enemy = c.view.enemies[0];
+    if (!enemy) throw new Error('enemy not visible');
+    expect(enemy.strikers).toEqual([2]);
+    const events: GameEvent[][] = [];
+    c.onEvents((evs) => events.push([...evs]));
+
+    expect(c.strike(enemy.id)).toBe(true);
+    expect(events[0]?.[0]).toMatchObject({ type: 'strike', unitId: 2, enemyId: enemy.id });
+    expect(c.log.at(-1)?.text).toMatch(/^FPV (hit|strike)/);
+
+    // The spot already launched this turn and the other is out of range.
+    expect(c.strike(enemy.id)).toBe(false);
+    expect(c.notice?.text).toBe(
+      'No FPV spot can strike now: 1 spot out of range, 1 spot already launched this turn.',
+    );
+    expect(c.strikeReasons(enemy.id)).toEqual(['outOfRange', 'alreadyLaunched']);
+  });
+
+  it('explains strikes on enemies out of sight', () => {
+    const c = controllerFor({ units: [{ kind: 'fpv', at: [5, 9] }] });
+    expect(c.strike(77)).toBe(false);
+    expect(c.notice?.text).toBe('That enemy is not in sight.');
+  });
+
+  it('reports rejected actions as notices without changing the game', () => {
+    const { c, store } = freshGame();
+    const saved = store.getItem(SAVE_KEY);
+    const before = c.view;
+    const events = vi.fn();
+    c.onEvents(events);
+    expect(c.dispatch({ type: 'endTurn' })).toBe(false);
+    expect(c.notice).toMatchObject({ text: 'Only possible during a wave.', tone: 'bad' });
+    expect(c.view).toBe(before);
+    expect(events).not.toHaveBeenCalled();
+    expect(store.getItem(SAVE_KEY)).toBe(saved);
+    expect(c.reasonText({ type: 'endTurn' })).toBe('Only possible during a wave.');
+    expect(c.reasonText({ type: 'startWave' })).toBeNull();
+  });
+
+  it('passes only visible events and both views to listeners', () => {
+    const { c } = freshGame();
+    c.dispatch({ type: 'startWave' });
+    const calls: { events: readonly GameEvent[]; turnBefore: number; turnAfter: number }[] = [];
+    c.onEvents((events, before, after) => {
+      calls.push({ events, turnBefore: before.turn, turnAfter: after.turn });
+    });
+    c.dispatch({ type: 'endTurn' });
+    expect(calls).toHaveLength(1);
+    const { events, turnBefore, turnAfter } = calls[0] ?? {
+      events: [],
+      turnBefore: 0,
+      turnAfter: 0,
+    };
+    expect(turnAfter).toBe(turnBefore + 1);
+    const visibleIds = new Set(c.view.enemies.map((e) => e.id));
+    for (const e of events) {
+      if (e.type === 'enemyMoved' || e.type === 'enemySpawned') {
+        expect(visibleIds.has(e.enemyId)).toBe(true);
+      }
+    }
+  });
+
+  it('caches legal actions per state', () => {
+    const { c } = freshGame();
+    const first = c.legalActions();
+    expect(c.legalActions()).toBe(first);
+    c.dispatch({ type: 'startWave' });
+    expect(c.legalActions()).not.toBe(first);
+  });
+
+  it('unsubscribes listeners', () => {
+    const { c } = freshGame();
+    const fn = vi.fn();
+    const off = c.onChange(fn);
+    off();
+    c.toggleMemory();
+    expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('new game and log', () => {
+  it('starts over with a fresh seed and clears the UI state', () => {
+    const seeds = ['first', 'second'];
+    const store = new MemoryStore();
+    const c = new GameController({ store, makeSeed: () => seeds.shift() ?? 'later' });
+    c.beginBuild('outpost');
+    c.tapHex(firstTarget(c));
+    const events = vi.fn();
+    c.onEvents(events);
+
+    c.newGame();
+    expect(c.seed).toBe('second');
+    expect(c.view.units).toHaveLength(0);
+    expect(c.selection).toBeNull();
+    expect(c.mode.kind).toBe('none');
+    expect(c.log.map((l) => l.text)[0]).toBe('New game. Seed second.');
+    expect(events).toHaveBeenCalledWith([], expect.anything(), c.view);
+    expect(new GameController({ store }).seed).toBe('second');
+
+    c.newGame('chosen');
+    expect(c.seed).toBe('chosen');
+  });
+
+  it('keeps the log bounded with increasing ids', () => {
+    const c = new GameController({ store: null, makeSeed: () => 'log', maxLog: 5 });
+    c.dispatch({ type: 'startWave' });
+    for (let i = 0; i < 6 && c.view.phase === 'wave'; i++) c.dispatch({ type: 'endTurn' });
+    expect(c.log.length).toBeLessThanOrEqual(5);
+    const ids = c.log.map((l) => l.id);
+    expect([...ids].sort((a, b) => a - b)).toEqual(ids);
+  });
+
+  it('explains things on request', () => {
+    const { c } = freshGame();
+    const fn = vi.fn();
+    c.onChange(fn);
+    c.explain('Not enough supply.');
+    expect(c.notice).toMatchObject({ text: 'Not enough supply.', tone: 'neutral' });
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears only the current notice', () => {
+    const { c } = freshGame();
+    c.dispatch({ type: 'endTurn' });
+    const first = c.notice?.id;
+    c.dispatch({ type: 'endTurn' });
+    const second = c.notice?.id;
+    expect(first).toBeDefined();
+    expect(second).not.toBe(first);
+    c.clearNotice(first ?? -1);
+    expect(c.notice?.id).toBe(second);
+    c.clearNotice(second ?? -1);
+    expect(c.notice).toBeNull();
+  });
+
+  it('never exposes the game state', () => {
+    const { c } = freshGame();
+    const keys = Object.keys(c);
+    expect(keys).toEqual([]);
+    expect(JSON.stringify(c.view)).not.toContain('"queue"');
+    expect(c.view).toEqual(view(newGame('unit-test-seed')));
+  });
+});

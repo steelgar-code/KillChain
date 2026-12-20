@@ -22,9 +22,26 @@ const IMPURE_GLOBALS = [
   message: 'src/core and src/data must stay pure and deterministic (docs/DESIGN.md section 4).',
 }));
 
+/** Client imports that bypass the engine's public API. */
+const CLIENT_DEEP_IMPORTS = [
+  {
+    group: ['**/core/*', '!**/core/index.ts', '**/data/*', '**/data'],
+    message: 'The client imports the engine only from src/core/index.ts.',
+  },
+];
+
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'docs/prototype/**', '.claude/**'],
+    ignores: [
+      'dist/**',
+      'coverage/**',
+      'node_modules/**',
+      'docs/prototype/**',
+      'playwright-report/**',
+      'test-results/**',
+      'e2e/artifacts/**',
+      '.claude/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
@@ -102,6 +119,51 @@ export default tseslint.config(
                 'QueuedEnemy',
               ],
               message: 'Bots must not touch the game state, the engine or the hidden rules data.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The client talks to the engine only through its public API
+    // (docs/ARCHITECTURE.md, "Client"), never through internal modules or data.
+    files: ['src/client/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: CLIENT_DEEP_IMPORTS }],
+    },
+  },
+  {
+    // Only the controller (and the save slot it uses) may hold a GameState or
+    // run engine functions on it; everything else sees the player's view.
+    files: ['src/client/**/*.ts'],
+    ignores: ['src/client/controller.ts', 'src/client/save.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...CLIENT_DEEP_IMPORTS,
+            {
+              group: ['**/core/index.ts'],
+              importNames: [
+                'GameState',
+                'Enemy',
+                'QueuedEnemy',
+                'apply',
+                'checkAction',
+                'legalActions',
+                'newGame',
+                'serialize',
+                'deserialize',
+                'view',
+                'visibleEvents',
+                'replay',
+                'stateHash',
+                'rulesFor',
+              ],
+              message:
+                'Only src/client/controller.ts holds the GameState; UI code reads controller.view (hidden-information boundary).',
             },
           ],
         },

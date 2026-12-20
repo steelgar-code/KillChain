@@ -1,0 +1,426 @@
+/**
+ * The map renderer: owns the canvas, fits the hex grid to its container
+ * (ResizeObserver), respects `devicePixelRatio`, caches the static terrain
+ * layer offscreen and draws the dynamic layers every frame they change.
+ *
+ * Layer order (bottom to top): terrain (cached) -> raided villages -> spawn
+ * sectors / intel -> enemy memory -> fog of war -> build / aim targets ->
+ * ranges and threat rings -> UAV loiter areas -> truck routes -> strike
+ * lines -> warehouse -> units -> trucks -> last-seen markers -> enemies ->
+ * orbiting UAVs -> selection and hover -> effects.
+ *
+ * The renderer reads a {@link RenderFrame} (the player's view plus UI state)
+ * through a callback; it never sees the engine state. It redraws only when
+ * marked dirty, while effects run, or while a UAV is orbiting (unless reduced
+ * motion is on).
+ *
+ * @module
+ */
+import type { HexIndex, PlayerView } from '../../core/index.ts';
+import type { Selection, UiMode } from '../controller.ts';
+import { enemyKey, truckKey, type EffectQueue } from '../effects.ts';
+import { enemyLetter } from '../text.ts';
+import { MAP } from '../theme.ts';
+import type { Ctx2D } from './draw.ts';
+import { drawEffects } from './fx.ts';
+import {
+  alongPath,
+  fitLayout,
+  hexCenter,
+  pixelToHex,
+  type HexLayout,
+  type Point,
+} from './layout.ts';
+import {
+  drawFog,
+  drawHexOutline,
+  drawMemory,
+  drawRaids,
+  drawRange,
+  drawRoutes,
+  drawSectors,
+  drawStrikeLines,
+  drawTargets,
+  drawThreats,
+  drawUavAreas,
+  drawUavs,
+  makeHatchPattern,
+} from './overlays.ts';
+import { drawEnemy, drawLastSeen, drawTruck, drawUnit, drawWarehouse } from './symbols.ts';
+import { drawTerrain } from './terrain.ts';
+
+/** Everything the renderer draws in one frame. */
+export interface RenderFrame {
+  readonly view: PlayerView;
+  readonly mode: UiMode;
+  readonly selection: Selection | null;
+  readonly showMemory: boolean;
+  /** Hexes a tap would act on in the current mode. */
+  readonly targets: ReadonlySet<HexIndex>;
+  /** Hex under the mouse, or `null`. */
+  readonly hover: HexIndex | null;
+}
+
+/** Options of {@link MapRenderer}. */
+export interface RendererOptions {
+  readonly canvas: HTMLCanvasElement;
+  /** Element whose width the map fills (observed for resizes). */
+  readonly container: HTMLElement;
+  readonly frame: () => RenderFrame;
+  readonly effects: EffectQueue;
+  readonly reducedMotion: () => boolean;
+  /** Largest map height in CSS px for the current viewport. */
+  readonly maxHeight: () => number;
+  /** Clock (default `performance.now`). */
+  readonly now?: () => number;
+}
+
+type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
+
+/** Draws the map; see the module comment. */
+export class MapRenderer {
+  readonly #o: RendererOptions;
+  readonly #ctx: CanvasRenderingContext2D | null;
+  #layout: HexLayout | null = null;
+  #dpr = 1;
+  #terrain: AnyCanvas | null = null;
+  #terrainKey = '';
+  #hatch: CanvasPattern | null = null;
+  #dirty = true;
+  #raf = 0;
+  #observer: ResizeObserver | null = null;
+
+  constructor(options: RendererOptions) {
+    this.#o = options;
+    this.#ctx = options.canvas.getContext('2d');
+  }
+
+  /** Current layout (CSS px), or `null` before the first resize. */
+  get layout(): HexLayout | null {
+    return this.#layout;
+  }
+
+  /** Starts observing the container and the animation loop. */
+  start(): void {
+    if (typeof ResizeObserver !== 'undefined') {
+      this.#observer = new ResizeObserver(() => {
+        this.resize();
+      });
+      this.#observer.observe(this.#o.container);
+    }
+    this.resize();
+    const loop = (): void => {
+      this.#raf = requestAnimationFrame(loop);
+      this.#tick();
+    };
+    this.#raf = requestAnimationFrame(loop);
+  }
+
+  /** Stops the loop and the observer. */
+  stop(): void {
+    cancelAnimationFrame(this.#raf);
+    this.#observer?.disconnect();
+  }
+
+  /** Requests a redraw on the next frame. */
+  invalidate(): void {
+    this.#dirty = true;
+  }
+
+  /** Re-fits the map to its container and viewport. */
+  resize(): void {
+    const v = this.#o.frame().view;
+    const style = getComputedStyle(this.#o.container);
+    const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const availW = Math.max(120, this.#o.container.clientWidth - (padX || 0));
+    const layout = fitLayout(v.width, v.height, availW, this.#o.maxHeight(), { pad: 8 });
+    const dpr = Math.max(1, Math.min(3, globalThis.devicePixelRatio || 1));
+    const canvas = this.#o.canvas;
+    const w = Math.round(layout.width * dpr);
+    const h = Math.round(layout.height * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    canvas.style.width = `${layout.width}px`;
+    canvas.style.height = `${layout.height}px`;
+    if (dpr !== this.#dpr && this.#ctx) {
+      this.#hatch = null;
+    }
+    this.#layout = layout;
+    this.#dpr = dpr;
+    this.#dirty = true;
+  }
+
+  /** The hex under a client (viewport) point, or `null`. */
+  hexAtClient(clientX: number, clientY: number): HexIndex | null {
+    const layout = this.#layout;
+    if (!layout) return null;
+    const r = this.#o.canvas.getBoundingClientRect();
+    const sx = r.width > 0 ? layout.width / r.width : 1;
+    const sy = r.height > 0 ? layout.height / r.height : 1;
+    return pixelToHex(layout, (clientX - r.left) * sx, (clientY - r.top) * sy);
+  }
+
+  /** Client (viewport) coordinates of a hex centre (used by tests and scrolling). */
+  clientPointOf(hex: HexIndex): Point | null {
+    const layout = this.#layout;
+    if (!layout) return null;
+    const r = this.#o.canvas.getBoundingClientRect();
+    const c = hexCenter(layout, hex);
+    return {
+      x: r.left + (c.x * r.width) / layout.width,
+      y: r.top + (c.y * r.height) / layout.height,
+    };
+  }
+
+  #tick(): void {
+    const now = (this.#o.now ?? (() => performance.now()))();
+    const frame = this.#o.frame();
+    const animating =
+      this.#o.effects.busy(now) ||
+      (!this.#o.reducedMotion() &&
+        frame.view.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying'));
+    if (!this.#dirty && !animating) return;
+    this.#dirty = false;
+    this.draw(frame, now);
+  }
+
+  /** Draws one frame. */
+  draw(frame: RenderFrame, now: number): void {
+    const ctx = this.#ctx;
+    const layout = this.#layout;
+    if (!ctx || !layout) return;
+    const v = frame.view;
+    if (v.width !== layout.cols || v.height !== layout.rows) {
+      this.resize();
+      return;
+    }
+    const dpr = this.#dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, layout.width, layout.height);
+    ctx.drawImage(this.#terrainLayer(v, layout, dpr), 0, 0, layout.width, layout.height);
+    this.#hatch ??= makeHatchPattern(ctx, dpr);
+
+    const reduced = this.#o.reducedMotion();
+    const effects = this.#o.effects;
+    const s = layout.size;
+    const sel = frame.selection;
+
+    drawRaids(ctx, layout, v);
+    drawSectors(ctx, layout, v);
+    if (frame.showMemory) drawMemory(ctx, layout, v);
+    drawFog(ctx, layout, v, this.#hatch);
+    if (frame.mode.kind !== 'none') drawTargets(ctx, layout, frame.targets, frame.mode.kind);
+
+    // Range of the selected unit.
+    const selUnit = sel?.kind === 'unit' ? v.units.find((u) => u.id === sel.id) : undefined;
+    if (selUnit && frame.mode.kind === 'none') {
+      const r = v.rules;
+      switch (selUnit.kind) {
+        case 'fpv':
+          drawRange(
+            ctx,
+            layout,
+            selUnit.hex,
+            r.units.fpv.range,
+            MAP.range,
+            'rgba(91, 156, 255, 0.07)',
+          );
+          break;
+        case 'recon':
+          drawRange(
+            ctx,
+            layout,
+            selUnit.hex,
+            r.units.recon.uavRange,
+            'rgba(140, 185, 255, 0.6)',
+            null,
+            true,
+          );
+          break;
+        case 'outpost':
+          drawRange(
+            ctx,
+            layout,
+            selUnit.hex,
+            r.sensors.groundRange,
+            'rgba(160, 220, 150, 0.8)',
+            null,
+            true,
+          );
+          break;
+        default:
+          break;
+      }
+    }
+    drawThreats(ctx, layout, v);
+    drawUavAreas(ctx, layout, v);
+
+    // Entity positions (tweens and stacking).
+    const truckPos = this.#truckPositions(v, layout, now);
+    const enemyPos = this.#enemyPositions(v, layout, now);
+    drawRoutes(ctx, layout, v.trucks, new Map([...truckPos].map(([id, t]) => [id, t.p])));
+    if (sel?.kind === 'enemy') {
+      const p = enemyPos.get(sel.id);
+      if (p) drawStrikeLines(ctx, layout, v, sel.id, p);
+    }
+
+    drawWarehouse(
+      ctx,
+      hexCenter(layout, v.warehouse),
+      s,
+      v.warehouseHits,
+      v.warehouseMaxHits,
+      v.fleet.idle,
+    );
+    const pc = {
+      size: s,
+      phase: v.phase,
+      fpvMax: v.rules.units.fpv.maxStock,
+      fpvLaunches: v.rules.units.fpv.launchesPerTurn,
+      outpostMaxHp: v.rules.units.outpost.maxHp,
+    };
+    for (const u of v.units) {
+      drawUnit(ctx, u, hexCenter(layout, u.hex), pc);
+    }
+    const capacity = v.rules.logistics.truckCapacity;
+    for (const t of v.trucks) {
+      const pos = truckPos.get(t.id);
+      if (pos) drawTruck(ctx, t, pos.p, s, pos.angle, capacity);
+    }
+    for (const m of v.lastSeen) {
+      drawLastSeen(ctx, m, hexCenter(layout, m.hex), s, enemyLetter(m.enemyKind, v.rules));
+    }
+    for (const e of v.enemies) {
+      const p = enemyPos.get(e.id);
+      if (!p) continue;
+      drawEnemy(ctx, e, p, {
+        size: s,
+        letter: enemyLetter(e.kind, v.rules),
+        selected: sel?.kind === 'enemy' && sel.id === e.id,
+        strikable: v.phase === 'wave' && e.strikers.length > 0,
+      });
+    }
+    drawUavs(ctx, layout, v, now, reduced);
+
+    // Selection and hover.
+    if (frame.hover !== null && frame.mode.kind === 'none') {
+      drawHexOutline(ctx, layout, frame.hover, MAP.hover, Math.max(1.5, s * 0.07));
+    }
+    if (frame.hover !== null && frame.mode.kind !== 'none' && frame.targets.has(frame.hover)) {
+      drawHexOutline(ctx, layout, frame.hover, MAP.select, Math.max(2, s * 0.12));
+    }
+    if (sel) {
+      let hex: HexIndex | null = null;
+      if (sel.kind === 'unit') hex = selUnit?.hex ?? null;
+      else if (sel.kind === 'warehouse') hex = v.warehouse;
+      else if (sel.kind === 'hex') hex = sel.hex;
+      if (hex !== null) drawHexOutline(ctx, layout, hex, MAP.select, Math.max(2, s * 0.13));
+      if (sel.kind === 'truck') {
+        const p = truckPos.get(sel.id)?.p;
+        if (p) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, s * 0.62, 0, Math.PI * 2);
+          ctx.strokeStyle = MAP.select;
+          ctx.lineWidth = Math.max(2, s * 0.1);
+          ctx.stroke();
+        }
+      }
+    }
+
+    drawEffects(ctx, layout, effects.active(now), now, reduced);
+  }
+
+  /** The cached terrain layer, redrawn when the map, size or pixel ratio changes. */
+  #terrainLayer(v: PlayerView, layout: HexLayout, dpr: number): AnyCanvas {
+    const key = `${String(v.seed)}|${v.width}x${v.height}|${layout.size.toFixed(3)}|${dpr}|${v.terrain.join('')}`;
+    if (this.#terrain && key === this.#terrainKey) {
+      return this.#terrain;
+    }
+    const w = Math.round(layout.width * dpr);
+    const h = Math.round(layout.height * dpr);
+    const canvas: AnyCanvas =
+      typeof OffscreenCanvas !== 'undefined'
+        ? new OffscreenCanvas(w, h)
+        : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const ctx = canvas.getContext('2d') as Ctx2D | null;
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawTerrain(ctx, layout, { terrain: v.terrain, seed: String(v.seed) });
+    }
+    this.#terrain = canvas;
+    this.#terrainKey = key;
+    return canvas;
+  }
+
+  /** Where each truck in transit is drawn and which way it faces. */
+  #truckPositions(
+    v: PlayerView,
+    layout: HexLayout,
+    now: number,
+  ): Map<number, { p: Point; angle: number }> {
+    const out = new Map<number, { p: Point; angle: number }>();
+    const s = layout.size;
+    const occupied = new Set<HexIndex>(v.units.map((u) => u.hex));
+    occupied.add(v.warehouse);
+    const perHex = new Map<HexIndex, number>();
+    for (const t of v.trucks) {
+      const move = this.#o.effects.movement(truckKey(t.id), now);
+      if (t.status === 'idle' && !move) continue;
+      if (move) {
+        const p = alongPath(layout, move.path, move.t) ?? hexCenter(layout, t.hex);
+        out.set(t.id, { p, angle: pathAngle(layout, move.path, move.t) });
+        continue;
+      }
+      const n = perHex.get(t.hex) ?? 0;
+      perHex.set(t.hex, n + 1);
+      const c = hexCenter(layout, t.hex);
+      const shift = occupied.has(t.hex) ? 1 : n > 0 ? 0.6 : 0;
+      const p = {
+        x: c.x + s * 0.5 * shift + n * s * 0.3,
+        y: c.y + s * 0.48 * shift - n * s * 0.25,
+      };
+      const next = t.route?.[0];
+      let angle = 0;
+      if (next !== undefined) {
+        const q = hexCenter(layout, next);
+        angle = Math.atan2(q.y - c.y, q.x - c.x);
+      }
+      out.set(t.id, { p, angle });
+    }
+    return out;
+  }
+
+  /** Where each detected enemy is drawn (two per hex sit side by side). */
+  #enemyPositions(v: PlayerView, layout: HexLayout, now: number): Map<number, Point> {
+    const out = new Map<number, Point>();
+    const counts = new Map<HexIndex, number>();
+    for (const e of v.enemies) counts.set(e.hex, (counts.get(e.hex) ?? 0) + 1);
+    const seen = new Map<HexIndex, number>();
+    for (const e of v.enemies) {
+      const move = this.#o.effects.movement(enemyKey(e.id), now);
+      if (move) {
+        out.set(e.id, alongPath(layout, move.path, move.t) ?? hexCenter(layout, e.hex));
+        continue;
+      }
+      const c = hexCenter(layout, e.hex);
+      const total = counts.get(e.hex) ?? 1;
+      const i = seen.get(e.hex) ?? 0;
+      seen.set(e.hex, i + 1);
+      const dx = total > 1 ? (i === 0 ? -1 : 1) * layout.size * 0.34 : 0;
+      out.set(e.id, { x: c.x + dx, y: c.y });
+    }
+    return out;
+  }
+}
+
+/** Direction of travel at fraction `t` of a hex path (radians, 0 = east). */
+function pathAngle(layout: HexLayout, path: readonly HexIndex[], t: number): number {
+  if (path.length < 2) return 0;
+  const f = Math.max(0, Math.min(1, t)) * (path.length - 1);
+  const i = Math.min(path.length - 2, Math.floor(f));
+  const a = hexCenter(layout, path[i] ?? 0);
+  const b = hexCenter(layout, path[i + 1] ?? 0);
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}
