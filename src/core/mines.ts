@@ -25,6 +25,7 @@ import type { Rules } from '../data/index.ts';
 import { fireDrone } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
+import { withinWalk, type CostField } from './pathfinding.ts';
 import type { Enemy, FpvSpot, GameState, Mine, Truck } from './state.ts';
 
 /** The mine on a hex, if any (at most one per hex). */
@@ -85,27 +86,33 @@ export function isMinable(state: GameState, hex: HexIndex, recentTurns: number):
 /**
  * The hex a mine-laying enemy is heading for: the nearest minable hex within
  * its goal's range (ties: lowest index), or `null` if it carries no mines,
- * does not lay mines, or has nothing in range.
+ * does not lay mines, or has nothing in range. With the enemy's `cost`
+ * field, the walk there must fit the range too (DESIGN.md 5.29).
  */
 export function mineTargetHex(
   state: GameState,
   rules: Rules,
   grid: Grid,
   enemy: Enemy,
+  cost?: CostField,
 ): HexIndex | null {
   const goal = rules.enemies[enemy.kind].goal;
   if (goal.kind !== 'truckRoutes' || enemy.mines <= 0) {
     return null;
   }
+  const inRange: { hex: HexIndex }[] = [];
+  for (let h = 0; h < grid.size; h++) {
+    if (isMinable(state, h, goal.recentTurns) && hexDistance(grid, enemy.hex, h) <= goal.range) {
+      inRange.push({ hex: h });
+    }
+  }
+  const candidates = cost ? withinWalk(grid, enemy.hex, inRange, goal.range, cost) : inRange;
   let best: HexIndex | null = null;
   let bestDist = Infinity;
-  for (let h = 0; h < grid.size; h++) {
-    if (!isMinable(state, h, goal.recentTurns)) {
-      continue;
-    }
-    const d = hexDistance(grid, enemy.hex, h);
-    if (d <= goal.range && d < bestDist) {
-      best = h;
+  for (const { hex } of candidates) {
+    const d = hexDistance(grid, enemy.hex, hex);
+    if (d < bestDist) {
+      best = hex;
       bestDist = d;
     }
   }

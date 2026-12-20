@@ -10,11 +10,13 @@ import {
   findPath,
   pathCost,
   pathFrom,
+  pathSteps,
   terrainCostField,
+  withinWalk,
 } from '../src/core/pathfinding.ts';
 import { botRandom } from './helpers/bots.ts';
 import { BASE_RULES, type EnemyKind } from '../src/data/index.ts';
-import { hexOf, scenario } from './helpers/scenario.ts';
+import { hexOf, openMap, scenario } from './helpers/scenario.ts';
 
 const rules = BASE_RULES;
 
@@ -269,5 +271,34 @@ describe('truck route cost (DESIGN.md 2.4)', () => {
     // Real positions of undetected enemies are not known.
     expect(f[hexOf(s, 5, 0)]).toBe(1);
     expect(f[hexOf(s, 0, 3)]).toBe(1);
+  });
+});
+
+describe('walk lengths (DESIGN.md 5.29)', () => {
+  // A river across row 6 with a single ford at its east end.
+  const map = openMap().map((r, row) => (row === 6 ? '~~~~~~~~~~=' : r));
+  const s = scenario({ map });
+  const g = getGrid(11, 15);
+  const cost = terrainCostField(s.map.terrain, BASE_RULES, 'foot');
+  const from = hexOf(s, 5, 4);
+
+  it('counts the steps of the cheapest path', () => {
+    const paths = dijkstra(g, from, cost);
+    expect(pathSteps(paths, from)).toBe(0);
+    expect(pathSteps(paths, hexOf(s, 5, 5))).toBe(1);
+    const across = hexOf(s, 5, 8);
+    const steps = pathSteps(paths, across);
+    expect(steps).toBe(findPath(g, from, across, cost)?.length);
+    expect(steps).toBeGreaterThan(6);
+    expect(pathSteps(paths, across, 6)).toBe(Infinity);
+    expect(pathSteps(paths, hexOf(s, 3, 6))).toBe(Infinity); // river
+  });
+
+  it('keeps only candidates within range by road, in order', () => {
+    const near = { id: 1, hex: hexOf(s, 3, 4) };
+    const acrossRiver = { id: 2, hex: hexOf(s, 5, 8) };
+    const far = { id: 3, hex: hexOf(s, 5, 14) };
+    expect(withinWalk(g, from, [acrossRiver, near, far], 6, cost)).toEqual([near]);
+    expect(withinWalk(g, from, [far], 6, cost)).toEqual([]);
   });
 });
