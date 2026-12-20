@@ -33,7 +33,10 @@ export function spendSupply(ctx: Ctx, amount: number): void {
   ctx.s.supply -= amount;
 }
 
-/** Upkeep: raid counters tick down by one (original spec, "Upkeep order"). */
+/**
+ * Upkeep: raid counters tick down by one. Runs after {@link collectIncome}, so
+ * a counter of `n` means exactly `n` more incomes lost (DESIGN.md 5.5).
+ */
 export function tickRaids(ctx: Ctx): void {
   const raided = ctx.s.raided;
   for (let i = 0; i < raided.length; i++) {
@@ -52,8 +55,9 @@ export function collectIncome(ctx: Ctx): void {
 }
 
 /**
- * An enemy entering a village raids it: no income for `raidTurns` turns; the
- * counter restarts if raided again (original spec, "Raids").
+ * An enemy entering a village raids it: no income for the next `raidTurns`
+ * upkeeps; the counter restarts if raided again (original spec, "Raids";
+ * DESIGN.md 5.5).
  */
 export function raidVillage(ctx: Ctx, hex: HexIndex, enemy: Enemy): void {
   const turns = ctx.rules.economy.raidTurns;

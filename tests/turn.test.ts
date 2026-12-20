@@ -42,14 +42,15 @@ describe('economy (original spec, "Supply and economy")', () => {
     expect(ctx.events).toEqual([{ type: 'income', amount: 5, gained: 2, wasted: 3, supply: 30 }]);
   });
 
-  it('raid counters tick down before income is added', () => {
+  it('a village with a raid counter of 1 gives no income at that upkeep', () => {
     const ctx = createCtx(scenario({ map: villageMap(), supply: 0, raided: [[1, 10, 1]] }));
-    tickRaids(ctx);
     collectIncome(ctx);
-    expect(ctx.s.supply).toBe(5);
+    tickRaids(ctx);
+    expect(ctx.s.supply).toBe(4);
+    expect(ctx.s.raided[hexOf(ctx.s, 1, 10)]).toBe(0);
   });
 
-  it('a raided village gives no income while its counter runs', () => {
+  it('a raid costs the village exactly 3 incomes (DESIGN.md 5.5)', () => {
     let s = scenario({
       map: villageMap(),
       supply: 0,
@@ -63,7 +64,7 @@ describe('economy (original spec, "Supply and economy")', () => {
       gains.push(eventsOf(r.events, 'income')[0]?.gained ?? -1);
       s = r.state;
     }
-    expect(gains).toEqual([4, 4, 5, 5]);
+    expect(gains).toEqual([4, 4, 4, 5]);
   });
 
   it('removing a unit during planning refunds half its cost (rounded down)', () => {

@@ -95,8 +95,8 @@ after detection (so trucks route on the freshest information):
 5. *(removed — no supply lines to cut)*
 6. Turn counter +1.
 7. Spawn.
-8. Upkeep: raid counters tick, income, UAV timers, FPV launch flags reset,
-   trucks bought last turn join the fleet.
+8. Upkeep: income, raid counters tick (see 5.5), UAV timers, FPV launch flags
+   reset, trucks bought last turn join the fleet.
 9. Detection.
 10. **Logistics:** dispatch idle trucks (section 2.3), then move every truck in
     transit (section 2.4), in truck id order. A truck that steps into a hex
@@ -183,9 +183,11 @@ Each is covered by tests; the balance milestone may revisit any of them.
    longer applies: outposts do not take crates).
 4. **A strike can clear the wave** at once: the end check also runs after each
    strike.
-5. **Raid length.** The upkeep order (raid counters tick, then income) is kept
-   as specified, so a raid set to 3 costs the village 2 incomes. If "3 turns
-   without income" is meant literally, swap the two upkeep steps.
+5. **Raid length.** "3 turns without income" is literal (owner decision): a
+   raid costs the village exactly 3 incomes. Upkeep therefore collects income
+   *before* the raid counters tick (the spec listed them the other way round,
+   which cost only 2 incomes). A village's `raidedTurns` in the view is the
+   number of incomes it will still miss.
 
 **Economy**
 

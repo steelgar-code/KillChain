@@ -12,7 +12,7 @@
  * 5. *(removed: no supply lines to cut)*
  * 6. Turn counter +1.
  * 7. Spawn.
- * 8. Upkeep: raid counters tick, income, UAV timers, FPV launch flags reset,
+ * 8. Upkeep: income, raid counters tick, UAV timers, FPV launch flags reset,
  *    trucks bought last turn join the fleet.
  * 9. Detection.
  * 10. Logistics: dispatch idle trucks, then move every truck in transit.
@@ -56,10 +56,14 @@ function tickUnits(ctx: Ctx): void {
   }
 }
 
-/** Step 8, upkeep. Raids tick before income, as specified (DESIGN.md 5.5). */
+/**
+ * Step 8, upkeep. Income is collected *before* the raid counters tick, so a
+ * raid set to 3 costs the village exactly 3 incomes ("3 turns without
+ * income" taken literally; DESIGN.md 5.5).
+ */
 function upkeep(ctx: Ctx): void {
-  tickRaids(ctx);
   collectIncome(ctx);
+  tickRaids(ctx);
   tickUnits(ctx);
   joinOrderedTrucks(ctx);
 }

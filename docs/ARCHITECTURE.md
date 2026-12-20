@@ -165,7 +165,7 @@ validates the action, runs it, and returns the copy and its events.
 | 5. *(removed)* | |
 | 6. Turn +1 | `turnStarted` event |
 | 7. Spawn | `spawnEnemies` (`waves.ts`) |
-| 8. Upkeep: raids tick, income, UAV timers, FPV launch flags, trucks join | `upkeep` (`turn.ts`) |
+| 8. Upkeep: income, raids tick (DESIGN.md 5.5), UAV timers, FPV launch flags, trucks join | `upkeep` (`turn.ts`) |
 | 9. Detection | `runDetection` (`detection.ts`) |
 | 10. Logistics: dispatch, then move trucks in id order | `runLogistics` (`logistics.ts`) |
 | 11. End check | `endCheck` (`turn.ts`) |
