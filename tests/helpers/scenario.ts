@@ -1,0 +1,279 @@
+/**
+ * Test helpers: build precise game states on hand-made maps and apply actions
+ * with forced random outcomes, so rule tests never depend on random maps.
+ */
+import { applyWithRandom, type Action, type ApplyResult } from '../../src/core/actions.ts';
+import type { GameEvent, EventOfType, GameEventType } from '../../src/core/events.ts';
+import { createInitialState, DEFAULT_OPTIONS } from '../../src/core/game.ts';
+import { getGrid, hexIndex, type HexIndex } from '../../src/core/hex.ts';
+import { buildMap } from '../../src/core/map-gen.ts';
+import type { RandomFn } from '../../src/core/rng.ts';
+import type {
+  Enemy,
+  GameState,
+  PlayerUnit,
+  QueuedEnemy,
+  Truck,
+  TruckStatus,
+  UavState,
+  WaveIntel,
+} from '../../src/core/state.ts';
+import { ENEMIES, MAP_SIZES, type EnemyKind, type TerrainId } from '../../src/data/index.ts';
+
+/** (col, row) offset coordinates. */
+export type At = readonly [number, number];
+
+const TERRAIN_CHARS: Readonly<Record<string, TerrainId>> = {
+  '.': 'field',
+  F: 'forest',
+  R: 'ruins',
+  '~': 'river',
+  '=': 'ford',
+  V: 'village',
+};
+
+/** A unit to place in a scenario. */
+export type UnitSpec =
+  | { kind: 'fpv'; at: At; stock?: number; launches?: number; priority?: boolean }
+  | { kind: 'recon'; at: At; uav?: UavState; priority?: boolean }
+  | { kind: 'outpost'; at: At; hp?: number; holdFire?: boolean; revealed?: boolean };
+
+/** An enemy to place in a scenario. */
+export interface EnemySpec {
+  kind: EnemyKind;
+  at: At;
+  hp?: number;
+  bank?: number;
+  detected?: boolean;
+  lastSeen?: { at: At; turn: number };
+}
+
+/** A truck to place in a scenario (default: idle at the warehouse). */
+export interface TruckSpec {
+  at?: At;
+  status?: TruckStatus;
+  /** Position of the unit the truck serves (outbound trucks). */
+  target?: At;
+  cargo?: number;
+}
+
+/** Everything a scenario can set; unspecified fields get quiet defaults. */
+export interface ScenarioSpec {
+  /** Map rows, one string per row; spaces are ignored. Default: 11 x 15 open field. */
+  map?: readonly string[];
+  phase?: 'planning' | 'wave';
+  wave?: number;
+  turn?: number;
+  supply?: number;
+  warehouseHits?: number;
+  units?: readonly UnitSpec[];
+  /** Trucks; a number means that many idle trucks. Default: 1 idle truck. */
+  trucks?: number | readonly TruckSpec[];
+  trucksOnOrder?: number;
+  enemies?: readonly EnemySpec[];
+  queue?: readonly QueuedEnemy[];
+  danger?: readonly (readonly [number, number, number])[];
+  raided?: readonly (readonly [number, number, number])[];
+  holdConvoy?: boolean;
+  intel?: WaveIntel;
+}
+
+/** An open-field map of the given size, as rows for {@link ScenarioSpec.map}. */
+export function openMap(width = 11, height = 15): string[] {
+  return Array.from({ length: height }, () => '.'.repeat(width));
+}
+
+/**
+ * Builds a game state from a spec. Ids are assigned in order: units, then
+ * trucks, then enemies.
+ */
+export function scenario(spec: ScenarioSpec = {}): GameState {
+  const rows = (spec.map ?? openMap()).map((r) => r.replace(/\s+/g, ''));
+  const height = rows.length;
+  const width = rows[0]?.length ?? 0;
+  const terrain: TerrainId[] = [];
+  for (const row of rows) {
+    if (row.length !== width) {
+      throw new Error('scenario: map rows must have equal length');
+    }
+    for (const ch of row) {
+      const t = TERRAIN_CHARS[ch];
+      if (!t) {
+        throw new Error(`scenario: unknown terrain char "${ch}"`);
+      }
+      terrain.push(t);
+    }
+  }
+  const map = buildMap(width, height, terrain, MAP_SIZES.standard.zones);
+  const grid = getGrid(width, height);
+  const s = createInitialState('test', DEFAULT_OPTIONS, map, 1);
+  const at = (p: At): HexIndex => hexIndex(grid, p[0], p[1]);
+
+  s.phase = spec.phase ?? 'wave';
+  s.wave = spec.wave ?? 1;
+  s.turn = spec.turn ?? (s.phase === 'wave' ? 1 : 0);
+  s.supply = spec.supply ?? 30;
+  s.warehouseHits = spec.warehouseHits ?? 3;
+  s.queue = [...(spec.queue ?? [])];
+  s.holdConvoy = spec.holdConvoy ?? false;
+  s.trucksOnOrder = spec.trucksOnOrder ?? 0;
+  if (spec.intel) {
+    s.intel = spec.intel;
+  }
+  s.nextId = 1;
+
+  s.units = (spec.units ?? []).map((u): PlayerUnit => {
+    const id = s.nextId++;
+    switch (u.kind) {
+      case 'fpv':
+        return {
+          id,
+          kind: 'fpv',
+          hex: at(u.at),
+          stock: u.stock ?? 2,
+          launches: u.launches ?? 0,
+          priority: u.priority ?? false,
+        };
+      case 'recon':
+        return {
+          id,
+          kind: 'recon',
+          hex: at(u.at),
+          uav: u.uav ?? { status: 'ready' },
+          priority: u.priority ?? false,
+        };
+      case 'outpost':
+        return {
+          id,
+          kind: 'outpost',
+          hex: at(u.at),
+          hp: u.hp ?? 3,
+          holdFire: u.holdFire ?? false,
+          revealed: u.revealed ?? false,
+        };
+    }
+  });
+
+  const truckSpecs: readonly TruckSpec[] =
+    typeof spec.trucks === 'number'
+      ? Array.from({ length: spec.trucks }, () => ({}))
+      : (spec.trucks ?? [{}]);
+  s.trucks = truckSpecs.map((t): Truck => {
+    const targetHex = t.target ? at(t.target) : undefined;
+    const target = s.units.find((u) => u.hex === targetHex);
+    if (targetHex !== undefined && !target) {
+      throw new Error('scenario: truck target has no unit');
+    }
+    return {
+      id: s.nextId++,
+      hex: t.at ? at(t.at) : map.warehouse,
+      status: t.status ?? (target ? 'outbound' : 'idle'),
+      targetUnitId: target?.id ?? null,
+      cargo: t.cargo ?? 0,
+    };
+  });
+
+  s.enemies = (spec.enemies ?? []).map((e): Enemy => ({
+    id: s.nextId++,
+    kind: e.kind,
+    hex: at(e.at),
+    hp: e.hp ?? ENEMIES[e.kind].maxHp,
+    bank: e.bank ?? 0,
+    detected: e.detected ?? false,
+    lastSeenHex: e.lastSeen ? at(e.lastSeen.at) : e.detected ? at(e.at) : null,
+    lastSeenTurn: e.lastSeen ? e.lastSeen.turn : e.detected ? s.turn : null,
+  }));
+
+  for (const [c, r, v] of spec.danger ?? []) {
+    s.danger[at([c, r])] = v;
+  }
+  for (const [c, r, v] of spec.raided ?? []) {
+    s.raided[at([c, r])] = v;
+  }
+  return s;
+}
+
+/** Hex index of (col, row) in a state's map. */
+export function hexOf(state: GameState, col: number, row: number): HexIndex {
+  return hexIndex(getGrid(state.map.width, state.map.height), col, row);
+}
+
+/** The unit at (col, row); throws if none. */
+export function unitAt(state: GameState, col: number, row: number): PlayerUnit {
+  const h = hexOf(state, col, row);
+  const u = state.units.find((x) => x.hex === h);
+  if (!u) {
+    throw new Error(`no unit at (${col}, ${row})`);
+  }
+  return u;
+}
+
+/** The first enemy at (col, row); throws if none. */
+export function enemyAt(state: GameState, col: number, row: number): Enemy {
+  const h = hexOf(state, col, row);
+  const e = state.enemies.find((x) => x.hex === h);
+  if (!e) {
+    throw new Error(`no enemy at (${col}, ${row})`);
+  }
+  return e;
+}
+
+/**
+ * A random source returning `values` in order. When they run out it returns
+ * `fallback`, or throws if no fallback is given (to catch unexpected rolls).
+ */
+export function scripted(
+  values: readonly number[],
+  fallback?: number,
+): RandomFn & {
+  used: () => number;
+} {
+  let i = 0;
+  const fn = (): number => {
+    const value = values[i++];
+    if (value !== undefined) {
+      return value;
+    }
+    if (fallback === undefined) {
+      throw new Error(`scripted random exhausted after ${values.length} values`);
+    }
+    return fallback;
+  };
+  return Object.assign(fn, { used: () => i });
+}
+
+/** Every roll succeeds (returns 0). */
+export const ALWAYS = (): number => 0;
+/** Every roll fails (returns just under 1). */
+export const NEVER = (): number => 0.999999;
+
+/** A value just below `p` (a roll that succeeds at chance `p`). */
+export const justUnder = (p: number): number => p - 1e-9;
+/** A value just above `p` (a roll that fails at chance `p`). */
+export const justOver = (p: number): number => p + 1e-9;
+
+/** Applies an action with a forced random source; throws if it is rejected. */
+export function act(
+  state: GameState,
+  action: Action,
+  random: RandomFn = NEVER,
+): Extract<ApplyResult, { ok: true }> {
+  const r = applyWithRandom(state, action, random);
+  if (!r.ok) {
+    throw new Error(`action ${JSON.stringify(action)} rejected: ${r.reason}`);
+  }
+  return r;
+}
+
+/** Applies an action with a forced random source (may be rejected). */
+export function tryAct(state: GameState, action: Action, random: RandomFn = NEVER): ApplyResult {
+  return applyWithRandom(state, action, random);
+}
+
+/** Events of one type from a list. */
+export function eventsOf<T extends GameEventType>(
+  events: readonly GameEvent[],
+  type: T,
+): EventOfType<T>[] {
+  return events.filter((e): e is EventOfType<T> => e.type === type);
+}

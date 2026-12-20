@@ -1,0 +1,43 @@
+{
+  "name": "random-play",
+  "description": "Random legal actions that strike and build when they can.",
+  "seed": "golden-4",
+  "options": {},
+  "expected": {
+    "hash": "a4bce638db8c82bf",
+    "outcome": "defeat",
+    "wave": 1,
+    "turn": 16,
+    "kills": 0,
+    "actions": 27
+  },
+  "actions": [
+    {"type":"startWave"},
+    {"type":"endTurn"},
+    {"type":"buyTruck"},
+    {"type":"endTurn"},
+    {"type":"buyTruck"},
+    {"type":"endTurn"},
+    {"type":"buyTruck"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"endTurn"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"endTurn"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"endTurn"}
+  ]
+}
