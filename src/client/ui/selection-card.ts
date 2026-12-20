@@ -1,0 +1,376 @@
+/**
+ * The selection card: details and orders for whatever is selected - an
+ * enemy (Strike with the shown hit chance), an FPV spot, a recon wing (UAV
+ * orders), an outpost (Hold fire), a truck (Recall), the warehouse or a plain
+ * hex (terrain, spot chances, raids, enemy memory, coverage).
+ *
+ * All enablement comes from the engine (`checkAction` / `legalActions`); the
+ * card only reads the player's view.
+ *
+ * @module
+ */
+import type { EnemyView, PlayerView, TruckView, UnitView } from '../../core/index.ts';
+import type { GameController } from '../controller.ts';
+import {
+  enemyDescription,
+  enemyKindName,
+  enemyLetter,
+  noStrikeText,
+  pct,
+  plural,
+  supplyStatusText,
+  terrainName,
+  textContext,
+  truckName,
+  truckStatusText,
+  uavStatusText,
+  unitDescription,
+  unitName,
+} from '../text.ts';
+import { h, type Child } from './dom.ts';
+import { actions, button, kv, note, pipRow, status } from './widgets.ts';
+import type { ActionCardHooks } from './action-card.ts';
+
+/** Renders the selection card. */
+export function renderSelectionCard(c: GameController, hooks: ActionCardHooks): Child[] {
+  const v = c.view;
+  const sel = c.selection;
+  if (sel === null) {
+    return [
+      h('h2', null, 'Nothing selected'),
+      note('Tap a unit, an enemy or a hex to see details and orders.'),
+    ];
+  }
+  switch (sel.kind) {
+    case 'enemy': {
+      const e = v.enemies.find((x) => x.id === sel.id);
+      return e ? enemyCard(c, e) : gone();
+    }
+    case 'unit': {
+      const u = v.units.find((x) => x.id === sel.id);
+      return u ? unitCard(c, u, hooks) : gone();
+    }
+    case 'truck': {
+      const t = v.trucks.find((x) => x.id === sel.id);
+      return t ? truckCard(c, t) : gone();
+    }
+    case 'warehouse':
+      return warehouseCard(v);
+    case 'hex':
+      return hexCard(c, sel.hex);
+    default:
+      return gone();
+  }
+}
+
+function gone(): Child[] {
+  return [h('h2', null, 'Nothing selected'), note('That is no longer on the map.')];
+}
+
+function title(text: string, badge?: HTMLElement): HTMLElement {
+  return h('h2', { class: 'withbadge' }, badge ?? null, text);
+}
+
+function enemyBadge(letter: string): HTMLElement {
+  return h(
+    'span',
+    { class: 'badge hostile', attrs: { 'aria-hidden': 'true' } },
+    h('span', null, letter),
+  );
+}
+
+function enemyCard(c: GameController, e: EnemyView): Child[] {
+  const v = c.view;
+  const terrain = v.terrain[e.hex] ?? 'field';
+  const striker = e.strikers[0];
+  const strikerUnit = striker === undefined ? undefined : v.units.find((u) => u.id === striker);
+  const strike =
+    striker !== undefined
+      ? button(`Strike · ${pct(e.strikeChance)} hit${e.jammed ? ' (jammed)' : ''}`, {
+          key: 'strike',
+          variant: 'danger',
+          size: 'big',
+          sub: strikerUnit ? `from ${unitName(strikerUnit, v.rules)}` : undefined,
+          onClick: () => c.strike(e.id),
+        })
+      : note(noStrikeText(c.strikeReasons(e.id), v.rules));
+  return [
+    title(enemyKindName(e.kind, v.rules), enemyBadge(enemyLetter(e.kind, v.rules))),
+    h('p', null, enemyDescription(e.kind, v.rules)),
+    kv([
+      ['Health', [pipRow(e.hp, e.maxHp, 'enemy'), ` ${e.hp}/${e.maxHp}`]],
+      ['Terrain', terrainName(terrain, v.rules)],
+      e.jammed ? ['Jamming', status('A spotted EW truck jams strikes here', 'warn')] : null,
+    ]),
+    strike,
+  ];
+}
+
+function removeButton(c: GameController, u: UnitView): HTMLButtonElement | null {
+  const v = c.view;
+  if (v.phase !== 'planning') return null;
+  const cost = (v.rules.units as unknown as Record<string, { cost: number }>)[u.kind]?.cost ?? 0;
+  const refund = Math.floor(cost * v.rules.economy.removeRefundRatio);
+  return button(`Remove (+${refund})`, {
+    key: 'remove',
+    size: 'sm',
+    disabledReason: c.reasonText({ type: 'remove', unitId: u.id }),
+    onClick: () => c.dispatch({ type: 'remove', unitId: u.id }),
+  });
+}
+
+function priorityToggle(c: GameController, u: UnitView & { priority: boolean }): HTMLButtonElement {
+  return button('Truck priority', {
+    key: 'priority',
+    size: 'sm',
+    pressed: u.priority,
+    disabledReason: c.reasonText({ type: 'togglePriority', unitId: u.id }),
+    onClick: () => c.dispatch({ type: 'togglePriority', unitId: u.id }),
+  });
+}
+
+function supplyRow(u: UnitView): readonly [string, Child] {
+  const tone = u.servedBy !== null || u.reachable ? 'good' : 'warn';
+  return ['Supply', status(supplyStatusText(u), tone)];
+}
+
+type UnitOf<K extends UnitView['kind']> = Extract<UnitView, { kind: K }>;
+
+function unitCard(c: GameController, u: UnitView, hooks: ActionCardHooks): Child[] {
+  switch (u.kind) {
+    case 'fpv':
+      return fpvCard(c, u);
+    case 'recon':
+      return reconCard(c, u, hooks);
+    case 'outpost':
+      return outpostCard(c, u);
+    default: {
+      // A unit kind this client does not know yet: name, description, Remove.
+      const unknown = u as UnitView;
+      return [
+        title(unitName(unknown, c.view.rules)),
+        h('p', { class: 'mute' }, unitDescription(unknown.kind, c.view.rules)),
+        actions(removeButton(c, unknown)),
+      ];
+    }
+  }
+}
+
+function fpvCard(c: GameController, u: UnitOf<'fpv'>): Child[] {
+  const v = c.view;
+  const name = unitName(u, v.rules);
+  const desc = h('p', { class: 'mute' }, unitDescription(u.kind, v.rules));
+  const fpv = v.rules.units.fpv;
+  const launched = u.launches >= fpv.launchesPerTurn;
+  return [
+    title(name),
+    desc,
+    kv([
+      [
+        'Drones',
+        [
+          pipRow(u.stock, fpv.maxStock, u.reachable ? 'good' : 'warn'),
+          ` ${u.stock}/${fpv.maxStock}`,
+        ],
+      ],
+      supplyRow(u),
+      v.phase === 'wave' ? ['This turn', launched ? 'Launched' : 'Ready to launch'] : null,
+    ]),
+    v.phase === 'wave' ? note('Tap a spotted enemy within range to strike it.') : null,
+    actions(priorityToggle(c, u), removeButton(c, u)),
+  ];
+}
+
+function reconCard(c: GameController, u: UnitOf<'recon'>, hooks: ActionCardHooks): Child[] {
+  const v = c.view;
+  const name = unitName(u, v.rules);
+  const desc = h('p', { class: 'mute' }, unitDescription(u.kind, v.rules));
+  const uav = u.uav;
+  const orders: Child[] = [];
+  if (uav.status === 'ready' || uav.status === 'recharging') {
+    orders.push(
+      button('Launch UAV', {
+        key: 'launch',
+        variant: 'primary',
+        disabledReason: c.legalActions().some((a) => a.type === 'launchUav' && a.unitId === u.id)
+          ? null
+          : c.reasonText({ type: 'launchUav', unitId: u.id, hex: u.hex }),
+        onClick: () => {
+          c.beginAim(u.id);
+          if (c.mode.kind === 'aim') hooks.revealMap();
+        },
+      }),
+    );
+  } else if (uav.status === 'flying') {
+    const canRetask = c.legalActions().some((a) => a.type === 'retaskUav' && a.unitId === u.id);
+    orders.push(
+      button('Re-task UAV', {
+        key: 'retask',
+        variant: 'primary',
+        disabledReason: canRetask
+          ? null
+          : c.reasonText({ type: 'retaskUav', unitId: u.id, hex: u.hex }),
+        onClick: () => {
+          c.beginAim(u.id);
+          if (c.mode.kind === 'aim') hooks.revealMap();
+        },
+      }),
+      button('Recall', {
+        key: 'recall-uav',
+        disabledReason: c.reasonText({ type: 'recallUav', unitId: u.id }),
+        onClick: () => c.dispatch({ type: 'recallUav', unitId: u.id }),
+      }),
+    );
+  } else {
+    const l = v.rules.logistics;
+    const crates = v.rules.units.recon.replacementCrates;
+    orders.push(
+      button('Order new UAV', {
+        key: 'order-uav',
+        variant: 'primary',
+        sub: `${plural(crates, 'crate')}, ${crates * l.crateCost} supply`,
+        disabledReason: c.reasonText({ type: 'orderUav', unitId: u.id }),
+        onClick: () => c.dispatch({ type: 'orderUav', unitId: u.id }),
+      }),
+    );
+  }
+  return [
+    title(name),
+    desc,
+    kv([
+      ['UAV', uavStatusText(uav)],
+      uav.status === 'flying' ? ['Battery', plural(uav.turnsLeft, 'turn')] : null,
+      uav.status === 'lost' ? supplyRow(u) : null,
+    ]),
+    actions(...orders, priorityToggle(c, u), removeButton(c, u)),
+  ];
+}
+
+function outpostCard(c: GameController, u: UnitOf<'outpost'>): Child[] {
+  const v = c.view;
+  const name = unitName(u, v.rules);
+  const op = v.rules.units.outpost;
+  return [
+    title(name),
+    h(
+      'p',
+      { class: 'mute' },
+      u.holdFire
+        ? 'Holding fire: watches quietly, enemies walk past.'
+        : 'Firing: pins and shoots adjacent enemies, but reveals itself.',
+    ),
+    kv([
+      ['Health', [pipRow(u.hp, op.maxHp, u.hp <= 1 ? 'bad' : 'good'), ` ${u.hp}/${op.maxHp}`]],
+      ['Position', u.revealed ? status('Revealed to the enemy', 'bad') : status('Hidden', 'good')],
+    ]),
+    actions(
+      button(`Hold fire: ${u.holdFire ? 'on' : 'off'}`, {
+        key: 'hold',
+        pressed: u.holdFire,
+        disabledReason: c.reasonText({ type: 'toggleHold', unitId: u.id }),
+        onClick: () => c.dispatch({ type: 'toggleHold', unitId: u.id }),
+      }),
+      removeButton(c, u),
+    ),
+  ];
+}
+
+function truckCard(c: GameController, t: TruckView): Child[] {
+  const v = c.view;
+  const ctx = textContext([v]);
+  const cap = v.rules.logistics.truckCapacity;
+  return [
+    title(truckName(t.id)),
+    note('Trucks carry crates from the warehouse to the front, one unit per trip.'),
+    kv([
+      ['Status', truckStatusText(t, ctx)],
+      ['Cargo', [pipRow(t.cargo, cap, 'good'), ` ${t.cargo}/${cap} crates`]],
+      t.route ? ['Route', plural(t.route.length, 'hex', 'hexes') + ' to go'] : null,
+    ]),
+    t.status === 'outbound'
+      ? actions(
+          button('Recall', {
+            key: `recall-truck-${t.id}`,
+            disabledReason: c.reasonText({ type: 'recallTruck', truckId: t.id }),
+            onClick: () => c.dispatch({ type: 'recallTruck', truckId: t.id }),
+          }),
+        )
+      : null,
+  ];
+}
+
+function warehouseCard(v: PlayerView): Child[] {
+  const producing = v.villages.filter((x) => x.raidedTurns <= 0).length;
+  return [
+    title('Warehouse'),
+    h(
+      'p',
+      null,
+      `Holds the supply pool (at most ${v.supplyCap}) and the truck fleet. Its guards spot enemies like an outpost does. Every enemy that reaches it costs one hit.`,
+    ),
+    kv([
+      [
+        'Hits left',
+        [
+          pipRow(v.warehouseHits, v.warehouseMaxHits, 'good'),
+          ` ${v.warehouseHits}/${v.warehouseMaxHits}`,
+        ],
+      ],
+      [
+        'Income',
+        `+${v.income} per turn (${v.rules.economy.baseIncome} base, ${plural(producing, 'village')} of ${v.villages.length})`,
+      ],
+      [
+        'Trucks',
+        `${v.fleet.idle} idle of ${v.fleet.trucks}${v.fleet.onOrder > 0 ? `, ${v.fleet.onOrder} on order` : ''}`,
+      ],
+    ]),
+  ];
+}
+
+function hexCard(c: GameController, hex: number): Child[] {
+  const v = c.view;
+  const id = v.terrain[hex] ?? 'field';
+  const def = (
+    v.rules.terrain as Readonly<Partial<Record<string, (typeof v.rules.terrain)['field']>>>
+  )[id];
+  const facts: Child[] = [];
+  const rows: (readonly [string, Child] | null)[] = [];
+  if (def && !def.passable) {
+    facts.push('Impassable for enemies and trucks.');
+  } else if (def) {
+    rows.push(['UAV spot chance', pct(def.uavSpotChance)]);
+    rows.push(['Outpost spot chance', `${pct(def.groundSpotChance)} at 2 hexes`]);
+    const vehicle = def.moveCost.vehicle;
+    if (vehicle !== null) rows.push(['Truck move cost', String(vehicle)]);
+  }
+  const village = v.villages.find((x) => x.hex === hex);
+  if (village) {
+    rows.push([
+      'Village',
+      village.raidedTurns > 0
+        ? status(`Raided: no income for ${plural(village.raidedTurns, 'turn')}`, 'bad')
+        : status(`Gives +${def?.income ?? 1} supply per turn`, 'good'),
+    ]);
+  }
+  const danger = v.danger[hex] ?? 0;
+  if (danger > 0.05) rows.push(['Enemy memory', danger.toFixed(1)]);
+  const cov = v.coverage[hex] ?? 0;
+  rows.push(['Observed', cov === 2 ? 'By a UAV' : cov === 1 ? 'By ground sensors' : 'No']);
+  const marks = v.lastSeen.filter((m) => m.hex === hex);
+  for (const m of marks) {
+    rows.push([
+      'Last seen',
+      `${enemyKindName(m.enemyKind, v.rules)}, ${plural(m.age, 'turn')} ago`,
+    ]);
+  }
+  if (v.phase === 'planning') {
+    rows.push([
+      'Build',
+      v.buildable.includes(hex)
+        ? status('You can build here', 'good')
+        : status('Not buildable', 'bad'),
+    ]);
+  }
+  return [title(terrainName(id, v.rules)), facts.length > 0 ? note(facts) : null, kv(rows)];
+}
