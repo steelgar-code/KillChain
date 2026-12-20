@@ -41,12 +41,15 @@ the sources with no build step). The future headless simulator can import
 | `core/rng.ts` | Seed hashing, mulberry32, `Rng` helpers, shuffle. |
 | `core/hex.ts` | Odd-row offset hex grid, cube distance, neighbours, cached `Grid` tables. |
 | `core/map-gen.ts` | Map generation, sectors, spawn hexes, validation and re-roll, buildability. |
-| `core/pathfinding.ts` | Binary-heap Dijkstra, paths, enemy cost fields (danger, terrain preference, outpost avoidance). |
-| `core/knowledge.ts` | What the player knows: last-seen markers, truck cost field and routes, sensor coverage. |
-| `core/detection.ts` | Detection rolls, UAV scans. |
-| `core/combat.ts` | Strikes, outpost combat, AA fire, damage and danger memory. |
-| `core/ai.ts` | Enemy goals, movement with the move-point bank, pinning, bumps, overruns, raids. |
-| `core/logistics.ts` | Supply requests, dispatch, truck movement, delivery, ambush, refunds, fleet, lull restock. |
+| `core/pathfinding.ts` | Binary-heap Dijkstra, paths, distance fields and descent, enemy cost fields (danger, terrain preference, outpost avoidance). |
+| `core/planner.ts` | `MovePlanner`: turn-scoped enemy routing; distance fields cached per kind, cost field and goal; lane-spread traffic (DESIGN.md 5.25, 5.26). |
+| `core/knowledge.ts` | What the player knows: last-seen markers, truck cost field (detected enemies, revealed mines) and routes, sensor coverage. |
+| `core/detection.ts` | Detection rolls (enemies, then hidden mines), UAV scans. |
+| `core/combat.ts` | Strikes (with streak protection, `fireDrone`), outpost combat, AA fire, damage and danger memory. |
+| `core/ai.ts` | Enemy goals (warehouse, hunt, escort, sweep, truck routes), movement with the move-point bank, pinning, bumps, overruns, raids. |
+| `core/scout.ts` | Scout drone: sweep targets, outpost reveals, exit hex, leaving the map (DESIGN.md 5.27). |
+| `core/mines.ts` | Sappers and mines: truck traffic, minable hexes, sapper targets, planting, mine hits, mine strikes, clearing between waves (DESIGN.md 5.28). |
+| `core/logistics.ts` | Supply requests, dispatch, truck movement (stamps truck traffic), delivery, mines and ambushes, refunds, fleet, lull restock. |
 | `core/economy.ts` | Supply pool (cap, waste), income, raids. |
 | `core/waves.ts` | Wave queue and intel, spawning. |
 | `core/view.ts` | `view(state)`: the player-visible projection (hidden-information boundary). |
@@ -54,7 +57,7 @@ the sources with no build step). The future headless simulator can import
 | `core/save.ts` | `serialize`, `deserialize`, `migrate`, `MIGRATIONS`. |
 | `core/replay.ts` | `replay`, `stateHash`, `canonicalJson`. |
 | `core/rules.ts` | `rulesFor(state)`: the single source of effective rules. |
-| `core/context.ts`, `clone.ts`, `queries.ts` | Internal: working context, cloning, small read helpers. |
+| `core/context.ts`, `clone.ts`, `queries.ts` | Internal: working context, cloning, small read helpers (`nearest`, `isAirborne`, `groundEnemiesAt`, jamming, income). |
 
 ## 3. State model
 
@@ -68,10 +71,15 @@ holds everything, including hidden information:
 - `phase` (`planning` / `wave` / `over`), `outcome`, `wave` (1-based; during
   planning it is the upcoming wave), `turn` (0 in planning);
 - `supply`, `warehouseHits`, `stats`;
-- `units` (FPV spots, recon wings, outposts: a discriminated union on `kind`),
-  `trucks`, `trucksOnOrder`, `holdConvoy`;
-- `enemies` (in spawn order, with `detected` and last-seen data), `queue`
-  (enemies still to spawn this wave), `intel`;
+- `units` (FPV spots, recon wings, outposts: a discriminated union on `kind`;
+  FPV spots count their `dudStreak`), `trucks`, `trucksOnOrder`,
+  `holdConvoy`;
+- `enemies` (in spawn order, with `detected` and last-seen data; scouts keep
+  the targets they have `swept`, sappers the `mines` they still carry),
+  `queue` (enemies still to spawn this wave), `intel`;
+- `mines` (`{ hex, revealed }`, one per hex, in planting order) and
+  `truckTraffic` (per hex, the wave turn a truck last entered it; 0 = not
+  this wave);
 - `danger` (enemy memory per hex) and `raided` (raid turns left per hex).
 
 Positions are `HexIndex` numbers (`row * width + col`, odd rows shifted right).
@@ -114,7 +122,7 @@ if (target && target.strikers[0] !== undefined) {
 | `checkAction(state, action)` | `null` if legal, else a `RejectReason`. |
 | `isWellFormedAction(value)` | Shape check for untrusted input (e.g. loaded replays). |
 | `legalActions(state)` | All legal actions. Matches `checkAction` exactly (tested both ways). |
-| `view(state)` | `PlayerView`: terrain, sectors, buildable hexes, own units with logistics status, trucks with planned routes, fleet, request queue, detected enemies with shown strike odds and possible strikers, last-seen markers, intel, danger overlay, villages, coverage, stats and the player-visible rules. A fresh object every call. |
+| `view(state)` | `PlayerView`: terrain, sectors, buildable hexes, own units with logistics status (FPV spots with their `streakBonus`), trucks with planned routes, fleet, request queue, detected enemies and revealed `mines` with shown strike odds (`strikeChance`, `jammed`, `strikers`, `strikerChances`), `recentTruckHexes` (sapper targets), last-seen markers, intel, danger overlay, villages, coverage, stats and the player-visible rules. A fresh object every call. |
 | `visibleEvents(events, after)` | Filters one `apply` call's events for display (section 7). |
 | `serialize(state)` / `deserialize(json)` | Saves; `deserialize` migrates and validates, throws `SaveError`. |
 | `replay(seed, options, actions)` | Re-runs a game; throws `ReplayError { index, reason }` on divergence. |
@@ -129,6 +137,7 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'remove', unitId }` | planning | Refunds half the price (rounded down). |
 | `{ type: 'startWave' }` | planning | Runs turn 1's spawn, detection and logistics. |
 | `{ type: 'strike', unitId, enemyId }` | wave | FPV spot at a detected enemy in range; resolved at once. |
+| `{ type: 'strikeMine', unitId, hex }` | wave | FPV spot at a revealed mine in range; a hit clears it (DESIGN.md 5.28). |
 | `{ type: 'launchUav', unitId, hex }` | any | Ready UAV; scans at once during a wave. |
 | `{ type: 'retaskUav', unitId, hex }` | any | Flying UAV; once per wave turn (a launch counts); scans at once during a wave. |
 | `{ type: 'recallUav', unitId }` | any | Lands early (recharge `max(1, 3 - floor(left / 2))`; ready at once in planning). |
@@ -142,12 +151,13 @@ if (target && target.strikers[0] !== undefined) {
 
 `RejectReason` values: `malformedAction`, `gameOver`, `notPlanning`,
 `notInWave`, `unknownUnit`, `wrongUnitKind`, `enemyNotVisible`,
-`unknownTruck`, `invalidHex`, `notBuildable`, `hexOccupied`,
+`mineNotVisible`, `unknownTruck`, `invalidHex`, `notBuildable`, `hexOccupied`,
 `notEnoughSupply`, `outOfRange`, `noDrones`, `alreadyLaunched`,
 `uavNotReady`, `uavNotFlying`, `uavAlreadyTasked`, `sameLoiterCenter`,
 `uavNotLost`, `uavAlreadyOrdered`, `fleetFull`, `truckNotOutbound`.
 A strike on a hidden enemy and on a non-existent one both give
-`enemyNotVisible`, so rejections leak nothing.
+`enemyNotVisible`, and a mine strike on a hidden mine and on an empty hex
+both give `mineNotVisible`, so rejections leak nothing.
 
 ## 5. Turn pipeline
 
@@ -160,20 +170,21 @@ validates the action, runs it, and returns the copy and its events.
 | Step | Function |
 | --- | --- |
 | 2. AA fire | `aaFire` (`combat.ts`) |
-| 3. Enemy movement, in spawn order | `moveEnemies` (`ai.ts`) |
+| 3. Enemy movement, in spawn order (scouts reveal outposts, sappers plant mines) | `moveEnemies` (`ai.ts`, `planner.ts`, `scout.ts`, `mines.ts`) |
 | 4. Outpost combat | `outpostCombat` (`combat.ts`) |
 | 5. *(removed)* | |
 | 6. Turn +1 | `turnStarted` event |
 | 7. Spawn | `spawnEnemies` (`waves.ts`) |
 | 8. Upkeep: income, raids tick (DESIGN.md 5.5), UAV timers, FPV launch flags, trucks join | `upkeep` (`turn.ts`) |
-| 9. Detection | `runDetection` (`detection.ts`) |
-| 10. Logistics: dispatch, then move trucks in id order | `runLogistics` (`logistics.ts`) |
+| 9. Detection: enemies, then hidden mines | `runDetection` (`detection.ts`) |
+| 10. Logistics: dispatch, then move trucks in id order (stamping truck traffic; hidden mines and enemies destroy trucks) | `runLogistics` (`logistics.ts`) |
 | 11. End check | `endCheck` (`turn.ts`) |
 
 Step 1 is the player's actions before `endTurn`. `startWave` runs steps 7, 9,
 10 and 11 for turn 1. `endCheck` also runs after each strike; when a wave is
-cleared, `clearWave` applies the between-waves rules (DESIGN.md 2.6) and
-prepares the next wave's queue and intel. Section 5 of DESIGN.md lists the
+cleared, `clearWave` applies the between-waves rules (DESIGN.md 2.6; mines
+and truck traffic are cleared, 5.28) and prepares the next wave's queue and
+intel. Section 5 of DESIGN.md lists the
 ordering details the documents left open.
 
 ## 6. Determinism
@@ -193,14 +204,15 @@ ordering details the documents left open.
 
 ## 7. Hidden-information boundary
 
-The state holds things the player must not know: undetected enemies, the
-queue's contents and the RNG. Clients must not read `GameState` directly.
+The state holds things the player must not know: undetected enemies, hidden
+mines, the queue's contents and the RNG. Clients must not read `GameState` directly.
 
 - `view(state)` lists only **detected** enemies, last-seen markers (the hex
   where an enemy was last seen, for 2 turns) and the number of enemies still
   to arrive. Shown strike odds and the `jammed` flag count only detected EW
   trucks. Truck routes, the "supplied" flag and the request queue are computed
-  from the truck cost field, which uses only detected enemies and markers.
+  from the truck cost field, which uses only detected enemies, markers and
+  revealed mines. Only revealed mines are listed.
   The view is tested to be identical for states that differ only in hidden
   information.
 - `apply` returns *all* events (for tests and the simulator). For the UI,
@@ -212,7 +224,11 @@ queue's contents and the RNG. Clients must not read `GameState` directly.
   - contact events (overrun, warehouse hit, outpost bump, fire and damage, UAV
     shot down, truck overrun) are kept because a friendly unit saw the
     contact, but a still-hidden enemy's id becomes `null`;
-  - a village raid by a hidden enemy loses both id and kind.
+  - a village raid by a hidden enemy loses both id and kind;
+  - `outpostRevealed` (also by a hidden scout) is kept with a hidden enemy's
+    id as `null`; `enemyLeft` only if the scout was tracked;
+  - `minePlanted` is kept only if that mine is revealed after the action
+    (hidden sapper's id `null`).
 - Rejections do not leak either (see `enemyNotVisible` above).
 
 ## 8. Events
@@ -222,15 +238,20 @@ in `core/events.ts`) describing what happened, in order, for the log and for
 animation. Groups:
 
 - player actions: `unitPlaced`, `unitRemoved`, `waveStarted`, `strike`
-  (`outcome: hit | kill | dud`, the shown `chance`, `possibleJamming`),
+  (`outcome: hit | kill | dud`, the shown `chance` incl. `streakBonus`,
+  `possibleJamming`), `mineStrike` (`outcome: cleared | dud`, same odds
+  fields),
   `uavLaunched`, `uavRetasked`, `uavRecalled`, `uavOrdered`,
   `holdFireToggled`, `priorityToggled`, `holdConvoyToggled`, `truckBought`,
   `truckRecalled`;
 - turn resolution: `turnStarted`, `uavDown`, `uavLanded`, `uavReady`,
   `enemySpawned`, `enemyMoved`, `enemySpotted` (`cause: sensor | uavScan |
-  ambush`), `enemyKilled`, `outpostBumped`, `outpostRevealed`,
+  ambush`), `enemyKilled`, `enemyLeft` (a scout flew off the map),
+  `outpostBumped`, `outpostRevealed` (`cause: fired | bumped | scouted`),
   `outpostFired`, `outpostDamaged`, `outpostDestroyed`, `unitOverrun`,
   `warehouseHit`, `villageRaided`, `income`;
+- mines: `minePlanted`, `mineRevealed` (`cause: sensor | uavScan`),
+  `truckMined`, `minesSwept` (wave cleared);
 - logistics: `truckJoined`, `truckDispatched`, `truckMoved`,
   `truckDelivered`, `truckTurnedBack`, `truckReturned`, `truckBlocked`,
   `truckAmbushed`, `truckOverrun`;
@@ -244,17 +265,26 @@ Rules code never imports the data modules directly: it reads
 upgrades will return a derived copy there (e.g. a "Thermal cameras" upgrade
 raises the forest spot chance) without touching rules code.
 
-**Adding an enemy type** (e.g. the v1 scout drone):
+**Adding an enemy type** (as M3a did for the scout drone and the sapper):
 
-1. Add the kind to `EnemyKind` in `data/types.ts` and its `EnemyDef` to
-   `data/enemies.ts` (HP, move points, movement class, danger weight, goal,
-   armour, terrain preference, anti-air or jammer abilities). TypeScript then
-   flags every `Record<EnemyKind, ...>` and exhaustive `switch` that needs the
-   new kind.
+1. Add the kind to `EnemyKind` in `data/types.ts`, to `ENEMY_KINDS` and its
+   `EnemyDef` to `data/enemies.ts`: HP, move points, movement class (`foot`,
+   `vehicle`, or `air`: flies at cost 1 everywhere and skips every ground
+   rule), danger weight, goal (`warehouse`, `hunt`, `escort`, `sweep`,
+   `truckRoutes`), armour, terrain preference and abilities (`antiAir`,
+   `jammer`, `revealer`, `minelayer`; `null` when absent). TypeScript then
+   flags every `Record<EnemyKind, ...>` and exhaustive `switch` that needs
+   the new kind.
 2. If it needs a new behaviour, add a new `goal` variant or ability field and
-   handle it in `ai.ts` / `combat.ts` / `detection.ts`; the
-   `switch-exhaustiveness-check` lint rule finds the switches.
-3. Add it to wave compositions in `data/waves.ts`.
+   handle it in `ai.ts` (`goalTargetFor`, `stepEnemy`) / `combat.ts` /
+   `detection.ts`, or in its own module like `scout.ts` and `mines.ts`; the
+   `switch-exhaustiveness-check` lint rule finds the switches. New per-enemy
+   state goes on `Enemy` (bump `STATE_VERSION` and migrate).
+3. Add it to wave compositions in `data/waves.ts` (`composition` is a
+   partial record of kinds to counts; the queue is built in `ENEMY_KINDS`
+   order and shuffled). The scouts and sappers are not in the five
+   prototype waves yet; `tests/fuzz-mix.test.ts` shows a test-only wave mix
+   (via `vi.mock` of `data/waves.ts`).
 4. Write rule tests with the scenario helper and run `npm run replays:update`
    if existing replays change on purpose.
 
@@ -283,10 +313,13 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
 | --- | --- |
 | `hex`, `rng`, `map-gen`, `pathfinding` | Grid maths, generator, map rules and validation, Dijkstra and cost formulas. |
 | `detection`, `combat`, `ai`, `logistics`, `turn` | Every rule of the original spec and DESIGN.md, on hand-made maps. |
+| `planner`, `perf` | Lane spread and planner caches; a micro-benchmark of enemy movement (40 enemies on 11 × 15, 80 on 21 × 29) with generous time bounds. |
+| `scout`, `mines` | Scout drone and sapper / mine rules, including their hidden-information cases. |
 | `actions` | Every reject reason, action effects, immutability, `legalActions` vs `checkAction` in both directions. |
 | `view` | Hidden-information boundary, view invariance, `visibleEvents`. |
 | `save` | Round trips, continuation after load, damaged saves, migrations. |
-| `fuzz` | 40 seeded bot games to completion with state invariants checked after every action. |
+| `fuzz` | 40 seeded bot games to completion with state invariants (`helpers/invariants.ts`) checked after every action. |
+| `fuzz-mix` | 20 more games on a test-only wave mix with scouts and sappers; also checks that the new rules were exercised and replay deterministically. |
 | `replays` | Golden replays and replay errors. |
 
 Helpers:

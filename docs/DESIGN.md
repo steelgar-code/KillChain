@@ -97,12 +97,13 @@ after detection (so trucks route on the freshest information):
 7. Spawn.
 8. Upkeep: income, raid counters tick (see 5.5), UAV timers, FPV launch flags
    reset, trucks bought last turn join the fleet.
-9. Detection.
+9. Detection (enemies, then hidden mines; 5.28).
 10. **Logistics:** dispatch idle trucks (section 2.3), then move every truck in
     transit (section 2.4), in truck id order. A truck that steps into a hex
     holding an **undetected** enemy (or a hidden mine, v1) is **ambushed**:
     it is destroyed, its cargo is lost, and the ambushing enemy becomes
-    detected for this turn (logged as "Truck ambushed").
+    detected for this turn (logged as "Truck ambushed"). A hidden mine goes
+    off first and is logged as "Truck mined" (5.28).
 11. End check.
 
 ### 2.6 Between waves
