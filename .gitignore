@@ -6,6 +6,9 @@ coverage/
 *.tsbuildinfo
 .vite/
 
+# Simulator output (docs/reports/ holds the committed samples)
+reports/
+
 # Logs
 npm-debug.log*
 *.log

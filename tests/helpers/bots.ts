@@ -7,6 +7,7 @@
  * directly in Node (`scripts/update-replays.ts`), so it uses only erasable
  * TypeScript syntax.
  */
+import { botRandom, randomPolicy } from '../../src/sim/bots/random.ts';
 import {
   apply,
   legalActions,
@@ -18,80 +19,16 @@ import {
   type PlayerView,
 } from '../../src/core/index.ts';
 
-/** Picks the next action. `legal` is never empty. */
+export { botRandom, randomPolicy } from '../../src/sim/bots/random.ts';
+export type { RandomPolicyOptions } from '../../src/sim/bots/random.ts';
+
+/** Picks the next action from the full state. `legal` is never empty. */
 export type Policy = (state: GameState, legal: readonly Action[]) => Action;
 
-/** A small seeded generator (xorshift32) for bot choices. */
-export function botRandom(seed: number): () => number {
-  // Scramble the seed so small seeds do not start with tiny outputs.
-  let x = Math.imul(seed ^ 0x5bd1e995, 0x9e3779b1) >>> 0 || 0x9e3779b9;
-  const next = (): number => {
-    x ^= x << 13;
-    x ^= x >>> 17;
-    x ^= x << 5;
-    x >>>= 0;
-    return x / 0x100000000;
-  };
-  for (let i = 0; i < 8; i++) next();
-  return next;
-}
-
-function pickOne<T>(items: readonly T[], random: () => number): T {
-  const item = items[Math.floor(random() * items.length)];
-  if (item === undefined) {
-    throw new Error('pickOne: empty list');
-  }
-  return item;
-}
-
-/** Tuning for {@link randomPolicy}. */
-export interface RandomPolicyOptions {
-  /** Chance per decision of starting the wave during planning (default 0.1). */
-  readonly startChance?: number;
-  /** Chance per decision of ending the turn during a wave (default 0.3). */
-  readonly endChance?: number;
-  /** Chance per decision of striking when a strike is possible (default 0). */
-  readonly strikeBias?: number;
-  /** Chance per planning decision of placing a unit when one is affordable (default 0). */
-  readonly buildBias?: number;
-}
-
-/**
- * Random legal play: picks an action *type* uniformly among those available,
- * then a random action of that type. Starting the wave and ending the turn
- * have their own chances so games always progress; `strikeBias` and
- * `buildBias` make the bot fight back so games reach later waves.
- */
-export function randomPolicy(seed: number, options: RandomPolicyOptions = {}): Policy {
-  const random = botRandom(seed);
-  const startChance = options.startChance ?? 0.1;
-  const endChance = options.endChance ?? 0.3;
-  const strikeBias = options.strikeBias ?? 0;
-  const buildBias = options.buildBias ?? 0;
-  return (state, legal) => {
-    const end = legal.find((a) => a.type === 'endTurn' || a.type === 'startWave');
-    if (end && random() < (state.phase === 'planning' ? startChance : endChance)) {
-      return end;
-    }
-    const strikes = legal.filter((a) => a.type === 'strike');
-    if (strikes.length > 0 && random() < strikeBias) {
-      return pickOne(strikes, random);
-    }
-    const places = legal.filter((a) => a.type === 'place');
-    if (places.length > 0 && random() < buildBias) {
-      return pickOne(places, random);
-    }
-    const types = [...new Set(legal.map((a) => a.type))];
-    const type = pickOne(types, random);
-    return pickOne(
-      legal.filter((a) => a.type === type),
-      random,
-    );
-  };
-}
-
 function first(legal: readonly Action[]): Action {
-  return pickOne(legal.slice(0, 1), () => 0);
+  const a = legal[0];
+  if (!a) throw new Error('no legal action');
+  return a;
 }
 
 function distanceTo(v: PlayerView, a: HexIndex, b: HexIndex): number {

@@ -18,6 +18,7 @@
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "sim": "node src/sim/cli.ts",
     "replays:update": "node scripts/update-replays.ts",
     "check": "npm run typecheck && npm run lint && npm run test"
   },

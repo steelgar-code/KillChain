@@ -71,6 +71,44 @@ export default tseslint.config(
     },
   },
   {
+    // Fair play by construction: bots see the player's view and the legal
+    // actions, never the hidden game state or the full rules data.
+    files: ['src/sim/bots/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/core/!(index).ts', '**/data/**'],
+              message: 'Bots may import only the public API from core/index.ts.',
+            },
+          ],
+          paths: [
+            {
+              name: '../../core/index.ts',
+              importNames: [
+                'GameState',
+                'newGame',
+                'apply',
+                'view',
+                'serialize',
+                'deserialize',
+                'replay',
+                'rulesFor',
+                'BASE_RULES',
+                'visibleEvents',
+                'Enemy',
+                'QueuedEnemy',
+              ],
+              message: 'Bots must not touch the game state, the engine or the hidden rules data.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['eslint.config.js'],
     ...tseslint.configs.disableTypeChecked,
   },
