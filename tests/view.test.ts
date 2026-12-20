@@ -139,6 +139,7 @@ describe('view: invariance to hidden information', () => {
         lastSeenHex: null,
         lastSeenTurn: null,
         swept: [],
+        mines: 0,
       });
     }
     return t;
@@ -185,6 +186,7 @@ describe('view: invariance to hidden information', () => {
       lastSeenHex: null,
       lastSeenTurn: null,
       swept: [],
+      mines: 0,
     });
     expect(view(t).trucks).toEqual(before);
   });

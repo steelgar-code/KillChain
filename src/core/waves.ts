@@ -87,6 +87,7 @@ export function spawnEnemies(ctx: Ctx): void {
       lastSeenHex: null,
       lastSeenTurn: null,
       swept: [],
+      mines: rules.enemies[head.kind].minelayer?.mines ?? 0,
     };
     s.enemies.push(enemy);
     emit(ctx, {

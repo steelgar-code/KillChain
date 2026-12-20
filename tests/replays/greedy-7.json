@@ -4,7 +4,7 @@
   "seed": "golden-7",
   "options": {},
   "expected": {
-    "hash": "0e3daabcd9da9e98",
+    "hash": "44fa1e6d6dea8520",
     "outcome": "defeat",
     "wave": 2,
     "turn": 15,

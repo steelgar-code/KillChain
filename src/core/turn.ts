@@ -7,15 +7,17 @@
  *
  * 1. Player phase (the actions before `endTurn`).
  * 2. AA fire.
- * 3. Enemy movement, in spawn order (overruns trucks too).
+ * 3. Enemy movement, in spawn order (overruns trucks too; sappers plant
+ *    mines, DESIGN.md 5.28).
  * 4. Outpost combat.
  * 5. *(removed: no supply lines to cut)*
  * 6. Turn counter +1.
  * 7. Spawn.
  * 8. Upkeep: income, raid counters tick, UAV timers, FPV launch flags reset,
  *    trucks bought last turn join the fleet.
- * 9. Detection.
- * 10. Logistics: dispatch idle trucks, then move every truck in transit.
+ * 9. Detection (enemies, then hidden mines).
+ * 10. Logistics: dispatch idle trucks, then move every truck in transit
+ *     (stamping truck traffic; hidden mines destroy trucks).
  * 11. End check.
  *
  * @module
@@ -26,6 +28,7 @@ import { emit, type Ctx } from './context.ts';
 import { runDetection } from './detection.ts';
 import { addSupply, collectIncome, tickRaids } from './economy.ts';
 import { joinOrderedTrucks, lullRestock, returnAllTrucks, runLogistics } from './logistics.ts';
+import { clearMinefields } from './mines.ts';
 import { prepareWave, spawnEnemies } from './waves.ts';
 
 /** Upkeep timers of recon wings and FPV spots (step 8). */
@@ -71,7 +74,8 @@ function upkeep(ctx: Ctx): void {
 /**
  * Wave cleared (original spec, "Core loop" item 3; DESIGN.md 2.6). On the last
  * wave this is a victory. Otherwise, in this order: trucks in transit return
- * and their cargo is refunded; +5 wave bonus; outposts heal to full; flying
+ * and their cargo is refunded; every mine is cleared and truck traffic is
+ * forgotten (DESIGN.md 5.28); +5 wave bonus; outposts heal to full; flying
  * and recharging UAVs are ready again; FPV launch flags reset; village raids
  * reset; danger memory decays to 85%; lull restock; then planning for the
  * next wave begins with fresh intel (DESIGN.md 5.2 and 5.3).
@@ -88,6 +92,7 @@ function clearWave(ctx: Ctx): void {
     return;
   }
   returnAllTrucks(ctx);
+  clearMinefields(ctx);
   addSupply(ctx, bonus);
   for (const u of s.units) {
     if (u.kind === 'outpost') {

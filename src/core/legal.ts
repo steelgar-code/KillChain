@@ -54,6 +54,11 @@ export function legalActions(state: GameState): Action[] {
           out.push({ type: 'strike', unitId: u.id, enemyId: e.id });
         }
       }
+      for (const m of state.mines) {
+        if (m.revealed && hexDistance(grid, u.hex, m.hex) <= fpv.range) {
+          out.push({ type: 'strikeMine', unitId: u.id, hex: m.hex });
+        }
+      }
     }
   }
 

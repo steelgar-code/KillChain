@@ -158,6 +158,18 @@ export interface Enemy {
    * warehouse; DESIGN.md 5.27). Empty for every other kind.
    */
   swept: HexIndex[];
+  /** Sappers: mines still carried (DESIGN.md 5.28). 0 for every other kind. */
+  mines: number;
+}
+
+/**
+ * A mine planted by a sapper (DESIGN.md section 3 and 5.28). At most one per
+ * hex. Hidden mines are never shown to the player.
+ */
+export interface Mine {
+  readonly hex: HexIndex;
+  /** Detected by a sensor; permanent. Revealed mines block truck routes. */
+  revealed: boolean;
 }
 
 /** An enemy waiting in the spawn queue. */
@@ -187,6 +199,8 @@ export interface GameStats {
   supplyWasted: number;
   unitsLost: number;
   trucksLost: number;
+  /** Revealed mines cleared by FPV strikes (DESIGN.md 5.28). */
+  minesCleared: number;
 }
 
 /** The complete state of one game. */
@@ -224,5 +238,13 @@ export interface GameState {
   danger: number[];
   /** Turns of raid left per hex (villages only). */
   raided: number[];
+  /** Mines on the map, in planting order (DESIGN.md 5.28). */
+  mines: Mine[];
+  /**
+   * Per hex, the wave turn a truck last entered it (0: not this wave; the
+   * warehouse is never stamped). Sappers mine recent truck routes
+   * (DESIGN.md 5.28). Reset when a wave is cleared.
+   */
+  truckTraffic: number[];
   stats: GameStats;
 }

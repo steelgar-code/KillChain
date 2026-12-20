@@ -41,7 +41,8 @@ export function lastSeenMarkers(state: GameState, rules: Rules): LastSeenMarker[
 /**
  * Truck route cost per hex (DESIGN.md 2.4), from player knowledge only:
  * - vehicle terrain cost (river impassable);
- * - hexes holding a detected enemy are impassable;
+ * - hexes holding a detected enemy or a revealed mine are impassable
+ *   (hidden mines are not known; DESIGN.md 5.28);
  * - +`enemyAdjacentPenalty` (3) for a hex adjacent to any detected enemy;
  * - +`lastSeenPenalty` (1.5) for a hex holding a last-seen marker.
  *
@@ -75,6 +76,11 @@ export function truckCostField(state: GameState, rules: Rules, grid: Grid): Cost
   );
   for (const h of marked) {
     field[h] = (field[h] ?? 0) + rules.logistics.lastSeenPenalty;
+  }
+  for (const m of state.mines) {
+    if (m.revealed) {
+      blocked.add(m.hex);
+    }
   }
   for (const h of blocked) {
     field[h] = Infinity;

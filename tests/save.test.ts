@@ -90,6 +90,8 @@ describe('rejecting bad saves', () => {
     ['no map', without('map')],
     ['an unknown phase', withField('phase', 'lunch')],
     ['short danger memory', withField('danger', [0, 0])],
+    ['no mines', without('mines')],
+    ['short truck traffic', withField('truckTraffic', [0])],
   ])('rejects %s', (_label, text) => {
     expect(() => deserialize(text)).toThrow(SaveError);
   });
@@ -106,7 +108,7 @@ describe('rejecting bad saves', () => {
 });
 
 /** Fields version 2 added (M3a); everything else must survive the migration as is. */
-const M3A_FIELDS = ['dudStreak', 'swept'];
+const M3A_FIELDS = ['dudStreak', 'swept', 'mines', 'truckTraffic', 'minesCleared'];
 
 /** A real version 1 save (wave 2, turn 11), written by the M1 engine. */
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
@@ -127,7 +129,10 @@ describe('migrations', () => {
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
     expect(s.enemies.length).toBeGreaterThan(0);
-    for (const e of s.enemies) expect(e.swept).toEqual([]);
+    for (const e of s.enemies) expect(e).toMatchObject({ swept: [], mines: 0 });
+    expect(s.mines).toEqual([]);
+    expect(s.truckTraffic).toEqual(new Array(s.map.terrain.length).fill(0));
+    expect(s.stats.minesCleared).toBe(0);
     // Everything that existed in version 1 is kept as it was.
     const keep = (state: Record<string, unknown>): unknown => {
       const { version: _v, ...rest } = state;
@@ -151,6 +156,9 @@ describe('migrations', () => {
     broken['units'] = 'nope';
     expect(migrateV1ToV2(broken)['units']).toBe('nope');
     expect(() => deserialize(JSON.stringify(broken))).toThrow(SaveError);
+    const noMap = migrateV1ToV2({ version: 1, stats: 'x' });
+    expect(noMap['truckTraffic']).toEqual([]);
+    expect(noMap['stats']).toBe('x');
   });
 
   it('runs one migration per version step, in order', () => {

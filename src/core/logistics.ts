@@ -6,7 +6,9 @@
  * logistics step (DESIGN.md 2.5 step 10) first dispatches idle trucks to open
  * requests in dispatch order, then moves every truck in transit, in truck id
  * order. Routes use only what the player knows (`knowledge.ts`), so a truck
- * can drive into an undetected enemy and be ambushed.
+ * can drive into an undetected enemy and be ambushed, or onto a hidden mine
+ * (DESIGN.md 5.28). Every hex a truck enters is stamped in the truck traffic
+ * that sappers mine (`mines.ts`).
  *
  * @module
  */
@@ -16,6 +18,7 @@ import { markDetected } from './detection.ts';
 import { addSupply, spendSupply } from './economy.ts';
 import type { Grid, HexIndex } from './hex.ts';
 import { truckCostField, truckRoutesFromWarehouse } from './knowledge.ts';
+import { stampTruckTraffic, triggerMine } from './mines.ts';
 import { findPath, type ShortestPaths } from './pathfinding.ts';
 import { findUnit, groundEnemiesAt } from './queries.ts';
 import { moveCost } from './rules.ts';
@@ -318,6 +321,8 @@ export function plannedRoute(
  * Moves one truck for this turn (DESIGN.md 2.4): up to `truckMovePoints` of
  * vehicle terrain cost, re-routing before every step. Delivers on entering the
  * target's hex and keeps driving home with the points left (DESIGN.md 5.13).
+ * Each hex entered is stamped as truck traffic; a hidden mine there destroys
+ * the truck before any ambush (DESIGN.md 5.28).
  */
 function moveTruck(ctx: Ctx, truck: Truck): void {
   const { s, rules, grid } = ctx;
@@ -356,6 +361,10 @@ function moveTruck(ctx: Ctx, truck: Truck): void {
     const from = truck.hex;
     truck.hex = next;
     emit(ctx, { type: 'truckMoved', truckId: truck.id, from, to: next });
+    stampTruckTraffic(ctx, next);
+    if (triggerMine(ctx, truck)) {
+      return;
+    }
     const hidden = groundEnemiesAt(s, rules, next);
     if (hidden.length > 0) {
       ambush(ctx, truck, hidden);

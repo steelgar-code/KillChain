@@ -1,13 +1,14 @@
 /**
  * Enemy goals and movement (original spec, "Enemy units", "Movement rules",
  * "Enemy AI and pathfinding" incl. "(v1) improvements", and "Turn resolution
- * order" step 3; DESIGN.md 2.5 step 3, 2.7 for trucks, 5.24 to 5.27).
+ * order" step 3; DESIGN.md 2.5 step 3, 2.7 for trucks, 5.24 to 5.28).
  *
  * Routes come from a turn-scoped {@link MovePlanner}: distance fields per
  * goal, shared by enemies and steps, plus lane spread. Flying enemies (scout
  * drones, `scout.ts`) skip every ground rule: they are never pinned, never
  * blocked by or counted for stacking, never bump outposts, and entering a
- * hex only reveals outposts around it.
+ * hex only reveals outposts around it. Sappers plant mines on recent truck
+ * routes as part of their move (`mines.ts`).
  *
  * @module
  */
@@ -17,6 +18,7 @@ import { emit, type Ctx } from './context.ts';
 import { raidVillage } from './economy.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
 import { overrunTrucksAt } from './logistics.ts';
+import { mineTargetHex, tryPlantMine } from './mines.ts';
 import { MovePlanner, type RouteTarget } from './planner.ts';
 import { groundEnemiesAt, isAirborne, isInTransit, nearest } from './queries.ts';
 import { moveCost } from './rules.ts';
@@ -56,6 +58,8 @@ function huntCandidates(state: GameState, target: HuntTarget): { id: number; hex
  *   it trails the group instead of running ahead to the warehouse;
  * - a scout flies over its next sweep target and, once its sweep is done,
  *   heads for the nearest spawn hex to leave (DESIGN.md 5.27);
+ * - a sapper carrying mines goes for the nearest hex within range that a
+ *   truck used recently (DESIGN.md 5.28);
  * - everything else, and anyone with nothing to go for, heads for the
  *   warehouse.
  *
@@ -98,6 +102,13 @@ export function goalTargetFor(
         hex: sweepTargetHex(state, rules, grid, enemy) ?? exitHex(state, grid, enemy.hex),
         stopWithin: 0,
       };
+    case 'truckRoutes': {
+      const hex = mineTargetHex(state, rules, grid, enemy);
+      if (hex !== null) {
+        return { hex, stopWithin: 0 };
+      }
+      break;
+    }
   }
   return { hex: state.map.warehouse, stopWithin: 0 };
 }
@@ -212,18 +223,20 @@ function bump(ctx: Ctx, enemy: Enemy, outpostId: number): void {
  * hex's move cost (max 4 steps), re-evaluating the goal and route before
  * every step:
  * - a scout done with its sweep on an exit hex leaves the map;
+ * - a sapper on a minable hex plants a mine and stops (DESIGN.md 5.28);
  * - within `stopWithin` of the goal (escorts): stop;
  * - next hex holds an outpost: bump, stop (ground enemies only);
  * - next hex holds 2 ground enemies: stop (ground enemies only);
  * - move, then apply the hex (warehouse hit, overrun, village raid; for a
  *   scout: reveal outposts, sweep, leave);
+ * - a sapper now on a minable hex plants a mine and stops;
  * - stop if now next to a firing outpost.
  */
 function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
   const { s, rules, grid } = ctx;
   const def = rules.enemies[enemy.kind];
   const flies = isAirborne(rules, enemy.kind);
-  if (flies && tryLeaveMap(ctx, enemy)) {
+  if ((flies && tryLeaveMap(ctx, enemy)) || tryPlantMine(ctx, enemy)) {
     return;
   }
   for (let steps = 0; steps < rules.ai.maxStepsPerTurn;) {
@@ -267,7 +280,7 @@ function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
     if (entered === 'revealed') {
       planner.invalidate(); // a scout revealed an outpost: avoid costs change
     }
-    if (entered === 'removed' || isPinned(s, rules, grid, enemy)) {
+    if (entered === 'removed' || tryPlantMine(ctx, enemy) || isPinned(s, rules, grid, enemy)) {
       return;
     }
   }

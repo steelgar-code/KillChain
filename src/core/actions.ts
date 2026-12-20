@@ -18,6 +18,7 @@ import { addSupply, spendSupply } from './economy.ts';
 import type { GameEvent } from './events.ts';
 import { getGrid, hexDistance, isHexIndex, type HexIndex } from './hex.ts';
 import { buyTruck, fleetSize, recallTruck } from './logistics.ts';
+import { resolveMineStrike, revealedMineAt } from './mines.ts';
 import { isBuildableHex } from './map-gen.ts';
 import { findEnemy, findUnit, unitAt } from './queries.ts';
 import type { RandomFn } from './rng.ts';
@@ -35,6 +36,8 @@ export type Action =
   | { readonly type: 'startWave' }
   /** Wave: strike a detected enemy from an FPV spot. */
   | { readonly type: 'strike'; readonly unitId: number; readonly enemyId: number }
+  /** Wave: strike a revealed mine from an FPV spot to clear it (DESIGN.md 5.28). */
+  | { readonly type: 'strikeMine'; readonly unitId: number; readonly hex: HexIndex }
   /** Launch a ready UAV to loiter over a hex (scans at once during a wave). */
   | { readonly type: 'launchUav'; readonly unitId: number; readonly hex: HexIndex }
   /** Move a flying UAV's loiter centre (once per wave turn; scans at once). */
@@ -73,6 +76,8 @@ export type RejectReason =
   | 'wrongUnitKind'
   /** No detected enemy with that id (hidden and missing enemies look the same). */
   | 'enemyNotVisible'
+  /** No revealed mine on that hex (hidden mines and empty hexes look the same). */
+  | 'mineNotVisible'
   | 'unknownTruck'
   | 'invalidHex'
   | 'notBuildable'
@@ -107,6 +112,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   remove: ['unitId'],
   startWave: [],
   strike: ['unitId', 'enemyId'],
+  strikeMine: ['unitId', 'hex'],
   launchUav: ['unitId', 'hex'],
   retaskUav: ['unitId', 'hex'],
   recallUav: ['unitId'],
@@ -171,18 +177,27 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
     }
     case 'startWave':
       return planning ? null : 'notPlanning';
-    case 'strike': {
+    case 'strike':
+    case 'strikeMine': {
       if (planning) return 'notInWave';
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
       if (u.kind !== 'fpv') return 'wrongUnitKind';
-      const e = findEnemy(state, action.enemyId);
-      // Hidden and missing enemies look the same (DESIGN.md 5.20).
-      if (!e?.detected) return 'enemyNotVisible';
+      let target: HexIndex;
+      if (action.type === 'strike') {
+        const e = findEnemy(state, action.enemyId);
+        // Hidden and missing enemies look the same (DESIGN.md 5.20).
+        if (!e?.detected) return 'enemyNotVisible';
+        target = e.hex;
+      } else {
+        // Hidden mines and empty hexes look the same (DESIGN.md 5.28).
+        if (!revealedMineAt(state, action.hex)) return 'mineNotVisible';
+        target = action.hex;
+      }
       const fpv = rules.units.fpv;
       if (u.stock <= 0) return 'noDrones';
       if (u.launches >= fpv.launchesPerTurn) return 'alreadyLaunched';
-      if (hexDistance(grid, u.hex, e.hex) > fpv.range) return 'outOfRange';
+      if (hexDistance(grid, u.hex, target) > fpv.range) return 'outOfRange';
       return null;
     }
     case 'launchUav':
@@ -298,6 +313,14 @@ function perform(ctx: Ctx, action: Action): void {
       if (u?.kind === 'fpv' && e) {
         resolveStrike(ctx, u, e);
         endCheck(ctx);
+      }
+      return;
+    }
+    case 'strikeMine': {
+      const u = findUnit(s, action.unitId);
+      const mine = revealedMineAt(s, action.hex);
+      if (u?.kind === 'fpv' && mine) {
+        resolveMineStrike(ctx, u, mine);
       }
       return;
     }

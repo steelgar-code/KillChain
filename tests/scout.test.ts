@@ -477,5 +477,13 @@ describe('scouts and hidden information', () => {
     const left = act(leave, { type: 'endTurn' }, NEVER);
     expect(eventsOf(left.events, 'enemyLeft')).toHaveLength(1);
     expect(eventsOf(visibleEvents(left.events, left.state), 'enemyLeft')).toHaveLength(0);
+
+    // A tracked scout is seen leaving.
+    const seen = scenario({
+      enemies: [{ kind: 'scout', at: [1, 4], swept: [[5, 13]], detected: true }],
+      queue: [{ kind: 'infantry', sector: 'N' }],
+    });
+    const gone = act(seen, { type: 'endTurn' }, NEVER);
+    expect(eventsOf(visibleEvents(gone.events, gone.state), 'enemyLeft')).toHaveLength(1);
   });
 });

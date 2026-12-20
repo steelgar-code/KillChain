@@ -55,6 +55,14 @@ export interface EnemySpec {
   lastSeen?: { at: At; turn: number };
   /** Scouts: target hexes already swept. */
   swept?: readonly At[];
+  /** Mines carried (default: the kind's full load, 0 for non-sappers). */
+  mines?: number;
+}
+
+/** A mine to place in a scenario (default: hidden). */
+export interface MineSpec {
+  at: At;
+  revealed?: boolean;
 }
 
 /** A truck to place in a scenario (default: idle at the warehouse). */
@@ -83,6 +91,9 @@ export interface ScenarioSpec {
   queue?: readonly QueuedEnemy[];
   danger?: readonly (readonly [number, number, number])[];
   raided?: readonly (readonly [number, number, number])[];
+  mines?: readonly MineSpec[];
+  /** (col, row, turn): a truck entered (col, row) on that wave turn. */
+  truckTraffic?: readonly (readonly [number, number, number])[];
   holdConvoy?: boolean;
   intel?: WaveIntel;
 }
@@ -193,7 +204,12 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
     lastSeenHex: e.lastSeen ? at(e.lastSeen.at) : e.detected ? at(e.at) : null,
     lastSeenTurn: e.lastSeen ? e.lastSeen.turn : e.detected ? s.turn : null,
     swept: (e.swept ?? []).map(at),
+    mines: e.mines ?? ENEMIES[e.kind].minelayer?.mines ?? 0,
   }));
+  s.mines = (spec.mines ?? []).map((m) => ({ hex: at(m.at), revealed: m.revealed ?? false }));
+  for (const [c, r, t] of spec.truckTraffic ?? []) {
+    s.truckTraffic[at([c, r])] = t;
+  }
 
   for (const [c, r, v] of spec.danger ?? []) {
     s.danger[at([c, r])] = v;

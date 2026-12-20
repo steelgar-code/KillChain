@@ -312,3 +312,43 @@ Each is covered by tests; the balance milestone may revisit any of them.
     spawn hexes uses the nearest edge hex), where it **leaves the map**
     (`enemyLeft`; not a kill, no danger memory), so a scout-only wave always
     ends. Flyers neither pay nor add lane traffic (5.25).
+28. **Sapper and mines** (section 3) *(M3a)*. Letter P, HP 1, 1 move point,
+    damage 1, foot, avoids revealed outposts, carries 2 mines.
+    - **Truck traffic:** every hex a truck enters during a wave is stamped
+      with the wave turn (never the warehouse). "Used in the last 5 turns"
+      means stamped on turn `t` with `turn − t < 5`, where `turn` is the
+      turn whose enemy movement is running. Traffic is forgotten when a wave
+      is cleared (turn numbers restart).
+    - **Goal:** while it carries a mine, the nearest *minable* hex within 6
+      (ties: lowest index): recently used, not the warehouse, no mine and no
+      player unit on it. Otherwise (no mines left or nothing in range) the
+      warehouse, which it hits like infantry.
+    - **Planting** is part of its move: on a minable hex at the start of its
+      move it plants and does not move; after a step onto one it plants and
+      stops. Planting empties its bank, so it plants at most one mine per
+      turn; at most one mine per hex. A pinned sapper does not move and so
+      does not plant. Enemies ignore mines (their own and others').
+    - **Hidden mines:** rolled after the enemies at detection (step 9), with
+      the chances of spotting an infantry on that hex (sure within 1 hex of
+      an outpost or the warehouse, the terrain's ground chance at 2, the
+      terrain's UAV chance under a UAV, ×0.6 near an EW truck); a UAV
+      launched or re-tasked during a wave also scans hidden mines at once.
+      Revealing is permanent.
+    - **Trucks:** a truck entering a hidden mine is destroyed with its cargo
+      and the mine is used up (`truckMined`; this happens before any ambush
+      on that hex, and no enemy is detected by it). Revealed mines are
+      impassable for truck routing; hidden mines are unknown to routing,
+      the view and the "supplied" status.
+    - **Clearing:** a new wave action `strikeMine` (FPV spot, revealed mine
+      within range): one drone and the spot's launch, at the same chance as
+      a strike on an enemy on that hex (jamming, streak protection and the
+      "possible jamming" hint included). A hit removes the mine
+      (`stats.minesCleared`). Hidden mines and empty hexes are rejected alike
+      (`mineNotVisible`).
+    - **Between waves** every mine is removed (`minesSwept` lists the
+      revealed ones; hidden ones vanish silently).
+    - **Visibility:** the view lists revealed mines with strike odds
+      (`mines`) and the hexes sappers may target (`recentTruckHexes`).
+      `minePlanted` is shown only if that mine is revealed by the end of the
+      action, without the id of a hidden sapper; `mineRevealed`,
+      `truckMined`, `mineStrike` and `minesSwept` are always shown.

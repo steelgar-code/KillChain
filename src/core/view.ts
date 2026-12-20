@@ -5,8 +5,9 @@
  * {@link view} returns only what the player may know: terrain, own units and
  * trucks, *detected* enemies, last-seen markers, intel, supply, danger memory
  * (the "Enemy memory" overlay is player-visible), coverage and logistics
- * status. Strike odds count only detected EW trucks. Undetected enemies, the
- * spawn queue's contents and the random state never appear. The result is a
+ * status. Strike odds count only detected EW trucks. Undetected enemies,
+ * hidden mines, the spawn queue's contents and the random state never
+ * appear. The result is a
  * fresh object: mutating it cannot change the game.
  *
  * @module
@@ -29,6 +30,7 @@ import {
   type RankedRequest,
 } from './logistics.ts';
 import { isBuildableHex } from './map-gen.ts';
+import { recentTruckHexes } from './mines.ts';
 import { cloneJson } from './clone.ts';
 import { incomePerTurn, isJammed } from './queries.ts';
 import type { Seed } from './rng.ts';
@@ -84,8 +86,8 @@ export interface FleetView {
   readonly canBuy: boolean;
 }
 
-/** Strike odds on a target hex, as the player is shown them. */
-type StrikeOdds = Pick<EnemyView, 'strikeChance' | 'jammed' | 'strikers' | 'strikerChances'>;
+/** Strike odds on a target hex (enemy or mine), as the player is shown them. */
+export type StrikeOdds = Pick<EnemyView, 'strikeChance' | 'jammed' | 'strikers' | 'strikerChances'>;
 
 /** A detected enemy. */
 export interface EnemyView {
@@ -106,6 +108,11 @@ export interface EnemyView {
   readonly strikers: readonly number[];
   /** Shown hit chance of each striker (same order as `strikers`; DESIGN.md 5.23). */
   readonly strikerChances: readonly number[];
+}
+
+/** A revealed mine (DESIGN.md 5.28); hidden mines are never in the view. */
+export interface MineView extends StrikeOdds {
+  readonly hex: HexIndex;
 }
 
 /** A village and its raid status. */
@@ -148,6 +155,13 @@ export interface PlayerView {
   readonly requests: readonly RankedRequest[];
   readonly enemies: readonly EnemyView[];
   readonly lastSeen: readonly LastSeenMarker[];
+  /** Revealed mines with the odds of clearing them by FPV strike. */
+  readonly mines: readonly MineView[];
+  /**
+   * Hexes your trucks used recently enough for sappers to mine them
+   * (ascending; DESIGN.md 5.28).
+   */
+  readonly recentTruckHexes: readonly HexIndex[];
   /** Number of enemies of this wave that have not appeared yet (DESIGN.md 5.22). */
   readonly enemiesToArrive: number;
   readonly intel: WaveIntel;
@@ -268,6 +282,8 @@ export function view(state: GameState): PlayerView {
     requests: rankedRequests(state, rules, routes),
     enemies,
     lastSeen: lastSeenMarkers(state, rules),
+    mines: state.mines.filter((m) => m.revealed).map((m) => ({ hex: m.hex, ...oddsOn(m.hex) })),
+    recentTruckHexes: recentTruckHexes(state, rules),
     enemiesToArrive: state.phase === 'wave' ? state.queue.length : 0,
     intel: cloneJson(state.intel),
     danger: [...state.danger],

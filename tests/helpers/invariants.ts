@@ -77,22 +77,47 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
       fail(`enemy ${e.id} swept ${JSON.stringify(e.swept)}`);
     }
     if (new Set(e.swept).size !== e.swept.length) fail(`enemy ${e.id} swept twice`);
+    const carry = R.enemies[e.kind].minelayer?.mines ?? 0;
+    if (!Number.isInteger(e.mines) || e.mines < 0 || e.mines > carry)
+      fail(`enemy mines ${e.mines}`);
     if (!flies) perHex.set(e.hex, (perHex.get(e.hex) ?? 0) + 1);
   }
   if ([...perHex.values()].some((n) => n > R.ai.maxEnemiesPerHex)) fail('stacking limit');
+
+  // Mines and truck traffic (DESIGN.md 5.28).
+  const mineHexes = new Set<number>();
+  for (const m of s.mines) {
+    if (mineHexes.has(m.hex)) fail('two mines on a hex');
+    mineHexes.add(m.hex);
+    if (m.hex === s.map.warehouse || terrainAt(m.hex) === 'river') fail(`mine on ${m.hex}`);
+  }
+  if (s.phase === 'planning' && s.mines.length > 0) fail('mines during planning');
+  if (s.truckTraffic.length !== s.map.terrain.length) fail('truck traffic size');
+  if (s.truckTraffic.some((t) => !Number.isInteger(t) || t < 0 || t > s.turn)) {
+    fail('truck traffic');
+  }
+  if (s.truckTraffic[s.map.warehouse] !== 0) fail('warehouse truck traffic');
 
   // Memory.
   if (s.danger.some((d) => !Number.isFinite(d) || d < 0)) fail('danger');
   if (s.raided.some((r) => !Number.isInteger(r) || r < 0)) fail('raided');
 
   // Hidden information.
+  const v = view(s);
   const detected = s.enemies.filter((e) => e.detected).map((e) => e.id);
-  const shown = view(s).enemies.map((e) => e.id);
+  const shown = v.enemies.map((e) => e.id);
   if (JSON.stringify(shown) !== JSON.stringify(detected)) fail('view shows hidden enemies');
+  const revealed = s.mines.filter((m) => m.revealed).map((m) => m.hex);
+  if (JSON.stringify(v.mines.map((m) => m.hex)) !== JSON.stringify(revealed)) {
+    fail('view shows hidden mines');
+  }
   const hidden = new Set(s.enemies.filter((e) => !e.detected).map((e) => e.id));
   for (const ev of visibleEvents(events, s)) {
     if ('enemyId' in ev && ev.enemyId !== null && hidden.has(ev.enemyId)) {
       fail(`event names hidden enemy: ${JSON.stringify(ev)}`);
+    }
+    if (ev.type === 'minePlanted' && !revealed.includes(ev.hex)) {
+      fail(`event shows a hidden mine: ${JSON.stringify(ev)}`);
     }
   }
 }

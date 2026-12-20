@@ -137,7 +137,7 @@ export interface UnitDefs {
 export type UnitDef = UnitDefs[UnitKind];
 
 /** Kinds of enemy units. v1 adds `scout` (M3a) and `sapper`. */
-export type EnemyKind = 'infantry' | 'raider' | 'armor' | 'aa' | 'ew' | 'scout';
+export type EnemyKind = 'infantry' | 'raider' | 'armor' | 'aa' | 'ew' | 'scout' | 'sapper';
 
 /** Things an enemy can hunt instead of heading for the warehouse. */
 export type HuntTarget = 'fpv' | 'recon' | 'truck' | 'revealedOutpost';
@@ -167,7 +167,17 @@ export type EnemyGoal =
       readonly range: number;
       readonly followDistance: number;
     }
-  | { readonly kind: 'sweep'; readonly targets: readonly SweepTarget[] };
+  | { readonly kind: 'sweep'; readonly targets: readonly SweepTarget[] }
+  | {
+      /**
+       * Sapper (DESIGN.md section 3, 5.28): while carrying mines, the nearest
+       * hex within `range` that a truck entered in the last `recentTurns`
+       * turns; else the warehouse.
+       */
+      readonly kind: 'truckRoutes';
+      readonly range: number;
+      readonly recentTurns: number;
+    };
 
 /** Anti-air ability (AA team). */
 export interface AntiAirSpec {
@@ -190,6 +200,15 @@ export interface JammerSpec {
  */
 export interface RevealerSpec {
   readonly radius: number;
+}
+
+/**
+ * Mine-laying ability (sapper; DESIGN.md section 3, 5.28): the enemy spawns
+ * carrying `mines` mines and plants at most one per turn on a recent truck
+ * route.
+ */
+export interface MinelayerSpec {
+  readonly mines: number;
 }
 
 /** Path preference: hexes of other terrain cost extra (infantry). */
@@ -221,6 +240,8 @@ export interface EnemyDef {
   readonly antiAir: AntiAirSpec | null;
   readonly jammer: JammerSpec | null;
   readonly revealer: RevealerSpec | null;
+  /** Mine-laying ability, or `null`. */
+  readonly minelayer: MinelayerSpec | null;
   /** Player-facing one-line description. */
   readonly description: string;
 }
