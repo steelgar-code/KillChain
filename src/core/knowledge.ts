@@ -1,0 +1,113 @@
+/**
+ * What the player knows: detected enemies, last-seen markers and sensor
+ * coverage. Truck routing (DESIGN.md 2.4) is built only from this knowledge,
+ * so a truck never "knows" where an undetected enemy is.
+ *
+ * @module
+ */
+import type { EnemyKind, Rules } from '../data/index.ts';
+import { hexDistance, neighbours, type Grid, type HexIndex } from './hex.ts';
+import { dijkstra, type CostField, type ShortestPaths } from './pathfinding.ts';
+import { moveCost } from './rules.ts';
+import type { GameState } from './state.ts';
+
+/** A "?" marker where an enemy was last seen (original spec, "Last seen"). */
+export interface LastSeenMarker {
+  readonly hex: HexIndex;
+  readonly enemyKind: EnemyKind;
+  /** Turns since the sighting: 1 or 2 (the marker fades with age). */
+  readonly age: number;
+}
+
+/**
+ * Last-seen markers: enemies not detected now that were seen within the last
+ * `sensors.lastSeenTurns` turns, at the hex where they were seen.
+ */
+export function lastSeenMarkers(state: GameState, rules: Rules): LastSeenMarker[] {
+  const out: LastSeenMarker[] = [];
+  for (const e of state.enemies) {
+    if (e.detected || e.lastSeenHex === null || e.lastSeenTurn === null) {
+      continue;
+    }
+    const age = state.turn - e.lastSeenTurn;
+    if (age >= 1 && age <= rules.sensors.lastSeenTurns) {
+      out.push({ hex: e.lastSeenHex, enemyKind: e.kind, age });
+    }
+  }
+  return out;
+}
+
+/**
+ * Truck route cost per hex (DESIGN.md 2.4), from player knowledge only:
+ * - vehicle terrain cost (river impassable);
+ * - hexes holding a detected enemy are impassable;
+ * - +`enemyAdjacentPenalty` (3) for a hex adjacent to any detected enemy;
+ * - +`lastSeenPenalty` (1.5) for a hex holding a last-seen marker.
+ */
+export function truckCostField(state: GameState, rules: Rules, grid: Grid): CostField {
+  const field = new Float64Array(grid.size);
+  const terrain = state.map.terrain;
+  for (let h = 0; h < grid.size; h++) {
+    field[h] = moveCost(rules, 'vehicle', terrain[h] ?? 'river');
+  }
+  const blocked = new Set<HexIndex>();
+  const adjacent = new Set<HexIndex>();
+  for (const e of state.enemies) {
+    if (e.detected) {
+      blocked.add(e.hex);
+      for (const n of neighbours(grid, e.hex)) {
+        adjacent.add(n);
+      }
+    }
+  }
+  for (const h of adjacent) {
+    field[h] = (field[h] ?? 0) + rules.logistics.enemyAdjacentPenalty;
+  }
+  const marked = new Set(lastSeenMarkers(state, rules).map((m) => m.hex));
+  for (const h of marked) {
+    field[h] = (field[h] ?? 0) + rules.logistics.lastSeenPenalty;
+  }
+  for (const h of blocked) {
+    field[h] = Infinity;
+  }
+  return field;
+}
+
+/** Truck routes from the warehouse under current knowledge. */
+export function truckRoutesFromWarehouse(
+  state: GameState,
+  rules: Rules,
+  grid: Grid,
+): ShortestPaths {
+  return dijkstra(grid, state.map.warehouse, truckCostField(state, rules, grid));
+}
+
+/** Sensor coverage of a hex as shown on the map. */
+export type Coverage = 0 | 1 | 2;
+
+/**
+ * Observed coverage per hex (original spec, "Coverage shading"): 2 = within a
+ * flying UAV's loiter radius, 1 = within ground-sensor range of an outpost or
+ * the warehouse, 0 = unobserved.
+ */
+export function coverage(state: GameState, rules: Rules, grid: Grid): Coverage[] {
+  const out = new Array<Coverage>(grid.size).fill(0);
+  const ground: HexIndex[] = [state.map.warehouse];
+  const uavs: HexIndex[] = [];
+  for (const u of state.units) {
+    if (u.kind === 'outpost') {
+      ground.push(u.hex);
+    } else if (u.kind === 'recon' && u.uav.status === 'flying') {
+      uavs.push(u.uav.center);
+    }
+  }
+  const radius = rules.units.recon.loiterRadius;
+  for (let h = 0; h < grid.size; h++) {
+    if (uavs.some((c) => hexDistance(grid, c, h) <= radius)) {
+      out[h] = 2;
+    } else if (ground.some((g) => hexDistance(grid, g, h) <= rules.sensors.groundRange)) {
+      out[h] = 1;
+    }
+  }
+  return out;
+}

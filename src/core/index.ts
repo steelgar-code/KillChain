@@ -1,0 +1,96 @@
+/**
+ * Public API of the Kill Chain engine.
+ *
+ * The engine is pure and deterministic (DESIGN.md section 4). Clients talk to
+ * it only through these functions:
+ *
+ * - {@link newGame}: create a game from a seed;
+ * - {@link apply}: apply a player action, returning a new state and events;
+ * - {@link legalActions} / {@link checkAction}: what can be done now;
+ * - {@link view}: what the player may know (the hidden-information boundary);
+ * - {@link visibleEvents}: the player-visible subset of an action's events;
+ * - {@link serialize} / {@link deserialize}: saves;
+ * - {@link replay} / {@link stateHash}: replays and desync checks.
+ *
+ * See docs/ARCHITECTURE.md for an overview.
+ *
+ * @module
+ */
+export { apply, checkAction, isWellFormedAction } from './actions.ts';
+export type { Action, ActionType, ApplyResult, RejectReason } from './actions.ts';
+export { visibleEvents } from './events.ts';
+export type { EventOfType, GameEvent, GameEventType, SpotCause, TurnBackReason } from './events.ts';
+export { DEFAULT_OPTIONS, newGame } from './game.ts';
+export {
+  cubeToOffset,
+  getGrid,
+  hexCol,
+  hexDistance,
+  hexesWithin,
+  hexIndex,
+  hexRow,
+  hexToOffset,
+  inBounds,
+  isHexIndex,
+  neighbours,
+  offsetDistance,
+  offsetToCube,
+} from './hex.ts';
+export type { CubeCoord, Grid, HexIndex, OffsetCoord } from './hex.ts';
+export type { Coverage, LastSeenMarker } from './knowledge.ts';
+export { legalActions } from './legal.ts';
+export type { CargoKind, RankedRequest, SupplyRequest } from './logistics.ts';
+export { ReplayError, canonicalJson, replay, stateHash } from './replay.ts';
+export type { Seed } from './rng.ts';
+export { rulesFor } from './rules.ts';
+export { MIGRATIONS, SaveError, deserialize, migrate, serialize } from './save.ts';
+export type { Migration } from './save.ts';
+export { STATE_VERSION } from './state.ts';
+export type {
+  Enemy,
+  FpvSpot,
+  GameMap,
+  GameOptions,
+  GameState,
+  GameStats,
+  Outcome,
+  Outpost,
+  Phase,
+  PlayerUnit,
+  QueuedEnemy,
+  ReconWing,
+  Truck,
+  TruckStatus,
+  UavState,
+  WaveIntel,
+} from './state.ts';
+export { view } from './view.ts';
+export type {
+  EnemyView,
+  FleetView,
+  PlayerRules,
+  PlayerView,
+  TruckView,
+  UnitLogistics,
+  UnitView,
+  VillageView,
+} from './view.ts';
+export {
+  BASE_RULES,
+  ENEMY_KINDS,
+  SECTOR_IDS,
+  SECTOR_NAMES,
+  TERRAIN_IDS,
+  UNIT_KINDS,
+} from '../data/index.ts';
+export type {
+  EnemyDef,
+  EnemyKind,
+  MapSizeId,
+  Rules,
+  SectorId,
+  TerrainDef,
+  TerrainId,
+  UnitDef,
+  UnitKind,
+} from '../data/index.ts';

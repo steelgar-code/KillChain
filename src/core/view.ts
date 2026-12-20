@@ -1,0 +1,251 @@
+/**
+ * The player's view of a game: the hidden-information boundary (original
+ * spec, "Engine API" and "Detection and fog of war"; DESIGN.md section 4).
+ *
+ * {@link view} returns only what the player may know: terrain, own units and
+ * trucks, *detected* enemies, last-seen markers, intel, supply, danger memory
+ * (the "Enemy memory" overlay is player-visible), coverage and logistics
+ * status. Strike odds count only detected EW trucks. Undetected enemies, the
+ * spawn queue's contents and the random state never appear. The result is a
+ * fresh object: mutating it cannot change the game.
+ *
+ * @module
+ */
+import type { EnemyKind, Rules, SectorId, TerrainId } from '../data/index.ts';
+import { strikeChance } from './combat.ts';
+import { getGrid, hexDistance, type HexIndex } from './hex.ts';
+import {
+  coverage,
+  lastSeenMarkers,
+  truckRoutesFromWarehouse,
+  type Coverage,
+  type LastSeenMarker,
+} from './knowledge.ts';
+import {
+  fleetSize,
+  plannedRoute,
+  rankedRequests,
+  servingTruck,
+  type RankedRequest,
+} from './logistics.ts';
+import { isBuildableHex } from './map-gen.ts';
+import { cloneJson } from './clone.ts';
+import { incomePerTurn, isJammed } from './queries.ts';
+import type { Seed } from './rng.ts';
+import { rulesFor } from './rules.ts';
+import type {
+  FpvSpot,
+  GameState,
+  GameStats,
+  Outcome,
+  Outpost,
+  Phase,
+  ReconWing,
+  Truck,
+  WaveIntel,
+} from './state.ts';
+
+/** Logistics status shared by every unit view (DESIGN.md 2.7). */
+export interface UnitLogistics {
+  /** A truck can currently reach the unit from the warehouse ("supplied"). */
+  readonly reachable: boolean;
+  /** Id of the truck on its way to this unit, or `null`. */
+  readonly servedBy: number | null;
+}
+
+/** A player unit as the player sees it. */
+export type UnitView =
+  | (Readonly<FpvSpot> & UnitLogistics)
+  | (Readonly<ReconWing> & UnitLogistics)
+  | (Readonly<Outpost> & UnitLogistics);
+
+/** A truck with the route it would drive now. */
+export interface TruckView extends Readonly<Truck> {
+  /** Hexes still to drive (excluding its own), or `null` if idle or blocked. */
+  readonly route: readonly HexIndex[] | null;
+}
+
+/** Fleet summary for the panel (DESIGN.md 2.8). */
+export interface FleetView {
+  readonly trucks: number;
+  readonly onOrder: number;
+  readonly max: number;
+  readonly idle: number;
+  readonly truckCost: number;
+  readonly canBuy: boolean;
+}
+
+/** A detected enemy. */
+export interface EnemyView {
+  readonly id: number;
+  readonly kind: EnemyKind;
+  readonly hex: HexIndex;
+  readonly hp: number;
+  readonly maxHp: number;
+  /** Hit chance shown for a strike on it (counts only detected EW trucks). */
+  readonly strikeChance: number;
+  /** A detected EW truck jams it. */
+  readonly jammed: boolean;
+  /** FPV spots that can strike it now, nearest first. */
+  readonly strikers: readonly number[];
+}
+
+/** A village and its raid status. */
+export interface VillageView {
+  readonly hex: HexIndex;
+  /** Turns without income left; 0 = producing. */
+  readonly raidedTurns: number;
+}
+
+/** Rules as the player sees them (the exact wave table is not shown). */
+export type PlayerRules = Omit<Rules, 'waves' | 'spawning'>;
+
+/** Everything the player may know about a game. */
+export interface PlayerView {
+  readonly seed: Seed;
+  readonly width: number;
+  readonly height: number;
+  readonly terrain: readonly TerrainId[];
+  readonly warehouse: HexIndex;
+  readonly sectors: Readonly<Record<SectorId, readonly HexIndex[]>>;
+  /** Hexes where a unit could be placed now (terrain, zone and occupancy; ignores cost). */
+  readonly buildable: readonly HexIndex[];
+  readonly phase: Phase;
+  readonly outcome: Outcome | null;
+  /** 1-based wave number (the upcoming one during planning). */
+  readonly wave: number;
+  readonly totalWaves: number;
+  readonly turn: number;
+  readonly supply: number;
+  readonly supplyCap: number;
+  /** Income per turn at the current raid status. */
+  readonly income: number;
+  readonly warehouseHits: number;
+  readonly warehouseMaxHits: number;
+  readonly units: readonly UnitView[];
+  readonly trucks: readonly TruckView[];
+  readonly fleet: FleetView;
+  readonly holdConvoy: boolean;
+  /** Open supply requests in dispatch order (unreachable ones last). */
+  readonly requests: readonly RankedRequest[];
+  readonly enemies: readonly EnemyView[];
+  readonly lastSeen: readonly LastSeenMarker[];
+  /** Enemies of this wave that have not appeared yet. */
+  readonly enemiesToArrive: number;
+  readonly intel: WaveIntel;
+  /** Danger memory per hex (the "Enemy memory" overlay). */
+  readonly danger: readonly number[];
+  readonly villages: readonly VillageView[];
+  /** Sensor coverage per hex: 0 none, 1 ground sensor, 2 UAV. */
+  readonly coverage: readonly Coverage[];
+  readonly stats: Readonly<GameStats>;
+  readonly rules: PlayerRules;
+}
+
+/** Builds the player's view of a state. */
+export function view(state: GameState): PlayerView {
+  const rules = rulesFor(state);
+  const grid = getGrid(state.map.width, state.map.height);
+  const routes = truckRoutesFromWarehouse(state, rules, grid);
+  const reachable = (hex: HexIndex): boolean => (routes.dist[hex] ?? Infinity) !== Infinity;
+
+  const units: UnitView[] = state.units.map((u) => ({
+    ...cloneJson(u),
+    reachable: reachable(u.hex),
+    servedBy: servingTruck(state, u.id),
+  }));
+
+  const trucks: TruckView[] = state.trucks.map((t) => ({
+    ...t,
+    route: plannedRoute(state, rules, grid, t),
+  }));
+
+  const fpv = rules.units.fpv;
+  const spots = state.units.filter((u): u is FpvSpot => u.kind === 'fpv');
+  const enemies: EnemyView[] = state.enemies
+    .filter((e) => e.detected)
+    .map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      hex: e.hex,
+      hp: e.hp,
+      maxHp: rules.enemies[e.kind].maxHp,
+      strikeChance: strikeChance(state, rules, grid, e.hex, true),
+      jammed: isJammed(state, rules, grid, e.hex, true),
+      strikers:
+        state.phase === 'wave'
+          ? spots
+              .filter(
+                (s) =>
+                  s.stock > 0 &&
+                  s.launches < fpv.launchesPerTurn &&
+                  hexDistance(grid, s.hex, e.hex) <= fpv.range,
+              )
+              .sort(
+                (a, b) =>
+                  hexDistance(grid, a.hex, e.hex) - hexDistance(grid, b.hex, e.hex) || a.id - b.id,
+              )
+              .map((s) => s.id)
+          : [],
+    }));
+
+  const occupied = new Set(state.units.map((u) => u.hex));
+  const buildable: HexIndex[] = [];
+  const villages: VillageView[] = [];
+  for (let h = 0; h < grid.size; h++) {
+    if (!occupied.has(h) && isBuildableHex(state.map, rules, h)) {
+      buildable.push(h);
+    }
+    const t = state.map.terrain[h];
+    if (t !== undefined && rules.terrain[t].income > 0) {
+      villages.push({ hex: h, raidedTurns: state.raided[h] ?? 0 });
+    }
+  }
+
+  const { waves: _waves, spawning: _spawning, ...playerRules } = rules;
+  const idle = state.trucks.filter((t) => t.status === 'idle').length;
+
+  return {
+    seed: state.seed,
+    width: state.map.width,
+    height: state.map.height,
+    terrain: state.map.terrain,
+    warehouse: state.map.warehouse,
+    sectors: state.map.sectors,
+    buildable,
+    phase: state.phase,
+    outcome: state.outcome,
+    wave: state.wave,
+    totalWaves: rules.waves.length,
+    turn: state.turn,
+    supply: state.supply,
+    supplyCap: rules.economy.supplyCap,
+    income: incomePerTurn(state, rules),
+    warehouseHits: state.warehouseHits,
+    warehouseMaxHits: rules.economy.warehouseHits,
+    units,
+    trucks,
+    fleet: {
+      trucks: state.trucks.length,
+      onOrder: state.trucksOnOrder,
+      max: rules.logistics.maxFleet,
+      idle,
+      truckCost: rules.logistics.truckCost,
+      canBuy:
+        state.phase !== 'over' &&
+        fleetSize(state) < rules.logistics.maxFleet &&
+        state.supply >= rules.logistics.truckCost,
+    },
+    holdConvoy: state.holdConvoy,
+    requests: rankedRequests(state, rules, routes),
+    enemies,
+    lastSeen: lastSeenMarkers(state, rules),
+    enemiesToArrive: state.phase === 'wave' ? state.queue.length : 0,
+    intel: cloneJson(state.intel),
+    danger: [...state.danger],
+    villages,
+    coverage: coverage(state, rules, grid),
+    stats: { ...state.stats },
+    rules: playerRules,
+  };
+}

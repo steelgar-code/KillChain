@@ -1,0 +1,95 @@
+/**
+ * Wave preparation, intel and spawning (original spec, "Waves, intel and
+ * progression" and "Turn resolution order" step 7).
+ *
+ * @module
+ */
+import { ENEMY_KINDS, SECTOR_IDS } from '../data/index.ts';
+import type { EnemyKind, SectorId } from '../data/index.ts';
+import { overrunSupportAt } from './ai.ts';
+import { emit, type Ctx } from './context.ts';
+import { enemiesAt } from './queries.ts';
+import { shuffle } from './rng.ts';
+import type { Enemy, QueuedEnemy } from './state.ts';
+
+/**
+ * Prepares the queue and intel of wave `ctx.s.wave`:
+ * - the wave uses 1 or 2 sectors (50/50);
+ * - the queue holds the wave's enemies, shuffled, each assigned one of the
+ *   wave's sectors;
+ * - intel shows the count +-1 (minimum 2), the kinds present and the likely
+ *   sectors; with a single sector it adds a false second one 60% of the time.
+ */
+export function prepareWave(ctx: Ctx): void {
+  const { s, rules, rng } = ctx;
+  const def = rules.waves[s.wave - 1];
+  if (!def) {
+    throw new Error(`No wave ${s.wave}`);
+  }
+  const sectorCount = rng.chance(rules.spawning.twoSectorChance) ? 2 : 1;
+  const active: SectorId[] = [];
+  while (active.length < sectorCount) {
+    active.push(rng.pick(SECTOR_IDS.filter((id) => !active.includes(id))));
+  }
+  const shown = [...active];
+  if (sectorCount === 1 && rng.chance(rules.intel.falseSectorChance)) {
+    shown.push(rng.pick(SECTOR_IDS.filter((id) => !shown.includes(id))));
+  }
+  const kinds: EnemyKind[] = [];
+  for (const kind of ENEMY_KINDS) {
+    for (let i = 0; i < (def.composition[kind] ?? 0); i++) {
+      kinds.push(kind);
+    }
+  }
+  shuffle(rng, kinds);
+  s.queue = kinds.map((kind): QueuedEnemy => ({ kind, sector: rng.pick(active) }));
+  const error = rules.intel.countError;
+  s.intel = {
+    wave: s.wave,
+    estimatedCount: Math.max(rules.intel.minEstimate, kinds.length + rng.intBetween(-error, error)),
+    kinds: ENEMY_KINDS.filter((k) => (def.composition[k] ?? 0) > 0),
+    sectors: SECTOR_IDS.filter((id) => shown.includes(id)),
+  };
+}
+
+/**
+ * Turn step 7: up to `maxSpawnsPerTurn` queued enemies appear on a random hex
+ * of their sector holding fewer than 2 enemies. If the head of the queue has
+ * no free hex, spawning stops for this turn.
+ */
+export function spawnEnemies(ctx: Ctx): void {
+  const { s, rules, rng } = ctx;
+  for (let k = 0; k < rules.spawning.maxSpawnsPerTurn; k++) {
+    const head = s.queue[0];
+    if (!head) {
+      return;
+    }
+    const free = s.map.sectors[head.sector].filter(
+      (h) => enemiesAt(s, h).length < rules.ai.maxEnemiesPerHex,
+    );
+    if (free.length === 0) {
+      return;
+    }
+    s.queue.shift();
+    const hex = rng.pick(free);
+    const enemy: Enemy = {
+      id: s.nextId++,
+      kind: head.kind,
+      hex,
+      hp: rules.enemies[head.kind].maxHp,
+      bank: 0,
+      detected: false,
+      lastSeenHex: null,
+      lastSeenTurn: null,
+    };
+    s.enemies.push(enemy);
+    emit(ctx, {
+      type: 'enemySpawned',
+      enemyId: enemy.id,
+      enemyKind: enemy.kind,
+      hex,
+      sector: head.sector,
+    });
+    overrunSupportAt(ctx, hex, enemy);
+  }
+}

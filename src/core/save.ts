@@ -1,0 +1,149 @@
+/**
+ * Saves (original spec, "Saves"): the whole state as JSON with a `version`
+ * field, and one migration per version bump.
+ *
+ * @module
+ */
+import { SECTOR_IDS } from '../data/index.ts';
+import { getGrid } from './hex.ts';
+import { STATE_VERSION, type GameMap, type GameState } from './state.ts';
+
+/** Thrown when a save cannot be read. */
+export class SaveError extends Error {
+  override readonly name = 'SaveError';
+}
+
+/** A migration turns a raw state of version `n` into version `n + 1`. */
+export type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
+
+/**
+ * Migrations by the version they upgrade *from*. Version 1 is the first, so
+ * there are none yet. When the state shape changes: bump `STATE_VERSION` and
+ * add `MIGRATIONS[oldVersion]`.
+ */
+export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+
+/** Serializes a state to a JSON string. */
+export function serialize(state: GameState): string {
+  return JSON.stringify(state);
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/**
+ * Brings a raw saved state up to `target` (default {@link STATE_VERSION}) by
+ * running one migration per version step.
+ *
+ * @throws {SaveError} on a missing or newer version, or a missing migration.
+ */
+export function migrate(
+  raw: Record<string, unknown>,
+  migrations: Readonly<Record<number, Migration>> = MIGRATIONS,
+  target: number = STATE_VERSION,
+): Record<string, unknown> {
+  let current = raw;
+  for (;;) {
+    const version = current['version'];
+    if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+      throw new SaveError('Save has no valid version');
+    }
+    if (version === target) {
+      return current;
+    }
+    if (version > target) {
+      throw new SaveError(`Save version ${version} is newer than this game (${target})`);
+    }
+    const step = migrations[version];
+    if (!step) {
+      throw new SaveError(`No migration from save version ${version}`);
+    }
+    current = step(current);
+  }
+}
+
+const NUMBER_FIELDS = [
+  'rng',
+  'wave',
+  'turn',
+  'supply',
+  'warehouseHits',
+  'nextId',
+  'trucksOnOrder',
+] as const;
+const ARRAY_FIELDS = ['units', 'trucks', 'enemies', 'queue', 'danger', 'raided'] as const;
+
+/** Checks the overall shape of a migrated state; throws {@link SaveError}. */
+function assertStateShape(raw: Record<string, unknown>): void {
+  for (const f of NUMBER_FIELDS) {
+    if (typeof raw[f] !== 'number') {
+      throw new SaveError(`Save field "${f}" is missing or not a number`);
+    }
+  }
+  for (const f of ARRAY_FIELDS) {
+    if (!Array.isArray(raw[f])) {
+      throw new SaveError(`Save field "${f}" is missing or not an array`);
+    }
+  }
+  if (!['planning', 'wave', 'over'].includes(raw['phase'] as string)) {
+    throw new SaveError('Save has an invalid phase');
+  }
+  for (const f of ['options', 'intel', 'stats', 'map'] as const) {
+    if (!isRecord(raw[f])) {
+      throw new SaveError(`Save field "${f}" is missing`);
+    }
+  }
+  const map = raw['map'] as Record<string, unknown>;
+  const { width, height, terrain, sectors, warehouse } = map;
+  const positiveInt = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
+  if (!positiveInt(width) || !positiveInt(height)) {
+    throw new SaveError('Save map has no valid size');
+  }
+  const size = getGrid(width, height).size;
+  if (!Number.isInteger(warehouse) || (warehouse as number) < 0 || (warehouse as number) >= size) {
+    throw new SaveError('Save map has no valid warehouse');
+  }
+  if (!Array.isArray(terrain) || terrain.length !== size) {
+    throw new SaveError('Save map terrain does not match its size');
+  }
+  if (!isRecord(sectors) || !SECTOR_IDS.every((id) => Array.isArray(sectors[id]))) {
+    throw new SaveError('Save map has no sectors');
+  }
+  for (const f of ['danger', 'raided'] as const) {
+    if ((raw[f] as unknown[]).length !== size) {
+      throw new SaveError(`Save field "${f}" does not match the map size`);
+    }
+  }
+}
+
+/** Freezes a deserialized map like a freshly generated one. */
+function freezeMap(map: GameMap): GameMap {
+  Object.freeze(map.terrain);
+  for (const id of SECTOR_IDS) {
+    Object.freeze(map.sectors[id]);
+  }
+  Object.freeze(map.sectors);
+  return Object.freeze(map);
+}
+
+/**
+ * Reads a state saved by {@link serialize}, migrating older versions.
+ *
+ * @throws {SaveError} if the text is not a valid save.
+ */
+export function deserialize(json: string): GameState {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new SaveError('Save is not valid JSON');
+  }
+  if (!isRecord(raw)) {
+    throw new SaveError('Save is not an object');
+  }
+  const migrated = migrate(raw);
+  assertStateShape(migrated);
+  const state = migrated as unknown as GameState;
+  return { ...state, map: freezeMap(state.map) };
+}

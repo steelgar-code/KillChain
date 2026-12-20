@@ -1,0 +1,279 @@
+/**
+ * Shapes of the tunable game data.
+ *
+ * Every number the rules use lives in a typed data module under `src/data/`
+ * and is reached through a {@link Rules} object. The engine never reads the
+ * data modules directly during play: it asks `rulesFor(state)`
+ * (`src/core/rules.ts`), which is the single place where v1 upgrades and
+ * difficulty settings will derive *effective* values from these base values.
+ *
+ * @module
+ */
+
+/** Terrain types of a map hex (original spec, "Map and terrain"). */
+export type TerrainId = 'field' | 'forest' | 'ruins' | 'river' | 'ford' | 'village';
+
+/** How a unit moves: foot units and vehicles pay different terrain costs. */
+export type MovementClass = 'foot' | 'vehicle';
+
+/** One row of the terrain table (original spec, "Map and terrain"). */
+export interface TerrainDef {
+  readonly id: TerrainId;
+  /** Display name, e.g. "Open field". */
+  readonly name: string;
+  /** False for the river: nothing walks or drives through it. */
+  readonly passable: boolean;
+  /** Move cost per movement class; `null` when impassable. */
+  readonly moveCost: Readonly<Record<MovementClass, number | null>>;
+  /** Chance that a flying UAV spots an enemy standing here. */
+  readonly uavSpotChance: number;
+  /** Chance that an outpost or the warehouse spots an enemy here at 2 hexes. */
+  readonly groundSpotChance: number;
+  /** Supply per turn while not raided (villages). */
+  readonly income: number;
+  /** Whether the player may build here (rows and zones are checked separately). */
+  readonly buildable: boolean;
+}
+
+/** Kinds of buildable player units. v1 adds `decoy`. */
+export type UnitKind = 'fpv' | 'recon' | 'outpost';
+
+/** Fields shared by every player unit definition. */
+export interface UnitDefBase {
+  readonly kind: UnitKind;
+  /** Display name, e.g. "FPV spot". */
+  readonly name: string;
+  /** Supply cost to place the unit. */
+  readonly cost: number;
+  /**
+   * True for support units that die to the first enemy entering their hex
+   * (the enemy keeps moving). False for units that block the hex (outposts).
+   */
+  readonly overrunnable: boolean;
+}
+
+/** FPV drone launch spot (original spec, "FPV spot"). */
+export interface FpvDef extends UnitDefBase {
+  readonly kind: 'fpv';
+  /** Drones in stock when placed. */
+  readonly startStock: number;
+  /** Maximum drones in stock. */
+  readonly maxStock: number;
+  /** Strike range in hexes. */
+  readonly range: number;
+  /** Launches allowed per turn. */
+  readonly launchesPerTurn: number;
+  /** Hit chance without jamming. */
+  readonly hitChance: number;
+  /** Hit chance when an EW truck jams the target. */
+  readonly jammedHitChance: number;
+  /** Damage of one hit. */
+  readonly damage: number;
+}
+
+/** Recon wing operating one UAV (original spec, "Recon wing"). */
+export interface ReconDef extends UnitDefBase {
+  readonly kind: 'recon';
+  /** Maximum distance from the wing to the loiter centre. */
+  readonly uavRange: number;
+  /** Hexes around the loiter centre the UAV observes. */
+  readonly loiterRadius: number;
+  /** Turns of flight per launch. */
+  readonly flightTurns: number;
+  /** Recharge turns after the battery runs out. */
+  readonly rechargeTurns: number;
+  /** Early recall: recharge = max(min, base - floor(turnsLeft / divisor)). */
+  readonly recallRecharge: {
+    readonly base: number;
+    readonly divisor: number;
+    readonly min: number;
+  };
+  /** Crates a truck must deliver to replace a lost UAV (DESIGN.md 2.2). */
+  readonly replacementCrates: number;
+  /** Recharge turns after a replacement UAV is delivered (DESIGN.md 2.4). */
+  readonly replacementRechargeTurns: number;
+}
+
+/** Hidden outpost: the only unit that can stop an enemy (original spec). */
+export interface OutpostDef extends UnitDefBase {
+  readonly kind: 'outpost';
+  readonly maxHp: number;
+  /** Chance to deal 1 damage to a non-armored enemy. */
+  readonly hitChance: number;
+  /** Chance to deal 1 damage to an armored enemy. */
+  readonly armoredHitChance: number;
+  readonly damage: number;
+}
+
+/** All player unit definitions, keyed by kind. */
+export interface UnitDefs {
+  readonly fpv: FpvDef;
+  readonly recon: ReconDef;
+  readonly outpost: OutpostDef;
+}
+
+/** Any player unit definition. */
+export type UnitDef = UnitDefs[UnitKind];
+
+/** Kinds of enemy units. v1 adds `scout` and `sapper`. */
+export type EnemyKind = 'infantry' | 'raider' | 'armor' | 'aa' | 'ew';
+
+/** Things an enemy can hunt instead of heading for the warehouse. */
+export type HuntTarget = 'fpv' | 'recon' | 'truck' | 'revealedOutpost';
+
+/**
+ * Where an enemy wants to go (original spec, "Enemy units", Goal column;
+ * DESIGN.md 2.7). A hunter falls back to the warehouse when nothing it hunts
+ * is within range.
+ */
+export type EnemyGoal =
+  | { readonly kind: 'warehouse' }
+  | { readonly kind: 'hunt'; readonly targets: readonly HuntTarget[]; readonly range: number };
+
+/** Anti-air ability (AA team). */
+export interface AntiAirSpec {
+  /** Range from the AA team to a UAV's loiter centre. */
+  readonly range: number;
+  /** Chance per AA team per turn to down a UAV. */
+  readonly chance: number;
+}
+
+/** Jamming ability (EW truck). Effects are in FPV and sensor rules. */
+export interface JammerSpec {
+  /** Hexes from the jammer within which targets count as jammed. */
+  readonly range: number;
+}
+
+/** Path preference: hexes of other terrain cost extra (infantry). */
+export interface TerrainPreference {
+  readonly preferred: readonly TerrainId[];
+  readonly penalty: number;
+}
+
+/** One row of the enemy table (original spec, "Enemy units"). */
+export interface EnemyDef {
+  readonly kind: EnemyKind;
+  readonly name: string;
+  /** Map letter. */
+  readonly letter: string;
+  readonly maxHp: number;
+  /** Move points gained per turn. */
+  readonly movePoints: number;
+  /** Damage dealt each turn to an adjacent firing outpost. */
+  readonly damage: number;
+  readonly movement: MovementClass;
+  /** Weight of danger memory in the path cost. */
+  readonly dangerWeight: number;
+  readonly goal: EnemyGoal;
+  /** Armored enemies are hit by outposts at the armored chance. */
+  readonly armored: boolean;
+  /** Whether revealed outposts add the avoid cost to this enemy's paths. */
+  readonly avoidsRevealedOutposts: boolean;
+  readonly terrainPreference: TerrainPreference | null;
+  readonly antiAir: AntiAirSpec | null;
+  readonly jammer: JammerSpec | null;
+  /** Player-facing one-line description. */
+  readonly description: string;
+}
+
+/** Supply pool and economy (original spec, "Supply and economy"). */
+export interface EconomyRules {
+  readonly startSupply: number;
+  readonly supplyCap: number;
+  /** Income of the warehouse itself. */
+  readonly baseIncome: number;
+  /** Turns a raided village gives no income. */
+  readonly raidTurns: number;
+  /** Supply added when a wave is cleared. */
+  readonly waveBonus: number;
+  /** Share of the cost refunded when a unit is removed during planning. */
+  readonly removeRefundRatio: number;
+  /** Hits the warehouse can take. */
+  readonly warehouseHits: number;
+}
+
+/** Truck fleet (DESIGN.md section 2). */
+export interface LogisticsRules {
+  readonly startTrucks: number;
+  readonly truckCost: number;
+  readonly maxFleet: number;
+  /** Crates one truck carries. */
+  readonly truckCapacity: number;
+  /** Supply paid per crate when a truck loads. */
+  readonly crateCost: number;
+  /** Drones one crate holds. */
+  readonly dronesPerCrate: number;
+  /** Move points per turn (no bank). */
+  readonly truckMovePoints: number;
+  /** Extra route cost of a hex adjacent to a detected enemy. */
+  readonly enemyAdjacentPenalty: number;
+  /** Extra route cost of a hex holding a last-seen marker. */
+  readonly lastSeenPenalty: number;
+}
+
+/** Ground sensors (outposts and warehouse) and jamming (original spec, "Detection"). */
+export interface SensorRules {
+  /** Ground sensors always spot enemies within this range. */
+  readonly groundSureRange: number;
+  /** Ground sensors roll (terrain groundSpotChance) up to this range. */
+  readonly groundRange: number;
+  /** Multiplier on every rolled detection chance when the enemy is jammed. */
+  readonly jammedDetectionMultiplier: number;
+  /** Turns a last-seen marker stays after an enemy drops out of view. */
+  readonly lastSeenTurns: number;
+}
+
+/** Enemy movement and memory (original spec, "Enemy AI and pathfinding"). */
+export interface AiRules {
+  /** Danger added at distance 0, 1, 2, ... from a killed enemy. */
+  readonly dangerOnKill: readonly number[];
+  /** Danger is multiplied by this when a wave is cleared. */
+  readonly dangerDecay: number;
+  /** Path cost added per revealed outpost within `revealedOutpostAvoidRange`. */
+  readonly revealedOutpostAvoid: number;
+  readonly revealedOutpostAvoidRange: number;
+  /** Move-point bank cap = move points + this. */
+  readonly bankExtra: number;
+  readonly maxStepsPerTurn: number;
+  readonly maxEnemiesPerHex: number;
+}
+
+/** One wave's composition. */
+export interface WaveDef {
+  readonly composition: Readonly<Partial<Record<EnemyKind, number>>>;
+  /** Short designer note ("New threat" column). */
+  readonly note: string;
+}
+
+/** Spawning rules (original spec, "Waves, intel and progression"). */
+export interface SpawnRules {
+  readonly maxSpawnsPerTurn: number;
+  /** Chance that a wave uses 2 sectors instead of 1. */
+  readonly twoSectorChance: number;
+}
+
+/** Intel rules (original spec, "Intel"). */
+export interface IntelRules {
+  /** Estimated count = real count + uniform integer in [-countError, +countError]. */
+  readonly countError: number;
+  readonly minEstimate: number;
+  /** Chance of a false second sector when the wave uses one sector. */
+  readonly falseSectorChance: number;
+}
+
+/**
+ * The complete, effective rule set of a game. Obtain it with
+ * `rulesFor(state)`; never mutate it.
+ */
+export interface Rules {
+  readonly terrain: Readonly<Record<TerrainId, TerrainDef>>;
+  readonly units: UnitDefs;
+  readonly enemies: Readonly<Record<EnemyKind, EnemyDef>>;
+  readonly economy: EconomyRules;
+  readonly logistics: LogisticsRules;
+  readonly sensors: SensorRules;
+  readonly ai: AiRules;
+  readonly waves: readonly WaveDef[];
+  readonly spawning: SpawnRules;
+  readonly intel: IntelRules;
+}
