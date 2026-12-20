@@ -372,3 +372,23 @@ Each is covered by tests; the balance milestone may revisit any of them.
     usual, and no hex ever holds more than 2 enemies. Otherwise the mover
     waits as before. Without this, escorts waiting on their leader's next
     hex (5.24) blocked it forever and some waves never ended.
+
+**Campaign (Slice 1)**
+
+31. **Waves 6 to 10** (spec "(v1) Campaign") *(Slice 1)*. Waves 1 to 5 are
+    unchanged; each later wave adds 2 enemies (16, 18, 20, 22, 24):
+
+    | Wave | Inf | Rdr | Arm | AA | EW | Scout | Sapper | Total | Note |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | 6 | 6 | 3 | 2 | 2 | 1 | 2 | 0 | 16 | Scout drones reveal outposts |
+    | 7 | 7 | 3 | 2 | 2 | 1 | 1 | 2 | 18 | Sappers mine truck routes |
+    | 8 | 7 | 4 | 2 | 2 | 1 | 2 | 2 | 20 | More raiders |
+    | 9 | 8 | 4 | 3 | 2 | 2 | 1 | 2 | 22 | Heavy armor, double jamming |
+    | 10 | 8 | 4 | 3 | 3 | 2 | 2 | 2 | 24 | Three-sector assault |
+
+    A wave may fix its number of sectors (`WaveDef.sectors`); only wave 10
+    does (3). Such a wave draws no "two sectors?" roll, so the random draws
+    of the other waves are unchanged; intel then shows exactly the real
+    sectors (the false-sector rule applies only to single-sector waves).
+    Clearing wave 10 is the victory. Not rebalanced yet: the simulator's
+    balanced bot wins about 28% of the 10-wave games.

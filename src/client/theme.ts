@@ -98,6 +98,13 @@ export const MAP = {
   crate: '#e3b25a',
   routeOut: 'rgba(91, 156, 255, 0.95)',
   routeBack: 'rgba(200, 205, 190, 0.75)',
+  /** Revealed mine: dark disc with an orange warning rim. */
+  mine: '#2b2a22',
+  mineRim: '#e8a33c',
+  /** "Sapper risk" overlay over recently used truck hexes. */
+  sapperRisk: 'rgba(232, 163, 60, 0.85)',
+  /** Ground shadow under airborne enemies (scout drones). */
+  airShadow: 'rgba(0, 0, 0, 0.42)',
   textShadow: 'rgba(0, 0, 0, 0.75)',
 } as const;
 

@@ -81,6 +81,12 @@ export function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** `"a"`, `"a or b"`, `"a, b or c"`. */
+export function listOr(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1] ?? ''}`;
+}
+
 /** Player-facing name of a spawn sector, e.g. "north-west". */
 export function sectorName(id: SectorId): string {
   return (SECTOR_NAMES as Readonly<Partial<Record<string, string>>>)[id] ?? id;
@@ -464,6 +470,59 @@ export function enemyDescription(kind: string, rules: PlayerRules): string {
   return defs[kind]?.description ?? 'Unknown enemy type.';
 }
 
+/**
+ * A tactical tip for the enemy card, for kinds that play differently from
+ * the rest (scout drone, sapper; DESIGN.md 5.27-5.28), or `null`.
+ */
+export function enemyTip(kind: string, rules: PlayerRules): string | null {
+  switch (kind) {
+    case 'scout':
+      return 'Airborne: it crosses rivers and forest, outposts never fire at it and it never blocks trucks. Only an FPV strike stops it before it reveals your outposts.';
+    case 'sapper': {
+      const range = plural(rules.sensors.groundRange, 'hex', 'hexes');
+      return `Its mines stay hidden until a sensor spots the hex (sure within 1 hex of an outpost, likely within ${range}, or under a UAV). A truck that drives onto a hidden mine is destroyed with its cargo.`;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Description of a revealed mine for the selection card (DESIGN.md 5.28). */
+export function mineDescription(): string {
+  return 'Planted by a sapper on a hex your trucks used. Trucks now drive around it. An FPV strike clears it; every mine is swept when the wave ends.';
+}
+
+/**
+ * Label of a Strike button: `"Strike · 75% hit"`, `"Strike · 40% hit
+ * (jammed)"`, `"Strike · 90% hit (+15% streak)"`. `chance` already includes
+ * the striker's streak bonus (the view's odds do; DESIGN.md 5.23).
+ */
+export function strikeLabel(chance: number, jammed: boolean, streakBonus: number): string {
+  const notes: string[] = [];
+  if (jammed) notes.push('jammed');
+  if (streakBonus > 0) notes.push(`+${pct(streakBonus)} streak`);
+  return `Strike · ${pct(chance)} hit${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
+}
+
+/**
+ * Streak protection status of an FPV spot for its card (DESIGN.md 5.23), or
+ * `null` while it has no duds in a row.
+ */
+export function streakStatusText(
+  spot: { readonly dudStreak: number; readonly streakBonus: number },
+  rules: PlayerRules,
+): string | null {
+  const sp = rules.units.fpv.streakProtection;
+  if (spot.streakBonus > 0) {
+    return `+${pct(spot.streakBonus)} hit chance until a strike hits (${plural(spot.dudStreak, 'dud')} in a row)`;
+  }
+  if (spot.dudStreak > 0) {
+    const left = sp.duds - spot.dudStreak;
+    return `${plural(spot.dudStreak, 'dud')} in a row: ${left > 1 ? `${left} more` : 'one more'} and strikes get +${pct(sp.bonus)}`;
+  }
+  return null;
+}
+
 /** UAV state for the recon wing card. */
 export function uavStatusText(uav: UavState): string {
   switch (uav.status) {
@@ -560,6 +619,9 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
   const enemies = Object.values(rules.enemies)
     .map((d) => `${d.letter} ${inSentence(d.name)}: ${inSentence(d.description)}`)
     .join(' ');
+  const scoutRadius = rules.enemies.scout.revealer?.radius ?? 2;
+  const sapperGoal = rules.enemies.sapper.goal;
+  const sapperTurns = sapperGoal.kind === 'truckRoutes' ? sapperGoal.recentTurns : 5;
   return [
     {
       term: 'Goal',
@@ -575,7 +637,7 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
     },
     {
       term: 'FPV spot',
-      text: `Tap a spotted enemy, then Strike. Range ${fpv.range}, one launch per spot per turn, ${pct(fpv.hitChance)} hit (${pct(fpv.jammedHitChance)} when jammed). Each strike uses one drone.`,
+      text: `Tap a spotted enemy, then Strike. Range ${fpv.range}, one launch per spot per turn, ${pct(fpv.hitChance)} hit (${pct(fpv.jammedHitChance)} when jammed). Each strike uses one drone. After ${plural(fpv.streakProtection.duds, 'dud')} in a row a spot gets +${pct(fpv.streakProtection.bonus)} hit chance until it hits again (shown on the Strike button).`,
     },
     {
       term: 'Recon wing',
@@ -600,6 +662,14 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
     {
       term: 'Territory',
       text: `Income is ${e.baseIncome} + 1 per village each turn; the warehouse stores at most ${e.supplyCap}. An enemy passing a village cuts its income for ${plural(e.raidTurns, 'turn')}. Clearing a wave gives +${e.waveBonus}.`,
+    },
+    {
+      term: 'Scout drones',
+      text: `Later waves bring scout drones (S, drawn airborne over a ground shadow). They fly over your FPV spots, recon wings and warehouse and reveal every outpost within ${plural(scoutRadius, 'hex', 'hexes')}, so armor can hunt it. Otherwise harmless, they leave the map afterwards; outposts never fire at them, so shoot them down with FPVs.`,
+    },
+    {
+      term: 'Sappers and mines',
+      text: `Sappers (P) plant mines on hexes your trucks used in the last ${plural(sapperTurns, 'turn')}. A hidden mine destroys the first truck that drives onto it. Sensors reveal mines like enemies; trucks drive around revealed mines (spiked discs). Tap one and Strike to clear it. Sapper risk shows the hexes they can target.`,
     },
     {
       term: 'Enemies adapt',

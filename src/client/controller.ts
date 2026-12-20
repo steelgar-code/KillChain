@@ -4,7 +4,7 @@
  * It holds the `GameState` in a private field and exposes only what the
  * player may know: the engine's `view(state)`, the *visible* events of each
  * action (`visibleEvents`), legality checks and the UI state (mode,
- * selection, overlay toggle, field log, notices). The UI and the renderer
+ * selection, overlay toggles, field log, notices). The UI and the renderer
  * never see the `GameState`, so hidden information cannot leak into the DOM
  * or the canvas (DESIGN.md section 4; ESLint forbids importing `GameState`
  * anywhere else in `src/client`).
@@ -55,6 +55,8 @@ export type UiMode =
 export type Selection =
   | { readonly kind: 'unit'; readonly id: number }
   | { readonly kind: 'enemy'; readonly id: number }
+  /** A revealed mine (mines have no id; the hex holds at most one). */
+  | { readonly kind: 'mine'; readonly hex: HexIndex }
   | { readonly kind: 'truck'; readonly id: number }
   | { readonly kind: 'warehouse' }
   | { readonly kind: 'hex'; readonly hex: HexIndex };
@@ -113,6 +115,7 @@ export function sameSelection(a: Selection | null, b: Selection | null): boolean
     case 'truck':
       return a.id === (b as typeof a).id;
     case 'hex':
+    case 'mine':
       return a.hex === (b as typeof a).hex;
     case 'warehouse':
       return true;
@@ -130,6 +133,7 @@ export class GameController {
   #mode: UiMode = NO_MODE;
   #selection: Selection | null = null;
   #showMemory = false;
+  #showSapperRisk = false;
   #log: LogEntry[] = [];
   #notice: Notice | null = null;
   #nextId = 1;
@@ -195,6 +199,14 @@ export class GameController {
     return this.#showMemory;
   }
 
+  /**
+   * The "Sapper risk" overlay is on (hexes sappers may mine: the view's
+   * `recentTruckHexes`). A display preference of this session; not saved.
+   */
+  get showSapperRisk(): boolean {
+    return this.#showSapperRisk;
+  }
+
   /** Field log, oldest first. */
   get log(): readonly LogEntry[] {
     return this.#log;
@@ -249,6 +261,16 @@ export class GameController {
     return this.#view.units
       .filter((u) => u.kind === 'fpv')
       .map((u) => this.check({ type: 'strike', unitId: u.id, enemyId }));
+  }
+
+  /**
+   * The engine's reject reason for a strike on the mine at `hex` from each
+   * FPV spot (`null` where the strike is legal), in unit order.
+   */
+  mineStrikeReasons(hex: HexIndex): (RejectReason | null)[] {
+    return this.#view.units
+      .filter((u) => u.kind === 'fpv')
+      .map((u) => this.check({ type: 'strikeMine', unitId: u.id, hex }));
   }
 
   // ---- subscriptions -----------------------------------------------------
@@ -408,6 +430,32 @@ export class GameController {
     return this.dispatch({ type: 'strike', unitId: striker, enemyId });
   }
 
+  /**
+   * Strikes the revealed mine at `hex` from the nearest FPV spot that can
+   * (the view's first striker), to clear it (DESIGN.md 5.28).
+   */
+  strikeMine(hex: HexIndex): boolean {
+    const mine = this.#view.mines.find((m) => m.hex === hex);
+    if (!mine) {
+      this.#setNotice(rejectText('mineNotVisible'), 'bad');
+      this.#emitChange();
+      return false;
+    }
+    const striker = mine.strikers[0];
+    if (striker === undefined) {
+      this.#setNotice(noStrikeText(this.mineStrikeReasons(hex), this.#view.rules), 'bad');
+      this.#emitChange();
+      return false;
+    }
+    return this.dispatch({ type: 'strikeMine', unitId: striker, hex });
+  }
+
+  /** Toggles the "Sapper risk" overlay. */
+  toggleSapperRisk(): void {
+    this.#showSapperRisk = !this.#showSapperRisk;
+    this.#emitChange();
+  }
+
   /** Toggles the "Enemy memory" overlay. */
   toggleMemory(): void {
     this.#showMemory = !this.#showMemory;
@@ -466,6 +514,7 @@ export class GameController {
     for (const e of v.enemies) {
       if (e.hex === hex) out.push({ kind: 'enemy', id: e.id });
     }
+    if (v.mines.some((m) => m.hex === hex)) out.push({ kind: 'mine', hex });
     for (const u of v.units) {
       if (u.hex === hex) out.push({ kind: 'unit', id: u.id });
     }
@@ -495,6 +544,8 @@ export class GameController {
     } else if (sel?.kind === 'unit' && !v.units.some((u) => u.id === sel.id)) {
       this.#selection = null;
     } else if (sel?.kind === 'truck' && !v.trucks.some((t) => t.id === sel.id)) {
+      this.#selection = null;
+    } else if (sel?.kind === 'mine' && !v.mines.some((m) => m.hex === sel.hex)) {
       this.#selection = null;
     }
   }

@@ -7,7 +7,12 @@
  *   Outposts: red corner dot = revealed, yellow dot + dashed rim = holding
  *   fire, translucent = still hidden. A gold star marks truck Priority.
  * - Hostiles: red diamonds with the enemy's map letter; HP pips above 1 HP;
- *   gold corner brackets when an FPV spot can strike it now.
+ *   gold corner brackets when an FPV spot can strike it now. Airborne
+ *   enemies (scout drones) float above a ground shadow with a quadcopter
+ *   silhouette instead of the letter; minelayers (sappers) carry a small mine
+ *   badge at the upper right.
+ * - Revealed mines: dark spiked discs with an orange rim, the clearing odds
+ *   beside them during a wave, gold brackets when an FPV spot can strike.
  * - Last seen: dashed red diamond with "?" and the kind's letter, fading.
  * - Trucks: small top-down vehicles with cargo crates; returning trucks are
  *   grey with a dashed outline.
@@ -442,14 +447,112 @@ export interface EnemyPaint {
   readonly selected: boolean;
   /** An FPV spot can strike it now: gold target brackets. */
   readonly strikable: boolean;
+  /** It flies (scout drone): drawn lifted above a ground shadow, with a drone silhouette. */
+  readonly airborne?: boolean;
+  /** It lays mines (sapper): a small mine badge at its upper right. */
+  readonly minelayer?: boolean;
 }
 
-/** A detected enemy: red diamond with its letter, HP pips, selection and target cues. */
-export function drawEnemy(ctx: Ctx2D, enemy: EnemyView, p: Point, o: EnemyPaint): void {
-  const s = o.size * 0.62;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  diamondPath(ctx, p.x + s * 0.08, p.y + s * 0.14, s);
+/** How far above its ground point an airborne enemy is drawn, in hex radii. */
+export const AIR_LIFT = 0.5;
+
+/** Gold corner brackets around a target that an FPV spot can strike now. */
+function targetBrackets(ctx: Ctx2D, p: Point, r: number, size: number): void {
+  const t = r * 0.31;
+  ctx.strokeStyle = MAP.select;
+  ctx.lineWidth = Math.max(1.2, size * 0.07);
+  ctx.beginPath();
+  for (const [sx, sy] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const) {
+    ctx.moveTo(p.x + sx * r, p.y + sy * (r - t));
+    ctx.lineTo(p.x + sx * r, p.y + sy * r);
+    ctx.lineTo(p.x + sx * (r - t), p.y + sy * r);
+  }
+  ctx.stroke();
+}
+
+/** Small quadcopter silhouette (scout drone) of half-width `a`. */
+function droneSilhouette(ctx: Ctx2D, p: Point, a: number, color: string): void {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = Math.max(1, a * 0.22);
+  ctx.beginPath();
+  ctx.moveTo(p.x - a, p.y - a);
+  ctx.lineTo(p.x + a, p.y + a);
+  ctx.moveTo(p.x + a, p.y - a);
+  ctx.lineTo(p.x - a, p.y + a);
+  ctx.stroke();
+  ctx.lineWidth = Math.max(0.8, a * 0.16);
+  for (const [dx, dy] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const) {
+    ctx.beginPath();
+    ctx.arc(p.x + dx * a, p.y + dy * a, a * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, a * 0.32, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/** A mine glyph: a dark disc with short spikes and an orange rim, radius `r`. */
+export function mineGlyph(ctx: Ctx2D, p: Point, r: number): void {
+  ctx.strokeStyle = MAP.mine;
+  ctx.lineWidth = Math.max(1, r * 0.3);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    ctx.moveTo(p.x + Math.cos(a) * r * 0.8, p.y + Math.sin(a) * r * 0.8);
+    ctx.lineTo(p.x + Math.cos(a) * r * 1.45, p.y + Math.sin(a) * r * 1.45);
+  }
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.mine;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.28);
+  ctx.strokeStyle = MAP.mineRim;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.fill();
+}
+
+/**
+ * A detected enemy: red diamond with its letter, HP pips, selection and
+ * target cues. `p` is its ground point; airborne enemies are drawn
+ * {@link AIR_LIFT} hex radii above it, over a shadow on `p`.
+ */
+export function drawEnemy(ctx: Ctx2D, enemy: EnemyView, ground: Point, o: EnemyPaint): void {
+  const air = o.airborne === true;
+  const s = o.size * (air ? 0.55 : 0.62);
+  const p = air ? { x: ground.x, y: ground.y - o.size * AIR_LIFT } : ground;
+  if (air) {
+    ctx.beginPath();
+    ctx.ellipse(ground.x, ground.y + o.size * 0.08, s * 0.9, s * 0.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = MAP.airShadow;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ground.x, ground.y + o.size * 0.08);
+    ctx.lineTo(p.x, p.y + s);
+    ctx.setLineDash([2, 2]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    diamondPath(ctx, p.x + s * 0.08, p.y + s * 0.14, s);
+    ctx.fill();
+  }
   diamondPath(ctx, p.x, p.y, s);
   ctx.fillStyle = MAP.hostile;
   ctx.fill();
@@ -461,32 +564,69 @@ export function drawEnemy(ctx: Ctx2D, enemy: EnemyView, p: Point, o: EnemyPaint)
   ctx.lineWidth = Math.max(1, s * 0.12);
   ctx.strokeStyle = MAP.hostileInk;
   ctx.stroke();
-  letter(ctx, p, o.letter, o.size * 0.62, '#ffffff');
+  if (air) {
+    droneSilhouette(ctx, p, s * 0.36, '#ffffff');
+  } else {
+    letter(ctx, p, o.letter, o.size * 0.62, '#ffffff');
+  }
+  if (o.minelayer === true) {
+    mineGlyph(ctx, { x: p.x + s * 0.78, y: p.y - s * 0.62 }, o.size * 0.13);
+  }
   if (enemy.maxHp > 1) {
     pips(ctx, p.x, p.y + s + o.size * 0.16, enemy.hp, enemy.maxHp, MAP.pipEnemy, o.size * 0.09);
   }
   if (o.strikable) {
-    const r = s * 1.35;
-    const t = s * 0.42;
-    ctx.strokeStyle = MAP.select;
-    ctx.lineWidth = Math.max(1.2, o.size * 0.07);
-    ctx.beginPath();
-    for (const [sx, sy] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ] as const) {
-      ctx.moveTo(p.x + sx * r, p.y + sy * (r - t));
-      ctx.lineTo(p.x + sx * r, p.y + sy * r);
-      ctx.lineTo(p.x + sx * (r - t), p.y + sy * r);
-    }
-    ctx.stroke();
+    targetBrackets(ctx, p, s * 1.35, o.size);
   }
   if (o.selected) {
     diamondPath(ctx, p.x, p.y, s * 1.3);
     ctx.strokeStyle = MAP.select;
     ctx.lineWidth = Math.max(2, o.size * 0.12);
+    ctx.stroke();
+  }
+}
+
+/** Options of {@link drawMine}. */
+export interface MinePaint {
+  readonly size: number;
+  readonly selected: boolean;
+  /** An FPV spot can strike it now: gold target brackets. */
+  readonly strikable: boolean;
+  /** Clearing odds to print beside it (during a wave), or `null`. */
+  readonly odds: string | null;
+}
+
+/**
+ * Where a mine sits inside its hex: below the centre, so an enemy standing on
+ * the hex does not hide it.
+ */
+export function minePoint(c: Point, size: number): Point {
+  return { x: c.x, y: c.y + size * 0.42 };
+}
+
+/** A revealed mine on hex centre `c`, with its clearing odds and target cues. */
+export function drawMine(ctx: Ctx2D, c: Point, o: MinePaint): void {
+  const p = minePoint(c, o.size);
+  const r = o.size * 0.2;
+  mineGlyph(ctx, p, r);
+  if (o.odds !== null) {
+    ctx.font = `700 ${Math.round(o.size * 0.38)}px ${MAP_FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = MAP.textShadow;
+    // Right of the brackets and the selection ring, so neither cuts it.
+    const x = p.x + r * 2.6;
+    ctx.strokeText(o.odds, x, p.y);
+    ctx.fillStyle = o.strikable ? MAP.select : 'rgba(236, 235, 224, 0.8)';
+    ctx.fillText(o.odds, x, p.y);
+  }
+  if (o.strikable) targetBrackets(ctx, p, r * 2.1, o.size);
+  if (o.selected) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r * 2.3, 0, Math.PI * 2);
+    ctx.strokeStyle = MAP.select;
+    ctx.lineWidth = Math.max(2, o.size * 0.1);
     ctx.stroke();
   }
 }

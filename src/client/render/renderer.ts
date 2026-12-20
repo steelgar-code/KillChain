@@ -4,10 +4,11 @@
  * layer offscreen and draws the dynamic layers every frame they change.
  *
  * Layer order (bottom to top): terrain (cached) -> raided villages -> spawn
- * sectors / intel -> enemy memory -> fog of war -> build / aim targets ->
- * ranges and threat rings -> UAV loiter areas -> truck routes -> strike
- * lines -> warehouse -> units -> trucks -> last-seen markers -> enemies ->
- * orbiting UAVs -> selection and hover -> effects.
+ * sectors / intel -> enemy memory -> fog of war -> sapper risk -> build /
+ * aim targets -> ranges and threat rings -> UAV loiter areas -> truck routes
+ * -> strike lines -> warehouse -> units -> trucks -> last-seen markers ->
+ * ground enemies -> revealed mines -> airborne enemies -> orbiting UAVs ->
+ * selection and hover -> effects.
  *
  * The renderer reads a {@link RenderFrame} (the player's view plus UI state)
  * through a callback; it never sees the engine state. It redraws only when
@@ -19,7 +20,7 @@
 import type { HexIndex, PlayerView } from '../../core/index.ts';
 import type { Selection, UiMode } from '../controller.ts';
 import { enemyKey, truckKey, type EffectQueue } from '../effects.ts';
-import { enemyLetter } from '../text.ts';
+import { enemyLetter, pct } from '../text.ts';
 import { MAP } from '../theme.ts';
 import type { Ctx2D } from './draw.ts';
 import { drawEffects } from './fx.ts';
@@ -38,6 +39,7 @@ import {
   drawRaids,
   drawRange,
   drawRoutes,
+  drawSapperRisk,
   drawSectors,
   drawStrikeLines,
   drawTargets,
@@ -46,7 +48,16 @@ import {
   drawUavs,
   makeHatchPattern,
 } from './overlays.ts';
-import { drawEnemy, drawLastSeen, drawTruck, drawUnit, drawWarehouse } from './symbols.ts';
+import {
+  AIR_LIFT,
+  drawEnemy,
+  drawLastSeen,
+  drawMine,
+  drawTruck,
+  drawUnit,
+  drawWarehouse,
+  minePoint,
+} from './symbols.ts';
 import { drawTerrain } from './terrain.ts';
 
 /** Everything the renderer draws in one frame. */
@@ -55,6 +66,8 @@ export interface RenderFrame {
   readonly mode: UiMode;
   readonly selection: Selection | null;
   readonly showMemory: boolean;
+  /** The "Sapper risk" overlay is on (optional; default off). */
+  readonly showSapperRisk?: boolean;
   /** Hexes a tap would act on in the current mode. */
   readonly targets: ReadonlySet<HexIndex>;
   /** Hex under the mouse, or `null`. */
@@ -211,6 +224,7 @@ export class MapRenderer {
     drawSectors(ctx, layout, v);
     if (frame.showMemory) drawMemory(ctx, layout, v);
     drawFog(ctx, layout, v, this.#hatch);
+    if (frame.showSapperRisk === true) drawSapperRisk(ctx, layout, v.recentTruckHexes);
     if (frame.mode.kind !== 'none') drawTargets(ctx, layout, frame.targets, frame.mode.kind);
 
     // Range of the selected unit.
@@ -263,7 +277,18 @@ export class MapRenderer {
     drawRoutes(ctx, layout, v.trucks, new Map([...truckPos].map(([id, t]) => [id, t.p])));
     if (sel?.kind === 'enemy') {
       const p = enemyPos.get(sel.id);
-      if (p) drawStrikeLines(ctx, layout, v, sel.id, p);
+      const enemy = v.enemies.find((e) => e.id === sel.id);
+      if (p && enemy) {
+        const air = flies(v, enemy.kind);
+        const target = air ? { x: p.x, y: p.y - s * AIR_LIFT } : p;
+        drawStrikeLines(ctx, layout, v, enemy.strikers, target);
+      }
+    } else if (sel?.kind === 'mine') {
+      const mine = v.mines.find((m) => m.hex === sel.hex);
+      if (mine) {
+        const target = minePoint(hexCenter(layout, mine.hex), s);
+        drawStrikeLines(ctx, layout, v, mine.strikers, target);
+      }
     }
 
     drawWarehouse(
@@ -292,16 +317,30 @@ export class MapRenderer {
     for (const m of v.lastSeen) {
       drawLastSeen(ctx, m, hexCenter(layout, m.hex), s, enemyLetter(m.enemyKind, v.rules));
     }
-    for (const e of v.enemies) {
+    // Ground enemies, then revealed mines (on top, so an enemy standing on
+    // a mine does not hide it), then airborne enemies above everything.
+    const paintEnemy = (e: (typeof v.enemies)[number], airborne: boolean): void => {
       const p = enemyPos.get(e.id);
-      if (!p) continue;
+      if (!p) return;
       drawEnemy(ctx, e, p, {
         size: s,
         letter: enemyLetter(e.kind, v.rules),
         selected: sel?.kind === 'enemy' && sel.id === e.id,
         strikable: v.phase === 'wave' && e.strikers.length > 0,
+        airborne,
+        minelayer: v.rules.enemies[e.kind].minelayer !== null,
+      });
+    };
+    for (const e of v.enemies) if (!flies(v, e.kind)) paintEnemy(e, false);
+    for (const m of v.mines) {
+      drawMine(ctx, hexCenter(layout, m.hex), {
+        size: s,
+        selected: sel?.kind === 'mine' && sel.hex === m.hex,
+        strikable: v.phase === 'wave' && m.strikers.length > 0,
+        odds: v.phase === 'wave' ? pct(m.strikeChance) : null,
       });
     }
+    for (const e of v.enemies) if (flies(v, e.kind)) paintEnemy(e, true);
     drawUavs(ctx, layout, v, now, reduced);
 
     // Selection and hover.
@@ -392,12 +431,20 @@ export class MapRenderer {
     return out;
   }
 
-  /** Where each detected enemy is drawn (two per hex sit side by side). */
+  /**
+   * The ground point of each detected enemy. Two ground enemies on a hex sit
+   * side by side; airborne ones (not limited by stacking) fan out sideways
+   * from the centre and are lifted when drawn.
+   */
   #enemyPositions(v: PlayerView, layout: HexLayout, now: number): Map<number, Point> {
     const out = new Map<number, Point>();
-    const counts = new Map<HexIndex, number>();
-    for (const e of v.enemies) counts.set(e.hex, (counts.get(e.hex) ?? 0) + 1);
-    const seen = new Map<HexIndex, number>();
+    const key = (hex: HexIndex, air: boolean): string => `${hex}${air ? 'a' : 'g'}`;
+    const counts = new Map<string, number>();
+    for (const e of v.enemies) {
+      const k = key(e.hex, flies(v, e.kind));
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    const seen = new Map<string, number>();
     for (const e of v.enemies) {
       const move = this.#o.effects.movement(enemyKey(e.id), now);
       if (move) {
@@ -405,14 +452,21 @@ export class MapRenderer {
         continue;
       }
       const c = hexCenter(layout, e.hex);
-      const total = counts.get(e.hex) ?? 1;
-      const i = seen.get(e.hex) ?? 0;
-      seen.set(e.hex, i + 1);
-      const dx = total > 1 ? (i === 0 ? -1 : 1) * layout.size * 0.34 : 0;
+      const k = key(e.hex, flies(v, e.kind));
+      const total = counts.get(k) ?? 1;
+      const i = seen.get(k) ?? 0;
+      seen.set(k, i + 1);
+      const dx = total > 1 ? (i - (total - 1) / 2) * layout.size * 0.68 : 0;
       out.set(e.id, { x: c.x + dx, y: c.y });
     }
     return out;
   }
+}
+
+/** True if enemies of this kind fly (scout drones; DESIGN.md 5.27). */
+function flies(v: PlayerView, kind: string): boolean {
+  const defs = v.rules.enemies as Readonly<Partial<Record<string, { movement: string }>>>;
+  return defs[kind]?.movement === 'air';
 }
 
 /** Direction of travel at fraction `t` of a hex path (radians, 0 = east). */

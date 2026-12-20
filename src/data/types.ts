@@ -319,6 +319,12 @@ export interface WaveDef {
   readonly composition: Readonly<Partial<Record<EnemyKind, number>>>;
   /** Short designer note ("New threat" column). */
   readonly note: string;
+  /**
+   * Fixed number of attack sectors (original spec "(v1) Campaign": wave 10
+   * attacks from 3). Omitted: 1 or 2 sectors, per
+   * {@link SpawnRules.twoSectorChance}.
+   */
+  readonly sectors?: number;
 }
 
 /** Spawning rules (original spec, "Waves, intel and progression"). */

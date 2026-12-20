@@ -75,6 +75,7 @@ function boot(): void {
       mode: controller.mode,
       selection: controller.selection,
       showMemory: controller.showMemory,
+      showSapperRisk: controller.showSapperRisk,
       targets: controller.targets(),
       hover,
     }),

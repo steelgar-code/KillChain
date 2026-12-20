@@ -15,11 +15,13 @@ import type { Enemy, QueuedEnemy } from './state.ts';
 
 /**
  * Prepares the queue and intel of wave `ctx.s.wave`:
- * - the wave uses 1 or 2 sectors (50/50);
+ * - the wave uses 1 or 2 sectors (50/50), or exactly `def.sectors` if the
+ *   wave fixes it (wave 10: 3; DESIGN.md 5.31);
  * - the queue holds the wave's enemies, shuffled, each assigned one of the
  *   wave's sectors;
  * - intel shows the count +-1 (minimum 2), the kinds present and the likely
  *   sectors; with a single sector it adds a false second one 60% of the time.
+ *   With several real sectors intel shows exactly those.
  */
 export function prepareWave(ctx: Ctx): void {
   const { s, rules, rng } = ctx;
@@ -27,7 +29,12 @@ export function prepareWave(ctx: Ctx): void {
   if (!def) {
     throw new Error(`No wave ${s.wave}`);
   }
-  const sectorCount = rng.chance(rules.spawning.twoSectorChance) ? 2 : 1;
+  // A fixed count draws no "two sectors?" roll, so the RNG use of waves
+  // without one is unchanged.
+  const sectorCount = Math.min(
+    SECTOR_IDS.length,
+    def.sectors ?? (rng.chance(rules.spawning.twoSectorChance) ? 2 : 1),
+  );
   const active: SectorId[] = [];
   while (active.length < sectorCount) {
     active.push(rng.pick(SECTOR_IDS.filter((id) => !active.includes(id))));

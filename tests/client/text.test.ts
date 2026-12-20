@@ -22,16 +22,21 @@ import {
   enemyDescription,
   enemyKindName,
   enemyLetter,
+  enemyTip,
   eventLine,
   howToPlay,
   inSentence,
+  listOr,
   logLines,
+  mineDescription,
   noStrikeText,
   outcomeSummary,
   outcomeTitle,
   plural,
   rejectText,
   statLines,
+  streakStatusText,
+  strikeLabel,
   supplyStatusText,
   terrainName,
   textContext,
@@ -546,5 +551,57 @@ describe('names and status texts', () => {
     expect(text).toContain('up to 4');
     expect(text).toContain('A AA team');
     expect(new Set(items.map((i) => i.term)).size).toBe(items.length);
+  });
+
+  it('explains scout drones, sappers, mines and streak protection', () => {
+    const items = howToPlay(RULES, 10);
+    const byTerm = new Map(items.map((i) => [i.term, i.text]));
+    expect(byTerm.get('Goal')).toContain('for 10 waves');
+    expect(byTerm.get('Scout drones')).toContain('within 2 hexes');
+    expect(byTerm.get('Scout drones')).toContain('ground shadow');
+    expect(byTerm.get('Sappers and mines')).toContain('in the last 5 turns');
+    expect(byTerm.get('Sappers and mines')).toContain('Strike to clear it');
+    expect(byTerm.get('FPV spot')).toContain('After 2 duds in a row');
+    expect(byTerm.get('FPV spot')).toContain('+15% hit chance');
+    expect(byTerm.get('Enemy types')).toContain('S scout drone:');
+    expect(byTerm.get('Enemy types')).toContain('P sapper:');
+  });
+});
+
+describe('scouts, sappers, mines and strikes', () => {
+  it('labels Strike buttons with odds, jamming and the streak bonus', () => {
+    expect(strikeLabel(0.75, false, 0)).toBe('Strike · 75% hit');
+    expect(strikeLabel(0.4, true, 0)).toBe('Strike · 40% hit (jammed)');
+    expect(strikeLabel(0.9, false, 0.15)).toBe('Strike · 90% hit (+15% streak)');
+    expect(strikeLabel(0.55, true, 0.15)).toBe('Strike · 55% hit (jammed, +15% streak)');
+  });
+
+  it('describes the streak protection status of an FPV spot', () => {
+    expect(streakStatusText({ dudStreak: 0, streakBonus: 0 }, RULES)).toBeNull();
+    expect(streakStatusText({ dudStreak: 1, streakBonus: 0 }, RULES)).toBe(
+      '1 dud in a row: one more and strikes get +15%',
+    );
+    expect(streakStatusText({ dudStreak: 3, streakBonus: 0.15 }, RULES)).toBe(
+      '+15% hit chance until a strike hits (3 duds in a row)',
+    );
+  });
+
+  it('gives tips for scouts and sappers only, and describes mines', () => {
+    expect(enemyTip('scout', RULES)).toMatch(/^Airborne: .*outposts never fire at it/);
+    expect(enemyTip('sapper', RULES)).toContain('hidden until a sensor spots the hex');
+    expect(enemyTip('sapper', RULES)).toContain('within 2 hexes');
+    for (const kind of ['infantry', 'raider', 'armor', 'aa', 'ew', 'drone swarm']) {
+      expect(enemyTip(kind, RULES)).toBeNull();
+    }
+    expect(mineDescription()).toContain('An FPV strike clears it');
+    expect(enemyDescription('scout', RULES)).toContain('revealing outposts');
+    expect(enemyDescription('sapper', RULES)).toContain('Mines hexes your trucks used');
+  });
+
+  it('lists sectors with commas and "or"', () => {
+    expect(listOr([])).toBe('');
+    expect(listOr(['north'])).toBe('north');
+    expect(listOr(['north', 'west'])).toBe('north or west');
+    expect(listOr(['north-west', 'north', 'east'])).toBe('north-west, north or east');
   });
 });

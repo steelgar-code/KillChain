@@ -1,8 +1,8 @@
 /**
  * The action card: during planning the wave intel, build buttons, Buy truck,
  * the Enemy memory toggle and Start wave; during a wave the visible and
- * still-arriving enemy counts, Buy truck, the toggle and End turn; after the
- * game the result and New game.
+ * still-arriving enemy counts, Buy truck, the Enemy memory and Sapper risk
+ * toggles and End turn; after the game the result and New game.
  *
  * Buttons are enabled from the engine (`legalActions` / `checkAction`) and
  * disabled ones carry the engine's reject reason.
@@ -14,6 +14,7 @@ import { UNIT_KINDS } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import {
   enemyKindName,
+  listOr,
   outcomeSummary,
   outcomeTitle,
   plural,
@@ -47,6 +48,17 @@ function memoryToggle(c: GameController): HTMLButtonElement {
     pressed: c.showMemory,
     onClick: () => {
       c.toggleMemory();
+    },
+  });
+}
+
+function sapperRiskToggle(c: GameController): HTMLButtonElement {
+  return button('Sapper risk', {
+    key: 'sapper-risk',
+    size: 'sm',
+    pressed: c.showSapperRisk,
+    onClick: () => {
+      c.toggleSapperRisk();
     },
   });
 }
@@ -106,7 +118,7 @@ export function renderActionCard(c: GameController, hooks: ActionCardHooks): Chi
   if (v.phase === 'planning') {
     const it = v.intel;
     const kinds = it.kinds.map((k) => enemyKindName(k, v.rules)).join(', ');
-    const sectors = it.sectors.map(sectorName).join(' or ');
+    const sectors = listOr(it.sectors.map(sectorName));
     return [
       h('h2', null, `Wave ${v.wave} intel`),
       h('p', null, `About ${plural(it.estimatedCount, 'enemy', 'enemies')}. Signals: ${kinds}.`),
@@ -132,7 +144,7 @@ export function renderActionCard(c: GameController, hooks: ActionCardHooks): Chi
   return [
     h('h2', null, `Wave ${v.wave} · turn ${v.turn}`),
     note(`${plural(seen, 'enemy', 'enemies')} spotted · ${v.enemiesToArrive} more still to arrive`),
-    actions(buyTruckButton(c), memoryToggle(c)),
+    actions(buyTruckButton(c), memoryToggle(c), sapperRiskToggle(c)),
     button('End turn', {
       key: 'end-turn',
       variant: 'primary',

@@ -219,8 +219,92 @@ describe('selection', () => {
     expect(sameSelection({ kind: 'unit', id: 1 }, { kind: 'enemy', id: 1 })).toBe(false);
     expect(sameSelection({ kind: 'hex', hex: 3 }, { kind: 'hex', hex: 4 })).toBe(false);
     expect(sameSelection({ kind: 'warehouse' }, { kind: 'warehouse' })).toBe(true);
+    expect(sameSelection({ kind: 'mine', hex: 3 }, { kind: 'mine', hex: 3 })).toBe(true);
+    expect(sameSelection({ kind: 'mine', hex: 3 }, { kind: 'hex', hex: 3 })).toBe(false);
     expect(sameSelection(null, null)).toBe(true);
     expect(sameSelection(null, { kind: 'warehouse' })).toBe(false);
+  });
+});
+
+describe('mines (DESIGN.md 5.28)', () => {
+  const spec: ScenarioSpec = {
+    units: [
+      { kind: 'fpv', at: [5, 9] },
+      { kind: 'fpv', at: [5, 14] },
+    ],
+    enemies: [{ kind: 'sapper', at: [5, 7], detected: true }],
+    mines: [{ at: [5, 7], revealed: true }, { at: [2, 3] }],
+  };
+
+  it('selects a revealed mine after the enemies on its hex, never a hidden one', () => {
+    const c = controllerFor(spec);
+    const sapper = c.view.enemies[0];
+    c.tapHex(at(c, 5, 7));
+    expect(c.selection).toEqual({ kind: 'enemy', id: sapper?.id });
+    c.tapHex(at(c, 5, 7));
+    expect(c.selection).toEqual({ kind: 'mine', hex: at(c, 5, 7) });
+    c.tapHex(at(c, 5, 7));
+    expect(c.selection).toEqual({ kind: 'enemy', id: sapper?.id });
+    c.tapHex(at(c, 2, 3));
+    expect(c.selection).toEqual({ kind: 'hex', hex: at(c, 2, 3) });
+  });
+
+  it('strikes a mine from the nearest spot, then explains why no spot can', () => {
+    const c = controllerFor(spec);
+    const hex = at(c, 5, 7);
+    expect(c.view.mines[0]?.strikers).toEqual([1]);
+    c.select({ kind: 'mine', hex });
+    const events: GameEvent[][] = [];
+    c.onEvents((evs) => events.push([...evs]));
+    expect(c.strikeMine(hex)).toBe(true);
+    expect(events[0]?.[0]).toMatchObject({ type: 'mineStrike', unitId: 1, hex });
+    expect(c.log.at(-1)?.text).toMatch(/^FPV strike (cleared the mine|on the mine was a dud)/);
+    const cleared = !c.view.mines.some((m) => m.hex === hex);
+    expect(c.selection).toEqual(cleared ? null : { kind: 'mine', hex });
+    if (!cleared) {
+      expect(c.strikeMine(hex)).toBe(false);
+      expect(c.notice?.text).toBe(
+        'No FPV spot can strike now: 1 spot already launched this turn, 1 spot out of range.',
+      );
+      expect(c.mineStrikeReasons(hex)).toEqual(['alreadyLaunched', 'outOfRange']);
+    }
+  });
+
+  it('refuses hidden or missing mines without revealing them', () => {
+    const c = controllerFor(spec);
+    expect(c.strikeMine(at(c, 2, 3))).toBe(false);
+    expect(c.notice?.text).toBe('No known mine there.');
+    expect(c.strikeMine(at(c, 9, 9))).toBe(false);
+    expect(c.notice?.text).toBe('No known mine there.');
+  });
+
+  it('explains why no spot can strike a mine', () => {
+    const c = controllerFor({
+      ...spec,
+      units: [
+        { kind: 'fpv', at: [5, 9], launches: 1 },
+        { kind: 'fpv', at: [5, 14] },
+      ],
+    });
+    const hex = at(c, 5, 7);
+    expect(c.view.mines[0]?.strikers).toEqual([]);
+    expect(c.strikeMine(hex)).toBe(false);
+    expect(c.notice?.text).toBe(
+      'No FPV spot can strike now: 1 spot already launched this turn, 1 spot out of range.',
+    );
+    expect(c.view.mines).toHaveLength(1);
+  });
+
+  it('toggles the Sapper risk overlay', () => {
+    const c = controllerFor(spec);
+    const changed = vi.fn();
+    c.onChange(changed);
+    expect(c.showSapperRisk).toBe(false);
+    c.toggleSapperRisk();
+    expect(c.showSapperRisk).toBe(true);
+    expect(changed).toHaveBeenCalledTimes(1);
+    c.toggleSapperRisk();
+    expect(c.showSapperRisk).toBe(false);
   });
 });
 

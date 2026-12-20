@@ -398,8 +398,9 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
   });
 
   it('victory when the last wave is cleared', () => {
+    const last = BASE_RULES.waves.length;
     const s = scenario({
-      wave: 5,
+      wave: last,
       units: [{ kind: 'fpv', at: [5, 9] }],
       enemies: [{ kind: 'infantry', at: [5, 6], detected: true }],
     });
@@ -407,7 +408,7 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
     expect(r.state.phase).toBe('over');
     expect(r.state.outcome).toBe('victory');
     expect(r.events.slice(-2)).toEqual([
-      { type: 'waveCleared', wave: 5, bonus: 0 },
+      { type: 'waveCleared', wave: last, bonus: 0 },
       { type: 'gameOver', outcome: 'victory' },
     ]);
   });

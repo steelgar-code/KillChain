@@ -189,6 +189,88 @@ describe('wave', () => {
   });
 });
 
+describe('scouts, sappers, mines and streaks', () => {
+  const spec: ScenarioSpec = {
+    units: [{ kind: 'fpv', at: [5, 9], dudStreak: 2 }],
+    enemies: [
+      { kind: 'scout', at: [5, 6], detected: true },
+      { kind: 'sapper', at: [4, 7], detected: true },
+    ],
+    mines: [{ at: [6, 7], revealed: true }],
+    truckTraffic: [[5, 10, 1]],
+  };
+  const sel = (): string => text('[aria-label="Selection"]');
+
+  it('shows x/10 waves and the Sapper risk toggle during a wave', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    expect(text('.stats')).toMatch(/Wave\s*1\/10/);
+    const toggle = buttonNamed('Sapper risk');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.click();
+    expect(c.showSapperRisk).toBe(true);
+    expect(buttonNamed('Sapper risk').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('describes scouts and sappers with a tip and the streak bonus on Strike', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    const [scout, sapper] = c.view.enemies;
+    if (!scout || !sapper) throw new Error('enemies not visible');
+    c.select({ kind: 'enemy', id: scout.id });
+    expect(sel()).toContain('Scout drone');
+    expect(sel()).toContain('Airborne');
+    expect(buttonNamed(/^Strike/).textContent).toContain('Strike · 90% hit (+15% streak)');
+    c.select({ kind: 'enemy', id: sapper.id });
+    expect(sel()).toContain('Sapper');
+    expect(sel()).toContain('hidden until a sensor spots the hex');
+  });
+
+  it('shows the streak in the FPV card', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(sel()).toContain('+15% hit chance until a strike hits (2 duds in a row)');
+  });
+
+  it('selects a revealed mine and strikes it from the card', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    const mine = c.view.mines[0];
+    if (!mine) throw new Error('mine not visible');
+    c.tapHex(mine.hex);
+    expect(c.selection).toEqual({ kind: 'mine', hex: mine.hex });
+    expect(sel()).toContain('Mine');
+    expect(sel()).toContain('Trucks now drive around it');
+    expect(sel()).toContain('Clear chance90%');
+    const strike = buttonNamed(/^Strike/);
+    expect(strike.textContent).toContain('Strike · 90% hit (+15% streak)');
+    expect(strike.textContent).toContain('from FPV spot #1');
+    strike.click();
+    expect(text('.log')).toMatch(/FPV strike (cleared the mine|on the mine was a dud)/);
+    if (c.view.mines.length > 0) {
+      expect(sel()).toContain('already launched this turn');
+    } else {
+      expect(c.selection).toBeNull();
+    }
+  });
+
+  it('marks recently used truck hexes as sapper risk in the hex card', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    c.select({ kind: 'hex', hex: 10 * c.view.width + 5 });
+    expect(sel()).toContain('Sapper risk');
+    c.select({ kind: 'hex', hex: 10 * c.view.width + 7 });
+    expect(sel()).not.toContain('Sapper risk');
+  });
+
+  it('explains scouts, sappers and mines in How to play', () => {
+    mount(fresh());
+    expect(text('.help')).toContain('Scout drones');
+    expect(text('.help')).toContain('Sappers and mines');
+  });
+});
+
 describe('game over', () => {
   it('shows the result with a New game button', () => {
     const state = scenario({ phase: 'wave' });

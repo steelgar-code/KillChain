@@ -384,6 +384,19 @@ canvas.map {
   transform: rotate(-45deg);
 }
 
+/* A revealed mine: dark spiked disc, as on the map. */
+.badge.mine {
+  width: 20px;
+  height: 20px;
+  margin: 2px;
+  transform: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #6b6a5c, #23231d 70%);
+  box-shadow:
+    0 0 0 2px var(--orange),
+    inset 0 0 0 1.5px #0d0d0a;
+}
+
 .status.good {
   color: var(--green);
 }

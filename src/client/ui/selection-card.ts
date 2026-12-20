@@ -1,23 +1,36 @@
 /**
  * The selection card: details and orders for whatever is selected - an
- * enemy (Strike with the shown hit chance), an FPV spot, a recon wing (UAV
- * orders), an outpost (Hold fire), a truck (Recall), the warehouse or a plain
- * hex (terrain, spot chances, raids, enemy memory, coverage).
+ * enemy (Strike with the shown hit chance and streak bonus), a revealed mine
+ * (Strike to clear it), an FPV spot (stock, streak protection), a recon wing
+ * (UAV orders), an outpost (Hold fire), a truck (Recall), the warehouse or a
+ * plain hex (terrain, spot chances, raids, enemy memory, coverage, sapper
+ * risk).
  *
  * All enablement comes from the engine (`checkAction` / `legalActions`); the
  * card only reads the player's view.
  *
  * @module
  */
-import type { EnemyView, PlayerView, TruckView, UnitView } from '../../core/index.ts';
+import type {
+  EnemyView,
+  MineView,
+  PlayerView,
+  StrikeOdds,
+  TruckView,
+  UnitView,
+} from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import {
   enemyDescription,
   enemyKindName,
   enemyLetter,
+  enemyTip,
+  mineDescription,
   noStrikeText,
   pct,
   plural,
+  streakStatusText,
+  strikeLabel,
   supplyStatusText,
   terrainName,
   textContext,
@@ -45,6 +58,10 @@ export function renderSelectionCard(c: GameController, hooks: ActionCardHooks): 
     case 'enemy': {
       const e = v.enemies.find((x) => x.id === sel.id);
       return e ? enemyCard(c, e) : gone();
+    }
+    case 'mine': {
+      const m = v.mines.find((x) => x.hex === sel.hex);
+      return m ? mineCard(c, m) : gone();
     }
     case 'unit': {
       const u = v.units.find((x) => x.id === sel.id);
@@ -79,28 +96,57 @@ function enemyBadge(letter: string): HTMLElement {
   );
 }
 
+/**
+ * The Strike button for a target with these odds (the first striker's chance
+ * and streak bonus), or `null` when no FPV spot can strike it now.
+ */
+function strikeButton(c: GameController, odds: StrikeOdds, onClick: () => void): Child {
+  const v = c.view;
+  const striker = odds.strikers[0];
+  if (striker === undefined) return null;
+  const unit = v.units.find((u) => u.id === striker);
+  const bonus = unit?.kind === 'fpv' ? unit.streakBonus : 0;
+  return button(strikeLabel(odds.strikeChance, odds.jammed, bonus), {
+    key: 'strike',
+    variant: 'danger',
+    size: 'big',
+    sub: unit ? `from ${unitName(unit, v.rules)}` : undefined,
+    onClick,
+  });
+}
+
 function enemyCard(c: GameController, e: EnemyView): Child[] {
   const v = c.view;
   const terrain = v.terrain[e.hex] ?? 'field';
-  const striker = e.strikers[0];
-  const strikerUnit = striker === undefined ? undefined : v.units.find((u) => u.id === striker);
   const strike =
-    striker !== undefined
-      ? button(`Strike · ${pct(e.strikeChance)} hit${e.jammed ? ' (jammed)' : ''}`, {
-          key: 'strike',
-          variant: 'danger',
-          size: 'big',
-          sub: strikerUnit ? `from ${unitName(strikerUnit, v.rules)}` : undefined,
-          onClick: () => c.strike(e.id),
-        })
-      : note(noStrikeText(c.strikeReasons(e.id), v.rules));
+    strikeButton(c, e, () => c.strike(e.id)) ?? note(noStrikeText(c.strikeReasons(e.id), v.rules));
+  const tip = enemyTip(e.kind, v.rules);
   return [
     title(enemyKindName(e.kind, v.rules), enemyBadge(enemyLetter(e.kind, v.rules))),
     h('p', null, enemyDescription(e.kind, v.rules)),
+    tip !== null ? h('p', { class: 'mute' }, tip) : null,
     kv([
       ['Health', [pipRow(e.hp, e.maxHp, 'enemy'), ` ${e.hp}/${e.maxHp}`]],
       ['Terrain', terrainName(terrain, v.rules)],
       e.jammed ? ['Jamming', status('A spotted EW truck jams strikes here', 'warn')] : null,
+    ]),
+    strike,
+  ];
+}
+
+function mineCard(c: GameController, m: MineView): Child[] {
+  const v = c.view;
+  const terrain = v.terrain[m.hex] ?? 'field';
+  const strike =
+    strikeButton(c, m, () => c.strikeMine(m.hex)) ??
+    note(noStrikeText(c.mineStrikeReasons(m.hex), v.rules));
+  return [
+    title('Mine', h('span', { class: 'badge mine', attrs: { 'aria-hidden': 'true' } })),
+    h('p', null, mineDescription()),
+    kv([
+      ['Terrain', terrainName(terrain, v.rules)],
+      ['Clear chance', pct(m.strikeChance)],
+      m.jammed ? ['Jamming', status('A spotted EW truck jams strikes here', 'warn')] : null,
     ]),
     strike,
   ];
@@ -162,6 +208,7 @@ function fpvCard(c: GameController, u: UnitOf<'fpv'>): Child[] {
   const desc = h('p', { class: 'mute' }, unitDescription(u.kind, v.rules));
   const fpv = v.rules.units.fpv;
   const launched = u.launches >= fpv.launchesPerTurn;
+  const streak = streakStatusText(u, v.rules);
   return [
     title(name),
     desc,
@@ -175,8 +222,11 @@ function fpvCard(c: GameController, u: UnitOf<'fpv'>): Child[] {
       ],
       supplyRow(u),
       v.phase === 'wave' ? ['This turn', launched ? 'Launched' : 'Ready to launch'] : null,
+      streak !== null ? ['Streak', u.streakBonus > 0 ? status(streak, 'good') : streak] : null,
     ]),
-    v.phase === 'wave' ? note('Tap a spotted enemy within range to strike it.') : null,
+    v.phase === 'wave'
+      ? note('Tap a spotted enemy or a revealed mine within range to strike it.')
+      : null,
     actions(priorityToggle(c, u), removeButton(c, u)),
   ];
 }
@@ -357,6 +407,9 @@ function hexCard(c: GameController, hex: number): Child[] {
   if (danger > 0.05) rows.push(['Enemy memory', danger.toFixed(1)]);
   const cov = v.coverage[hex] ?? 0;
   rows.push(['Observed', cov === 2 ? 'By a UAV' : cov === 1 ? 'By ground sensors' : 'No']);
+  if (v.recentTruckHexes.includes(hex)) {
+    rows.push(['Sapper risk', status('Your trucks used it recently: sappers may mine it', 'warn')]);
+  }
   const marks = v.lastSeen.filter((m) => m.hex === hex);
   for (const m of marks) {
     rows.push([

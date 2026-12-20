@@ -370,7 +370,7 @@ no framework. It uses only the engine's public API (`src/core/index.ts`).
 | Module | Role |
 | --- | --- |
 | `main.ts` | Entry: fonts, CSS variables, wires controller, panels, renderer, effects and input. |
-| `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection, memory toggle, log, notice) and commands (`dispatch`, `tapHex`, `beginBuild`, `beginAim`, `strike`, `newGame`, ...). Autosaves after every action. |
+| `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection incl. revealed mines, Enemy memory and Sapper risk toggles, log, notice) and commands (`dispatch`, `tapHex`, `beginBuild`, `beginAim`, `strike`, `strikeMine`, `newGame`, ...). Autosaves after every action. |
 | `save.ts`, `seed.ts` | Autosave envelope around `serialize`/`deserialize` (corrupt or old saves start a new game); crypto seeds and `?seed=`. |
 | `text.ts` | Every player-facing string: `EVENT_TEXT` (one formatter per event type), `REJECT_TEXT` (one message per reject reason), card and help texts. |
 | `effects.ts` | Pure timeline of map effects from visible events, plus the `EffectQueue`. |

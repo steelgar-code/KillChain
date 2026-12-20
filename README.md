@@ -1,7 +1,7 @@
 # Kill Chain
 
 A turn-based browser strategy game about drone warfare on a hex map. Defend
-the warehouse across five waves under fog of war: place FPV drone spots,
+the warehouse across a 10-wave campaign under fog of war: place FPV drone spots,
 recon UAV wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemies have no fixed path: they remember where they
 took losses and route around them.
@@ -21,8 +21,25 @@ wing or Outpost, tap a highlighted hex, then press Start wave. During a wave,
 tap a spotted enemy and press Strike, select the recon wing to launch its UAV
 over unseen ground, and press End turn. Trucks carry drones from the
 warehouse to your FPV spots on their own; buy more to supply several units at
-once. Hold the warehouse for all waves. The full rules are under "How to
+once. Hold the warehouse for all 10 waves. The full rules are under "How to
 play" in the game. Progress autosaves in the browser.
+
+Enemies (red diamonds with a map letter):
+
+| Letter | Enemy | From wave | What it does |
+| --- | --- | ---: | --- |
+| I | Infantry | 1 | Slow, prefers forest and ruins, heads for the warehouse. |
+| R | Raider | 2 | Fast; hunts FPV spots, recon wings and trucks within 6 hexes. |
+| T | Armor | 3 | 3 HP; hunts revealed outposts. |
+| A | AA team | 3 | Escorts infantry; shoots down UAVs within 3 hexes. |
+| E | EW truck | 4 | Escorts infantry; jams FPV strikes within 3 hexes. |
+| S | Scout drone | 6 | Flies (drawn lifted, with a quadcopter and a ground shadow); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
+| P | Sapper | 7 | Mines hexes your trucks used in the last 5 turns. Hidden mines destroy trucks; revealed mines (spiked discs with clearing odds) can be tapped and cleared with an FPV strike. |
+
+Wave 10 attacks from three sectors at once. An FPV spot that duds twice in a
+row gets +15% hit chance until it hits; the Strike button shows the bonus.
+
+<img src="docs/screenshots/new-enemies.png" alt="Wave 10 with a scout drone, a sapper and two revealed mines; a mine is selected" width="560">
 
 ## Getting started
 

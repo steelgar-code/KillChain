@@ -136,6 +136,38 @@ describe('scheduleEffects', () => {
     ]);
   });
 
+  it('shows mine strikes, mined trucks, mine sightings and scouted outposts', () => {
+    const fx = scheduleEffects(
+      [
+        {
+          type: 'mineStrike',
+          unitId: 1,
+          from: 10,
+          hex: 20,
+          chance: 0.75,
+          streakBonus: 0,
+          outcome: 'cleared',
+          possibleJamming: false,
+        },
+        { type: 'truckMined', truckId: 4, hex: 21, cargoLost: 2 },
+        { type: 'mineRevealed', hex: 22, cause: 'sensor' },
+        { type: 'minePlanted', hex: 23, enemyId: null },
+        { type: 'outpostRevealed', unitId: 3, hex: 24, cause: 'scouted', enemyId: null },
+        { type: 'outpostRevealed', unitId: 3, hex: 25, cause: 'fired', enemyId: null },
+      ],
+      AFTER,
+      0,
+    );
+    expect(fx.find((e) => e.kind === 'trail')).toMatchObject({ from: 10, to: 20 });
+    expect(texts(fx).map((t) => [t.hex, t.text, t.tone])).toEqual([
+      [20, 'CLEARED', 'good'],
+      [21, 'MINED', 'bad'],
+      [24, 'SCOUTED', 'bad'],
+    ]);
+    const pings = fx.flatMap((e) => (e.kind === 'ping' ? [e.hex] : []));
+    expect(pings).toEqual([22, 23]);
+  });
+
   it('ignores events without a map effect', () => {
     const quiet: GameEvent[] = [
       { type: 'turnStarted', wave: 1, turn: 2 },

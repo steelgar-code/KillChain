@@ -1,11 +1,23 @@
 /**
- * Screenshots of a mid-wave moment at phone and desktop sizes.
+ * Screenshots of a mid-wave moment at phone and desktop sizes, and of a late
+ * wave with a scout drone, a sapper and revealed mines (desktop).
  *
  * `npm run e2e` writes them to `e2e/artifacts/`; `npm run screenshots`
  * (UPDATE_SCREENSHOTS=1) refreshes `docs/screenshots/` for the README.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { freshGame, launchUav, place, strikeAll, trackErrors, view } from './helpers.ts';
+import { MemoryStore, SAVE_KEY, SaveSlot } from '../src/client/save.ts';
+import {
+  apply,
+  legalActions,
+  newGame,
+  view as engineView,
+  visibleEvents,
+  type GameEvent,
+  type GameState,
+} from '../src/core/index.ts';
+import { BOTS } from '../src/sim/bots/index.ts';
+import { freshGame, launchUav, place, strikeAll, tapHex, trackErrors, view } from './helpers.ts';
 
 const OUT = process.env['UPDATE_SCREENSHOTS'] ? 'docs/screenshots' : 'e2e/artifacts';
 const SEED = 'ridge-42';
@@ -49,5 +61,77 @@ test('phone screenshot', async ({ page }) => {
     window.scrollTo(0, 0);
   });
   await page.screenshot({ path: `${OUT}/phone.png` });
+  expect(errors).toEqual([]);
+});
+
+/** Seed whose balanced-bot game shows a scout, a sapper and revealed mines in wave 10. */
+const LATE_SEED = 'scene-8';
+
+/**
+ * Plays `LATE_SEED` with the simulator's balanced bot until a wave-7+ turn
+ * shows a scout drone, a sapper and a revealed mine, and returns that state
+ * as an autosave (the browser resumes it like any saved game).
+ */
+function lateWaveSave(): string {
+  let state: GameState = newGame(LATE_SEED);
+  const factory = BOTS['balanced'];
+  if (!factory) throw new Error('no balanced bot');
+  const bot = factory(LATE_SEED);
+  let events: readonly GameEvent[] = [];
+  for (let n = 0; n < 6000 && state.phase !== 'over'; n++) {
+    const v = engineView(state);
+    const has = (kind: string): boolean => v.enemies.some((e) => e.kind === kind);
+    if (v.phase === 'wave' && v.wave >= 7 && has('scout') && has('sapper') && v.mines.length > 0) {
+      const store = new MemoryStore();
+      new SaveSlot(store).save(state, [], { showMemory: false });
+      const text = store.getItem(SAVE_KEY);
+      if (text === null) throw new Error('save failed');
+      return text;
+    }
+    const r = apply(state, bot.decide({ view: v, legal: legalActions(state), events }));
+    if (!r.ok) throw new Error(`bot action rejected: ${r.reason}`);
+    state = r.state;
+    events = visibleEvents(r.events, state);
+  }
+  throw new Error('no late-wave scene found');
+}
+
+test('desktop screenshot of scouts, sappers and mines', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const save = lateWaveSave();
+  await page.goto(`/?seed=${LATE_SEED}`);
+  await page.evaluate(
+    ([key, text]) => {
+      localStorage.clear();
+      localStorage.setItem(key, text);
+    },
+    [SAVE_KEY, save] as const,
+  );
+  await page.goto(`/?seed=${LATE_SEED}`);
+  await page.waitForFunction(() => window.__KILLCHAIN__ !== undefined);
+  const v = await view(page);
+  expect(v.phase).toBe('wave');
+  expect(v.totalWaves).toBe(10);
+  const scout = v.enemies.find((e) => e.kind === 'scout');
+  if (!scout) throw new Error('no scout in view');
+  await page.getByRole('button', { name: 'Sapper risk' }).click();
+  await tapHex(page, scout.hex);
+  const card = page.getByLabel('Selection');
+  for (let i = 0; i < 3 && !((await card.textContent()) ?? '').includes('Scout drone'); i++) {
+    await tapHex(page, scout.hex);
+  }
+  await expect(card).toContainText('Airborne');
+  await expect(page.locator('.stats')).toContainText(/Wave\s*\d+\/10/);
+  // Show the mine card in the screenshot: tap a revealed mine until it is selected.
+  const mine = v.mines[0];
+  if (!mine) throw new Error('no mine in view');
+  for (let i = 0; i < 4 && !((await card.textContent()) ?? '').includes('Clear chance'); i++) {
+    await tapHex(page, mine.hex);
+  }
+  await expect(card).toContainText('Clear chance');
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${OUT}/new-enemies.png` });
   expect(errors).toEqual([]);
 });

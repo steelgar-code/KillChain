@@ -89,6 +89,8 @@ const CONTACT_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']
   'holdFireToggled',
   'truckOverrun',
   'truckAmbushed',
+  'truckMined',
+  'minePlanted',
   'truckDelivered',
   'truckReturned',
   'truckTurnedBack',
@@ -249,6 +251,25 @@ export function scheduleEffects(
         break;
       case 'truckAmbushed':
         text(at, ev.hex, 'AMBUSH', 'bad');
+        break;
+      case 'mineStrike':
+        trail(at, ev.from, ev.hex, 'good', 300);
+        text(
+          at + 250,
+          ev.hex,
+          ev.outcome === 'cleared' ? 'CLEARED' : 'DUD',
+          ev.outcome === 'cleared' ? 'good' : 'neutral',
+        );
+        break;
+      case 'truckMined':
+        text(at, ev.hex, 'MINED', 'bad');
+        break;
+      case 'minePlanted':
+      case 'mineRevealed':
+        ping(at, ev.hex, 'bad');
+        break;
+      case 'outpostRevealed':
+        if (ev.cause === 'scouted') text(at, ev.hex, 'SCOUTED', 'bad');
         break;
       case 'truckDelivered':
         text(at, ev.hex, 'DELIVERED', 'supply');

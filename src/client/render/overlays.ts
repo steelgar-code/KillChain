@@ -1,8 +1,9 @@
 /**
  * Dynamic map overlays drawn every frame above the terrain layer: raided
  * villages, spawn sectors and intel, the enemy memory heat map, fog of war,
- * build / aim targets, the selected FPV spot's range, AA / EW threat rings of
- * detected enemies, UAV loiter areas and truck routes.
+ * the "Sapper risk" hexes, build / aim targets, the selected FPV spot's range,
+ * AA / EW threat rings of detected enemies, UAV loiter areas, truck routes
+ * and strike lines.
  *
  * Every overlay reads only the {@link PlayerView} (plus UI state), so nothing
  * hidden can be drawn. Range rings use the player-visible rules; legal target
@@ -169,6 +170,28 @@ export function drawFog(
     ctx.fillStyle = hatch;
     ctx.fill();
   }
+}
+
+/**
+ * "Sapper risk": hexes your trucks used recently enough for sappers to mine
+ * them (the view's `recentTruckHexes`; DESIGN.md 5.28), as orange dashed
+ * insets with a light tint.
+ */
+export function drawSapperRisk(ctx: Ctx2D, layout: HexLayout, hexes: readonly HexIndex[]): void {
+  if (hexes.length === 0) return;
+  const s = layout.size;
+  ctx.save();
+  ctx.setLineDash([s * 0.22, s * 0.16]);
+  ctx.lineWidth = Math.max(1.2, s * 0.08);
+  for (const h of hexes) {
+    const c = hexCenter(layout, h);
+    hexPath(ctx, c, s * 0.8);
+    ctx.fillStyle = 'rgba(232, 163, 60, 0.16)';
+    ctx.fill();
+    ctx.strokeStyle = MAP.sapperRisk;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** Marks the hexes a tap would act on (build placements or UAV targets). */
@@ -351,23 +374,24 @@ export function drawRoutes(
   }
 }
 
-/** Dashed gold lines from the FPV spots that can strike the selected enemy. */
+/**
+ * Dashed gold lines from the FPV spots that can strike the selected target
+ * (enemy or mine) to `targetPos`; the first striker's line is brighter.
+ */
 export function drawStrikeLines(
   ctx: Ctx2D,
   layout: HexLayout,
   view: PlayerView,
-  enemyId: number,
-  enemyPos: Point,
+  strikers: readonly number[],
+  targetPos: Point,
 ): void {
-  const enemy = view.enemies.find((e) => e.id === enemyId);
-  if (!enemy) return;
-  enemy.strikers.forEach((id, i) => {
+  strikers.forEach((id, i) => {
     const u = view.units.find((x) => x.id === id);
     if (!u) return;
     const p = hexCenter(layout, u.hex);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
-    ctx.lineTo(enemyPos.x, enemyPos.y);
+    ctx.lineTo(targetPos.x, targetPos.y);
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle = i === 0 ? 'rgba(255, 209, 102, 0.95)' : 'rgba(255, 209, 102, 0.45)';
     ctx.lineWidth = i === 0 ? 2 : 1.4;
