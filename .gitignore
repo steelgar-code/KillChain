@@ -3,6 +3,9 @@ node_modules/
 dist/
 dist-ssr/
 coverage/
+e2e/artifacts/
+playwright-report/
+test-results/
 *.tsbuildinfo
 .vite/
 

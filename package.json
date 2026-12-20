@@ -19,13 +19,22 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "replays:update": "node scripts/update-replays.ts",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "e2e": "playwright test --trace off",
+    "screenshots": "UPDATE_SCREENSHOTS=1 playwright test --trace off e2e/screenshots.spec.ts"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "~1.63.0",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
+    "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
