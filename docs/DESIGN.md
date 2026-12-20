@@ -392,3 +392,44 @@ Each is covered by tests; the balance milestone may revisit any of them.
     sectors (the false-sector rule applies only to single-sector waves).
     Clearing wave 10 is the victory. Not rebalanced yet: the simulator's
     balanced bot wins about 28% of the 10-wave games.
+
+## 6. Owner decisions after the first playtest (builds 1–2)
+
+These supersede the sections above where they conflict.
+
+1. **No village economy.** Villages no longer give income and enemies no
+   longer raid them; a village is plain terrain (it keeps its terrain
+   values for movement and detection). Supply arrives automatically: a
+   fixed income every wave turn plus the bonus when a wave is cleared
+   (amounts *(tunable)*, starting from the old typical income of 5 per turn
+   and +5 per cleared wave; cap 30).
+2. **Unit-first actions.** The player selects their own unit first, then
+   what it does. To strike, select an FPV spot, then one of the detected
+   targets it can reach (each shows its hit chance); when several FPV
+   spots could reach a target, the player chooses which one by selecting
+   it. Selecting an enemy on its own only shows its information.
+3. **UAV orders execute next turn.** Launching, re-tasking and recalling a
+   recon wing's UAV are *orders*: the player plans the destination (shown as
+   a planned area) and can change or cancel it until End turn. The order is
+   carried out at the start of the enemy turn, before AA fire, so moving a
+   UAV away from a detected AA team still protects it; the new area is first
+   seen in the detection step, i.e. on the next turn. There is no immediate
+   scan any more. An order given in planning is carried out when the wave
+   starts.
+4. **Upgrade picks and decoys are postponed** (section 7).
+5. **One-screen game UI.** The client is redesigned as a game screen with no
+   page scrolling, phone portrait first. Draft options are reviewed by the
+   owner before implementation.
+
+## 7. Future ideas (backlog, not scheduled)
+
+In priority order:
+
+1. **Unit experience** (automatic, no manual upgrades). Units gain
+   experience that improves their detection and success chances: FPV spots
+   and recon wings by number of flights; outposts (the player's infantry)
+   with time in the field and the number of enemies they spotted and
+   destroyed. Levels apply automatically; every bonus is shown in the odds.
+2. **Upgrade picks**: pick 1 of 3 global upgrades after waves 3, 6 and 9
+   (list in section 3).
+3. **Decoy unit** (section 3).

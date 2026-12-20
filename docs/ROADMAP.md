@@ -18,5 +18,18 @@ tests); a **light** agent for small mechanical tasks.
 | M5 | Balance tuning with the simulator | Deep reasoning | Balanced bot 40–55 % win rate, no strategy over 60 %, turns per wave 10–16 |
 | M6 | QA, code review, documentation pass, release | Implementation + deep-reasoning review | All gates green, deployed to Pages |
 
-Status is tracked in the pull requests / commit history; this table is
-updated when a milestone lands.
+## Iterations after the first playtest
+
+The owner reviews a playable build after every short slice (GitHub Pages
+deploys every push to the work branch).
+
+| Slice | Content | Status |
+| --- | --- | --- |
+| 1 | 10-wave campaign, scouts, sappers and mines in the client | Done |
+| 2 | Playtest changes: fixed income (no villages), unit-first strikes, UAV orders next turn | In progress |
+| 3 | UI redesign: three one-screen drafts for the owner to choose from | Drafts in progress |
+| 4 | Implement the chosen UI | After the owner picks |
+| Later | Balance pass, animations and sound, tutorial, menus (difficulty, map size, seeds); backlog in DESIGN.md section 7 | Planned |
+
+Status is tracked in the commit history; this table is updated when a
+slice lands.
