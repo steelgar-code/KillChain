@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { goalFor, isPinned, moveEnemies } from '../src/core/ai.ts';
+import { goalFor, goalTargetFor, isPinned, moveEnemies } from '../src/core/ai.ts';
 import { createCtx, type Ctx } from '../src/core/context.ts';
-import { getGrid } from '../src/core/hex.ts';
+import { getGrid, hexDistance } from '../src/core/hex.ts';
 import { enemyCostField, findPath } from '../src/core/pathfinding.ts';
 import { BASE_RULES, type Rules } from '../src/data/index.ts';
 import {
@@ -43,16 +43,50 @@ describe('hunter oscillation (simulator finding)', () => {
 });
 
 describe('goal selection (original spec; DESIGN.md 2.7)', () => {
-  it('infantry, AA and EW head for the warehouse', () => {
+  it('infantry heads for the warehouse', () => {
     const s = scenario({
       units: [{ kind: 'fpv', at: [5, 5] }],
-      enemies: [
-        { kind: 'infantry', at: [5, 3] },
-        { kind: 'aa', at: [5, 3] },
-        { kind: 'ew', at: [6, 3] },
-      ],
+      enemies: [{ kind: 'infantry', at: [5, 3] }],
     });
     for (const e of s.enemies) expect(goalFor(s, BASE_RULES, grid, e)).toBe(s.map.warehouse);
+  });
+
+  it('AA teams and EW trucks escort the nearest infantry within 6 (DESIGN.md 5.24)', () => {
+    const s = scenario({
+      enemies: [
+        { kind: 'infantry', at: [2, 3] }, // id 2
+        { kind: 'infantry', at: [8, 3] }, // id 3
+        { kind: 'raider', at: [5, 4] }, // id 4: not a leader
+        { kind: 'aa', at: [5, 3] }, // id 5: 3 from both infantry
+        { kind: 'ew', at: [7, 3] }, // id 6
+      ],
+    });
+    const [, , , aa, ew] = s.enemies;
+    if (!aa || !ew) throw new Error('missing enemies');
+    // A tie goes to the lowest id.
+    expect(goalTargetFor(s, BASE_RULES, grid, aa)).toEqual({
+      hex: hexOf(s, 2, 3),
+      stopWithin: 1,
+    });
+    expect(goalTargetFor(s, BASE_RULES, grid, ew)).toEqual({
+      hex: hexOf(s, 8, 3),
+      stopWithin: 1,
+    });
+    // Without infantry in range, escorts fall back to the warehouse.
+    s.enemies = s.enemies.filter((e) => e.kind !== 'infantry');
+    expect(goalTargetFor(s, BASE_RULES, grid, aa)).toEqual({
+      hex: s.map.warehouse,
+      stopWithin: 0,
+    });
+    const far = scenario({
+      enemies: [
+        { kind: 'infantry', at: [0, 0] },
+        { kind: 'aa', at: [7, 3] },
+      ],
+    });
+    const farAa = far.enemies[1];
+    if (!farAa) throw new Error('no aa');
+    expect(goalFor(far, BASE_RULES, grid, farAa)).toBe(far.map.warehouse);
   });
 
   it('a raider hunts the nearest FPV spot, recon wing or truck in transit within 6', () => {
@@ -193,6 +227,68 @@ describe('movement and the move-point bank', () => {
   });
 });
 
+describe('escorts (spec "(v1) improvements"; DESIGN.md 5.24)', () => {
+  /** Runs `turns` enemy movement steps and returns the state after each. */
+  const run = (spec: ScenarioSpec, turns: number) => {
+    let ctx = createCtx(scenario(spec), NEVER);
+    const states = [];
+    for (let t = 0; t < turns; t++) {
+      moveEnemies(ctx);
+      states.push(ctx.s);
+      ctx = createCtx(ctx.s, NEVER);
+    }
+    return states;
+  };
+
+  it('an AA team trails its infantry 1 to 2 hexes behind, never in its hex', () => {
+    const states = run(
+      {
+        enemies: [
+          { kind: 'aa', at: [5, 1] }, // moves first, so it waits for the infantry
+          { kind: 'infantry', at: [5, 2] },
+        ],
+      },
+      8,
+    );
+    for (const s of states) {
+      const [aa, inf] = s.enemies;
+      if (!aa || !inf) throw new Error('missing enemies');
+      const d = hexDistance(grid, aa.hex, inf.hex);
+      expect(d).toBeGreaterThanOrEqual(1);
+      expect(d).toBeLessThanOrEqual(2);
+      // Behind = farther from the warehouse than its leader.
+      expect(hexDistance(grid, aa.hex, s.map.warehouse)).toBeGreaterThan(
+        hexDistance(grid, inf.hex, s.map.warehouse),
+      );
+    }
+    // It did follow (it is not still at its start).
+    expect(states.at(-1)?.enemies[0]?.hex).not.toBe(hexOf(states[0] ?? scenario(), 5, 1));
+  });
+
+  it('an escort next to its leader waits while the leader is pinned', () => {
+    const states = run(
+      {
+        units: [{ kind: 'outpost', at: [5, 6] }],
+        enemies: [
+          { kind: 'infantry', at: [5, 5] }, // pinned by the outpost
+          { kind: 'ew', at: [5, 4] },
+        ],
+      },
+      3,
+    );
+    for (const s of states) expect(s.enemies[1]?.hex).toBe(hexOf(s, 5, 4));
+  });
+
+  it('with its leader gone, an escort heads for the warehouse', () => {
+    const [s] = run({ enemies: [{ kind: 'aa', at: [5, 3] }] }, 1);
+    const aa = s?.enemies[0];
+    if (!s || !aa) throw new Error('no aa');
+    expect(hexDistance(grid, aa.hex, s.map.warehouse)).toBe(
+      hexDistance(grid, hexOf(s, 5, 3), s.map.warehouse) - 1,
+    );
+  });
+});
+
 describe('stacking, pinning and bumping', () => {
   it('a hex holding 2 enemies blocks the step', () => {
     const s = scenario({ enemies: [{ kind: 'infantry', at: [5, 8] }] });
@@ -225,7 +321,7 @@ describe('stacking, pinning and bumping', () => {
       enemies: [{ kind: 'raider', at: [5, 5], bank: 0 }],
     });
     expect(ctx.s.enemies[0]).toMatchObject({ hex: hexOf(ctx.s, 5, 5), bank: 0 });
-    expect(isPinned(ctx.s, grid, ctx.s.enemies[0] ?? ({} as never))).toBe(true);
+    expect(isPinned(ctx.s, BASE_RULES, grid, ctx.s.enemies[0] ?? ({} as never))).toBe(true);
   });
 
   it('an enemy stops when it steps next to a firing outpost', () => {
@@ -235,7 +331,7 @@ describe('stacking, pinning and bumping', () => {
     });
     const raider = ctx.s.enemies[0];
     expect(eventsOf(ctx.events, 'enemyMoved')).toHaveLength(2);
-    expect(raider && isPinned(ctx.s, grid, raider)).toBe(true);
+    expect(raider && isPinned(ctx.s, BASE_RULES, grid, raider)).toBe(true);
     expect(raider?.bank).toBe(0);
   });
 
@@ -279,7 +375,7 @@ describe('stacking, pinning and bumping', () => {
     expect(eventsOf(ctx.events, 'outpostBumped')).toHaveLength(1);
     expect(ctx.s.units[0]).toMatchObject({ holdFire: false });
     const armor = ctx.s.enemies[0];
-    expect(armor && isPinned(ctx.s, grid, armor)).toBe(true);
+    expect(armor && isPinned(ctx.s, BASE_RULES, grid, armor)).toBe(true);
   });
 });
 

@@ -2,12 +2,21 @@
  * Saves (original spec, "Saves"): JSON round trips, version checks, the
  * migration hook and rejection of damaged saves.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/core/actions.ts';
 import { newGame } from '../src/core/game.ts';
 import { legalActions } from '../src/core/legal.ts';
 import { stateHash } from '../src/core/replay.ts';
-import { deserialize, migrate, MIGRATIONS, SaveError, serialize } from '../src/core/save.ts';
+import {
+  deserialize,
+  migrate,
+  migrateV1ToV2,
+  MIGRATIONS,
+  SaveError,
+  serialize,
+} from '../src/core/save.ts';
 import { STATE_VERSION, type GameState } from '../src/core/state.ts';
 
 /** Plays `steps` actions, always picking the n-th legal action round-robin. */
@@ -81,6 +90,8 @@ describe('rejecting bad saves', () => {
     ['no map', without('map')],
     ['an unknown phase', withField('phase', 'lunch')],
     ['short danger memory', withField('danger', [0, 0])],
+    ['no mines', without('mines')],
+    ['short truck traffic', withField('truckTraffic', [0])],
   ])('rejects %s', (_label, text) => {
     expect(() => deserialize(text)).toThrow(SaveError);
   });
@@ -96,10 +107,58 @@ describe('rejecting bad saves', () => {
   });
 });
 
+/** Fields version 2 added (M3a); everything else must survive the migration as is. */
+const M3A_FIELDS = ['dudStreak', 'swept', 'mines', 'truckTraffic', 'minesCleared'];
+
+/** A real version 1 save (wave 2, turn 11), written by the M1 engine. */
+const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
+
 describe('migrations', () => {
-  it('ships no migrations while the state is at version 1', () => {
-    expect(STATE_VERSION).toBe(1);
-    expect(Object.keys(MIGRATIONS)).toEqual([]);
+  it('is at version 2 with one migration from version 1', () => {
+    expect(STATE_VERSION).toBe(2);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1']);
+    expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
+  });
+
+  it('loads a version 1 save, adding the M3a fields with neutral values', () => {
+    const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
+    expect(before['version']).toBe(1);
+    const s = deserialize(V1_SAVE);
+    expect(s.version).toBe(2);
+    const fpv = s.units.filter((u) => u.kind === 'fpv');
+    expect(fpv.length).toBeGreaterThan(0);
+    for (const u of fpv) expect(u.dudStreak).toBe(0);
+    expect(s.enemies.length).toBeGreaterThan(0);
+    for (const e of s.enemies) expect(e).toMatchObject({ swept: [], mines: 0 });
+    expect(s.mines).toEqual([]);
+    expect(s.truckTraffic).toEqual(new Array(s.map.terrain.length).fill(0));
+    expect(s.stats.minesCleared).toBe(0);
+    // Everything that existed in version 1 is kept as it was.
+    const keep = (state: Record<string, unknown>): unknown => {
+      const { version: _v, ...rest } = state;
+      return JSON.parse(
+        JSON.stringify(rest, (k, v: unknown) => (M3A_FIELDS.includes(k) ? undefined : v)),
+      ) as unknown;
+    };
+    expect(keep(JSON.parse(serialize(s)) as Record<string, unknown>)).toEqual(keep(before));
+  });
+
+  it('a migrated version 1 game plays on', () => {
+    const s = deserialize(V1_SAVE);
+    expect(s.phase).toBe('wave');
+    const next = play(s, 120);
+    expect(next.version).toBe(2);
+    expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
+  });
+
+  it('the migration leaves malformed fields for the shape check', () => {
+    const broken = JSON.parse(V1_SAVE) as Record<string, unknown>;
+    broken['units'] = 'nope';
+    expect(migrateV1ToV2(broken)['units']).toBe('nope');
+    expect(() => deserialize(JSON.stringify(broken))).toThrow(SaveError);
+    const noMap = migrateV1ToV2({ version: 1, stats: 'x' });
+    expect(noMap['truckTraffic']).toEqual([]);
+    expect(noMap['stats']).toBe('x');
   });
 
   it('runs one migration per version step, in order', () => {

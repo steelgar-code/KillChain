@@ -135,6 +135,8 @@ const BASE_THREAT: Readonly<Record<EnemyKind, number>> = {
   armor: 3,
   aa: 3.5,
   ew: 4,
+  scout: 3,
+  sapper: 3.5,
 };
 
 function find<T extends Action['type']>(

@@ -6,7 +6,9 @@
  * logistics step (DESIGN.md 2.5 step 10) first dispatches idle trucks to open
  * requests in dispatch order, then moves every truck in transit, in truck id
  * order. Routes use only what the player knows (`knowledge.ts`), so a truck
- * can drive into an undetected enemy and be ambushed.
+ * can drive into an undetected enemy and be ambushed, or onto a hidden mine
+ * (DESIGN.md 5.28). Every hex a truck enters is stamped in the truck traffic
+ * that sappers mine (`mines.ts`).
  *
  * @module
  */
@@ -16,8 +18,9 @@ import { markDetected } from './detection.ts';
 import { addSupply, spendSupply } from './economy.ts';
 import type { Grid, HexIndex } from './hex.ts';
 import { truckCostField, truckRoutesFromWarehouse } from './knowledge.ts';
+import { stampTruckTraffic, triggerMine } from './mines.ts';
 import { findPath, type ShortestPaths } from './pathfinding.ts';
-import { findUnit } from './queries.ts';
+import { findUnit, groundEnemiesAt } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { Enemy, FpvSpot, GameState, PlayerUnit, ReconWing, Truck } from './state.ts';
 
@@ -265,9 +268,10 @@ export function overrunTrucksAt(ctx: Ctx, hex: HexIndex, enemy: Enemy): void {
 }
 
 /**
- * A truck that steps into a hex holding undetected enemies is ambushed
- * (DESIGN.md 2.5 step 10): destroyed with its cargo, and every enemy in that
- * hex becomes detected for this turn (DESIGN.md 5.12).
+ * A truck that steps into a hex holding undetected ground enemies is
+ * ambushed (DESIGN.md 2.5 step 10): destroyed with its cargo, and every
+ * ground enemy in that hex becomes detected for this turn (DESIGN.md 5.12).
+ * Flying scouts never ambush (DESIGN.md 5.27).
  */
 function ambush(ctx: Ctx, truck: Truck, enemies: Enemy[]): void {
   const first = enemies[0];
@@ -317,6 +321,8 @@ export function plannedRoute(
  * Moves one truck for this turn (DESIGN.md 2.4): up to `truckMovePoints` of
  * vehicle terrain cost, re-routing before every step. Delivers on entering the
  * target's hex and keeps driving home with the points left (DESIGN.md 5.13).
+ * Each hex entered is stamped as truck traffic; a hidden mine there destroys
+ * the truck before any ambush (DESIGN.md 5.28).
  */
 function moveTruck(ctx: Ctx, truck: Truck): void {
   const { s, rules, grid } = ctx;
@@ -355,7 +361,11 @@ function moveTruck(ctx: Ctx, truck: Truck): void {
     const from = truck.hex;
     truck.hex = next;
     emit(ctx, { type: 'truckMoved', truckId: truck.id, from, to: next });
-    const hidden = s.enemies.filter((e) => e.hex === next);
+    stampTruckTraffic(ctx, next);
+    if (triggerMine(ctx, truck)) {
+      return;
+    }
+    const hidden = groundEnemiesAt(s, rules, next);
     if (hidden.length > 0) {
       ambush(ctx, truck, hidden);
       return;

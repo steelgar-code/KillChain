@@ -1,27 +1,38 @@
 /**
  * Enemy goals and movement (original spec, "Enemy units", "Movement rules",
- * "Enemy AI and pathfinding" and "Turn resolution order" step 3; DESIGN.md
- * 2.5 step 3 and 2.7 for trucks).
+ * "Enemy AI and pathfinding" incl. "(v1) improvements", and "Turn resolution
+ * order" step 3; DESIGN.md 2.5 step 3, 2.7 for trucks, 5.24 to 5.28).
+ *
+ * Routes come from a turn-scoped {@link MovePlanner}: distance fields per
+ * goal, shared by enemies and steps, plus lane spread. Flying enemies (scout
+ * drones, `scout.ts`) skip every ground rule: they are never pinned, never
+ * blocked by or counted for stacking, never bump outposts, and entering a
+ * hex only reveals outposts around it. Sappers plant mines on recent truck
+ * routes as part of their move (`mines.ts`).
  *
  * @module
  */
-import type { EnemyKind, HuntTarget, Rules } from '../data/index.ts';
+import type { HuntTarget, Rules } from '../data/index.ts';
 import { firingOutpostNear } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
 import { raidVillage } from './economy.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
+import { findPath, type CostField } from './pathfinding.ts';
 import { overrunTrucksAt } from './logistics.ts';
-import { enemyCostField, findPath, type CostField } from './pathfinding.ts';
-import { enemiesAt, isInTransit } from './queries.ts';
+import { mineTargetHex, tryPlantMine } from './mines.ts';
+import { MovePlanner, type RouteTarget } from './planner.ts';
+import { groundEnemiesAt, isAirborne, isInTransit, nearest } from './queries.ts';
 import { moveCost } from './rules.ts';
+import { exitHex, markSwept, revealAround, sweepTargetHex, tryLeaveMap } from './scout.ts';
 import type { Enemy, GameState } from './state.ts';
 
 /**
- * True if an enemy is pinned: next to a firing (not holding) outpost
- * (original spec, "Pinning").
+ * True if an enemy is pinned: a ground enemy next to a firing (not holding)
+ * outpost (original spec, "Pinning"). Flying enemies are never pinned
+ * (DESIGN.md 5.27).
  */
-export function isPinned(state: GameState, grid: Grid, enemy: Enemy): boolean {
-  return firingOutpostNear(state, grid, enemy.hex) !== undefined;
+export function isPinned(state: GameState, rules: Rules, grid: Grid, enemy: Enemy): boolean {
+  return !isAirborne(rules, enemy.kind) && firingOutpostNear(state, grid, enemy.hex) !== undefined;
 }
 
 /** Positions (with ids for tie-breaks) of everything of one hunt-target type. */
@@ -39,11 +50,77 @@ function huntCandidates(state: GameState, target: HuntTarget): { id: number; hex
 }
 
 /**
- * Goal hex of an enemy (original spec, "Goal selection"; DESIGN.md 2.7): a
- * hunter goes for the nearest target of its kinds within range (ties: lowest
- * id, DESIGN.md 5.19); everything else, and a hunter with nothing in range, heads for the
- * warehouse. Re-evaluated before every step.
+ * Where an enemy is heading and how close it wants to get (original spec,
+ * "Goal selection" and "(v1) improvements"; DESIGN.md 2.7 and 5.24):
+ *
+ * - a hunter goes for the nearest target of its kinds within range;
+ * - an escort (AA team, EW truck) picks the nearest enemy of its leader kinds
+ *   (infantry) within range and keeps within `followDistance` (1) of it, so
+ *   it trails the group instead of running ahead to the warehouse;
+ * - a scout flies over its next sweep target and, once its sweep is done,
+ *   heads for the nearest spawn hex to leave (DESIGN.md 5.27);
+ * - a sapper carrying mines goes for the nearest hex within range that a
+ *   truck used recently (DESIGN.md 5.28);
+ * - everything else, and anyone with nothing to go for, heads for the
+ *   warehouse.
+ *
+ * Ties go to the lowest id (DESIGN.md 5.19). Re-evaluated before every step.
  */
+export function goalTargetFor(
+  state: GameState,
+  rules: Rules,
+  grid: Grid,
+  enemy: Enemy,
+  cost?: CostField,
+): RouteTarget {
+  const goal = rules.enemies[enemy.kind].goal;
+  switch (goal.kind) {
+    case 'warehouse':
+      break;
+    case 'hunt': {
+      // Simulator finding (DESIGN.md 5.29): a target across a river is "within
+      // range" in a straight line but far by road, so a hunter at the edge of
+      // its range flipped between hunting and marching on the warehouse and
+      // oscillated forever. With a cost field the walk must also fit the range.
+      const candidates = goal.targets
+        .flatMap((t) => huntCandidates(state, t))
+        .filter(
+          (c) =>
+            !cost || (findPath(grid, enemy.hex, c.hex, cost)?.length ?? Infinity) <= goal.range,
+        );
+      const target = nearest(grid, enemy.hex, candidates, goal.range);
+      if (target) {
+        return { hex: target.hex, stopWithin: 0 };
+      }
+      break;
+    }
+    case 'escort': {
+      const leaders = state.enemies.filter(
+        (e) => e.id !== enemy.id && goal.leaders.includes(e.kind),
+      );
+      const leader = nearest(grid, enemy.hex, leaders, goal.range);
+      if (leader) {
+        return { hex: leader.hex, stopWithin: goal.followDistance };
+      }
+      break;
+    }
+    case 'sweep':
+      return {
+        hex: sweepTargetHex(state, rules, grid, enemy) ?? exitHex(state, grid, enemy.hex),
+        stopWithin: 0,
+      };
+    case 'truckRoutes': {
+      const hex = mineTargetHex(state, rules, grid, enemy);
+      if (hex !== null) {
+        return { hex, stopWithin: 0 };
+      }
+      break;
+    }
+  }
+  return { hex: state.map.warehouse, stopWithin: 0 };
+}
+
+/** Goal hex of an enemy: the hex of {@link goalTargetFor}. */
 export function goalFor(
   state: GameState,
   rules: Rules,
@@ -51,46 +128,32 @@ export function goalFor(
   enemy: Enemy,
   cost?: CostField,
 ): HexIndex {
-  const goal = rules.enemies[enemy.kind].goal;
-  if (goal.kind === 'hunt') {
-    let best: { id: number; hex: HexIndex } | null = null;
-    let bestDist = Infinity;
-    for (const target of goal.targets) {
-      for (const c of huntCandidates(state, target)) {
-        const d = hexDistance(grid, enemy.hex, c.hex);
-        if (d > goal.range) {
-          continue;
-        }
-        // Simulator finding: a target across a river is "within range" by
-        // straight distance but far by road, so a hunter at the edge of its
-        // range flipped between hunting and marching on the warehouse and
-        // oscillated forever. With a cost field the walk must also fit the range.
-        if (cost && (findPath(grid, enemy.hex, c.hex, cost)?.length ?? Infinity) > goal.range) {
-          continue;
-        }
-        if (d < bestDist || (d === bestDist && best !== null && c.id < best.id)) {
-          best = c;
-          bestDist = d;
-        }
-      }
-    }
-    if (best) {
-      return best.hex;
-    }
-  }
-  return state.map.warehouse;
+  return goalTargetFor(state, rules, grid, enemy, cost).hex;
 }
 
-/** Result of an enemy entering a hex. */
-type EnterResult = 'stay' | 'removed';
+/**
+ * Result of an enemy entering a hex: it stays, it was removed (warehouse hit
+ * or left the map), or it stays and revealed an outpost (path costs change).
+ */
+type EnterResult = 'stay' | 'removed' | 'revealed';
 
 /**
  * Applies the hex an enemy just entered (original spec, step 3: "warehouse
- * hit, unit overrun, village raid"; DESIGN.md 2.5 step 3 for trucks).
+ * hit, unit overrun, village raid"; DESIGN.md 2.5 step 3 for trucks). A
+ * flying enemy only reveals outposts around it, marks its sweep and may
+ * leave the map (DESIGN.md 5.27).
  */
 function enterHex(ctx: Ctx, enemy: Enemy): EnterResult {
   const { s } = ctx;
   const hex = enemy.hex;
+  if (isAirborne(ctx.rules, enemy.kind)) {
+    const revealed = revealAround(ctx, enemy);
+    markSwept(s, ctx.rules, enemy);
+    if (tryLeaveMap(ctx, enemy)) {
+      return 'removed';
+    }
+    return revealed ? 'revealed' : 'stay';
+  }
   if (hex === s.map.warehouse) {
     s.warehouseHits = Math.max(0, s.warehouseHits - 1);
     s.enemies = s.enemies.filter((e) => e.id !== enemy.id);
@@ -153,7 +216,13 @@ function bump(ctx: Ctx, enemy: Enemy, outpostId: number): void {
   });
   if (!o.revealed) {
     o.revealed = true;
-    emit(ctx, { type: 'outpostRevealed', unitId: o.id, hex: o.hex, cause: 'bumped' });
+    emit(ctx, {
+      type: 'outpostRevealed',
+      unitId: o.id,
+      hex: o.hex,
+      cause: 'bumped',
+      enemyId: enemy.id,
+    });
   }
   if (o.holdFire) {
     o.holdFire = false;
@@ -163,71 +232,97 @@ function bump(ctx: Ctx, enemy: Enemy, outpostId: number): void {
 }
 
 /**
- * Turn step 3, enemy movement in spawn order. For each enemy:
- * - skip if pinned (no move points gained);
- * - bank += move points, capped at move points + 1;
- * - step while the bank covers the next hex's move cost (max 4 steps),
- *   re-planning the route before every step;
- * - next hex holds an outpost: bump, stop;
- * - next hex holds 2 enemies: stop;
- * - move, then apply the hex (warehouse hit, overrun, village raid);
+ * One enemy's steps for this turn: step while the bank covers the next
+ * hex's move cost (max 4 steps), re-evaluating the goal and route before
+ * every step:
+ * - a scout done with its sweep on an exit hex leaves the map;
+ * - a sapper on a minable hex plants a mine and stops (DESIGN.md 5.28);
+ * - within `stopWithin` of the goal (escorts): stop;
+ * - next hex holds an outpost: bump, stop (ground enemies only);
+ * - next hex holds 2 ground enemies: stop (ground enemies only);
+ * - move, then apply the hex (warehouse hit, overrun, village raid; for a
+ *   scout: reveal outposts, sweep, leave);
+ * - a sapper now on a minable hex plants a mine and stops;
  * - stop if now next to a firing outpost.
+ */
+function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
+  const { s, rules, grid } = ctx;
+  const def = rules.enemies[enemy.kind];
+  const flies = isAirborne(rules, enemy.kind);
+  if ((flies && tryLeaveMap(ctx, enemy)) || tryPlantMine(ctx, enemy)) {
+    return;
+  }
+  for (let steps = 0; steps < rules.ai.maxStepsPerTurn;) {
+    const target = goalTargetFor(s, rules, grid, enemy, planner.costField(enemy.kind));
+    if (hexDistance(grid, enemy.hex, target.hex) <= target.stopWithin) {
+      return;
+    }
+    const next = planner.nextStep(enemy.kind, enemy.hex, target.hex);
+    if (next === null) {
+      return;
+    }
+    const cost = moveCost(rules, def.movement, s.map.terrain[next] ?? 'river');
+    if (enemy.bank < cost) {
+      return;
+    }
+    const outpost = flies ? undefined : s.units.find((u) => u.kind === 'outpost' && u.hex === next);
+    if (outpost) {
+      const wasRevealed = outpost.kind === 'outpost' && outpost.revealed;
+      bump(ctx, enemy, outpost.id);
+      if (!wasRevealed) {
+        planner.invalidate(); // a newly revealed outpost changes the avoid costs
+      }
+      return;
+    }
+    if (!flies && groundEnemiesAt(s, rules, next).length >= rules.ai.maxEnemiesPerHex) {
+      return;
+    }
+    enemy.bank -= cost;
+    const from = enemy.hex;
+    enemy.hex = next;
+    steps++;
+    emit(ctx, {
+      type: 'enemyMoved',
+      enemyId: enemy.id,
+      enemyKind: enemy.kind,
+      from,
+      to: next,
+      tracked: enemy.detected,
+    });
+    const entered = enterHex(ctx, enemy);
+    if (entered === 'revealed') {
+      planner.invalidate(); // a scout revealed an outpost: avoid costs change
+    }
+    if (entered === 'removed' || tryPlantMine(ctx, enemy) || isPinned(s, rules, grid, enemy)) {
+      return;
+    }
+  }
+}
+
+/**
+ * Turn step 3, enemy movement in spawn order. For each enemy:
+ * - skip if pinned (no move points gained, no route planned);
+ * - bank += move points, capped at move points + 1;
+ * - plan its route to its goal (it pays lane spread on routes planned by
+ *   enemies that moved before it; DESIGN.md 5.25);
+ * - take its steps (see `stepEnemy`);
+ * - add the planned route to the lane traffic for the enemies after it.
  */
 export function moveEnemies(ctx: Ctx): void {
   const { s, rules, grid } = ctx;
-  const fields = new Map<EnemyKind, CostField>();
-  const costFieldFor = (kind: EnemyKind): CostField => {
-    let f = fields.get(kind);
-    if (!f) {
-      f = enemyCostField(s, rules, grid, kind);
-      fields.set(kind, f);
-    }
-    return f;
-  };
+  const planner = new MovePlanner(ctx);
   for (const enemy of [...s.enemies]) {
-    if (!s.enemies.includes(enemy) || isPinned(s, grid, enemy)) {
+    if (!s.enemies.includes(enemy) || isPinned(s, rules, grid, enemy)) {
       continue;
     }
     const def = rules.enemies[enemy.kind];
     enemy.bank = Math.min(enemy.bank + def.movePoints, def.movePoints + rules.ai.bankExtra);
-    for (let steps = 0; steps < rules.ai.maxStepsPerTurn;) {
-      const costField = costFieldFor(enemy.kind);
-      const goal = goalFor(s, rules, grid, enemy, costField);
-      const next = findPath(grid, enemy.hex, goal, costField)?.[0];
-      if (next === undefined) {
-        break;
-      }
-      const cost = moveCost(rules, def.movement, s.map.terrain[next] ?? 'river');
-      if (enemy.bank < cost) {
-        break;
-      }
-      const outpost = s.units.find((u) => u.kind === 'outpost' && u.hex === next);
-      if (outpost) {
-        const wasRevealed = outpost.kind === 'outpost' && outpost.revealed;
-        bump(ctx, enemy, outpost.id);
-        if (!wasRevealed) {
-          fields.clear(); // a newly revealed outpost changes the avoid costs
-        }
-        break;
-      }
-      if (enemiesAt(s, next).length >= rules.ai.maxEnemiesPerHex) {
-        break;
-      }
-      enemy.bank -= cost;
-      const from = enemy.hex;
-      enemy.hex = next;
-      steps++;
-      emit(ctx, {
-        type: 'enemyMoved',
-        enemyId: enemy.id,
-        enemyKind: enemy.kind,
-        from,
-        to: next,
-        tracked: enemy.detected,
-      });
-      if (enterHex(ctx, enemy) === 'removed' || isPinned(s, grid, enemy)) {
-        break;
-      }
-    }
+    const route = planner.plannedRoute(
+      enemy.kind,
+      enemy.hex,
+      goalTargetFor(s, rules, grid, enemy, planner.costField(enemy.kind)),
+    );
+    stepEnemy(ctx, planner, enemy);
+    planner.addTraffic(enemy.kind, route);
   }
 }

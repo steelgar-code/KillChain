@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { getGrid, hexIndex } from '../src/core/hex.ts';
 import { truckCostField } from '../src/core/knowledge.ts';
 import {
+  descend,
+  descentPath,
   dijkstra,
+  distanceField,
   enemyCostField,
   findPath,
   pathCost,
   pathFrom,
   terrainCostField,
 } from '../src/core/pathfinding.ts';
+import { botRandom } from './helpers/bots.ts';
 import { BASE_RULES, type EnemyKind } from '../src/data/index.ts';
 import { hexOf, scenario } from './helpers/scenario.ts';
 
@@ -53,6 +57,82 @@ describe('dijkstra', () => {
     expect(dist[0]).toBe(0);
     expect(prev[0]).toBe(-1);
     expect(dist[1]).toBe(1);
+  });
+});
+
+describe('distance fields (DESIGN.md 5.26)', () => {
+  const grid = getGrid(9, 7);
+
+  /** A random cost field with some impassable hexes. */
+  function randomCosts(seed: number): Float64Array {
+    const random = botRandom(seed);
+    const f = new Float64Array(grid.size);
+    for (let h = 0; h < grid.size; h++) {
+      f[h] = random() < 0.15 ? Infinity : 1 + Math.floor(random() * 4) * 0.5;
+    }
+    return f;
+  }
+
+  it('gives every hex its cheapest cost to the goal (same as forward Dijkstra)', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const cost = randomCosts(seed);
+      const goal = (seed * 7) % grid.size;
+      cost[goal] = 1;
+      const dist = distanceField(grid, goal, cost);
+      expect(dist[goal]).toBe(0);
+      for (let from = 0; from < grid.size; from++) {
+        const forward = dijkstra(grid, from, cost, goal).dist[goal] ?? Infinity;
+        expect(dist[from]).toBeCloseTo(forward, 9);
+      }
+    }
+  });
+
+  it('descending the field follows a cheapest path to the goal', () => {
+    for (let seed = 20; seed < 32; seed++) {
+      const cost = randomCosts(seed);
+      const goal = (seed * 11) % grid.size;
+      cost[goal] = 1;
+      const dist = distanceField(grid, goal, cost);
+      for (let from = 0; from < grid.size; from += 3) {
+        const path = descentPath(grid, from, cost, dist);
+        const best = findPath(grid, from, goal, cost);
+        if (from === goal || best === null) {
+          expect(path).toEqual([]);
+          continue;
+        }
+        expect(path.at(-1)).toBe(goal);
+        expect(pathCost(path, cost)).toBeCloseTo(pathCost(best, cost), 9);
+      }
+    }
+  });
+
+  it('has no next step at the goal or when the goal is unreachable', () => {
+    const flat = new Float64Array(grid.size).fill(1);
+    const dist = distanceField(grid, 0, flat);
+    expect(descend(grid, 0, flat, dist)).toBeNull();
+    const walled = new Float64Array(flat);
+    for (const h of grid.neighbours[0] ?? []) walled[h] = Infinity;
+    const cut = distanceField(grid, 0, walled);
+    expect(cut[grid.size - 1]).toBe(Infinity);
+    expect(descend(grid, grid.size - 1, walled, cut)).toBeNull();
+    expect(descentPath(grid, grid.size - 1, walled, cut)).toEqual([]);
+  });
+
+  it('an impassable goal cannot be reached', () => {
+    const cost = new Float64Array(grid.size).fill(1);
+    cost[10] = Infinity;
+    const dist = distanceField(grid, 10, cost);
+    expect(dist[11]).toBe(Infinity);
+    expect(dist[10]).toBe(0);
+  });
+
+  it('breaks ties toward the lowest hex index', () => {
+    const flat = new Float64Array(grid.size).fill(1);
+    const goal = hexIndex(grid, 4, 4);
+    const from = hexIndex(grid, 4, 2);
+    // Both (3,3) and (4,3) are one step from the goal: the lower index wins.
+    const next = descend(grid, from, flat, distanceField(grid, goal, flat));
+    expect(next).toBe(hexIndex(grid, 3, 3));
   });
 });
 

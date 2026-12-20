@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { aaFire, addDanger, outpostCombat, strikeChance } from '../src/core/combat.ts';
+import {
+  aaFire,
+  addDanger,
+  fpvHitChance,
+  outpostCombat,
+  strikeChance,
+  streakBonus,
+} from '../src/core/combat.ts';
 import { createCtx } from '../src/core/context.ts';
 import { getGrid } from '../src/core/hex.ts';
-import { BASE_RULES } from '../src/data/index.ts';
+import { BASE_RULES, type Rules } from '../src/data/index.ts';
 import {
   NEVER,
   act,
@@ -40,6 +47,7 @@ describe('FPV strike (original spec, "FPV spot")', () => {
       enemyKind: 'infantry',
       target: hexOf(s, 5, 6),
       chance: 0.75,
+      streakBonus: 0,
       outcome: 'kill',
       possibleJamming: false,
     });
@@ -157,6 +165,113 @@ describe('FPV strike (original spec, "FPV spot")', () => {
   });
 });
 
+describe('FPV streak protection (spec "(v1)"; DESIGN.md 5.23)', () => {
+  /** Strikes `n` times from spot 1 at enemy 3 with the given roll, one turn each. */
+  const strikeTurns = (state: ReturnType<typeof scenario>, rolls: readonly number[]) => {
+    let s = state;
+    const events = [];
+    for (const roll of rolls) {
+      const r = act(s, { type: 'strike', unitId: 1, enemyId: 3 }, scripted([roll]));
+      events.push(r.events[0]);
+      const spot = r.state.units[0];
+      if (spot?.kind !== 'fpv') throw new Error('no spot');
+      spot.launches = 0; // a new turn
+      s = r.state;
+    }
+    return { state: s, events };
+  };
+
+  it('after 2 duds in a row the next strike gets +15% (shown and real)', () => {
+    const s = scenario(strikeSpec({ units: [{ kind: 'fpv', at: [5, 9], stock: 4 }] }));
+    const { state, events } = strikeTurns(s, [0.99, 0.99]);
+    expect(events.map((e) => e && 'streakBonus' in e && e.streakBonus)).toEqual([0, 0]);
+    expect(state.units[0]).toMatchObject({ dudStreak: 2 });
+    // 0.85 misses at 75% but hits at 90%.
+    const r = act(state, { type: 'strike', unitId: 1, enemyId: 3 }, scripted([0.85]));
+    expect(r.events[0]).toMatchObject({ chance: 0.9, streakBonus: 0.15, outcome: 'kill' });
+    expect(r.state.units[0]).toMatchObject({ dudStreak: 0 });
+  });
+
+  it('the bonus lasts until a strike hits, and does not stack', () => {
+    const s = scenario(
+      strikeSpec({ units: [{ kind: 'fpv', at: [5, 9], stock: 4, dudStreak: 2 }] }),
+    );
+    const { state, events } = strikeTurns(s, [0.99, 0.99]);
+    expect(events).toMatchObject([
+      { chance: 0.9, streakBonus: 0.15, outcome: 'dud' },
+      { chance: 0.9, streakBonus: 0.15, outcome: 'dud' },
+    ]);
+    expect(state.units[0]).toMatchObject({ dudStreak: 4 });
+  });
+
+  it('a hit before the second dud resets the streak', () => {
+    const s = scenario(
+      strikeSpec({
+        units: [{ kind: 'fpv', at: [5, 9], stock: 4 }],
+        enemies: [{ kind: 'armor', at: [5, 6], detected: true }],
+      }),
+    );
+    const { state } = strikeTurns(s, [0.99, 0, 0.99]);
+    expect(state.units[0]).toMatchObject({ dudStreak: 1 });
+  });
+
+  it('streaks belong to one spot', () => {
+    const s = scenario(
+      strikeSpec({
+        units: [
+          { kind: 'fpv', at: [5, 9], dudStreak: 2 },
+          { kind: 'fpv', at: [6, 9] },
+        ],
+      }),
+    );
+    const target = hexOf(s, 5, 6);
+    const [a, b] = s.units;
+    if (a?.kind !== 'fpv' || b?.kind !== 'fpv') throw new Error('no spots');
+    expect(fpvHitChance(s, BASE_RULES, grid, a, target, true)).toBe(0.9);
+    expect(fpvHitChance(s, BASE_RULES, grid, b, target, true)).toBe(0.75);
+    expect(streakBonus(BASE_RULES, a)).toBe(0.15);
+    expect(streakBonus(BASE_RULES, b)).toBe(0);
+  });
+
+  it('applies to the jammed chance (40% -> 55%) and keeps possible-jamming hints', () => {
+    const s = scenario(
+      strikeSpec({
+        units: [{ kind: 'fpv', at: [5, 9], dudStreak: 2 }],
+        enemies: [
+          { kind: 'infantry', at: [5, 6], detected: true },
+          { kind: 'ew', at: [5, 3], detected: false },
+        ],
+      }),
+    );
+    const spot = s.units[0];
+    if (spot?.kind !== 'fpv') throw new Error('no spot');
+    expect(fpvHitChance(s, BASE_RULES, grid, spot, hexOf(s, 5, 6), true)).toBe(0.9);
+    expect(fpvHitChance(s, BASE_RULES, grid, spot, hexOf(s, 5, 6), false)).toBe(0.55);
+    const r = act(s, { type: 'strike', unitId: 1, enemyId: 3 }, scripted([0.6]));
+    expect(r.events[0]).toMatchObject({
+      chance: 0.9,
+      streakBonus: 0.15,
+      outcome: 'dud',
+      possibleJamming: true,
+    });
+  });
+
+  it('never lifts a chance above the cap, and the cap never lowers a chance', () => {
+    const withHit = (hitChance: number): Rules => ({
+      ...BASE_RULES,
+      units: { ...BASE_RULES.units, fpv: { ...BASE_RULES.units.fpv, hitChance } },
+    });
+    const s = scenario(strikeSpec({ units: [{ kind: 'fpv', at: [5, 9], dudStreak: 3 }] }));
+    const spot = s.units[0];
+    if (spot?.kind !== 'fpv') throw new Error('no spot');
+    const target = hexOf(s, 5, 6);
+    expect(fpvHitChance(s, withHit(0.9), grid, spot, target, true)).toBe(0.95);
+    expect(fpvHitChance(s, withHit(0.97), grid, spot, target, true)).toBe(0.97);
+    // Float sums are rounded: 0.55 + 0.15 is exactly 0.7.
+    expect(fpvHitChance(s, withHit(0.55), grid, spot, target, true)).toBe(0.7);
+  });
+});
+
 describe('outpost combat (turn step 4)', () => {
   const combat = (spec: ScenarioSpec, random: () => number) => {
     const ctx = createCtx(scenario(spec), random);
@@ -173,7 +288,13 @@ describe('outpost combat (turn step 4)', () => {
     expect(hit.s.enemies).toHaveLength(0);
     expect(hit.s.units[0]).toMatchObject({ revealed: true, hp: 3 });
     expect(eventsOf(hit.events, 'outpostRevealed')).toEqual([
-      { type: 'outpostRevealed', unitId: 1, hex: hexOf(hit.s, 5, 5), cause: 'fired' },
+      {
+        type: 'outpostRevealed',
+        unitId: 1,
+        hex: hexOf(hit.s, 5, 5),
+        cause: 'fired',
+        enemyId: null,
+      },
     ]);
     expect(eventsOf(hit.events, 'outpostFired')[0]).toMatchObject({
       outcome: 'kill',

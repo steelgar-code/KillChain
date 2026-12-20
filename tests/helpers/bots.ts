@@ -44,7 +44,8 @@ function distanceTo(v: PlayerView, a: HexIndex, b: HexIndex): number {
 /**
  * A plain "sensible" player: builds a screen of outposts, FPV spots and one
  * recon wing north of the warehouse, keeps a UAV up, strikes the weakest
- * visible enemy in reach and buys a second truck. Deterministic.
+ * visible enemy in reach (else clears the revealed mine with the best odds)
+ * and buys a second truck. Deterministic.
  */
 export function greedyPolicy(): Policy {
   return (state, legal) => {
@@ -88,6 +89,16 @@ export function greedyPolicy(): Policy {
     if (target) {
       const strike = find(
         (a) => a.type === 'strike' && a.enemyId === target.id && a.unitId === target.strikers[0],
+      );
+      if (strike) return strike;
+    }
+    // Else clear the revealed mine with the best odds.
+    const mine = [...v.mines]
+      .filter((m) => m.strikers.length > 0)
+      .sort((a, b) => b.strikeChance - a.strikeChance || a.hex - b.hex)[0];
+    if (mine) {
+      const strike = find(
+        (a) => a.type === 'strikeMine' && a.hex === mine.hex && a.unitId === mine.strikers[0],
       );
       if (strike) return strike;
     }

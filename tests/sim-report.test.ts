@@ -30,7 +30,7 @@ function rec(over: Partial<GameRecord> = {}): GameRecord {
     supplyWasted: 10,
     killsByFpv: 3,
     killsByOutpost: 1,
-    killsByKind: { infantry: 4, raider: 0, armor: 0, aa: 0, ew: 0 },
+    killsByKind: { infantry: 4, raider: 0, armor: 0, aa: 0, ew: 0, scout: 0, sapper: 0 },
     losses: { fpv: 1, recon: 0, outpost: 0, truck: 2 },
     truckDeliveries: 5,
     truckAmbushes: 1,

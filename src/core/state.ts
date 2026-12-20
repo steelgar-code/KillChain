@@ -20,8 +20,12 @@ import type { EnemyKind, MapSizeId, SectorId, TerrainId, UnitKind } from '../dat
 import type { HexIndex } from './hex.ts';
 import type { Seed } from './rng.ts';
 
-/** Version of the state shape; bump it and add a migration in `save.ts` on change. */
-export const STATE_VERSION = 1;
+/**
+ * Version of the state shape; bump it and add a migration in `save.ts` on
+ * change. Version 2 (M3a) added FPV dud streaks, mines, truck traffic and
+ * per-enemy sapper / scout state.
+ */
+export const STATE_VERSION = 2;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -81,6 +85,11 @@ export interface FpvSpot {
   launches: number;
   /** Served first by trucks (DESIGN.md 2.3). */
   priority: boolean;
+  /**
+   * Duds in a row since this spot's last hit; streak protection applies from
+   * `streakProtection.duds` on (DESIGN.md 5.23).
+   */
+  dudStreak: number;
 }
 
 /** Recon wing with its UAV. */
@@ -144,6 +153,23 @@ export interface Enemy {
   lastSeenHex: HexIndex | null;
   /** Turn of that sighting, or `null`. */
   lastSeenTurn: number | null;
+  /**
+   * Scouts: target hexes already flown over this wave (player units and the
+   * warehouse; DESIGN.md 5.27). Empty for every other kind.
+   */
+  swept: HexIndex[];
+  /** Sappers: mines still carried (DESIGN.md 5.28). 0 for every other kind. */
+  mines: number;
+}
+
+/**
+ * A mine planted by a sapper (DESIGN.md section 3 and 5.28). At most one per
+ * hex. Hidden mines are never shown to the player.
+ */
+export interface Mine {
+  readonly hex: HexIndex;
+  /** Detected by a sensor; permanent. Revealed mines block truck routes. */
+  revealed: boolean;
 }
 
 /** An enemy waiting in the spawn queue. */
@@ -173,6 +199,8 @@ export interface GameStats {
   supplyWasted: number;
   unitsLost: number;
   trucksLost: number;
+  /** Revealed mines cleared by FPV strikes (DESIGN.md 5.28). */
+  minesCleared: number;
 }
 
 /** The complete state of one game. */
@@ -210,5 +238,13 @@ export interface GameState {
   danger: number[];
   /** Turns of raid left per hex (villages only). */
   raided: number[];
+  /** Mines on the map, in planting order (DESIGN.md 5.28). */
+  mines: Mine[];
+  /**
+   * Per hex, the wave turn a truck last entered it (0: not this wave; the
+   * warehouse is never stamped). Sappers mine recent truck routes
+   * (DESIGN.md 5.28). Reset when a wave is cleared.
+   */
+  truckTraffic: number[];
   stats: GameStats;
 }

@@ -1,0 +1,123 @@
+/**
+ * State invariants shared by the fuzz suites (DESIGN.md sections 2 and 4):
+ * resource bounds, phase consistency, unique ids, unit/truck/enemy placement
+ * rules, memory bounds and the hidden-information boundary.
+ */
+import { visibleEvents, type GameEvent } from '../../src/core/events.ts';
+import type { GameState } from '../../src/core/state.ts';
+import { view } from '../../src/core/view.ts';
+import { BASE_RULES } from '../../src/data/index.ts';
+
+const R = BASE_RULES;
+
+/** Throws (with a readable message) if any invariant is broken. */
+export function checkInvariants(s: GameState, events: readonly GameEvent[]): void {
+  const fail = (msg: string): never => {
+    throw new Error(`invariant broken (wave ${s.wave}, turn ${s.turn}): ${msg}`);
+  };
+  const terrainAt = (h: number): string => s.map.terrain[h] ?? 'none';
+
+  if (!Number.isInteger(s.supply) || s.supply < 0 || s.supply > R.economy.supplyCap) {
+    fail(`supply ${s.supply}`);
+  }
+  if (s.warehouseHits < 0 || s.warehouseHits > R.economy.warehouseHits) {
+    fail(`warehouse hits ${s.warehouseHits}`);
+  }
+  if (s.wave < 1 || s.wave > R.waves.length) fail(`wave ${s.wave}`);
+
+  // Phase consistency.
+  if (s.phase === 'planning' && (s.enemies.length > 0 || s.turn !== 0)) fail('planning state');
+  if (s.phase === 'wave' && s.turn < 1) fail('wave turn');
+  if ((s.phase === 'over') !== (s.outcome !== null)) fail('outcome vs phase');
+  if (s.outcome === 'defeat' && s.warehouseHits > 0) fail('defeat with warehouse standing');
+
+  // Unique ids below nextId.
+  const ids = [...s.units, ...s.trucks, ...s.enemies].map((x) => x.id);
+  if (new Set(ids).size !== ids.length) fail('duplicate ids');
+  if (ids.some((id) => id >= s.nextId)) fail('id >= nextId');
+
+  // Units.
+  const unitHexes = new Set<number>();
+  for (const u of s.units) {
+    if (terrainAt(u.hex) === 'river') fail(`unit ${u.id} on river`);
+    if (unitHexes.has(u.hex)) fail('two units on a hex');
+    unitHexes.add(u.hex);
+    if (Math.floor(u.hex / s.map.width) < s.map.buildMinRow) fail('unit north of build zone');
+    if (u.kind === 'fpv') {
+      if (u.stock < 0 || u.stock > R.units.fpv.maxStock) fail(`fpv stock ${u.stock}`);
+      if (u.launches < 0 || u.launches > R.units.fpv.launchesPerTurn) fail('fpv launches');
+      if (!Number.isInteger(u.dudStreak) || u.dudStreak < 0) fail(`fpv dud streak ${u.dudStreak}`);
+    } else if (u.kind === 'outpost') {
+      if (u.hp < 1 || u.hp > R.units.outpost.maxHp) fail(`outpost hp ${u.hp}`);
+    } else if (u.uav.status === 'flying' || u.uav.status === 'recharging') {
+      if (u.uav.turnsLeft < 0) fail('uav turns');
+    }
+  }
+
+  // Trucks.
+  if (s.trucks.length + s.trucksOnOrder > R.logistics.maxFleet) fail('fleet over max');
+  for (const t of s.trucks) {
+    if (terrainAt(t.hex) === 'river') fail(`truck ${t.id} on river`);
+    if (t.cargo < 0 || t.cargo > R.logistics.truckCapacity) fail(`truck cargo ${t.cargo}`);
+    if (t.status === 'idle' && (t.hex !== s.map.warehouse || t.cargo !== 0)) fail('idle truck');
+    if (t.status === 'outbound' && !s.units.some((u) => u.id === t.targetUnitId)) {
+      fail('outbound truck without target');
+    }
+  }
+
+  // Enemies. Flyers may hover over a river and do not count for stacking
+  // (DESIGN.md 5.27).
+  const perHex = new Map<number, number>();
+  for (const e of s.enemies) {
+    const flies = R.enemies[e.kind].movement === 'air';
+    if (!flies && terrainAt(e.hex) === 'river') fail(`enemy ${e.id} on river`);
+    if (e.hp < 1 || e.hp > R.enemies[e.kind].maxHp) fail(`enemy hp ${e.hp}`);
+    if (e.bank < 0) fail('negative bank');
+    if (e.swept.some((h) => !Number.isInteger(h) || h < 0 || h >= s.map.terrain.length)) {
+      fail(`enemy ${e.id} swept ${JSON.stringify(e.swept)}`);
+    }
+    if (new Set(e.swept).size !== e.swept.length) fail(`enemy ${e.id} swept twice`);
+    const carry = R.enemies[e.kind].minelayer?.mines ?? 0;
+    if (!Number.isInteger(e.mines) || e.mines < 0 || e.mines > carry)
+      fail(`enemy mines ${e.mines}`);
+    if (!flies) perHex.set(e.hex, (perHex.get(e.hex) ?? 0) + 1);
+  }
+  if ([...perHex.values()].some((n) => n > R.ai.maxEnemiesPerHex)) fail('stacking limit');
+
+  // Mines and truck traffic (DESIGN.md 5.28).
+  const mineHexes = new Set<number>();
+  for (const m of s.mines) {
+    if (mineHexes.has(m.hex)) fail('two mines on a hex');
+    mineHexes.add(m.hex);
+    if (m.hex === s.map.warehouse || terrainAt(m.hex) === 'river') fail(`mine on ${m.hex}`);
+  }
+  if (s.phase === 'planning' && s.mines.length > 0) fail('mines during planning');
+  if (s.truckTraffic.length !== s.map.terrain.length) fail('truck traffic size');
+  if (s.truckTraffic.some((t) => !Number.isInteger(t) || t < 0 || t > s.turn)) {
+    fail('truck traffic');
+  }
+  if (s.truckTraffic[s.map.warehouse] !== 0) fail('warehouse truck traffic');
+
+  // Memory.
+  if (s.danger.some((d) => !Number.isFinite(d) || d < 0)) fail('danger');
+  if (s.raided.some((r) => !Number.isInteger(r) || r < 0)) fail('raided');
+
+  // Hidden information.
+  const v = view(s);
+  const detected = s.enemies.filter((e) => e.detected).map((e) => e.id);
+  const shown = v.enemies.map((e) => e.id);
+  if (JSON.stringify(shown) !== JSON.stringify(detected)) fail('view shows hidden enemies');
+  const revealed = s.mines.filter((m) => m.revealed).map((m) => m.hex);
+  if (JSON.stringify(v.mines.map((m) => m.hex)) !== JSON.stringify(revealed)) {
+    fail('view shows hidden mines');
+  }
+  const hidden = new Set(s.enemies.filter((e) => !e.detected).map((e) => e.id));
+  for (const ev of visibleEvents(events, s)) {
+    if ('enemyId' in ev && ev.enemyId !== null && hidden.has(ev.enemyId)) {
+      fail(`event names hidden enemy: ${JSON.stringify(ev)}`);
+    }
+    if (ev.type === 'minePlanted' && !revealed.includes(ev.hex)) {
+      fail(`event shows a hidden mine: ${JSON.stringify(ev)}`);
+    }
+  }
+}

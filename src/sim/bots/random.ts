@@ -55,7 +55,7 @@ export function randomPolicy(seed: number, options: RandomPolicyOptions = {}): P
     if (end && random() < (state.phase === 'planning' ? startChance : endChance)) {
       return end;
     }
-    const strikes = legal.filter((a) => a.type === 'strike');
+    const strikes = legal.filter((a) => a.type === 'strike' || a.type === 'strikeMine');
     if (strikes.length > 0 && random() < strikeBias) {
       return pickOne(strikes, random);
     }

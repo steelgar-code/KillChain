@@ -19,7 +19,15 @@
 export { apply, checkAction, isWellFormedAction } from './actions.ts';
 export type { Action, ActionType, ApplyResult, RejectReason } from './actions.ts';
 export { visibleEvents } from './events.ts';
-export type { EventOfType, GameEvent, GameEventType, SpotCause, TurnBackReason } from './events.ts';
+export type {
+  EventOfType,
+  GameEvent,
+  GameEventType,
+  MineRevealCause,
+  RevealCause,
+  SpotCause,
+  TurnBackReason,
+} from './events.ts';
 export { DEFAULT_OPTIONS, newGame } from './game.ts';
 export {
   cubeToOffset,
@@ -43,7 +51,7 @@ export type { CargoKind, RankedRequest, SupplyRequest } from './logistics.ts';
 export { ReplayError, canonicalJson, replay, stateHash } from './replay.ts';
 export type { Seed } from './rng.ts';
 export { rulesFor } from './rules.ts';
-export { MIGRATIONS, SaveError, deserialize, migrate, serialize } from './save.ts';
+export { MIGRATIONS, SaveError, deserialize, migrate, migrateV1ToV2, serialize } from './save.ts';
 export type { Migration } from './save.ts';
 export { STATE_VERSION } from './state.ts';
 export type {
@@ -53,6 +61,7 @@ export type {
   GameOptions,
   GameState,
   GameStats,
+  Mine,
   Outcome,
   Outpost,
   Phase,
@@ -68,8 +77,11 @@ export { view } from './view.ts';
 export type {
   EnemyView,
   FleetView,
+  FpvExtras,
+  MineView,
   PlayerRules,
   PlayerView,
+  StrikeOdds,
   TruckView,
   UnitLogistics,
   UnitView,

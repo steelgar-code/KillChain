@@ -95,14 +95,15 @@ after detection (so trucks route on the freshest information):
 5. *(removed — no supply lines to cut)*
 6. Turn counter +1.
 7. Spawn.
-8. Upkeep: raid counters tick, income, UAV timers, FPV launch flags reset,
-   trucks bought last turn join the fleet.
-9. Detection.
+8. Upkeep: income, raid counters tick (see 5.5), UAV timers, FPV launch flags
+   reset, trucks bought last turn join the fleet.
+9. Detection (enemies, then hidden mines; 5.28).
 10. **Logistics:** dispatch idle trucks (section 2.3), then move every truck in
     transit (section 2.4), in truck id order. A truck that steps into a hex
     holding an **undetected** enemy (or a hidden mine, v1) is **ambushed**:
     it is destroyed, its cargo is lost, and the ambushing enemy becomes
-    detected for this turn (logged as "Truck ambushed").
+    detected for this turn (logged as "Truck ambushed"). A hidden mine goes
+    off first and is logged as "Truck mined" (5.28).
 11. End check.
 
 ### 2.6 Between waves
@@ -183,9 +184,11 @@ Each is covered by tests; the balance milestone may revisit any of them.
    longer applies: outposts do not take crates).
 4. **A strike can clear the wave** at once: the end check also runs after each
    strike.
-5. **Raid length.** The upkeep order (raid counters tick, then income) is kept
-   as specified, so a raid set to 3 costs the village 2 incomes. If "3 turns
-   without income" is meant literally, swap the two upkeep steps.
+5. **Raid length.** "3 turns without income" is literal (owner decision): a
+   raid costs the village exactly 3 incomes. Upkeep therefore collects income
+   *before* the raid counters tick (the spec listed them the other way round,
+   which cost only 2 incomes). A village's `raidedTurns` in the view is the
+   number of incomes it will still miss.
 
 **Economy**
 
@@ -248,3 +251,105 @@ Each is covered by tests; the balance milestone may revisit any of them.
 22. **Enemies still to arrive.** The view shows how many enemies of the
     current wave have not spawned yet (as the prototype does), but not their
     kinds or sectors. Whether this count should be hidden is open.
+
+**FPV strikes (M3a)**
+
+23. **Streak protection** (spec "(v1)") *(M3a)*. Each FPV spot counts its
+    duds in a row (`dudStreak`). From 2 duds on, every strike from that spot
+    gets +0.15 hit chance until one hits (a hit resets the count to 0); the
+    bonus does not stack. The bonus never lifts a chance above 0.95 and never
+    lowers one that is already higher (upgrades). It applies to the jammed
+    chance too (0.40 → 0.55), to strikes on mines, and to the shown and the
+    real chance alike, so "possible jamming" hints still work. Streaks are
+    kept across waves ("the next strike" is literal). The view shows the
+    bonus per spot (`streakBonus`), each striker's odds (`strikerChances`)
+    and uses the first striker's odds as `strikeChance`; `strike` events
+    carry the `streakBonus` that was included in `chance`.
+
+**Enemy AI (M3a)**
+
+24. **Escorts** (spec "(v1) improvements") *(M3a)*. AA teams and EW trucks
+    pick the nearest infantry within 6 hexes (ties: lowest id; re-evaluated
+    before every step) and move until they are within 1 hex of it. An escort
+    next to its leader waits for it (also while the leader is pinned) and
+    trails it as it moves on, so it ends up 1 to 2 hexes behind; it never
+    enters its leader's hex on purpose. With no infantry within 6 hexes (none
+    left, or too far) it heads for the warehouse as before.
+25. **Lane spread** (spec "(v1) improvements") *(M3a)*. During enemy
+    movement each enemy, in spawn order, plans its route to its goal at the
+    start of its move; after it has moved, that route is added to the turn's
+    lane traffic. Every later enemy pays +0.5 path cost per route already
+    planned through a hex. All ground enemies spread (hunters and escorts
+    too); pinned enemies plan nothing. Lane traffic lives only for one
+    movement step and is not saved. On a map with two equal fords, a wave
+    from one sector now uses both.
+26. **Distance fields** (spec "(v1) improvements") *(M3a)*. Enemies no longer
+    run a Dijkstra per step: each step descends a distance field to the
+    goal (one backwards Dijkstra), cached for the turn per enemy kind, cost
+    field and goal, and shared by every enemy and step that uses it. A step
+    is still a cheapest-path step with the goal re-evaluated first; only the
+    tie-break between equally cheap paths changed (lowest neighbour index).
+    Measured: a 40-enemy turn on 11 × 15 takes about 2 ms; 80 enemies on
+    21 × 29 about 12 ms (the M1 search took about 15 ms without lane
+    spread). `tests/perf.test.ts` guards both with generous bounds.
+
+**New enemy types (M3a)**
+
+27. **Scout drone** (spec "(v1)") *(M3a)*. Letter S, HP 1, 3 move points,
+    harmless (damage 0). It **flies**: a new movement class `air` with cost 1
+    on every terrain, river included; it ignores the stacking limit and does
+    not count for it, is never pinned, never bumps outposts, and outposts
+    never engage it (nor does it fire back). It never overruns units or
+    trucks, raids villages, ambushes trucks or hits the warehouse, and truck
+    routing ignores scouts and their last-seen markers. It has no terrain
+    cover: sensors see it at their open-field chance (jamming still
+    applies). FPV spots strike it like any enemy, and a kill leaves danger
+    memory as usual. Every outpost within 2 hexes of the hex it spawns on or
+    enters is **revealed** (`outpostRevealed`, cause `scouted`; holding fire
+    does not help), so armor can hunt it from the same turn on. Its goal is a
+    **sweep**: the nearest FPV spot or recon wing it has not flown over yet
+    (ties: lowest id), then the warehouse (flying over does nothing), then
+    the nearest spawn hex of any sector (ties: lowest index; a map without
+    spawn hexes uses the nearest edge hex), where it **leaves the map**
+    (`enemyLeft`; not a kill, no danger memory), so a scout-only wave always
+    ends. Flyers neither pay nor add lane traffic (5.25).
+28. **Sapper and mines** (section 3) *(M3a)*. Letter P, HP 1, 1 move point,
+    damage 1, foot, avoids revealed outposts, carries 2 mines.
+    - **Truck traffic:** every hex a truck enters during a wave is stamped
+      with the wave turn (never the warehouse). "Used in the last 5 turns"
+      means stamped on turn `t` with `turn − t < 5`, where `turn` is the
+      turn whose enemy movement is running. Traffic is forgotten when a wave
+      is cleared (turn numbers restart).
+    - **Goal:** while it carries a mine, the nearest *minable* hex within 6
+      (ties: lowest index): recently used, not the warehouse, no mine and no
+      player unit on it. Otherwise (no mines left or nothing in range) the
+      warehouse, which it hits like infantry.
+    - **Planting** is part of its move: on a minable hex at the start of its
+      move it plants and does not move; after a step onto one it plants and
+      stops. Planting empties its bank, so it plants at most one mine per
+      turn; at most one mine per hex. A pinned sapper does not move and so
+      does not plant. Enemies ignore mines (their own and others').
+    - **Hidden mines:** rolled after the enemies at detection (step 9), with
+      the chances of spotting an infantry on that hex (sure within 1 hex of
+      an outpost or the warehouse, the terrain's ground chance at 2, the
+      terrain's UAV chance under a UAV, ×0.6 near an EW truck); a UAV
+      launched or re-tasked during a wave also scans hidden mines at once.
+      Revealing is permanent.
+    - **Trucks:** a truck entering a hidden mine is destroyed with its cargo
+      and the mine is used up (`truckMined`; this happens before any ambush
+      on that hex, and no enemy is detected by it). Revealed mines are
+      impassable for truck routing; hidden mines are unknown to routing,
+      the view and the "supplied" status.
+    - **Clearing:** a new wave action `strikeMine` (FPV spot, revealed mine
+      within range): one drone and the spot's launch, at the same chance as
+      a strike on an enemy on that hex (jamming, streak protection and the
+      "possible jamming" hint included). A hit removes the mine
+      (`stats.minesCleared`). Hidden mines and empty hexes are rejected alike
+      (`mineNotVisible`).
+    - **Between waves** every mine is removed (`minesSwept` lists the
+      revealed ones; hidden ones vanish silently).
+    - **Visibility:** the view lists revealed mines with strike odds
+      (`mines`) and the hexes sappers may target (`recentTruckHexes`).
+      `minePlanted` is shown only if that mine is revealed by the end of the
+      action, without the id of a hidden sapper; `mineRevealed`,
+      `truckMined`, `mineStrike` and `minesSwept` are always shown.

@@ -1,6 +1,7 @@
 /**
  * Terrain table (original spec, "Map and terrain"; DESIGN.md 2.4 for trucks,
- * which use the vehicle costs).
+ * which use the vehicle costs). Flying enemies (scout drones) pay 1 on every
+ * hex, river included (spec, "Enemy units": "Ignores terrain").
  *
  * @module
  */
@@ -22,7 +23,7 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     id: 'field',
     name: 'Open field',
     passable: true,
-    moveCost: { foot: 1, vehicle: 1 },
+    moveCost: { foot: 1, vehicle: 1, air: 1 },
     uavSpotChance: 0.9,
     groundSpotChance: 0.6,
     income: 0,
@@ -32,7 +33,7 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     id: 'forest',
     name: 'Forest',
     passable: true,
-    moveCost: { foot: 1, vehicle: 2 },
+    moveCost: { foot: 1, vehicle: 2, air: 1 },
     uavSpotChance: 0.4,
     groundSpotChance: 0.3,
     income: 0,
@@ -42,7 +43,7 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     id: 'ruins',
     name: 'Ruins',
     passable: true,
-    moveCost: { foot: 1, vehicle: 1.5 },
+    moveCost: { foot: 1, vehicle: 1.5, air: 1 },
     uavSpotChance: 0.6,
     groundSpotChance: 0.6,
     income: 0,
@@ -52,7 +53,7 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     id: 'river',
     name: 'River',
     passable: false,
-    moveCost: { foot: null, vehicle: null },
+    moveCost: { foot: null, vehicle: null, air: 1 },
     uavSpotChance: 0,
     groundSpotChance: 0,
     income: 0,
@@ -62,7 +63,7 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     id: 'ford',
     name: 'Ford',
     passable: true,
-    moveCost: { foot: 1.5, vehicle: 1.5 },
+    moveCost: { foot: 1.5, vehicle: 1.5, air: 1 },
     uavSpotChance: 0.9,
     groundSpotChance: 0.6,
     income: 0,
@@ -72,7 +73,7 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     id: 'village',
     name: 'Village',
     passable: true,
-    moveCost: { foot: 1, vehicle: 1 },
+    moveCost: { foot: 1, vehicle: 1, air: 1 },
     uavSpotChance: 0.75,
     groundSpotChance: 0.6,
     income: 1,

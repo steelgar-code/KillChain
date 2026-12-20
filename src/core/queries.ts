@@ -4,9 +4,34 @@
  *
  * @module
  */
-import type { Rules } from '../data/index.ts';
+import type { EnemyKind, Rules } from '../data/index.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
 import type { Enemy, GameState, PlayerUnit, Truck } from './state.ts';
+
+/**
+ * The nearest of `candidates` within `range` hexes of `from` (ties: lowest
+ * id, DESIGN.md 5.19), or `null`.
+ */
+export function nearest<T extends { readonly id: number; readonly hex: HexIndex }>(
+  grid: Grid,
+  from: HexIndex,
+  candidates: Iterable<T>,
+  range: number,
+): T | null {
+  let best: T | null = null;
+  let bestDist = Infinity;
+  for (const c of candidates) {
+    const d = hexDistance(grid, from, c.hex);
+    if (d > range) {
+      continue;
+    }
+    if (d < bestDist || (d === bestDist && best !== null && c.id < best.id)) {
+      best = c;
+      bestDist = d;
+    }
+  }
+  return best;
+}
 
 /** The unit with this id, if it exists. */
 export function findUnit(state: GameState, id: number): PlayerUnit | undefined {
@@ -23,9 +48,18 @@ export function findEnemy(state: GameState, id: number): Enemy | undefined {
   return state.enemies.find((e) => e.id === id);
 }
 
-/** Enemies on a hex, in spawn order. */
-export function enemiesAt(state: GameState, hex: HexIndex): Enemy[] {
-  return state.enemies.filter((e) => e.hex === hex);
+/**
+ * True for flying enemies (scout drones): the ground rules (stacking, cover,
+ * pinning, bumps, overruns, raids, ambushes, truck routing) ignore them
+ * (DESIGN.md 5.27).
+ */
+export function isAirborne(rules: Rules, kind: EnemyKind): boolean {
+  return rules.enemies[kind].movement === 'air';
+}
+
+/** Ground (non-flying) enemies on a hex, in spawn order: they count for stacking. */
+export function groundEnemiesAt(state: GameState, rules: Rules, hex: HexIndex): Enemy[] {
+  return state.enemies.filter((e) => e.hex === hex && !isAirborne(rules, e.kind));
 }
 
 /**

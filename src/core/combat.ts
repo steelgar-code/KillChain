@@ -1,14 +1,15 @@
 /**
  * Combat: FPV strikes, AA fire, outpost combat, damage and danger memory
  * (original spec, "FPV spot", "Hidden outpost", "Enemy units", "Danger
- * memory", "Turn resolution order" steps 1, 2 and 4, and "Formulas").
+ * memory", "Turn resolution order" steps 1, 2 and 4, and "Formulas"), and
+ * FPV streak protection (spec "(v1)", DESIGN.md 5.23).
  *
  * @module
  */
 import type { Rules } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
-import { isJammed } from './queries.ts';
+import { isAirborne, isJammed } from './queries.ts';
 import type { Enemy, FpvSpot, GameState, Outpost } from './state.ts';
 
 /**
@@ -53,9 +54,10 @@ export function damageEnemy(
 }
 
 /**
- * FPV hit chance against a target hex: 0.75, or 0.40 if an EW truck is within
- * 3 hexes (original spec, "Formulas"). With `onlyDetected` only jammers the
- * player can see count: that is the chance shown in the UI.
+ * FPV hit chance against a target hex, before streak protection: 0.75, or
+ * 0.40 if an EW truck is within 3 hexes (original spec, "Formulas"). With
+ * `onlyDetected` only jammers the player can see count: that is the chance
+ * shown in the UI.
  */
 export function strikeChance(
   state: GameState,
@@ -69,17 +71,85 @@ export function strikeChance(
 }
 
 /**
- * Resolves an FPV strike at once (turn step 1). Uses one drone and the spot's
- * launch for this turn. A dud caused by an undetected jammer is flagged
- * `possibleJamming` so the log can hint at it.
+ * Streak protection bonus the spot's next strike gets (original spec, "(v1)
+ * streak protection"; DESIGN.md 5.23): `bonus` (+0.15) once the spot has
+ * `duds` (2) duds in a row, else 0. The bonus lasts until a strike hits.
  */
-export function resolveStrike(ctx: Ctx, spot: FpvSpot, enemy: Enemy): void {
-  const shown = strikeChance(ctx.s, ctx.rules, ctx.grid, enemy.hex, true);
-  const actual = strikeChance(ctx.s, ctx.rules, ctx.grid, enemy.hex, false);
+export function streakBonus(rules: Rules, spot: Pick<FpvSpot, 'dudStreak'>): number {
+  const p = rules.units.fpv.streakProtection;
+  return spot.dudStreak >= p.duds ? p.bonus : 0;
+}
+
+/** Rounds odds to 6 decimals so sums like 0.55 + 0.15 stay readable (0.7). */
+function roundOdds(p: number): number {
+  return Math.round(p * 1e6) / 1e6;
+}
+
+/**
+ * Hit chance of a strike from `spot` at `target`: {@link strikeChance} plus
+ * the spot's {@link streakBonus}, capped at `streakProtection.maxChance`
+ * (the cap never lowers a chance that is already above it). With
+ * `onlyDetected` this is the chance the player is shown.
+ */
+export function fpvHitChance(
+  state: GameState,
+  rules: Rules,
+  grid: Grid,
+  spot: Pick<FpvSpot, 'dudStreak'>,
+  target: HexIndex,
+  onlyDetected: boolean,
+): number {
+  const base = strikeChance(state, rules, grid, target, onlyDetected);
+  const bonus = streakBonus(rules, spot);
+  if (bonus <= 0) {
+    return base;
+  }
+  const cap = rules.units.fpv.streakProtection.maxChance;
+  return Math.max(base, roundOdds(Math.min(cap, base + bonus)));
+}
+
+/** Outcome of one FPV drone launched at a hex. */
+export interface DroneShot {
+  readonly hit: boolean;
+  /** The chance the player was shown (counts only detected jammers). */
+  readonly shown: number;
+  /** The real chance (counts every jammer). */
+  readonly actual: number;
+  /** Streak protection bonus included in both chances. */
+  readonly streakBonus: number;
+}
+
+/**
+ * Launches one drone from `spot` at `target` (enemy or mine): uses a drone and
+ * the spot's launch for this turn, rolls the real chance once and updates the
+ * spot's dud streak (a hit resets it, a dud extends it; DESIGN.md 5.23).
+ */
+export function fireDrone(ctx: Ctx, spot: FpvSpot, target: HexIndex): DroneShot {
+  const { s, rules, grid } = ctx;
+  const shown = fpvHitChance(s, rules, grid, spot, target, true);
+  const actual = fpvHitChance(s, rules, grid, spot, target, false);
+  const bonus = streakBonus(rules, spot);
   spot.stock--;
   spot.launches++;
-  ctx.s.stats.strikes++;
+  s.stats.strikes++;
   const hit = ctx.rng.chance(actual);
+  if (hit) {
+    spot.dudStreak = 0;
+  } else {
+    spot.dudStreak++;
+    s.stats.duds++;
+  }
+  return { hit, shown, actual, streakBonus: bonus };
+}
+
+/**
+ * Resolves an FPV strike at once (turn step 1). Uses one drone and the spot's
+ * launch for this turn. A dud caused by an undetected jammer is flagged
+ * `possibleJamming` so the log can hint at it. Streak protection applies
+ * (DESIGN.md 5.23); the event reports the bonus included in `chance`.
+ */
+export function resolveStrike(ctx: Ctx, spot: FpvSpot, enemy: Enemy): void {
+  const shot = fireDrone(ctx, spot, enemy.hex);
   const base = {
     type: 'strike',
     unitId: spot.id,
@@ -87,11 +157,11 @@ export function resolveStrike(ctx: Ctx, spot: FpvSpot, enemy: Enemy): void {
     enemyId: enemy.id,
     enemyKind: enemy.kind,
     target: enemy.hex,
-    chance: shown,
+    chance: shot.shown,
+    streakBonus: shot.streakBonus,
   } as const;
-  if (!hit) {
-    ctx.s.stats.duds++;
-    emit(ctx, { ...base, outcome: 'dud', possibleJamming: actual < shown });
+  if (!shot.hit) {
+    emit(ctx, { ...base, outcome: 'dud', possibleJamming: shot.actual < shot.shown });
     return;
   }
   const killedNow = enemy.hp <= ctx.rules.units.fpv.damage;
@@ -145,21 +215,30 @@ function destroyOutpost(ctx: Ctx, outpost: Outpost): void {
 }
 
 /**
- * Turn step 4, outpost combat: each firing outpost with an adjacent enemy
- * reveals itself and shoots the lowest-HP neighbour (ties: spawn order) at
- * 55%, or 30% against armor. Then each enemy next to a firing outpost hits the
- * first such outpost for its damage value.
+ * Turn step 4, outpost combat: each firing outpost with an adjacent ground
+ * enemy reveals itself and shoots the lowest-HP neighbour (ties: spawn order)
+ * at 55%, or 30% against armor. Then each ground enemy next to a firing
+ * outpost hits the first such outpost for its damage value. Outposts do not
+ * engage flying enemies (scout drones; DESIGN.md 5.27).
  */
 export function outpostCombat(ctx: Ctx): void {
   const outposts = ctx.s.units.filter((u): u is Outpost => u.kind === 'outpost' && !u.holdFire);
   for (const o of outposts) {
-    const adjacent = ctx.s.enemies.filter((e) => hexDistance(ctx.grid, e.hex, o.hex) === 1);
+    const adjacent = ctx.s.enemies.filter(
+      (e) => !isAirborne(ctx.rules, e.kind) && hexDistance(ctx.grid, e.hex, o.hex) === 1,
+    );
     if (adjacent.length === 0) {
       continue;
     }
     if (!o.revealed) {
       o.revealed = true;
-      emit(ctx, { type: 'outpostRevealed', unitId: o.id, hex: o.hex, cause: 'fired' });
+      emit(ctx, {
+        type: 'outpostRevealed',
+        unitId: o.id,
+        hex: o.hex,
+        cause: 'fired',
+        enemyId: null,
+      });
     }
     let target: Enemy | undefined;
     for (const e of adjacent) {
@@ -188,7 +267,7 @@ export function outpostCombat(ctx: Ctx): void {
       damageEnemy(ctx, target, def.damage, 'outpost');
     }
   }
-  for (const e of [...ctx.s.enemies]) {
+  for (const e of ctx.s.enemies.filter((x) => !isAirborne(ctx.rules, x.kind))) {
     const o = firingOutpostNear(ctx.s, ctx.grid, e.hex);
     const damage = ctx.rules.enemies[e.kind].damage;
     if (!o || damage <= 0) {

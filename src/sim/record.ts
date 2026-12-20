@@ -60,6 +60,8 @@ const ENEMY_ZERO: Readonly<Record<EnemyKind, number>> = {
   armor: 0,
   aa: 0,
   ew: 0,
+  scout: 0,
+  sapper: 0,
 };
 
 /** Folds the events of one game into counters. */

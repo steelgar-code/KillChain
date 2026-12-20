@@ -13,8 +13,13 @@
 /** Terrain types of a map hex (original spec, "Map and terrain"). */
 export type TerrainId = 'field' | 'forest' | 'ruins' | 'river' | 'ford' | 'village';
 
-/** How a unit moves: foot units and vehicles pay different terrain costs. */
-export type MovementClass = 'foot' | 'vehicle';
+/**
+ * How a unit moves: foot units and vehicles pay different terrain costs.
+ * `air` (scout drones) flies: cost 1 everywhere, and the ground rules do not
+ * apply to it (stacking, cover, pinning, bumps, overruns, raids, ambushes;
+ * DESIGN.md 5.27).
+ */
+export type MovementClass = 'foot' | 'vehicle' | 'air';
 
 /** One row of the terrain table (original spec, "Map and terrain"). */
 export interface TerrainDef {
@@ -69,6 +74,22 @@ export interface FpvDef extends UnitDefBase {
   readonly jammedHitChance: number;
   /** Damage of one hit. */
   readonly damage: number;
+  /** Streak protection for strikes from this spot (DESIGN.md 5.23). */
+  readonly streakProtection: StreakProtection;
+}
+
+/**
+ * FPV streak protection (original spec, "Turn resolution order", (v1)): after
+ * `duds` duds in a row from the same spot, its strikes get `bonus` extra hit
+ * chance, never above `maxChance`, until one of them hits (DESIGN.md 5.23).
+ */
+export interface StreakProtection {
+  /** Duds in a row that trigger the bonus. */
+  readonly duds: number;
+  /** Added to the hit chance while the streak lasts. */
+  readonly bonus: number;
+  /** The bonus never lifts a chance above this. */
+  readonly maxChance: number;
 }
 
 /** Recon wing operating one UAV (original spec, "Recon wing"). */
@@ -115,20 +136,48 @@ export interface UnitDefs {
 /** Any player unit definition. */
 export type UnitDef = UnitDefs[UnitKind];
 
-/** Kinds of enemy units. v1 adds `scout` and `sapper`. */
-export type EnemyKind = 'infantry' | 'raider' | 'armor' | 'aa' | 'ew';
+/** Kinds of enemy units. v1 adds `scout` (M3a) and `sapper`. */
+export type EnemyKind = 'infantry' | 'raider' | 'armor' | 'aa' | 'ew' | 'scout' | 'sapper';
 
 /** Things an enemy can hunt instead of heading for the warehouse. */
 export type HuntTarget = 'fpv' | 'recon' | 'truck' | 'revealedOutpost';
 
+/** Player units a scout flies over (static ones only; DESIGN.md 5.27). */
+export type SweepTarget = 'fpv' | 'recon';
+
 /**
- * Where an enemy wants to go (original spec, "Enemy units", Goal column;
- * DESIGN.md 2.7). A hunter falls back to the warehouse when nothing it hunts
- * is within range.
+ * Where an enemy wants to go (original spec, "Enemy units", Goal column, and
+ * "(v1) improvements"; DESIGN.md 2.7 and 3). Every goal falls back to the
+ * warehouse when it has nothing to go for.
+ *
+ * - `warehouse`: straight for the warehouse.
+ * - `hunt`: the nearest target of the listed kinds within `range` hexes.
+ * - `escort`: the nearest enemy of a `leaders` kind within `range`, keeping
+ *   within `followDistance` hexes of it (it trails behind; DESIGN.md 5.24).
+ * - `sweep` (scout): fly over every player unit of the `targets` kinds,
+ *   nearest first, then over the warehouse, then leave the map through the
+ *   nearest spawn hex (DESIGN.md 5.27). It never ends at the warehouse.
  */
 export type EnemyGoal =
   | { readonly kind: 'warehouse' }
-  | { readonly kind: 'hunt'; readonly targets: readonly HuntTarget[]; readonly range: number };
+  | { readonly kind: 'hunt'; readonly targets: readonly HuntTarget[]; readonly range: number }
+  | {
+      readonly kind: 'escort';
+      readonly leaders: readonly EnemyKind[];
+      readonly range: number;
+      readonly followDistance: number;
+    }
+  | { readonly kind: 'sweep'; readonly targets: readonly SweepTarget[] }
+  | {
+      /**
+       * Sapper (DESIGN.md section 3, 5.28): while carrying mines, the nearest
+       * hex within `range` that a truck entered in the last `recentTurns`
+       * turns; else the warehouse.
+       */
+      readonly kind: 'truckRoutes';
+      readonly range: number;
+      readonly recentTurns: number;
+    };
 
 /** Anti-air ability (AA team). */
 export interface AntiAirSpec {
@@ -142,6 +191,24 @@ export interface AntiAirSpec {
 export interface JammerSpec {
   /** Hexes from the jammer within which targets count as jammed. */
   readonly range: number;
+}
+
+/**
+ * Revealing ability (scout drone; spec, "Detection and fog of war", (v1)):
+ * every outpost within `radius` of a hex the enemy enters (or spawns on) is
+ * revealed to the enemy, as if it had fired.
+ */
+export interface RevealerSpec {
+  readonly radius: number;
+}
+
+/**
+ * Mine-laying ability (sapper; DESIGN.md section 3, 5.28): the enemy spawns
+ * carrying `mines` mines and plants at most one per turn on a recent truck
+ * route.
+ */
+export interface MinelayerSpec {
+  readonly mines: number;
 }
 
 /** Path preference: hexes of other terrain cost extra (infantry). */
@@ -172,6 +239,9 @@ export interface EnemyDef {
   readonly terrainPreference: TerrainPreference | null;
   readonly antiAir: AntiAirSpec | null;
   readonly jammer: JammerSpec | null;
+  readonly revealer: RevealerSpec | null;
+  /** Mine-laying ability, or `null`. */
+  readonly minelayer: MinelayerSpec | null;
   /** Player-facing one-line description. */
   readonly description: string;
 }
@@ -236,6 +306,12 @@ export interface AiRules {
   readonly bankExtra: number;
   readonly maxStepsPerTurn: number;
   readonly maxEnemiesPerHex: number;
+  /**
+   * Lane spread (original spec, "(v1) improvements"; DESIGN.md 5.25): path
+   * cost added to a hex per enemy that already planned its route through it
+   * this turn, so a wave splits across lanes.
+   */
+  readonly laneSpreadCost: number;
 }
 
 /** One wave's composition. */

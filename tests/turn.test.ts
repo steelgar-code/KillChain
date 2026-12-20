@@ -4,7 +4,7 @@ import { collectIncome, tickRaids } from '../src/core/economy.ts';
 import { newGame } from '../src/core/game.ts';
 import { incomePerTurn } from '../src/core/queries.ts';
 import { prepareWave, spawnEnemies } from '../src/core/waves.ts';
-import { BASE_RULES, ENEMY_KINDS, SECTOR_IDS } from '../src/data/index.ts';
+import { BASE_RULES, SECTOR_IDS } from '../src/data/index.ts';
 import {
   ALWAYS,
   NEVER,
@@ -42,14 +42,15 @@ describe('economy (original spec, "Supply and economy")', () => {
     expect(ctx.events).toEqual([{ type: 'income', amount: 5, gained: 2, wasted: 3, supply: 30 }]);
   });
 
-  it('raid counters tick down before income is added', () => {
+  it('a village with a raid counter of 1 gives no income at that upkeep', () => {
     const ctx = createCtx(scenario({ map: villageMap(), supply: 0, raided: [[1, 10, 1]] }));
-    tickRaids(ctx);
     collectIncome(ctx);
-    expect(ctx.s.supply).toBe(5);
+    tickRaids(ctx);
+    expect(ctx.s.supply).toBe(4);
+    expect(ctx.s.raided[hexOf(ctx.s, 1, 10)]).toBe(0);
   });
 
-  it('a raided village gives no income while its counter runs', () => {
+  it('a raid costs the village exactly 3 incomes (DESIGN.md 5.5)', () => {
     let s = scenario({
       map: villageMap(),
       supply: 0,
@@ -63,7 +64,7 @@ describe('economy (original spec, "Supply and economy")', () => {
       gains.push(eventsOf(r.events, 'income')[0]?.gained ?? -1);
       s = r.state;
     }
-    expect(gains).toEqual([4, 4, 5, 5]);
+    expect(gains).toEqual([4, 4, 4, 5]);
   });
 
   it('removing a unit during planning refunds half its cost (rounded down)', () => {
@@ -142,7 +143,8 @@ describe('waves, spawning and intel', () => {
     prepareWave(ctx);
     expect(ctx.s.intel.sectors).toHaveLength(2);
     expect(ctx.s.queue).toHaveLength(14);
-    expect(ctx.s.intel.kinds).toEqual(ENEMY_KINDS);
+    // Wave 5 brings every prototype kind (the v1 kinds come later).
+    expect(ctx.s.intel.kinds).toEqual(['infantry', 'raider', 'armor', 'aa', 'ew']);
   });
 
   it('never estimates fewer than 2', () => {
@@ -299,17 +301,18 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
   it('a UAV launched before the wave flies for 6 turns, then recharges 3', () => {
     let s = scenario({
       phase: 'planning',
-      units: [{ kind: 'recon', at: [5, 10] }],
+      // Far from every lane of the east sector, so no enemy overruns it.
+      units: [{ kind: 'recon', at: [0, 14] }],
       queue: Array.from({ length: 30 }, () => ({
         kind: 'infantry' as const,
-        sector: 'W' as const,
+        sector: 'E' as const,
       })),
     });
-    s = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 6) }).state;
+    s = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 2, 9) }).state;
     s = act(s, { type: 'startWave' }).state;
     const states: string[] = [];
     for (let t = 0; t < 10; t++) {
-      const u = unitAt(s, 5, 10);
+      const u = unitAt(s, 0, 14);
       states.push(u.kind === 'recon' ? u.uav.status : '');
       s = act(s, { type: 'endTurn' }).state;
     }

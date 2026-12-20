@@ -63,6 +63,8 @@ export function createInitialState(
     intel: { wave: 1, estimatedCount: 0, kinds: [], sectors: [] },
     danger: new Array<number>(grid.size).fill(0),
     raided: new Array<number>(grid.size).fill(0),
+    mines: [],
+    truckTraffic: new Array<number>(grid.size).fill(0),
     stats: {
       kills: 0,
       strikes: 0,
@@ -71,6 +73,7 @@ export function createInitialState(
       supplyWasted: 0,
       unitsLost: 0,
       trucksLost: 0,
+      minesCleared: 0,
     },
   };
   const s = cloneState(base);

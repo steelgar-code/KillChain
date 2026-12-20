@@ -16,13 +16,6 @@ export class SaveError extends Error {
 /** A migration turns a raw state of version `n` into version `n + 1`. */
 export type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
-/**
- * Migrations by the version they upgrade *from*. Version 1 is the first, so
- * there are none yet. When the state shape changes: bump `STATE_VERSION` and
- * add `MIGRATIONS[oldVersion]`.
- */
-export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
-
 /** Serializes a state to a JSON string. */
 export function serialize(state: GameState): string {
   return JSON.stringify(state);
@@ -31,6 +24,44 @@ export function serialize(state: GameState): string {
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
+
+/** Maps the records of an array field; anything malformed is left for the shape check. */
+function mapRecords(
+  value: unknown,
+  fn: (rec: Record<string, unknown>) => Record<string, unknown>,
+): unknown {
+  return Array.isArray(value) ? value.map((v: unknown) => (isRecord(v) ? fn(v) : v)) : value;
+}
+
+/**
+ * Version 1 (M1/M2) to version 2 (M3a). Adds, with neutral values:
+ * - `dudStreak: 0` on every FPV spot (streak protection, DESIGN.md 5.23);
+ * - `swept: []` and `mines: 0` on every enemy (scouts 5.27, sappers 5.28);
+ * - `mines: []`, `truckTraffic` (0 per hex) and `stats.minesCleared: 0`
+ *   (DESIGN.md 5.28).
+ */
+export function migrateV1ToV2(raw: Record<string, unknown>): Record<string, unknown> {
+  const map = raw['map'];
+  const terrain = isRecord(map) ? map['terrain'] : undefined;
+  const stats = raw['stats'];
+  return {
+    ...raw,
+    version: 2,
+    units: mapRecords(raw['units'], (u) => (u['kind'] === 'fpv' ? { dudStreak: 0, ...u } : u)),
+    enemies: mapRecords(raw['enemies'], (e) => ({ swept: [], mines: 0, ...e })),
+    mines: [],
+    truckTraffic: new Array<number>(Array.isArray(terrain) ? terrain.length : 0).fill(0),
+    stats: isRecord(stats) ? { minesCleared: 0, ...stats } : stats,
+  };
+}
+
+/**
+ * Migrations by the version they upgrade *from*. When the state shape
+ * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
+ */
+export const MIGRATIONS: Readonly<Record<number, Migration>> = {
+  1: migrateV1ToV2,
+};
 
 /**
  * Brings a raw saved state up to `target` (default {@link STATE_VERSION}) by
@@ -72,7 +103,16 @@ const NUMBER_FIELDS = [
   'nextId',
   'trucksOnOrder',
 ] as const;
-const ARRAY_FIELDS = ['units', 'trucks', 'enemies', 'queue', 'danger', 'raided'] as const;
+const ARRAY_FIELDS = [
+  'units',
+  'trucks',
+  'enemies',
+  'queue',
+  'danger',
+  'raided',
+  'mines',
+  'truckTraffic',
+] as const;
 
 /** Checks the overall shape of a migrated state; throws {@link SaveError}. */
 function assertStateShape(raw: Record<string, unknown>): void {
@@ -110,7 +150,7 @@ function assertStateShape(raw: Record<string, unknown>): void {
   if (!isRecord(sectors) || !SECTOR_IDS.every((id) => Array.isArray(sectors[id]))) {
     throw new SaveError('Save map has no sectors');
   }
-  for (const f of ['danger', 'raided'] as const) {
+  for (const f of ['danger', 'raided', 'truckTraffic'] as const) {
     if ((raw[f] as unknown[]).length !== size) {
       throw new SaveError(`Save field "${f}" does not match the map size`);
     }

@@ -1,13 +1,23 @@
 /**
- * Enemy table (original spec, "Enemy units" and "Enemy AI and pathfinding";
- * DESIGN.md 2.7 adds trucks in transit to the raider's targets).
+ * Enemy table (original spec, "Enemy units" and "Enemy AI and pathfinding"
+ * incl. "(v1) improvements"; DESIGN.md 2.7 adds trucks in transit to the
+ * raider's targets, DESIGN.md 5.24 makes AA teams and EW trucks escorts,
+ * 5.27 defines the scout drone, section 3 and 5.28 the sapper).
  *
  * @module
  */
 import type { EnemyDef, EnemyKind } from './types.ts';
 
 /** Enemy kinds in spawn-table order. */
-export const ENEMY_KINDS: readonly EnemyKind[] = ['infantry', 'raider', 'armor', 'aa', 'ew'];
+export const ENEMY_KINDS: readonly EnemyKind[] = [
+  'infantry',
+  'raider',
+  'armor',
+  'aa',
+  'ew',
+  'scout',
+  'sapper',
+];
 
 /** Base enemy definitions. */
 export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
@@ -26,6 +36,8 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     terrainPreference: { preferred: ['forest', 'ruins'], penalty: 0.6 },
     antiAir: null,
     jammer: null,
+    revealer: null,
+    minelayer: null,
     description: 'Slow. Prefers forest and ruins, heads for the warehouse.',
   },
   raider: {
@@ -43,6 +55,8 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     terrainPreference: null,
     antiAir: null,
     jammer: null,
+    revealer: null,
+    minelayer: null,
     description: 'Fast. Hunts FPV spots, recon wings and trucks within 6 hexes.',
   },
   armor: {
@@ -60,6 +74,8 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     terrainPreference: null,
     antiAir: null,
     jammer: null,
+    revealer: null,
+    minelayer: null,
     description: 'Tough (3 HP). Hunts revealed outposts and does 2 damage per hit.',
   },
   aa: {
@@ -71,13 +87,16 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     damage: 0,
     movement: 'foot',
     dangerWeight: 0.8,
-    goal: { kind: 'warehouse' },
+    goal: { kind: 'escort', leaders: ['infantry'], range: 6, followDistance: 1 },
     armored: false,
     avoidsRevealedOutposts: true,
     terrainPreference: null,
     antiAir: { range: 3, chance: 0.3 },
     jammer: null,
-    description: 'Shoots down UAVs circling within 3 hexes (30% per turn).',
+    revealer: null,
+    minelayer: null,
+    description:
+      'Escorts the nearest infantry. Shoots down UAVs circling within 3 hexes (30% per turn).',
   },
   ew: {
     kind: 'ew',
@@ -88,12 +107,55 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     damage: 0,
     movement: 'vehicle',
     dangerWeight: 0.8,
-    goal: { kind: 'warehouse' },
+    goal: { kind: 'escort', leaders: ['infantry'], range: 6, followDistance: 1 },
     armored: false,
     avoidsRevealedOutposts: true,
     terrainPreference: null,
     antiAir: null,
     jammer: { range: 3 },
-    description: 'Jams FPVs aimed within 3 hexes (hit chance 40%) and hides nearby enemies.',
+    revealer: null,
+    minelayer: null,
+    description:
+      'Escorts the nearest infantry. Jams FPVs aimed within 3 hexes (hit chance 40%) and hides nearby enemies.',
+  },
+  scout: {
+    kind: 'scout',
+    name: 'Scout drone',
+    letter: 'S',
+    maxHp: 1,
+    movePoints: 3,
+    damage: 0,
+    movement: 'air',
+    dangerWeight: 0.5,
+    goal: { kind: 'sweep', targets: ['fpv', 'recon'] },
+    armored: false,
+    avoidsRevealedOutposts: false,
+    terrainPreference: null,
+    antiAir: null,
+    jammer: null,
+    revealer: { radius: 2 },
+    minelayer: null,
+    description:
+      'Flies over your FPV spots, recon wings and the warehouse, revealing outposts within 2 hexes, then leaves. Harmless.',
+  },
+  sapper: {
+    kind: 'sapper',
+    name: 'Sapper',
+    letter: 'P',
+    maxHp: 1,
+    movePoints: 1,
+    damage: 1,
+    movement: 'foot',
+    dangerWeight: 1.0,
+    goal: { kind: 'truckRoutes', range: 6, recentTurns: 5 },
+    armored: false,
+    avoidsRevealedOutposts: true,
+    terrainPreference: null,
+    antiAir: null,
+    jammer: null,
+    revealer: null,
+    minelayer: { mines: 2 },
+    description:
+      'Mines hexes your trucks used in the last 5 turns (2 mines, one per turn), then heads for the warehouse.',
   },
 };

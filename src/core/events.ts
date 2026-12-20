@@ -19,6 +19,12 @@ import type { GameState, Outcome } from './state.ts';
 /** How an enemy came into view. */
 export type SpotCause = 'sensor' | 'uavScan' | 'ambush';
 
+/** Why an outpost became known to the enemy. */
+export type RevealCause = 'fired' | 'bumped' | 'scouted';
+
+/** How a mine came into view (DESIGN.md 5.28). */
+export type MineRevealCause = 'sensor' | 'uavScan';
+
 /** Why a truck turned back early. */
 export type TurnBackReason = 'recalled' | 'targetLost';
 
@@ -37,8 +43,24 @@ export type GameEvent =
       target: HexIndex;
       /** The hit chance the player was shown (counts only detected EW trucks). */
       chance: number;
+      /** Streak protection bonus included in `chance` (0 if none; DESIGN.md 5.23). */
+      streakBonus: number;
       outcome: 'hit' | 'kill' | 'dud';
       /** A dud caused by an undetected EW truck: log "possible jamming nearby". */
+      possibleJamming: boolean;
+    }
+  | {
+      /** An FPV strike on a revealed mine (DESIGN.md 5.28). */
+      type: 'mineStrike';
+      unitId: number;
+      from: HexIndex;
+      hex: HexIndex;
+      /** The hit chance the player was shown (as for a strike on an enemy there). */
+      chance: number;
+      /** Streak protection bonus included in `chance`. */
+      streakBonus: number;
+      outcome: 'cleared' | 'dud';
+      /** A dud caused by an undetected EW truck. */
       possibleJamming: boolean;
     }
   | { type: 'uavLaunched'; unitId: number; center: HexIndex }
@@ -98,7 +120,18 @@ export type GameEvent =
       enemyKind: EnemyKind;
       enemyHex: HexIndex;
     }
-  | { type: 'outpostRevealed'; unitId: number; hex: HexIndex; cause: 'fired' | 'bumped' }
+  | {
+      type: 'outpostRevealed';
+      unitId: number;
+      hex: HexIndex;
+      /** Fired at an enemy, bumped into, or seen by a scout drone (DESIGN.md 5.27). */
+      cause: RevealCause;
+      /**
+       * The bumping enemy or the scout; `null` when the outpost revealed itself
+       * by firing, and in player-visible events when that enemy is hidden.
+       */
+      enemyId: number | null;
+    }
   | {
       type: 'outpostFired';
       unitId: number;
@@ -119,6 +152,15 @@ export type GameEvent =
       enemyKind: EnemyKind;
     }
   | { type: 'outpostDestroyed'; unitId: number; hex: HexIndex }
+  | {
+      /** A scout drone flew off the map (DESIGN.md 5.27). */
+      type: 'enemyLeft';
+      enemyId: number;
+      enemyKind: EnemyKind;
+      hex: HexIndex;
+      /** The enemy was detected when it left; the event is hidden otherwise. */
+      tracked: boolean;
+    }
   | {
       type: 'unitOverrun';
       unitId: number;
@@ -184,6 +226,21 @@ export type GameEvent =
       enemyKind: EnemyKind;
       cargoLost: number;
     }
+  // ---- mines (DESIGN.md 5.28) ----
+  | {
+      /**
+       * A sapper planted a mine. Shown to the player only if that mine is
+       * revealed at the end of the action, without the id of a hidden sapper.
+       */
+      type: 'minePlanted';
+      hex: HexIndex;
+      enemyId: number | null;
+    }
+  | { type: 'mineRevealed'; hex: HexIndex; cause: MineRevealCause }
+  /** A truck drove onto a hidden mine: truck and cargo lost, mine used up. */
+  | { type: 'truckMined'; truckId: number; hex: HexIndex; cargoLost: number }
+  /** Wave cleared: the revealed mines (listed) and any hidden ones are removed. */
+  | { type: 'minesSwept'; hexes: HexIndex[] }
   // ---- wave and game end ----
   | { type: 'waveCleared'; wave: number; bonus: number }
   | { type: 'lullRestock'; unitId: number; drones: number; cost: number }
@@ -205,8 +262,12 @@ export type EventOfType<T extends GameEventType> = Extract<GameEvent, { type: T 
  *   `enemyMoved` only for steps of an enemy that was tracked when it moved
  *   and is still detected in `after` (other steps would reveal hidden
  *   positions; a newly spotted enemy appears through `enemySpotted`);
+ * - `enemyLeft` is kept only if the scout was tracked when it left;
+ * - `minePlanted` is kept only if that mine is revealed in `after` (hidden
+ *   mines never show), with a hidden sapper's id replaced by `null`;
  * - contact events (overrun, warehouse hit, bump, outpost fire and damage,
- *   UAV downed) are kept, because a friendly unit observed the contact, but
+ *   UAV downed, outpost revealed by a bump or a scout) are kept, because a
+ *   friendly unit observed the contact (an outpost knows it was seen), but
  *   the id of a hidden enemy is replaced by `null` so it cannot be tracked;
  * - a village raid by a hidden enemy loses both id and kind (villages are not
  *   sensors);
@@ -233,6 +294,16 @@ export function visibleEvents(events: readonly GameEvent[], after: GameState): G
           out.push(ev);
         }
         break;
+      case 'enemyLeft':
+        if (ev.tracked) {
+          out.push(ev);
+        }
+        break;
+      case 'minePlanted':
+        if (after.mines.some((m) => m.hex === ev.hex && m.revealed)) {
+          out.push({ ...ev, enemyId: redact(ev.enemyId) });
+        }
+        break;
       case 'uavDown':
       case 'outpostBumped':
       case 'outpostFired':
@@ -240,6 +311,7 @@ export function visibleEvents(events: readonly GameEvent[], after: GameState): G
       case 'unitOverrun':
       case 'warehouseHit':
       case 'truckOverrun':
+      case 'outpostRevealed':
         out.push({ ...ev, enemyId: redact(ev.enemyId) });
         break;
       case 'villageRaided': {
