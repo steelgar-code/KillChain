@@ -1,8 +1,11 @@
 name: Deploy to GitHub Pages
 
+# Pages must use "Source: GitHub Actions" (Settings → Pages): the game is
+# compiled by Vite, so serving the branch's files directly cannot work.
+# The work branch is deployed too, so every pushed iteration is playable.
 on:
   push:
-    branches: [main]
+    branches: [main, claude/great-einstein-bp1j4v]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +29,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
