@@ -302,14 +302,14 @@ describe('remove (DESIGN 2.1)', () => {
     expect(eventsOf(r.events, 'unitRemoved')[0]).toMatchObject({ unitId: 1, refund: 3 });
   });
 
-  it('caps the refund at the supply cap (clarification 4)', () => {
+  it('caps the refund at the supply cap (DESIGN.md 5.6)', () => {
     const s = scenario({ phase: 'planning', supply: 29, units: [{ kind: 'recon', at: [5, 10] }] });
     const r = act(s, { type: 'remove', unitId: 1 });
     expect(r.state.supply).toBe(BASE_RULES.economy.supplyCap);
     expect(r.state.stats.supplyWasted).toBe(4);
   });
 
-  it('does not refund an FPV spot drone stock (clarification 16)', () => {
+  it('does not refund an FPV spot drone stock (DESIGN.md 5.7)', () => {
     const s = scenario({
       phase: 'planning',
       supply: 0,
@@ -465,7 +465,7 @@ describe('recon UAV actions (DESIGN 2.4)', () => {
     }
   });
 
-  it('recall in planning makes the UAV ready at once (clarification 7)', () => {
+  it('recall in planning makes the UAV ready at once (DESIGN.md 5.18)', () => {
     let s = scenario({ phase: 'planning', units: [{ kind: 'recon', at: [5, 12] }] });
     s = act(s, { type: 'launchUav', unitId: 1, hex: 93 }).state;
     s = act(s, { type: 'recallUav', unitId: 1 }).state;

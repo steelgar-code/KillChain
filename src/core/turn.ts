@@ -56,7 +56,7 @@ function tickUnits(ctx: Ctx): void {
   }
 }
 
-/** Step 8, upkeep. */
+/** Step 8, upkeep. Raids tick before income, as specified (DESIGN.md 5.5). */
 function upkeep(ctx: Ctx): void {
   tickRaids(ctx);
   collectIncome(ctx);
@@ -70,7 +70,7 @@ function upkeep(ctx: Ctx): void {
  * and their cargo is refunded; +5 wave bonus; outposts heal to full; flying
  * and recharging UAVs are ready again; FPV launch flags reset; village raids
  * reset; danger memory decays to 85%; lull restock; then planning for the
- * next wave begins with fresh intel.
+ * next wave begins with fresh intel (DESIGN.md 5.2 and 5.3).
  */
 function clearWave(ctx: Ctx): void {
   const { s, rules } = ctx;
@@ -105,7 +105,8 @@ function clearWave(ctx: Ctx): void {
 
 /**
  * End check (step 11; also run after strikes): the warehouse at 0 hits left
- * is a defeat; an empty queue and map during a wave clears the wave.
+ * is a defeat; an empty queue and map during a wave clears the wave
+ * (DESIGN.md 5.4).
  */
 export function endCheck(ctx: Ctx): void {
   const { s } = ctx;
@@ -125,7 +126,7 @@ export function endCheck(ctx: Ctx): void {
 
 /**
  * Starts the wave: turn 1 begins with a spawn, detection and a logistics step
- * (no upkeep: no turn has passed yet). See DESIGN.md section 5.
+ * (no upkeep: no turn has passed yet; DESIGN.md 5.1).
  */
 export function startWave(ctx: Ctx): void {
   const { s } = ctx;

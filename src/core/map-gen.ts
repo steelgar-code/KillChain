@@ -85,7 +85,8 @@ export function spawnHexes(map: GameMap): ReadonlySet<HexIndex> {
 /**
  * True if the player may build on this hex, ignoring units already there
  * (original spec, "Zones"): rows from `buildMinRow` down, buildable terrain
- * (not river), not a spawn hex and not the warehouse.
+ * (not river; fords are buildable, DESIGN.md 5.17), not a spawn hex and not
+ * the warehouse.
  */
 export function isBuildableHex(map: GameMap, rules: Rules, hex: HexIndex): boolean {
   const t = map.terrain[hex];

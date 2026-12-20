@@ -41,7 +41,7 @@ function huntCandidates(state: GameState, target: HuntTarget): { id: number; hex
 /**
  * Goal hex of an enemy (original spec, "Goal selection"; DESIGN.md 2.7): a
  * hunter goes for the nearest target of its kinds within range (ties: lowest
- * id); everything else, and a hunter with nothing in range, heads for the
+ * id, DESIGN.md 5.19); everything else, and a hunter with nothing in range, heads for the
  * warehouse. Re-evaluated before every step.
  */
 export function goalFor(state: GameState, rules: Rules, grid: Grid, enemy: Enemy): HexIndex {

@@ -12,8 +12,8 @@ import type { Enemy } from './state.ts';
 /**
  * Adds supply to the pool, capped at `supplyCap`. Everything that would go
  * above the cap is lost (and counted in `stats.supplyWasted`). This applies to
- * income, the wave bonus and truck refunds alike, so the pool never exceeds
- * the cap.
+ * income, the wave bonus, truck refunds and unit-removal refunds alike, so
+ * the pool never exceeds the cap (DESIGN.md 5.6).
  */
 export function addSupply(ctx: Ctx, amount: number): { gained: number; wasted: number } {
   const cap = ctx.rules.economy.supplyCap;

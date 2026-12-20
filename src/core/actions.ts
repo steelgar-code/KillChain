@@ -177,6 +177,7 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       if (typeof u === 'string') return u;
       if (u.kind !== 'fpv') return 'wrongUnitKind';
       const e = findEnemy(state, action.enemyId);
+      // Hidden and missing enemies look the same (DESIGN.md 5.20).
       if (!e?.detected) return 'enemyNotVisible';
       const fpv = rules.units.fpv;
       if (u.stock <= 0) return 'noDrones';
@@ -193,6 +194,7 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       if (action.type === 'launchUav') {
         if (u.uav.status !== 'ready') return 'uavNotReady';
       } else {
+        // Once per wave turn, unlimited in planning (DESIGN.md 5.18).
         if (u.uav.status !== 'flying') return 'uavNotFlying';
         if (!planning && u.uav.taskedTurn === state.turn) return 'uavAlreadyTasked';
         if (u.uav.center === action.hex) return 'sameLoiterCenter';

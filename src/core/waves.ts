@@ -55,7 +55,8 @@ export function prepareWave(ctx: Ctx): void {
 /**
  * Turn step 7: up to `maxSpawnsPerTurn` queued enemies appear on a random hex
  * of their sector holding fewer than 2 enemies. If the head of the queue has
- * no free hex, spawning stops for this turn.
+ * no free hex, spawning stops for this turn. Spawning onto a truck destroys
+ * it (DESIGN.md 5.14).
  */
 export function spawnEnemies(ctx: Ctx): void {
   const { s, rules, rng } = ctx;

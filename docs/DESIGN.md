@@ -161,3 +161,90 @@ trucks do not move.
   document or the original spec it implements.
 - Every rule has unit tests; golden replays guard against accidental balance
   changes.
+
+## 5. Clarifications made during implementation
+
+Points the documents above left open, decided while building the M1 engine.
+Each is covered by tests; the balance milestone may revisit any of them.
+
+**Turn flow**
+
+1. **Wave start.** `startWave` begins turn 1 with spawn, detection, logistics
+   and the end check (steps 7, 9, 10, 11 of 2.5). There is no upkeep on turn 1
+   because no turn has passed.
+2. **Wave clear order** (2.6). On the final wave a clear is an immediate
+   victory (no bonus). Otherwise: trucks in transit return and their cargo is
+   refunded → +5 bonus → outposts heal → UAVs flying or recharging are ready
+   (prototype behaviour; the spec says "land and recharge", but no turns pass
+   in planning, so the UAV would start the next wave grounded) → FPV launch
+   flags and village raids reset → danger memory ×0.85 → lull restock → next
+   wave's queue and intel.
+3. **All outposts heal** between waves (the spec's "if supplied" condition no
+   longer applies: outposts do not take crates).
+4. **A strike can clear the wave** at once: the end check also runs after each
+   strike.
+5. **Raid length.** The upkeep order (raid counters tick, then income) is kept
+   as specified, so a raid set to 3 costs the village 2 incomes. If "3 turns
+   without income" is meant literally, swap the two upkeep steps.
+
+**Economy**
+
+6. **The supply cap applies to every addition**: income, wave bonus, truck
+   refunds and unit-removal refunds (the prototype did not cap removal
+   refunds). Supply above the cap is lost and counted in `stats.supplyWasted`.
+7. **Removing an FPV spot** refunds half its price; its drone stock is not
+   refunded.
+
+**Trucks (section 2)**
+
+8. **Dispatch order.** Requests no truck can reach are skipped (they wait).
+   The queue order is strict: if the best reachable request cannot be paid
+   for (fewer crates affordable than it needs at minimum), no truck is
+   dispatched this step, so cheaper requests do not jump the queue.
+9. **A UAV order is indivisible**: a truck loads both crates or none.
+10. **Routing penalties** (2.4) are applied once per hex: +3 if the hex is
+    adjacent to at least one detected enemy, +1.5 if it holds at least one
+    last-seen marker.
+11. **"In transit"** (2.7, raider targets and overruns) means any truck that
+    is not idle and not on the warehouse hex. Trucks on the warehouse hex are
+    never destroyed.
+12. **An ambush** detects every enemy in the hex, not only the first.
+13. **After delivering**, a truck keeps its remaining move points and starts
+    home in the same turn. A UAV delivery requires the wing's UAV to still be
+    lost; otherwise the truck turns back.
+14. **Spawning onto a truck** destroys it, like an enemy entering its hex.
+15. **Recall at the warehouse**: a truck recalled before it left is refunded
+    at once and becomes idle.
+16. **Lull restock** (2.6) fills FPV spots only, whether or not a truck could
+    reach them. Ordered replacement UAVs stay requests and are delivered by
+    truck during the next wave. Ordering a UAV and toggling Priority or Hold
+    convoy are allowed during planning.
+
+**Units**
+
+17. **Fords are buildable** (the prototype allows it; only river hexes are
+    excluded besides the build zone, spawn hexes and the warehouse).
+18. **UAVs in planning.** Launching in planning does not scan and does not use
+    the turn's re-task; re-tasking is unlimited in planning; recalling in
+    planning makes the UAV ready at once (no flight time has passed). During
+    a wave a UAV can be launched or re-tasked once per turn, and re-tasking to
+    the current loiter centre is not allowed.
+
+**Enemies and map**
+
+19. **Tie-breaks.** When raiders or armor have several targets at the same
+    distance they pick the lowest id (ids come from one counter shared by
+    units and trucks, so this is the oldest). Spawn sectors exclude river
+    hexes.
+
+**Hidden information**
+
+20. **Rejections leak nothing**: striking a hidden enemy and a non-existent
+    one give the same reason (`enemyNotVisible`).
+21. **Visible events.** Steps of an enemy are shown only if it was detected
+    when it moved and is still detected; a hidden enemy's id is removed from
+    contact events (bumps, overruns, warehouse hits, outpost fire, UAV
+    losses) and a hidden village raider's kind is removed too.
+22. **Enemies still to arrive.** The view shows how many enemies of the
+    current wave have not spawned yet (as the prototype does), but not their
+    kinds or sectors. Whether this count should be hidden is open.

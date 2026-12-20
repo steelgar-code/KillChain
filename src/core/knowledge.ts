@@ -43,6 +43,8 @@ export function lastSeenMarkers(state: GameState, rules: Rules): LastSeenMarker[
  * - hexes holding a detected enemy are impassable;
  * - +`enemyAdjacentPenalty` (3) for a hex adjacent to any detected enemy;
  * - +`lastSeenPenalty` (1.5) for a hex holding a last-seen marker.
+ *
+ * Each penalty counts once per hex (DESIGN.md 5.10).
  */
 export function truckCostField(state: GameState, rules: Rules, grid: Grid): CostField {
   const field = new Float64Array(grid.size);

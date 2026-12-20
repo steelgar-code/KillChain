@@ -130,7 +130,7 @@ export interface PlayerView {
   readonly requests: readonly RankedRequest[];
   readonly enemies: readonly EnemyView[];
   readonly lastSeen: readonly LastSeenMarker[];
-  /** Enemies of this wave that have not appeared yet. */
+  /** Number of enemies of this wave that have not appeared yet (DESIGN.md 5.22). */
   readonly enemiesToArrive: number;
   readonly intel: WaveIntel;
   /** Danger memory per hex (the "Enemy memory" overlay). */

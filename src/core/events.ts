@@ -197,7 +197,7 @@ export type EventOfType<T extends GameEventType> = Extract<GameEvent, { type: T 
 
 /**
  * Filters the events of one `apply` call down to what the player may know
- * (DESIGN.md section 4, hidden-information boundary).
+ * (DESIGN.md section 4, hidden-information boundary; 5.21).
  *
  * `after` must be the state that the same `apply` call returned. An enemy is
  * *hidden* if it is still on the map in that state but not detected. Then:

@@ -64,7 +64,7 @@ export function incomePerTurn(state: GameState, rules: Rules): number {
 
 /**
  * True if a truck is "in transit" and can be hunted or overrun: anything but
- * idle, and not on the warehouse hex (DESIGN.md 2.7; clarification 13).
+ * idle, and not on the warehouse hex (DESIGN.md 2.7 and 5.11).
  */
 export function isInTransit(state: GameState, truck: Truck): boolean {
   return truck.status !== 'idle' && truck.hex !== state.map.warehouse;

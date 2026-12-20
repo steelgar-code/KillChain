@@ -137,7 +137,8 @@ function cargoRank(cargo: CargoKind): number {
  * request. It loads `min(capacity, crates needed)` crates, as many as the pool
  * can pay for, and pays at loading. If the best request cannot be paid for
  * (fewer than its minimum crates affordable), dispatch stops for this step so
- * the queue order is kept. Nothing is dispatched under Hold convoy.
+ * the queue order is kept (DESIGN.md 5.8); a UAV order needs both crates
+ * (5.9). Nothing is dispatched under Hold convoy.
  */
 export function dispatchTrucks(ctx: Ctx): void {
   const { s, rules } = ctx;
@@ -266,7 +267,7 @@ export function overrunTrucksAt(ctx: Ctx, hex: HexIndex, enemy: Enemy): void {
 /**
  * A truck that steps into a hex holding undetected enemies is ambushed
  * (DESIGN.md 2.5 step 10): destroyed with its cargo, and every enemy in that
- * hex becomes detected for this turn.
+ * hex becomes detected for this turn (DESIGN.md 5.12).
  */
 function ambush(ctx: Ctx, truck: Truck, enemies: Enemy[]): void {
   const first = enemies[0];
@@ -315,7 +316,7 @@ export function plannedRoute(
 /**
  * Moves one truck for this turn (DESIGN.md 2.4): up to `truckMovePoints` of
  * vehicle terrain cost, re-routing before every step. Delivers on entering the
- * target's hex and keeps driving home with the points left.
+ * target's hex and keeps driving home with the points left (DESIGN.md 5.13).
  */
 function moveTruck(ctx: Ctx, truck: Truck): void {
   const { s, rules, grid } = ctx;
@@ -423,7 +424,8 @@ export function joinOrderedTrucks(ctx: Ctx): void {
 
 /**
  * Recall (DESIGN.md 2.4): an outbound truck turns back now; its cargo is
- * refunded on arrival (at once if it is still at the warehouse).
+ * refunded on arrival (at once if it is still at the warehouse; DESIGN.md
+ * 5.15).
  */
 export function recallTruck(ctx: Ctx, truck: Truck): void {
   emit(ctx, { type: 'truckRecalled', truckId: truck.id, hex: truck.hex });
@@ -448,7 +450,7 @@ export function returnAllTrucks(ctx: Ctx): void {
 /**
  * Lull restock (DESIGN.md 2.6): fills every FPV spot to full stock, priority
  * spots first, then unit order, paying `crateCost` per crate as far as the
- * pool allows.
+ * pool allows. FPV spots only, reachable or not (DESIGN.md 5.16).
  */
 export function lullRestock(ctx: Ctx): void {
   const { s, rules } = ctx;
