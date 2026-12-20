@@ -6,8 +6,23 @@ recon UAV wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemies have no fixed path: they remember where they
 took losses and route around them.
 
-Status: milestone M1, the deterministic rules engine with tests. The browser
-client is a placeholder that prints the state of a new game.
+Status: milestone M2a, a complete playable browser client on top of the
+deterministic rules engine.
+
+| Phone | Desktop |
+| --- | --- |
+| <img src="docs/screenshots/phone.png" alt="Kill Chain on a phone, mid-wave" width="260"> | <img src="docs/screenshots/desktop.png" alt="Kill Chain on a desktop, mid-wave" width="560"> |
+
+## How to play
+
+Run `npm install && npm run dev` and open the printed URL (add `?seed=...`
+for a specific map). Each wave starts with planning: pick FPV spot, Recon
+wing or Outpost, tap a highlighted hex, then press Start wave. During a wave,
+tap a spotted enemy and press Strike, select the recon wing to launch its UAV
+over unseen ground, and press End turn. Trucks carry drones from the
+warehouse to your FPV spots on their own; buy more to supply several units at
+once. Hold the warehouse for all waves. The full rules are under "How to
+play" in the game. Progress autosaves in the browser.
 
 ## Getting started
 
@@ -18,11 +33,13 @@ npm install
 npm run dev        # Vite dev server (add ?seed=... to the URL)
 npm run check      # typecheck + lint + tests
 npm run build      # typecheck + production build into dist/
+npm run e2e        # Playwright smoke test (set PW_CHROMIUM_PATH to use a local Chromium)
 ```
 
 Other scripts: `npm test`, `npm run test:watch`, `npm run coverage`,
 `npm run lint`, `npm run format`, `npm run replays:update` (regenerate the
-golden replays after an intended rules change).
+golden replays after an intended rules change), `npm run screenshots`
+(refresh `docs/screenshots/`).
 
 ## Layout
 
@@ -39,7 +56,8 @@ docs         design, architecture, roadmap, original spec and prototype
 - [`docs/DESIGN.md`](docs/DESIGN.md): design decisions (wins over the spec),
   including clarifications made during implementation.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): module map, engine API,
-  turn pipeline, determinism, hidden information, saves and replays, tests.
+  turn pipeline, determinism, hidden information, saves and replays, tests,
+  and the browser client.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): milestones.
 - [`docs/spec/original-spec.md`](docs/spec/original-spec.md) and
   [`docs/prototype/index.html`](docs/prototype/index.html): the starting

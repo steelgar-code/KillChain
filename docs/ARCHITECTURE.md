@@ -9,7 +9,7 @@ The rules themselves are in [`DESIGN.md`](DESIGN.md) (which wins) and
 ```
 src/data     typed rules data: every tunable number, no logic
 src/core     pure deterministic engine: state, rules, AI, view, saves, replays
-src/client   browser client (M1: a placeholder that prints the view)
+src/client   browser client: controller, Canvas 2D map, DOM panels (section 12)
 tests        Vitest suites, scenario helpers, bots, golden replays
 scripts      Node scripts (replays:update)
 ```
@@ -302,3 +302,57 @@ Helpers:
 
 `npm run coverage` reports coverage of `src/core` and `src/data` (thresholds
 in `vite.config.ts`).
+
+## 12. Client
+
+The browser client (`src/client`) is plain TypeScript, Canvas 2D and DOM, with
+no framework. It uses only the engine's public API (`src/core/index.ts`).
+
+| Module | Role |
+| --- | --- |
+| `main.ts` | Entry: fonts, CSS variables, wires controller, panels, renderer, effects and input. |
+| `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection, memory toggle, log, notice) and commands (`dispatch`, `tapHex`, `beginBuild`, `beginAim`, `strike`, `newGame`, ...). Autosaves after every action. |
+| `save.ts`, `seed.ts` | Autosave envelope around `serialize`/`deserialize` (corrupt or old saves start a new game); crypto seeds and `?seed=`. |
+| `text.ts` | Every player-facing string: `EVENT_TEXT` (one formatter per event type), `REJECT_TEXT` (one message per reject reason), card and help texts. |
+| `effects.ts` | Pure timeline of map effects from visible events, plus the `EffectQueue`. |
+| `theme.ts` | Palette for CSS and canvas. |
+| `render/` | `layout.ts` hex <-> pixel maths; `terrain.ts` offscreen terrain layer; `overlays.ts`, `symbols.ts`, `fx.ts` dynamic layers; `renderer.ts` the `MapRenderer` (resize, DPR, RAF loop, layer order, tweens). |
+| `ui/` | DOM panels (`app.ts` shell; header, action, selection, logistics, log, overlay, help cards) built with the tiny `dom.ts` helper. |
+| `input.ts` | Canvas click/tap, mouse hover, Escape. |
+
+**Data flow.** A click becomes a controller command; the controller calls
+`apply`, replaces its state, computes `view(state)` and
+`visibleEvents(events, state)`, writes log lines, autosaves and notifies
+listeners. Panels re-render from `controller.view`; the renderer redraws from
+the view plus UI state; `scheduleEffects` turns the visible events into
+floating texts, tracers, pings and movement tweens. Buttons are enabled from
+`legalActions`/`checkAction`; a disabled button stays focusable and shows the
+engine's reject reason (via `text.ts`) when pressed. The client never
+re-implements a rule.
+
+**Hidden information.** ESLint forbids deep imports of `src/core`/`src/data`
+in the client, and forbids `GameState`, `apply`, `view`, `serialize` etc.
+everywhere except `controller.ts` and `save.ts`. UI and renderer see only
+`PlayerView` and visible events.
+
+**Effects queue.** Movement steps of one kind play together one hex per
+`stepMs`; contact events (overrun, warehouse hit, ambush, delivery) fire when
+their step ends; other events wait for the block. Repeated labels on a hex
+merge ("WAREHOUSE HIT ×3") and texts stack above earlier ones. Reduced motion
+drops tweens and drift. A later turn-replay milestone can slow or sequence
+this timeline without touching the renderer.
+
+**Adding a unit or enemy kind.** Unknown kinds already render with a fallback
+symbol and their letter, and get generic names from the rules data. For a
+proper look add a painter to `UNIT_PAINTERS` (`render/symbols.ts`) and a case
+to the `unitCard` switch (`ui/selection-card.ts`); enemies take `name`,
+`letter`, `description`, `antiAir`/`jammer` from data. A new engine event type
+or reject reason fails to compile until `EVENT_TEXT` / `REJECT_TEXT` (and the
+test sample table in `tests/client/text.test.ts`) cover it.
+
+**Tests.** `tests/client/*.test.ts` (Vitest; `ui.test.ts` runs in jsdom):
+layout maths, every event type and reject reason, controller modes, selection
+cycling, dispatch and autosave round trips, effects timing, panels. `npm run
+e2e` (Playwright, kept out of `npm test`) builds and previews the app, plays a
+game through the UI and fails on any console error; `npm run screenshots`
+refreshes `docs/screenshots/`.
