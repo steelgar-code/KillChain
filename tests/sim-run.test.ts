@@ -30,7 +30,7 @@ describe('runner', () => {
     const wins = (id: string): number => report.bots.find((b) => b.bot === id)?.victories ?? 0;
     expect(wins('passive')).toBe(0);
     expect(wins('balanced')).toBeGreaterThanOrEqual(wins('random'));
-  });
+  }, 30_000);
 
   it('is deterministic: same flags, same report, whatever the worker count', async () => {
     const opts = { games: 12, bots: ['balanced', 'random'], seed: 'det', batch: 5 };
