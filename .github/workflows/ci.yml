@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Simulator smoke run (200 games across all strategies)
+        # Fails on any error (a game that throws or hits a guard). The win-rate
+        # gates (--min-win-rate / --max-win-rate) stay off until the balance
+        # milestone sets them.
+        run: >
+          npm run sim --
+          --games 200 --bot all --seed ci
+          --workers 4
+          --out reports/sim.json --md reports/sim.md
+      - name: Add the report to the job summary
+        if: always()
+        run: |
+          if [ -f reports/sim.md ]; then cat reports/sim.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload the simulator report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-report
+          path: |
+            reports/sim.md
+            reports/sim.json
+          if-no-files-found: ignore

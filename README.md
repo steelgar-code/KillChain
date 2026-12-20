@@ -44,3 +44,20 @@ docs         design, architecture, roadmap, original spec and prototype
 - [`docs/spec/original-spec.md`](docs/spec/original-spec.md) and
   [`docs/prototype/index.html`](docs/prototype/index.html): the starting
   point.
+
+## Simulator
+
+A headless simulator plays many games with bots (`balanced`, `outpost-heavy`,
+`fpv-heavy`, `recon-heavy`, plus `random` and `passive` baselines) and reports
+win rates, the wave reached, turns per wave, kill sources, truck statistics and
+a kill heat map:
+
+```sh
+npm run sim -- --games 1000 --bot all --seed 1 --workers 4 \
+  --out reports/sim.json --md reports/sim.md
+```
+
+It runs in plain Node with no build step and exits non-zero if any game fails.
+See [`docs/SIMULATOR.md`](docs/SIMULATOR.md) for flags, strategies, metrics and
+how CI uses it; a sample report is in
+[`docs/reports/baseline-m2.md`](docs/reports/baseline-m2.md).

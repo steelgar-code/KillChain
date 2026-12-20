@@ -297,8 +297,34 @@ Helpers:
   random source (`ALWAYS`, `NEVER`, `scripted([...])`, `justUnder(p)`,
   `justOver(p)`) so every roll can be pinned.
 - `tests/helpers/bots.ts`: `randomPolicy`, `greedyPolicy`,
-  `noisyGreedyPolicy` and `playGame`. Bots use only `legalActions` and `view`,
-  so they are also a starting point for the M2b simulator.
+  `noisyGreedyPolicy` and `playGame`. `randomPolicy` is shared with the
+  simulator (`src/sim/bots/random.ts`, re-exported here).
 
 `npm run coverage` reports coverage of `src/core` and `src/data` (thresholds
 in `vite.config.ts`).
+
+## 12. Simulator
+
+`src/sim` is a headless harness on top of the public engine API
+(details in [`SIMULATOR.md`](SIMULATOR.md)). It runs in Node 22 by type
+stripping, like the engine.
+
+- **Bots** (`sim/bots`) implement `Bot.decide({ view, legal, events })`. They
+  never receive the `GameState`: fair play is structural, backed by an ESLint
+  import restriction and by tests that perturb hidden state.
+- **`play.ts`** plays one game (`newGame`, then `legalActions` -> bot ->
+  `apply`), feeds the engine's full events to a `GameRecorder`, enforces
+  guards, and turns any exception into a recorded error.
+- **`run.ts`** splits games into batches (`<seed>-<index>` per game, the same
+  seeds for every strategy) and runs them on `worker_threads`; the report is
+  independent of the worker count.
+- **`report.ts`** aggregates records into per-strategy metrics (pure, tested on
+  hand-made records) and renders JSON and Markdown; **`cli.ts`** is the
+  command line with optional win-rate gates for CI.
+
+
+Simulator tests: `tests/sim-bots.test.ts` (legality, determinism, fair play,
+guards), `tests/sim-report.test.ts` (report maths on hand-made records),
+`tests/sim-run.test.ts` (runner determinism, a 20-games-per-strategy run, CLI
+exit codes). `tests/ai.test.ts` also covers the hunter-oscillation fix the
+simulator found.
