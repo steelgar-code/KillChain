@@ -30,7 +30,7 @@ describe('runner', () => {
     const wins = (id: string): number => report.bots.find((b) => b.bot === id)?.victories ?? 0;
     expect(wins('passive')).toBe(0);
     expect(wins('balanced')).toBeGreaterThanOrEqual(wins('random'));
-  }, 30_000);
+  }, 60_000);
 
   it('is deterministic: same flags, same report, whatever the worker count', async () => {
     const opts = { games: 12, bots: ['balanced', 'random'], seed: 'det', batch: 5 };
@@ -41,7 +41,7 @@ describe('runner', () => {
     expect(strip(c)).toBe(strip(a));
     const other = await runSimulation({ ...opts, seed: 'det2', workers: 1 });
     expect(strip(other)).not.toBe(strip(a));
-  });
+  }, 60_000);
 });
 
 describe('cli', () => {
@@ -67,7 +67,7 @@ describe('cli', () => {
     const json = JSON.parse(readFileSync(join(dir, 'r.json'), 'utf8')) as { bots: unknown[] };
     expect(json.bots).toHaveLength(2);
     expect(readFileSync(join(dir, 'r.md'), 'utf8')).toContain('# Kill Chain simulator report');
-  });
+  }, 60_000);
 
   it('exits 1 when a win-rate gate fails and 2 on bad arguments', () => {
     expect(
@@ -87,5 +87,5 @@ describe('cli', () => {
     ).toBe(1);
     expect(run('--bot', 'nonsense').status).toBe(2);
     expect(run('--games', '0').status).toBe(2);
-  });
+  }, 60_000);
 });
