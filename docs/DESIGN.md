@@ -164,6 +164,11 @@ trucks do not move.
   document or the original spec it implements.
 - Every rule has unit tests; golden replays guard against accidental balance
   changes.
+- Terminology: docs, comments, task descriptions and UI text describe the
+  game in board-game terms: "the player", "game units", "enemy units",
+  "hit chance", "dice roll". Mechanics are abstract game rules and are not
+  related to real-world equipment, tactics or events. Existing code
+  identifiers keep their names.
 
 ## 5. Clarifications made during implementation
 
@@ -479,6 +484,16 @@ These supersede the sections above where they conflict.
 5. **One-screen game UI.** The client is redesigned as a game screen with no
    page scrolling, phone portrait first. Draft options are reviewed by the
    owner before implementation.
+6. **Free removal in planning (undo).** Removing a game unit during
+   planning refunds its full price (supersedes 5.7 and the original spec's
+   half refund), so placing and then removing a unit is an exact undo. An
+   FPV spot also refunds 2 supply for each drone in stock above its starting
+   stock; a recon wing whose UAV is lost refunds its price minus the new-UAV
+   cost. The supply cap still applies. This also makes moving units between
+   waves free. During a wave units cannot be removed (unchanged).
+7. **Maps larger than the screen.** The UI must not assume the 11x15 map:
+   maps of any size pan and pinch-zoom, with a Fit control and a minimap.
+   Map size becomes a menu option later.
 
 ## 7. Future ideas (backlog, not scheduled)
 
