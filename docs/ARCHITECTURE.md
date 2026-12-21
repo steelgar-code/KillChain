@@ -392,27 +392,34 @@ simulator found.
 ## 13. Client
 
 The browser client (`src/client`) is plain TypeScript, Canvas 2D and DOM, with
-no framework. It uses only the engine's public API (`src/core/index.ts`).
+no framework. It uses only the engine's public API (`src/core/index.ts`). The
+screen layout, panels, tokens and colors are specified in `docs/UI.md`: one
+game screen with no page scrolling, a pannable and zoomable map behind a top
+bar, an event feed, one bottom sheet at a time (a right-side panel from
+900 px wide) and a dock.
 
 | Module | Role |
 | --- | --- |
-| `main.ts` | Entry: fonts, CSS variables, wires controller, panels, renderer, effects and input. |
-| `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection incl. revealed mines, Enemy memory and Sapper risk toggles, log, notice), a selected FPV spot's `strikeTargets` and commands (`dispatch`, `tapHex` (with an FPV spot selected, a tap on one of its targets strikes it: unit-first, DESIGN.md 6.2), `beginBuild`, `beginMove` (deployment move orders in planning, DESIGN.md 6.6), `beginAim` (UAV orders), `strike` and `strikeMine` from a given spot, `newGame`, ...). Autosaves after every action. |
-| `targets.ts` | Unit-first striking: what a selected FPV spot can strike now, with its odds, read from the view (`strikeTargets`, `strikeTargetAt`); shared by the controller, the selection card and the renderer. |
+| `main.ts` | Entry: fonts, CSS variables; wires the controller, the shell, the renderer (with the chrome's insets), the DOM map layer, effects, pointer input, keyboard shortcuts and the minimap; keeps the selected hex in view; the read-only `window.__KILLCHAIN__` debug handle for the e2e tests. |
+| `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection, the chosen strike target, the open panel, overlay toggles, log and event feed, notice, per-kind unit numbers) and commands (`dispatch`, `tapHex`, `beginBuild`, `beginMove` (deployment orders, DESIGN.md 6.6), `beginAim` (UAV orders, DESIGN.md 6.3), `chooseStrike`/`confirmStrike` (choose a target, then STRIKE: DESIGN.md 6.2), `undo`, `escape`, `togglePanel`, `newGame`, ...). Undo keeps snapshots of actions with no dice roll (orders, priorities, convoy) and clears on anything else. Opens the wave intel brief at the start of every planning phase (`newKinds`: kinds met for the first time, DESIGN.md 6.8). Autosaves after every action. |
+| `targets.ts` | Unit-first striking: what a selected FPV spot can strike now, with its hit chances, read from the view (`strikeTargets`, `strikeTargetAt`); shared by the controller, the sheet, the chip layer and the renderer. |
+| `labels.ts` | Per-kind numbers (`FPV 4`, `Wing 1`, `Truck 2`), kept for a unit's whole life and saved with the game. |
 | `save.ts`, `seed.ts` | Autosave envelope around `serialize`/`deserialize` (corrupt or old saves start a new game); crypto seeds and `?seed=`. |
-| `text.ts` | Every player-facing string: `EVENT_TEXT` (one formatter per event type), `REJECT_TEXT` (one message per reject reason), card and help texts. |
+| `text.ts` | Every player-facing string: `EVENT_TEXT` (one formatter per event type), `REJECT_TEXT` (one message per reject reason), rule texts, timing tags, enemy roles for the intel brief. |
 | `effects.ts` | Pure timeline of map effects from visible events, plus the `EffectQueue`. |
-| `theme.ts` | Palette for CSS and canvas. |
-| `render/` | `layout.ts` hex <-> pixel maths; `draw.ts` shared primitives (paths, outlines, off-screen canvases); `terrain.ts` offscreen terrain layer; `overlays.ts` (incl. the selected FPV spot's targets with hit chances and planned UAV areas), `symbols.ts`, `fx.ts` dynamic layers; `renderer.ts` the `MapRenderer` (resize, DPR, RAF loop, layer order, tweens). |
-| `ui/` | DOM panels (`app.ts` shell; header, action, selection, logistics, log, overlay, help cards) built with the tiny `dom.ts` helper. |
-| `input.ts` | Canvas click/tap, mouse hover, Escape. |
+| `theme.ts` | Palette (docs/UI.md section 5) for CSS and canvas. |
+| `input.ts` | Pointer input on the map: drag to pan (6 px threshold), pinch and wheel zoom around a point, taps (a tap on empty ground clears the selection), mouse hover. |
+| `render/camera.ts` | Pure camera maths for maps of any size: fit, zoom limits, zoom around a point, clamping inside the free part of the screen (the chrome's insets), revealing a hex with the least pan, the opening view (whole map if readable, else centred on the warehouse), the range of hexes on screen, where the approach glow goes. |
+| `render/terrain-cache.ts` | Terrain painted lazily in 512 px tiles at a few zoom levels (LRU cache, a paint budget per frame), backed by a small overview that is also the minimap image. |
+| `render/` (others) | `layout.ts` hex <-> pixel maths; `draw.ts` shared primitives; `terrain.ts` terrain painting; `symbols.ts` tokens (tiles with glyphs and pips, enemy diamonds, trucks, mines) scaled with the zoom; `overlays.ts` reach, threat rings, UAV areas, routes, fog, the action line, the approach glow; `fx.ts` result chips and movement; `renderer.ts` the `MapRenderer` (camera with tweens, layer order, culling to the hexes on screen, hit testing, minimap) which reports a `MapScene` after every frame. |
+| `ui/` | DOM chrome built with the tiny `dom.ts` helper: `app.ts` the shell (top bar, event feed, sheet, dock, map popover, keyboard), `sheet-units.ts` sheets for what is selected on the map, `sheet-panels.ts` the trucks overview, field log, wave intel brief, menu and build bar, `sheet-kit.ts` and `widgets.ts` building blocks (three button tiers, option rows with timing tags), `icons.ts` line icons, `map-layer.ts` the DOM layer over the canvas (hit-chance chips with 40 px touch targets, timing badges, off-screen arrows), `overlay.ts` the game-over screen. |
 
 **Data flow.** A click becomes a controller command; the controller calls
 `apply`, replaces its state, computes `view(state)` and
 `visibleEvents(events, state)`, writes log lines, autosaves and notifies
-listeners. Panels re-render from `controller.view`; the renderer redraws from
-the view plus UI state; `scheduleEffects` turns the visible events into
-floating texts, tracers, pings and movement tweens. Buttons are enabled from
+listeners. The shell re-renders from `controller.view`; the renderer redraws
+from the view plus UI state; `scheduleEffects` turns the visible events into
+result chips, tracers, pings and movement tweens. Buttons are enabled from
 `legalActions`/`checkAction`; a disabled button stays focusable and shows the
 engine's reject reason (via `text.ts`) when pressed. The client never
 re-implements a rule.
@@ -420,7 +427,10 @@ re-implements a rule.
 **Hidden information.** ESLint forbids deep imports of `src/core`/`src/data`
 in the client, and forbids `GameState`, `apply`, `view`, `serialize` etc.
 everywhere except `controller.ts` and `save.ts`. UI and renderer see only
-`PlayerView` and visible events.
+`PlayerView` and visible events. One exception reads the rules: the intel
+brief's NEW marks come from `firstMetKinds` (`core/waves.ts`), which the
+controller runs over the wave table for earlier waves only, so it reveals
+nothing about waves to come.
 
 **Effects queue.** Movement steps of one kind play together one hex per
 `stepMs`; contact events (overrun, warehouse hit, ambush, delivery) fire when
@@ -429,18 +439,33 @@ merge ("WAREHOUSE HIT ×3") and texts stack above earlier ones. Reduced motion
 drops tweens and drift. A later turn-replay milestone can slow or sequence
 this timeline without touching the renderer.
 
-**Adding a unit or enemy kind.** Unknown kinds already render with a fallback
-symbol and their letter, and get generic names from the rules data. For a
-proper look add a painter to `UNIT_PAINTERS` (`render/symbols.ts`) and a case
-to the `unitCard` switch (`ui/selection-card.ts`); enemies take `name`,
-`letter`, `description`, `antiAir`/`jammer` from data. A new engine event type
-or reject reason fails to compile until `EVENT_TEXT` / `REJECT_TEXT` (and the
-test sample table in `tests/client/text.test.ts`) cover it.
+**Adding a unit or enemy kind.** Unknown kinds already render as a tile
+with their first letter, and get generic names from the rules data. For a
+proper look add a case to `glyph` (`render/symbols.ts`), an entry to
+`GLYPHS` (`ui/icons.ts`) and a case to the `unitSheet` switch
+(`ui/sheet-units.ts`); enemies take `name`, `letter`, `description`,
+`antiAir`/`jammer` from data. A new enemy kind fails to compile until
+`ENEMY_ROLE` (`text.ts`, its line in the intel brief) covers it; a new
+engine event type or reject reason fails to compile until `EVENT_TEXT` /
+`REJECT_TEXT` (and the test sample table in `tests/client/text.test.ts`)
+cover it.
 
-**Tests.** `tests/client/*.test.ts` (Vitest; `ui.test.ts` runs in jsdom):
-layout maths, every event type and reject reason, controller modes, selection
-cycling, unit-first strikes, UAV orders, dispatch and autosave round trips,
-effects timing, panels. `npm run e2e` (Playwright, kept out of `npm test`)
-builds and previews the app, plays a game through the UI, checks unit-first
-strikes and UAV orders, and fails on any console error; `npm run
+**Camera and big maps.** The renderer draws in screen coordinates through a
+`HexLayout` made from the camera, so drawing helpers do not know about
+panning or zooming. Only the hexes on screen are drawn; the terrain comes
+from the tile cache. Token size follows the zoom (`tokenScale`); below a
+hex radius of 15 px badges and pips are left out. The DOM map layer (chips,
+badges, arrows) is placed from the `MapScene` the renderer reports after
+each frame, so it never reads game state itself.
+
+**Tests.** `tests/client/*.test.ts` (Vitest; `ui.test.ts` and `input.test.ts`
+run in jsdom): layout and camera maths (including synthetic maps far larger
+than the generated one), pointer gestures, every event type and reject
+reason, controller modes, unit-first strikes, undo, UAV and deployment
+orders, the intel brief, dispatch and autosave round trips, effects timing,
+the sheets. `npm run e2e` (Playwright, kept out of `npm test`) builds and
+previews the app and, on a phone (390 x 844) and a desktop (1440 x 900)
+viewport, plays a game through the UI, checks the one-screen layout and
+touch targets, panning and zooming, Escape and undo, deployment and UAV
+orders and unit-first strikes, and fails on any console error; `npm run
 screenshots` refreshes `docs/screenshots/`.

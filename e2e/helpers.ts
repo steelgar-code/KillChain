@@ -1,10 +1,15 @@
 /**
  * Shared helpers for the end-to-end tests. They drive the real UI (buttons
  * and canvas taps) and read the player's view through the read-only
- * `window.__KILLCHAIN__` handle to find hexes to tap.
+ * `window.__KILLCHAIN__` handle to find hexes to tap. The map can be larger
+ * than the screen, so a tap first pans the hex into view.
  */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { PlayerView } from '../src/core/index.ts';
+
+/** Phone portrait and desktop viewports (docs/UI.md section 1). */
+export const PHONE = { width: 390, height: 844 } as const;
+export const DESKTOP = { width: 1440, height: 900 } as const;
 
 /** Collects console errors and page errors of a page. */
 export function trackErrors(page: Page): string[] {
@@ -26,7 +31,21 @@ export async function freshGame(page: Page, seed: string): Promise<void> {
   });
   await page.goto(`/?seed=${encodeURIComponent(seed)}`);
   await page.waitForFunction(() => window.__KILLCHAIN__ !== undefined);
-  await expect(page.getByTestId('seed')).toHaveText(seed);
+  expect(await page.evaluate(() => window.__KILLCHAIN__?.seed())).toBe(seed);
+}
+
+/** Opens a saved game (an autosave text) at a seed's URL. */
+export async function loadSave(page: Page, seed: string, key: string, text: string): Promise<void> {
+  await page.goto(`/?seed=${encodeURIComponent(seed)}`);
+  await page.evaluate(
+    ([k, t]) => {
+      localStorage.clear();
+      localStorage.setItem(k, t);
+    },
+    [key, text] as const,
+  );
+  await page.goto(`/?seed=${encodeURIComponent(seed)}`);
+  await page.waitForFunction(() => window.__KILLCHAIN__ !== undefined);
 }
 
 /** The player's view. */
@@ -38,9 +57,29 @@ export function view(page: Page): Promise<PlayerView> {
   });
 }
 
+/** What is selected (as the controller holds it). */
+export function selection(page: Page): Promise<{ kind: string; id?: number; hex?: number } | null> {
+  return page.evaluate(() => window.__KILLCHAIN__?.selection() ?? null);
+}
+
 /** Hexes a tap acts on in the current mode. */
 export function targets(page: Page): Promise<number[]> {
   return page.evaluate(() => window.__KILLCHAIN__?.targets() ?? []);
+}
+
+/** The bottom sheet. */
+export function sheet(page: Page): Locator {
+  return page.getByRole('region', { name: 'Details' });
+}
+
+/** A button by its stable `data-key`. */
+export function keyed(page: Page, key: string): Locator {
+  return page.locator(`[data-key="${key}"]`);
+}
+
+/** The dock's main button (START WAVE / END TURN / NEW GAME). */
+export function mainButton(page: Page): Locator {
+  return keyed(page, 'main');
 }
 
 /** Viewport position of a hex centre. */
@@ -49,13 +88,16 @@ function hexPoint(page: Page, hex: number): Promise<{ x: number; y: number } | n
 }
 
 /**
- * Taps the centre of a hex on the canvas, after any scrolling has settled
- * (entering a map mode scrolls the map into view).
+ * Pans a hex clear of the chrome, waits for the map to settle and taps its
+ * centre on the canvas.
  */
 export async function tapHex(page: Page, hex: number): Promise<void> {
+  await page.evaluate((h) => {
+    window.__KILLCHAIN__?.reveal(h);
+  }, hex);
   let p = await hexPoint(page, hex);
   for (let i = 0; i < 40; i++) {
-    await page.waitForTimeout(50);
+    await page.waitForTimeout(40);
     const q = await hexPoint(page, hex);
     if (p && q && Math.abs(p.x - q.x) < 0.5 && Math.abs(p.y - q.y) < 0.5) break;
     p = q;
@@ -79,9 +121,38 @@ export function nearest(hexes: readonly number[], width: number, col: number, ro
   return best;
 }
 
-/** Places a unit through the UI near (col, row): build button, then a canvas tap. */
-export async function place(page: Page, button: RegExp, col: number, row: number): Promise<number> {
-  await page.getByRole('button', { name: button }).first().click();
+/** Closes the sheet and clears the selection (Escape, as often as needed). */
+export async function clearSelection(page: Page): Promise<void> {
+  for (let i = 0; i < 6 && !(await isClear(page)); i++) {
+    await page.keyboard.press('Escape');
+  }
+}
+
+/** Nothing selected, no mode and no panel open (the sheet shows the build bar). */
+function isClear(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const h = window.__KILLCHAIN__;
+    return !h || (h.selection() === null && h.mode().kind === 'none' && h.panel() === 'none');
+  });
+}
+
+/** The panel open in the sheet ('none' if closed). */
+export function panel(page: Page): Promise<string> {
+  return page.evaluate(() => window.__KILLCHAIN__?.panel() ?? 'none');
+}
+
+/**
+ * Orders a game unit through the UI near (col, row): the build bar button
+ * (shown in planning with nothing selected), then a canvas tap.
+ */
+export async function place(
+  page: Page,
+  kind: 'fpv' | 'recon' | 'outpost',
+  col: number,
+  row: number,
+): Promise<number> {
+  await clearSelection(page);
+  await keyed(page, `build-${kind}`).click();
   const v = await view(page);
   const hex = nearest(await targets(page), v.width, col, row);
   await tapHex(page, hex);
@@ -89,11 +160,44 @@ export async function place(page: Page, button: RegExp, col: number, row: number
 }
 
 /**
- * The hex a unit is drawn on: a unit still in reserve at the warehouse is
- * shown on its planned hex (DESIGN.md 6.6).
+ * The hex a game unit is drawn on: a unit still in reserve at the warehouse
+ * is shown on its planned hex (DESIGN.md 6.6).
  */
 export function unitHex(u: PlayerView['units'][number]): number {
   return u.deploy === 'reserve' && u.destination !== null ? u.destination : u.hex;
+}
+
+/** Taps a hex until `pick` is selected (stacks cycle on repeated taps). */
+export async function selectOn(
+  page: Page,
+  hex: number,
+  pick: { kind: string; id?: number },
+): Promise<void> {
+  const same = (s: { kind: string; id?: number } | null): boolean =>
+    s?.kind === pick.kind && (pick.id === undefined || s.id === pick.id);
+  for (let i = 0; i < 4 && !same(await selection(page)); i++) {
+    await tapHex(page, hex);
+  }
+  expect(same(await selection(page))).toBe(true);
+}
+
+/** Selects a game unit by tapping its hex. */
+export async function selectUnit(page: Page, id: number): Promise<void> {
+  const u = (await view(page)).units.find((x) => x.id === id);
+  if (!u) throw new Error(`no unit ${id}`);
+  await selectOn(page, unitHex(u), { kind: 'unit', id });
+}
+
+/** Starts the wave (the dock's START WAVE). */
+export async function startWave(page: Page): Promise<void> {
+  await expect(mainButton(page)).toContainText('START WAVE');
+  await mainButton(page).click();
+}
+
+/** Ends the turn (the dock's END TURN). */
+export async function endTurn(page: Page): Promise<void> {
+  await expect(mainButton(page)).toContainText('END TURN');
+  await mainButton(page).click();
 }
 
 /**
@@ -107,47 +211,47 @@ export async function untilReady(page: Page, max = 6): Promise<void> {
     if (v.phase !== 'wave' || v.units.every((u) => u.deploy === 'ready')) return;
     await strikeAll(page);
     if ((await view(page)).phase !== 'wave') return;
-    await page.getByRole('button', { name: 'End turn', exact: true }).click();
+    await endTurn(page);
   }
 }
 
-/** Launches the first recon wing's UAV towards (col, row) through the UI. */
+/** Orders the first recon wing's UAV launch towards (col, row) through the UI. */
 export async function launchUav(page: Page, col: number, row: number): Promise<void> {
   const v = await view(page);
   const wing = v.units.find((u) => u.kind === 'recon');
   if (!wing) throw new Error('no recon wing');
-  // A tap on a selected unit cycles past it: tap until its card is up.
-  const launch = page.getByRole('button', { name: /Launch UAV/ });
-  for (let i = 0; i < 3 && !(await launch.isVisible()); i++) {
-    await tapHex(page, unitHex(wing));
-  }
-  await launch.click();
+  await selectUnit(page, wing.id);
+  await keyed(page, 'launch').click();
   const hex = nearest(await targets(page), v.width, col, row);
   await tapHex(page, hex);
 }
 
 /**
- * Strikes every enemy an FPV spot can hit, through the UI, unit first: tap
- * the spot to select it, then tap the enemy. Returns strikes made.
+ * Strikes every enemy unit an FPV spot can hit, through the UI, unit first:
+ * select the spot, tap the target to choose it, confirm with STRIKE.
+ * Returns strikes made.
  */
 export async function strikeAll(page: Page): Promise<number> {
   let made = 0;
-  const strikeButton = page.getByRole('button', { name: /^Strike/ }).first();
   for (let guard = 0; guard < 10; guard++) {
     const v = await view(page);
     if (v.phase !== 'wave') break;
     const target = v.enemies.find((e) => e.strikers.length > 0);
-    const spot = v.units.find((u) => u.id === target?.strikers[0]);
-    if (!target || !spot) break;
-    // A tap on the selected spot cycles past it, so tap again if its card is not up.
-    await tapHex(page, spot.hex);
-    if (!(await strikeButton.isVisible())) await tapHex(page, spot.hex);
-    if (!(await strikeButton.isVisible())) break;
-    const before = JSON.stringify(spot);
+    const spotId = target?.strikers[0];
+    if (!target || spotId === undefined) break;
+    await selectUnit(page, spotId);
     await tapHex(page, target.hex);
-    const after = (await view(page)).units.find((u) => u.id === spot.id);
-    if (JSON.stringify(after) === before) break;
+    const chosen = await page.evaluate(() => window.__KILLCHAIN__?.target() ?? null);
+    if (chosen?.kind !== 'enemy' || chosen.id !== target.id) {
+      // Another chip or token was under the tap: choose by its number key.
+      const order = v.enemies.filter((e) => e.strikers.includes(spotId));
+      await page.keyboard.press(String(order.findIndex((e) => e.id === target.id) + 1));
+    }
+    const before = v.stats.strikes;
+    await keyed(page, 'strike').click();
+    if ((await view(page)).stats.strikes === before) break;
     made++;
   }
+  await clearSelection(page);
   return made;
 }

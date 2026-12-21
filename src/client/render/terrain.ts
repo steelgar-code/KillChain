@@ -1,8 +1,9 @@
 /**
- * The static terrain layer: every hex painted procedurally (no bitmaps) and
- * cached on an offscreen canvas. It depends only on the map (terrain ids and
- * seed) and the layout, so the renderer redraws it only on resize or when a
- * new map appears.
+ * The static terrain layer: hexes painted procedurally (no bitmaps). It
+ * depends only on the map (terrain ids and seed) and the hex size, so the
+ * renderer caches it: in square tiles at a few zoom levels, plus one small
+ * overview of the whole map (`terrain-cache.ts`). A tile paints only the
+ * hexes that reach into it.
  *
  * Look: the prototype's terrain colours with per-hex tonal variation, grass
  * strokes and crop furrows on fields, layered tree crowns in forests, broken
@@ -32,6 +33,16 @@ export interface TerrainInput {
   readonly seed: string;
 }
 
+/** What part of the map to paint, and how. */
+export interface TerrainOptions {
+  /** Hexes to paint (default: all). */
+  readonly hexes?: readonly number[];
+  /** Darken the corners of the drawing area (default: true). */
+  readonly vignette?: boolean;
+  /** Seed of the paper grain (default: from the game seed). */
+  readonly grainSeed?: number;
+}
+
 const isWater = (t: string | undefined): boolean => t === 'river' || t === 'ford';
 
 /** Base colour of a terrain id. */
@@ -39,13 +50,23 @@ export function terrainColor(id: string): string {
   return MAP.terrain[id] ?? MAP.terrainFallback;
 }
 
-/** Paints the whole terrain layer into `ctx` (CSS-pixel coordinates). */
-export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput): void {
+/**
+ * Paints the terrain layer into `ctx` in the layout's coordinates: every hex,
+ * or only `options.hexes` (decoration is seeded per hex, so tiles painted
+ * separately join seamlessly).
+ */
+export function drawTerrain(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  input: TerrainInput,
+  options: TerrainOptions = {},
+): void {
   const { terrain } = input;
   const base = hashString(input.seed);
   const size = layout.size;
   const all = new Set<number>();
   for (let h = 0; h < terrain.length; h++) all.add(h);
+  const list = options.hexes ?? [...all];
 
   ctx.clearRect(0, 0, layout.width, layout.height);
 
@@ -54,14 +75,14 @@ export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput):
   ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
   ctx.shadowBlur = size * 0.8;
   ctx.fillStyle = MAP.backdrop;
-  for (const h of all) {
+  for (const h of list) {
     hexPath(ctx, hexCenter(layout, h), size + 0.5);
     ctx.fill();
   }
   ctx.restore();
 
   // 1. Base fills with tonal variation.
-  for (let h = 0; h < terrain.length; h++) {
+  for (const h of list) {
     const t = terrain[h] ?? 'field';
     const c = hexCenter(layout, h);
     const jitter = ((hash32(base, h, 1) % 1000) / 1000 - 0.5) * 0.09;
@@ -71,7 +92,7 @@ export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput):
   }
 
   // 2. Ground texture, clipped to each hex.
-  for (let h = 0; h < terrain.length; h++) {
+  for (const h of list) {
     const t = terrain[h] ?? 'field';
     const c = hexCenter(layout, h);
     const rnd = seededRandom(hash32(base, h, 2));
@@ -105,7 +126,7 @@ export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput):
   }
 
   // 3. River banks and flow.
-  for (let h = 0; h < terrain.length; h++) {
+  for (const h of list) {
     const t = terrain[h];
     if (!isWater(t)) continue;
     const c = hexCenter(layout, h);
@@ -119,7 +140,7 @@ export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput):
   }
 
   // 4. Ruins and villages (inside their hex).
-  for (let h = 0; h < terrain.length; h++) {
+  for (const h of list) {
     const t = terrain[h];
     const c = hexCenter(layout, h);
     if (t === 'ruins') rubble(ctx, c, size, seededRandom(hash32(base, h, 4)));
@@ -128,7 +149,7 @@ export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput):
 
   // 5. Trees, top to bottom so lower crowns overlap upper ones.
   const trees: { x: number; y: number; r: number; tone: number }[] = [];
-  for (let h = 0; h < terrain.length; h++) {
+  for (const h of list) {
     if (terrain[h] !== 'forest') continue;
     const c = hexCenter(layout, h);
     const rnd = seededRandom(hash32(base, h, 5));
@@ -151,7 +172,7 @@ export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput):
   ctx.lineWidth = Math.max(0.6, size * 0.035);
   ctx.strokeStyle = MAP.hexEdge;
   ctx.beginPath();
-  for (let h = 0; h < terrain.length; h++) {
+  for (const h of list) {
     const c = hexCenter(layout, h);
     for (let k = 0; k < 6; k++) {
       const p = hexCorner(c, size, k);
@@ -163,12 +184,12 @@ export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput):
   ctx.stroke();
   ctx.lineWidth = Math.max(1, size * 0.08);
   ctx.strokeStyle = 'rgba(12, 15, 8, 0.85)';
-  hexSetOutline(ctx, layout, all);
+  hexSetOutline(ctx, layout, all, 0, list);
 
   // 7. Paper grain and vignette over the field.
   ctx.save();
   ctx.beginPath();
-  for (const h of all) {
+  for (const h of list) {
     const c = hexCenter(layout, h);
     for (let k = 0; k < 6; k++) {
       const p = hexCorner(c, size + 0.6, k);
@@ -178,11 +199,15 @@ export function drawTerrain(ctx: Ctx2D, layout: HexLayout, input: TerrainInput):
     ctx.closePath();
   }
   ctx.clip();
-  const grain = seededRandom(base ^ 0x5bd1e995);
+  const grain = seededRandom(options.grainSeed ?? base ^ 0x5bd1e995);
   const dots = Math.round((layout.width * layout.height) / 90);
   for (let i = 0; i < dots; i++) {
     ctx.fillStyle = grain() < 0.5 ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 240, 0.04)';
     ctx.fillRect(grain() * layout.width, grain() * layout.height, 1.2, 1.2);
+  }
+  if (options.vignette === false) {
+    ctx.restore();
+    return;
   }
   const g = ctx.createRadialGradient(
     layout.width / 2,

@@ -5,13 +5,33 @@
  * @module
  */
 import { ENEMY_KINDS, SECTOR_IDS } from '../data/index.ts';
-import type { EnemyKind, SectorId } from '../data/index.ts';
+import type { EnemyKind, SectorId, WaveDef } from '../data/index.ts';
 import { overrunSupportAt } from './ai.ts';
 import { emit, type Ctx } from './context.ts';
 import { groundEnemiesAt, isAirborne } from './queries.ts';
 import { shuffle } from './rng.ts';
 import { revealAround } from './scout.ts';
 import type { Enemy, QueuedEnemy } from './state.ts';
+
+/**
+ * The enemy kinds of `kinds` that no wave before `wave` (1-based) had: the
+ * ones the player meets for the first time in the campaign (DESIGN.md 6.8,
+ * the NEW marks of the intel brief). Reads only the waves before `wave`, so
+ * nothing about later waves is revealed. Keeps the order of `kinds`.
+ */
+export function firstMetKinds(
+  waves: readonly Pick<WaveDef, 'composition'>[],
+  wave: number,
+  kinds: readonly EnemyKind[],
+): EnemyKind[] {
+  const met = new Set<EnemyKind>();
+  for (const def of waves.slice(0, Math.max(0, wave - 1))) {
+    for (const [kind, n] of Object.entries(def.composition) as [EnemyKind, number][]) {
+      if (n > 0) met.add(kind);
+    }
+  }
+  return kinds.filter((k) => !met.has(k));
+}
 
 /**
  * Prepares the queue and intel of wave `ctx.s.wave`:

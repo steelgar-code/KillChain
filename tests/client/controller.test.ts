@@ -8,6 +8,7 @@ import { newGame, view, type GameEvent } from '../../src/core/index.ts';
 import { GameController, sameSelection, unitMapHex } from '../../src/client/controller.ts';
 import { MemoryStore, SAVE_KEY, SaveSlot } from '../../src/client/save.ts';
 import { noStrikeText } from '../../src/client/text.ts';
+import { WAVES } from '../../src/data/index.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
 function fail(): never {
@@ -190,7 +191,7 @@ describe('deployment orders (DESIGN.md 6.6)', () => {
     expect(c.mode.kind).toBe('none');
     expect(c.view.units[0]?.destination).toBe(at(c, 3, 8));
     expect(c.view.units[0]?.route?.at(-1)).toBe(at(c, 3, 8));
-    expect(c.log.at(-1)?.text).toBe('Hidden outpost #1 will move when the wave starts (planned).');
+    expect(c.log.at(-1)?.text).toBe('Outpost 1 will move when the wave starts (planned).');
   });
 
   it('move mode toggles off and explains why a unit cannot move', () => {
@@ -314,7 +315,7 @@ describe('mines (DESIGN.md 5.28)', () => {
     c.onEvents((evs) => events.push([...evs]));
     expect(c.strikeMine(1, hex)).toBe(true);
     expect(events[0]?.[0]).toMatchObject({ type: 'mineStrike', unitId: 1, hex });
-    expect(c.log.at(-1)?.text).toMatch(/^FPV strike (cleared the mine|on the mine was a dud)/);
+    expect(c.log.at(-1)?.text).toMatch(/^FPV 1 (cleared the mine|missed the mine)/);
     if (c.view.mines.some((m) => m.hex === hex)) {
       expect(c.strikeMine(1, hex)).toBe(false);
       expect(c.notice?.text).toBe('This FPV spot already launched this turn.');
@@ -322,12 +323,15 @@ describe('mines (DESIGN.md 5.28)', () => {
     expect(c.strikeMine(2, hex)).toBe(false);
   });
 
-  it('a tap on a hex with an enemy and a mine strikes the enemy first', () => {
+  it('a tap on a hex with an enemy and a mine chooses the enemy first; STRIKE confirms', () => {
     const c = controllerFor(spec);
     c.select({ kind: 'unit', id: 1 });
     const events: GameEvent[][] = [];
     c.onEvents((evs) => events.push([...evs]));
     c.tapHex(at(c, 5, 7));
+    expect(events).toHaveLength(0);
+    expect(c.target).toEqual({ kind: 'enemy', id: c.view.enemies[0]?.id });
+    expect(c.confirmStrike()).toBe(true);
     expect(events[0]?.[0]).toMatchObject({ type: 'strike', unitId: 1 });
   });
 
@@ -392,7 +396,7 @@ describe('UAV aiming', () => {
     let wing = c.view.units[0];
     expect(wing?.kind === 'recon' && wing.uav.status).toBe('ready');
     expect(wing?.kind === 'recon' && wing.order).toEqual({ kind: 'launch', hex: at(c, 5, 6) });
-    expect(c.log.at(-1)?.text).toBe('Recon wing #1 will launch its UAV at End turn (planned).');
+    expect(c.log.at(-1)?.text).toBe('Wing 1 will launch its UAV at End turn (planned).');
 
     // The plan can be changed: aiming again excludes the planned hex.
     c.beginAim(1);
@@ -408,7 +412,7 @@ describe('UAV aiming', () => {
       status: 'flying',
       center: at(c, 4, 6),
     });
-    expect(c.log.some((l) => l.text === 'Recon wing #1 launched its UAV.')).toBe(true);
+    expect(c.log.some((l) => l.text === 'Wing 1 launched its UAV.')).toBe(true);
     c.beginAim(1);
     expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'retaskUav' });
   });
@@ -420,7 +424,7 @@ describe('UAV aiming', () => {
     expect(c.dispatch({ type: 'cancelUavOrder', unitId: 1 })).toBe(true);
     const wing = c.view.units[0];
     expect(wing?.kind === 'recon' && wing.order).toBeNull();
-    expect(c.log.at(-1)?.text).toBe('UAV order of Recon wing #1 cancelled.');
+    expect(c.log.at(-1)?.text).toBe('UAV order of Wing 1 cancelled.');
     expect(c.dispatch({ type: 'cancelUavOrder', unitId: 1 })).toBe(false);
     expect(c.notice?.text).toBe('No UAV order to cancel.');
   });
@@ -429,9 +433,7 @@ describe('UAV aiming', () => {
     const c = controllerFor({ ...spec, phase: 'planning', enemies: [] });
     c.beginAim(1);
     c.tapHex(at(c, 5, 6));
-    expect(c.log.at(-1)?.text).toBe(
-      'Recon wing #1 will launch its UAV when the wave starts (planned).',
-    );
+    expect(c.log.at(-1)?.text).toBe('Wing 1 will launch its UAV when the wave starts (planned).');
   });
 
   it('explains taps out of range and keeps aiming', () => {
@@ -462,7 +464,7 @@ describe('strikes and dispatch', () => {
     mines: [{ at: [9, 7], revealed: true }],
   };
 
-  it('unit-first: select an FPV spot, then tap a target to strike from THAT spot', () => {
+  it('unit-first: select an FPV spot, tap a target to choose it, STRIKE strikes from THAT spot', () => {
     const c = controllerFor(twoSpots);
     const enemy = c.view.enemies[0];
     if (!enemy) throw new Error('enemy not visible');
@@ -472,9 +474,14 @@ describe('strikes and dispatch', () => {
 
     c.select({ kind: 'unit', id: 2 });
     c.tapHex(enemy.hex);
+    expect(events).toHaveLength(0);
+    expect(c.chosenStrike()).toMatchObject({ unitId: 2, target: { kind: 'enemy', id: enemy.id } });
+    expect(c.confirmStrike()).toBe(true);
     expect(events[0]?.[0]).toMatchObject({ type: 'strike', unitId: 2, enemyId: enemy.id });
-    expect(c.log.at(-1)?.text).toMatch(/^FPV (hit|strike)/);
+    expect(c.log.at(-1)?.text).toMatch(/^FPV 2 (hit|missed)/);
     expect(c.selection).toEqual({ kind: 'unit', id: 2 });
+    // Spot 2 has launched: its chosen target is dropped.
+    expect(c.target).toBeNull();
 
     // Spot 2 has launched: a tap now selects instead of striking.
     if (c.view.enemies.some((e) => e.id === enemy.id)) {
@@ -506,11 +513,13 @@ describe('strikes and dispatch', () => {
       { kind: 'enemy', id: enemy.id, hex: enemy.hex, chance: 0.75, jammed: false },
       { kind: 'mine', hex: at(c, 9, 7), chance: 0.75, jammed: false },
     ]);
-    // A tap on the mine with spot 2 selected clears it from spot 2.
+    // A tap on the mine with spot 2 selected chooses it; STRIKE clears it from spot 2.
     const events: GameEvent[][] = [];
     c.onEvents((evs) => events.push([...evs]));
     c.select({ kind: 'unit', id: 2 });
     c.tapHex(at(c, 9, 7));
+    expect(c.target).toEqual({ kind: 'mine', hex: at(c, 9, 7) });
+    c.confirmStrike();
     expect(events[0]?.[0]).toMatchObject({ type: 'mineStrike', unitId: 2 });
   });
 
@@ -637,5 +646,185 @@ describe('new game and log', () => {
     expect(keys).toEqual([]);
     expect(JSON.stringify(c.view)).not.toContain('"queue"');
     expect(c.view).toEqual(view(newGame('unit-test-seed')));
+  });
+});
+
+describe('unit numbers, panels and the field log groups', () => {
+  it('numbers units and trucks per kind and keeps the numbers across a reload', () => {
+    const { c, store } = freshGame();
+    c.beginBuild('fpv');
+    c.tapHex(firstTarget(c));
+    c.beginBuild('outpost');
+    c.tapHex(firstTarget(c));
+    c.beginBuild('fpv');
+    c.tapHex(firstTarget(c));
+    const [fpv1, outpost, fpv2] = c.view.units;
+    expect(c.name(fpv1?.id ?? 0)).toBe('FPV 1');
+    expect(c.name(outpost?.id ?? 0)).toBe('Outpost 1');
+    expect(c.name(fpv2?.id ?? 0)).toBe('FPV 2');
+    expect(c.name(c.view.trucks[0]?.id ?? 0)).toBe('Truck 1');
+    // A cancelled unit's number is not handed out again.
+    c.dispatch({ type: 'cancelUnitOrder', unitId: fpv1?.id ?? 0 });
+    c.beginBuild('fpv');
+    c.tapHex(firstTarget(c));
+    expect(c.name(c.view.units.at(-1)?.id ?? 0)).toBe('FPV 3');
+    const again = new GameController({ store });
+    expect(again.name(fpv2?.id ?? 0)).toBe('FPV 2');
+    expect(again.name(c.view.units.at(-1)?.id ?? 0)).toBe('FPV 3');
+  });
+
+  it('opens one panel at a time; selecting something closes it', () => {
+    const c = controllerFor({ units: [{ kind: 'fpv', at: [5, 9] }] });
+    c.select({ kind: 'unit', id: 1 });
+    c.togglePanel('trucks');
+    expect(c.panel).toBe('trucks');
+    expect(c.selection).toBeNull();
+    c.togglePanel('log');
+    expect(c.panel).toBe('log');
+    c.togglePanel('log');
+    expect(c.panel).toBe('none');
+    c.togglePanel('menu');
+    c.select({ kind: 'warehouse' });
+    expect(c.panel).toBe('none');
+    c.togglePanel('wave');
+    c.escape();
+    expect(c.panel).toBe('none');
+  });
+
+  it('groups log lines by wave, turn and side', () => {
+    const c = controllerFor({
+      units: [{ kind: 'fpv', at: [5, 9] }],
+      enemies: [{ kind: 'infantry', at: [5, 6], detected: true }],
+    });
+    c.dispatch({ type: 'togglePriority', unitId: 1 });
+    expect(c.log.at(-1)).toMatchObject({ wave: 1, turn: 1, side: 'you' });
+    c.dispatch({ type: 'endTurn' });
+    expect(c.log.at(-1)).toMatchObject({ wave: 1, turn: 1, side: 'enemy' });
+  });
+
+  it('counts the lines added while the feed is hidden', () => {
+    const c = controllerFor({ units: [{ kind: 'fpv', at: [5, 9] }] });
+    c.toggleFeed();
+    expect(c.feedHidden).toBe(true);
+    expect(c.feedUnseen).toBe(0);
+    c.dispatch({ type: 'togglePriority', unitId: 1 });
+    expect(c.feedUnseen).toBe(1);
+    c.toggleFeed();
+    expect(c.feedUnseen).toBe(0);
+  });
+
+  it('previews an action without taking it', () => {
+    const c = controllerFor({ phase: 'planning', units: [{ kind: 'outpost', at: [5, 7] }] });
+    const after = c.preview({ type: 'returnUnit', unitId: 1 });
+    expect(after?.units[0]?.destination).toBe(c.view.warehouse);
+    expect(after?.units[0]?.route?.length).toBeGreaterThan(0);
+    expect(c.view.units[0]?.destination).toBeNull();
+    expect(c.preview({ type: 'returnUnit', unitId: 99 })).toBeNull();
+  });
+});
+
+describe('undo (docs/UI.md section 6)', () => {
+  it('reverts planning orders, the log, the unit numbers and the autosave', () => {
+    const { c, store } = freshGame();
+    const logLength = c.log.length;
+    c.beginBuild('fpv');
+    c.tapHex(firstTarget(c));
+    expect(c.canUndo).toBe(true);
+    const unitId = c.view.units[0]?.id ?? 0;
+    expect(c.selection).toEqual({ kind: 'unit', id: unitId });
+    expect(c.undo()).toBe(true);
+    expect(c.view.units).toHaveLength(0);
+    expect(c.view.supply).toBe(30);
+    expect(c.log).toHaveLength(logLength);
+    expect(c.selection).toBeNull();
+    expect(c.canUndo).toBe(false);
+    const reloaded = new GameController({ store });
+    expect(reloaded.view.units).toHaveLength(0);
+    expect(reloaded.log.filter((l) => l.text.startsWith('FPV spot placed'))).toHaveLength(0);
+    // The number given to the undone unit is free again.
+    c.beginBuild('fpv');
+    c.tapHex(firstTarget(c));
+    expect(c.name(c.view.units[0]?.id ?? 0)).toBe('FPV 1');
+  });
+
+  it('undoes several steps in order', () => {
+    const c = controllerFor({ units: [{ kind: 'fpv', at: [5, 9] }] });
+    c.dispatch({ type: 'togglePriority', unitId: 1 });
+    c.dispatch({ type: 'toggleHoldConvoy' });
+    c.dispatch({ type: 'buyTruck' });
+    expect(c.view.fleet.onOrder).toBe(1);
+    expect(c.view.supply).toBe(24);
+    c.undo();
+    expect(c.view.fleet.onOrder).toBe(0);
+    expect(c.view.supply).toBe(30);
+    expect(c.view.holdConvoy).toBe(true);
+    c.undo();
+    expect(c.view.holdConvoy).toBe(false);
+    c.undo();
+    expect(c.view.units[0]?.kind === 'fpv' && c.view.units[0].priority).toBe(false);
+    expect(c.undo()).toBe(false);
+    expect(c.notice?.text).toMatch(/^Nothing to undo/);
+  });
+
+  it('cannot undo strikes, End turn or Start wave, and they clear the undo history', () => {
+    const c = controllerFor({
+      units: [{ kind: 'fpv', at: [5, 9] }],
+      enemies: [{ kind: 'armor', at: [5, 6], detected: true }],
+    });
+    c.dispatch({ type: 'togglePriority', unitId: 1 });
+    expect(c.canUndo).toBe(true);
+    c.strike(1, c.view.enemies[0]?.id ?? 0);
+    expect(c.canUndo).toBe(false);
+    c.dispatch({ type: 'toggleHoldConvoy' });
+    c.dispatch({ type: 'endTurn' });
+    expect(c.canUndo).toBe(false);
+
+    const p = controllerFor({ phase: 'planning', units: [{ kind: 'outpost', at: [5, 7] }] });
+    p.dispatch({ type: 'returnUnit', unitId: 1 });
+    expect(p.canUndo).toBe(true);
+    p.dispatch({ type: 'startWave' });
+    expect(p.canUndo).toBe(false);
+  });
+
+  it('undoes UAV orders during a wave', () => {
+    const c = controllerFor({
+      units: [{ kind: 'recon', at: [5, 11] }],
+      enemies: [{ kind: 'infantry', at: [0, 1] }],
+    });
+    c.beginAim(1);
+    c.tapHex(at(c, 5, 6));
+    const wing = (): unknown => (c.view.units[0]?.kind === 'recon' ? c.view.units[0].order : null);
+    expect(wing()).toEqual({ kind: 'launch', hex: at(c, 5, 6) });
+    c.undo();
+    expect(wing()).toBeNull();
+  });
+});
+
+describe('wave intel brief (DESIGN.md 6.8)', () => {
+  it('opens on a new game, with every kind of wave 1 new', () => {
+    const c = new GameController({ store: new MemoryStore(), makeSeed: () => 'brief' });
+    expect(c.panel).toBe('wave');
+    expect(c.newKinds).toEqual(c.view.intel.kinds);
+    c.closePanel();
+    c.newGame('brief-2');
+    expect(c.panel).toBe('wave');
+  });
+
+  it('reopens when a wave ends and marks only kinds no earlier wave had', () => {
+    const c = new GameController({
+      initialState: scenario({ phase: 'wave', wave: 1, turn: 4, enemies: [], queue: [] }),
+      store: null,
+    });
+    c.select({ kind: 'warehouse' });
+    expect(c.panel).toBe('none');
+    expect(c.dispatch({ type: 'endTurn' })).toBe(true);
+    expect(c.view.phase).toBe('planning');
+    expect(c.view.wave).toBe(2);
+    expect(c.panel).toBe('wave');
+    const earlier = new Set(Object.keys(WAVES[0]?.composition ?? {}));
+    expect(c.newKinds).toEqual(c.view.intel.kinds.filter((k) => !earlier.has(k)));
+    // Selecting something closes it: one sheet at a time.
+    c.select({ kind: 'warehouse' });
+    expect(c.panel).toBe('none');
   });
 });

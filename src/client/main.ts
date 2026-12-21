@@ -20,23 +20,43 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './styles.css';
 import type { HexIndex, PlayerView } from '../core/index.ts';
-import { GameController, type UiMode } from './controller.ts';
+import {
+  GameController,
+  unitMapHex,
+  type ChosenTarget,
+  type Panel,
+  type Selection,
+  type UiMode,
+} from './controller.ts';
 import { DEFAULT_TIMING, EffectQueue, scheduleEffects } from './effects.ts';
 import { attachInput } from './input.ts';
+import type { Camera } from './render/camera.ts';
 import { MapRenderer } from './render/renderer.ts';
 import { browserStore } from './save.ts';
 import { seedFromSearch } from './seed.ts';
 import { applyCssVariables } from './theme.ts';
 import { mountUi } from './ui/app.ts';
+import { mountMapLayer } from './ui/map-layer.ts';
 
 /** Read-only handle for tests and debugging (player-visible data only). */
 export interface DebugHandle {
   view(): PlayerView;
   mode(): UiMode;
+  /** The game seed. */
+  seed(): string;
+  /** What is selected, and the target chosen for a selected FPV spot. */
+  selection(): Selection | null;
+  target(): ChosenTarget | null;
+  /** The panel open in the sheet when nothing is selected ('none' if closed). */
+  panel(): Panel;
   /** Hexes a tap acts on in the current mode. */
   targets(): HexIndex[];
   /** Viewport coordinates of a hex centre. */
   hexToClient(hex: HexIndex): { x: number; y: number } | null;
+  /** The map camera (hex radius and position in CSS px). */
+  camera(): Camera | null;
+  /** Pans so a hex is clear of the chrome (tests tap hexes that start off screen). */
+  reveal(hex: HexIndex): void;
 }
 
 declare global {
@@ -45,7 +65,25 @@ declare global {
   }
 }
 
-const WIDE = 900;
+/** The hex the selection is on, if any (to keep it in view above the sheet). */
+function selectionHex(v: PlayerView, sel: Selection | null): HexIndex | null {
+  if (!sel) return null;
+  switch (sel.kind) {
+    case 'unit': {
+      const u = v.units.find((x) => x.id === sel.id);
+      return u ? unitMapHex(u) : null;
+    }
+    case 'enemy':
+      return v.enemies.find((e) => e.id === sel.id)?.hex ?? null;
+    case 'truck':
+      return v.trucks.find((t) => t.id === sel.id)?.hex ?? null;
+    case 'mine':
+    case 'hex':
+      return sel.hex;
+    case 'warehouse':
+      return v.warehouse;
+  }
+}
 
 function boot(): void {
   const root = document.getElementById('app');
@@ -61,28 +99,63 @@ function boot(): void {
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
   let hover: HexIndex | null = null;
 
-  const renderer = new MapRenderer({
+  const renderer: MapRenderer = new MapRenderer({
     canvas: ui.canvas,
-    container: ui.mapbox,
+    container: ui.stage,
     effects,
     reducedMotion: () => motionQuery.matches,
-    maxHeight: () =>
-      window.innerWidth >= WIDE
-        ? Math.max(360, window.innerHeight - ui.header.offsetHeight - 36)
-        : Math.max(360, window.innerHeight * 0.72),
+    insets: () => ui.insets(),
     frame: () => ({
       view: controller.view,
       mode: controller.mode,
       selection: controller.selection,
+      target: controller.target,
+      labels: controller.labels,
       showMemory: controller.showMemory,
       showSapperRisk: controller.showSapperRisk,
       targets: controller.targets(),
       hover,
     }),
+    onScene: (scene) => {
+      layer.sync(scene);
+      if (ui.minimapOpen) renderer.drawMinimap(ui.minimap);
+    },
   });
+  const layer = mountMapLayer(ui.chips, ui.edges, controller, {
+    reveal: (hex) => {
+      renderer.reveal(hex);
+    },
+  });
+  ui.map = {
+    fit: () => {
+      renderer.fit();
+    },
+    zoom: (factor) => {
+      renderer.zoomBy(factor);
+    },
+    reveal: (hex) => {
+      renderer.reveal(hex);
+    },
+    minimap: () => {
+      renderer.drawMinimap(ui.minimap);
+    },
+  };
 
+  // Keep the selection clear of the sheet (docs/UI.md section 2): when it
+  // changes, pan the least needed once the chrome has been laid out.
+  let lastSel = '';
   controller.onChange(() => {
     renderer.invalidate();
+    const sel = controller.selection;
+    const key = sel ? JSON.stringify(sel) : '';
+    if (key === lastSel) return;
+    lastSel = key;
+    const hex = selectionHex(controller.view, sel);
+    if (hex !== null) {
+      requestAnimationFrame(() => {
+        renderer.reveal(hex);
+      });
+    }
   });
   controller.onEvents((events, before, after) => {
     if (before.seed !== after.seed) effects.clear();
@@ -99,15 +172,48 @@ function boot(): void {
     tap: (hex) => {
       controller.tapHex(hex);
     },
+    tapOutside: () => {
+      controller.escape();
+    },
     hover: (hex) => {
       if (hex !== hover) {
         hover = hex;
         renderer.invalidate();
       }
     },
-    escape: () => {
-      controller.escape();
+    dragging: (on) => {
+      ui.stage.classList.toggle('dragging', on);
     },
+  });
+
+  // The minimap: tap or drag to move the view there.
+  let miniDown = false;
+  const miniJump = (ev: PointerEvent): void => {
+    const r = ui.minimap.getBoundingClientRect();
+    renderer.centreOn(renderer.minimapToWorld(ui.minimap, ev.clientX - r.left, ev.clientY - r.top));
+  };
+  ui.minimap.addEventListener('pointerdown', (ev) => {
+    miniDown = true;
+    try {
+      ui.minimap.setPointerCapture(ev.pointerId);
+    } catch {
+      // Capture is optional.
+    }
+    miniJump(ev);
+  });
+  ui.minimap.addEventListener('pointermove', (ev) => {
+    if (miniDown) miniJump(ev);
+  });
+  const miniUp = (): void => {
+    miniDown = false;
+  };
+  ui.minimap.addEventListener('pointerup', miniUp);
+  ui.minimap.addEventListener('pointercancel', miniUp);
+
+  window.addEventListener('keydown', (ev) => {
+    const t = ev.target;
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+    if (ui.key(ev)) ev.preventDefault();
   });
   window.addEventListener('resize', () => {
     renderer.resize();
@@ -125,8 +231,16 @@ function boot(): void {
   window.__KILLCHAIN__ = {
     view: () => controller.view,
     mode: () => controller.mode,
+    seed: () => controller.seed,
+    selection: () => controller.selection,
+    target: () => controller.target,
+    panel: () => controller.panel,
     targets: () => [...controller.targets()],
     hexToClient: (hex) => renderer.clientPointOf(hex),
+    camera: () => renderer.camera,
+    reveal: (hex) => {
+      renderer.reveal(hex);
+    },
   };
 }
 

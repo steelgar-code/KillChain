@@ -18,7 +18,7 @@
 import type { GameEvent, HexIndex, PlayerView } from '../core/index.ts';
 import type { FxTone } from './theme.ts';
 
-/** A floating text over a hex (HIT, KILL, DUD, LOST, ...). */
+/** A floating text over a hex (HIT, KILL, MISS, LOST, ...). */
 export interface TextEffect {
   readonly kind: 'text';
   readonly hex: HexIndex;
@@ -220,7 +220,7 @@ export function scheduleEffects(
         text(
           at + 250,
           ev.target,
-          ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'DUD',
+          ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'MISS',
           ev.outcome === 'dud' ? 'neutral' : 'good',
         );
         break;
@@ -229,7 +229,7 @@ export function scheduleEffects(
         text(
           at + 150,
           ev.target,
-          ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'miss',
+          ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'MISS',
           ev.outcome === 'miss' ? 'neutral' : 'good',
         );
         break;
@@ -259,7 +259,7 @@ export function scheduleEffects(
         text(
           at + 250,
           ev.hex,
-          ev.outcome === 'cleared' ? 'CLEARED' : 'DUD',
+          ev.outcome === 'cleared' ? 'CLEARED' : 'MISS',
           ev.outcome === 'cleared' ? 'good' : 'neutral',
         );
         break;

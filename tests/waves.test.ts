@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCtx } from '../src/core/context.ts';
 import { seedToState } from '../src/core/rng.ts';
-import { prepareWave, spawnEnemies } from '../src/core/waves.ts';
+import { firstMetKinds, prepareWave, spawnEnemies } from '../src/core/waves.ts';
 import { BASE_RULES, ENEMY_KINDS, SECTOR_IDS, WAVES } from '../src/data/index.ts';
 import type { EnemyKind, SectorId } from '../src/data/index.ts';
 import { scenario } from './helpers/scenario.ts';
@@ -147,5 +147,41 @@ describe('preparing campaign waves', () => {
     const expected = ctx.s.queue.slice(0, 2).map((q) => q.sector);
     spawnEnemies(ctx);
     expect(ctx.s.enemies.map((e) => sectorOf.get(e.hex))).toEqual(expected);
+  });
+});
+
+describe('first-met enemy kinds (the NEW marks of the intel brief, DESIGN.md 6.8)', () => {
+  const table = [
+    { composition: { infantry: 3 } },
+    { composition: { infantry: 5 } },
+    { composition: { infantry: 4, raider: 1 } },
+    { composition: { infantry: 5, raider: 2, aa: 1, armor: 0 } },
+  ];
+
+  it('marks every kind of the first wave as new', () => {
+    expect(firstMetKinds(table, 1, ['infantry'])).toEqual(['infantry']);
+  });
+
+  it('marks only kinds no earlier wave had, in the given order', () => {
+    expect(firstMetKinds(table, 2, ['infantry'])).toEqual([]);
+    expect(firstMetKinds(table, 3, ['raider', 'infantry'])).toEqual(['raider']);
+    expect(firstMetKinds(table, 4, ['infantry', 'raider', 'aa'])).toEqual(['aa']);
+  });
+
+  it('reads only the waves before the current one, and counts zero as absent', () => {
+    // Wave 4 lists armor 0: armor is still new in a later wave.
+    expect(firstMetKinds(table, 5, ['armor', 'aa'])).toEqual(['armor']);
+    // A wave's own composition never hides its kinds.
+    expect(firstMetKinds(table, 3, ['raider'])).toEqual(['raider']);
+    expect(firstMetKinds([], 7, ['scout'])).toEqual(['scout']);
+  });
+
+  it('agrees with the campaign table', () => {
+    for (let w = 1; w <= WAVES.length; w++) {
+      const kinds = ENEMY_KINDS.filter((k) => has(w - 1, k));
+      for (const k of firstMetKinds(WAVES, w, kinds)) {
+        for (let earlier = 0; earlier < w - 1; earlier++) expect(has(earlier, k)).toBe(false);
+      }
+    }
   });
 });

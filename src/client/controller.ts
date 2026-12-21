@@ -14,21 +14,32 @@
  * and reject reasons become messages via `text.ts`.
  *
  * Striking is unit-first (DESIGN.md 6.2): with an FPV spot selected, tapping
- * a target it can reach strikes it from that spot; selecting an enemy alone
- * only shows it. UAV buttons place orders that fly at End turn (6.3).
+ * a target it can reach *chooses* it (brackets and an action line on the
+ * map); the STRIKE button then confirms (`confirmStrike`). Selecting an
+ * enemy alone only shows it. UAV buttons place orders that fly at End turn
+ * (6.3).
  *
- * After every successful action the game is autosaved (`save.ts`).
+ * The controller also owns the client-only state around the game: the
+ * per-kind unit numbers (`labels.ts`), which single panel is open (trucks,
+ * field log, wave info, menu; docs/UI.md: one panel at a time), the event
+ * feed's hidden flag, and an undo stack for actions with no dice roll.
+ *
+ * After every successful action the game is autosaved (`save.ts`), with the
+ * field log (grouped by wave, turn and side) and the unit numbers.
  *
  * @module
  */
 import {
   apply,
   checkAction,
+  firstMetKinds,
   legalActions,
   newGame,
+  rulesFor,
   view,
   visibleEvents,
   type Action,
+  type EnemyKind,
   type GameEvent,
   type GameState,
   type HexIndex,
@@ -37,10 +48,13 @@ import {
   type UnitKind,
   type UnitView,
 } from '../core/index.ts';
-import { SaveSlot, type KeyValueStore } from './save.ts';
+import { Labels } from './labels.ts';
+import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
 import { randomSeed } from './seed.ts';
 import { strikeTargetAt, strikeTargets, type StrikeTarget } from './targets.ts';
 import { logLines, rejectText, textContext, type LogLine, type Tone } from './text.ts';
+
+export type { LogSide } from './save.ts';
 
 /** What a map tap does right now. */
 export type UiMode =
@@ -70,9 +84,59 @@ export type Selection =
   | { readonly kind: 'warehouse' }
   | { readonly kind: 'hex'; readonly hex: HexIndex };
 
-/** One field-log entry; `id` increases, so the UI can key and animate entries. */
+/**
+ * One field-log entry; `id` increases, so the UI can key and animate
+ * entries. `wave`, `turn` (0 in planning) and `side` group the field log.
+ */
 export interface LogEntry extends LogLine {
   readonly id: number;
+  readonly wave: number;
+  readonly turn: number;
+  readonly side: LogSide;
+}
+
+/**
+ * The one panel opened from the chrome (docs/UI.md section 3): the trucks
+ * overview (dock), the field log (event feed), wave info (top bar) or the
+ * menu (and How to play, opened from it). `none` lets the selection decide
+ * the bottom sheet.
+ */
+export type Panel = 'none' | 'trucks' | 'log' | 'wave' | 'menu' | 'help';
+
+/** The target chosen for the selected FPV spot (confirmed with STRIKE). */
+export type ChosenTarget =
+  | { readonly kind: 'enemy'; readonly id: number }
+  | { readonly kind: 'mine'; readonly hex: HexIndex };
+
+/**
+ * Actions that can be undone: orders and toggles with no dice roll that
+ * reveal nothing (docs/UI.md section 6). Strikes, End turn and Start wave
+ * cannot be undone.
+ */
+const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
+  'place',
+  'moveUnit',
+  'returnUnit',
+  'cancelUnitOrder',
+  'launchUav',
+  'retaskUav',
+  'recallUav',
+  'cancelUavOrder',
+  'orderUav',
+  'toggleHold',
+  'togglePriority',
+  'buyTruck',
+  'recallTruck',
+  'toggleHoldConvoy',
+]);
+
+/** Everything an undo restores. */
+interface UndoStep {
+  readonly state: GameState;
+  readonly labels: Labels;
+  readonly log: readonly LogEntry[];
+  readonly selection: Selection | null;
+  readonly target: ChosenTarget | null;
 }
 
 /** A short message for the player (a rejected action, a load problem). */
@@ -108,8 +172,10 @@ export interface ControllerOptions {
   readonly makeSeed?: () => string;
   /** Start from this state instead of loading or creating one (tests). */
   readonly initialState?: GameState;
-  /** Log entries kept (the panel shows the latest few; default 60). */
+  /** Log entries kept (the field log shows them all; default 200). */
   readonly maxLog?: number;
+  /** Undo steps kept (default 30). */
+  readonly maxUndo?: number;
 }
 
 const NO_MODE: UiMode = { kind: 'none' };
@@ -133,10 +199,37 @@ export function sameSelection(a: Selection | null, b: Selection | null): boolean
   }
 }
 
+/** True if a strike target is the chosen one. */
+function sameTarget(t: StrikeTarget, c: ChosenTarget): boolean {
+  return c.kind === 'enemy'
+    ? t.kind === 'enemy' && t.id === c.id
+    : t.kind === 'mine' && t.hex === c.hex;
+}
+
+/**
+ * The field-log group of the lines an action produced, from the view before
+ * it: planning orders and the wave start are `plan`; End turn resolves the
+ * enemy turn that follows the player's turn; anything else is the player's
+ * turn.
+ */
+export function logGroup(
+  before: Pick<PlayerView, 'wave' | 'turn' | 'phase'>,
+  action: Action | null,
+): Pick<LogEntry, 'wave' | 'turn' | 'side'> {
+  if (before.phase === 'planning' || action?.type === 'startWave') {
+    return { wave: before.wave, turn: 0, side: 'plan' };
+  }
+  return {
+    wave: before.wave,
+    turn: before.turn,
+    side: action?.type === 'endTurn' ? 'enemy' : 'you',
+  };
+}
+
 /** Owns the game state and the UI state; see the module comment. */
 export class GameController {
   #state: GameState;
-  #view: PlayerView;
+  #view!: PlayerView;
   #legal: readonly Action[] | null = null;
   #targets: { mode: UiMode; state: GameState; set: ReadonlySet<HexIndex> } | null = null;
   #mode: UiMode = NO_MODE;
@@ -146,34 +239,58 @@ export class GameController {
   #log: LogEntry[] = [];
   #notice: Notice | null = null;
   #nextId = 1;
+  #labels = new Labels();
+  #panel: Panel = 'none';
+  #target: ChosenTarget | null = null;
+  #newKinds: { readonly view: PlayerView; readonly kinds: readonly EnemyKind[] } | null = null;
+  #undo: UndoStep[] = [];
+  #feedHidden = false;
+  /** Id of the newest log entry when the feed was hidden. */
+  #feedSeen = 0;
   readonly #slot: SaveSlot;
   readonly #makeSeed: () => string;
   readonly #maxLog: number;
+  readonly #maxUndo: number;
   readonly #changeListeners = new Set<ChangeListener>();
   readonly #eventListeners = new Set<EventsListener>();
 
   constructor(options: ControllerOptions = {}) {
     this.#slot = new SaveSlot(options.store ?? null);
     this.#makeSeed = options.makeSeed ?? (() => randomSeed());
-    this.#maxLog = options.maxLog ?? 60;
+    this.#maxLog = options.maxLog ?? 200;
+    this.#maxUndo = options.maxUndo ?? 30;
     if (options.initialState) {
       this.#state = options.initialState;
-      this.#view = view(this.#state);
+      this.#setView(view(this.#state));
       return;
     }
     const loaded = this.#slot.load();
     const wanted = options.seed ?? null;
     if (loaded.kind === 'ok' && (wanted === null || String(loaded.data.state.seed) === wanted)) {
       this.#state = loaded.data.state;
-      this.#view = view(this.#state);
+      this.#labels = Labels.fromSaved(loaded.data.labels);
+      this.#setView(view(this.#state));
       this.#showMemory = loaded.data.prefs.showMemory;
-      this.#pushLog(loaded.data.log);
+      this.#feedHidden = loaded.data.prefs.feedHidden === true;
+      for (const l of loaded.data.log) {
+        this.#log.push({
+          id: this.#nextId++,
+          text: l.text,
+          tone: l.tone,
+          wave: l.wave ?? this.#view.wave,
+          turn: l.turn ?? this.#view.turn,
+          side: l.side ?? 'plan',
+        });
+      }
+      this.#feedSeen = this.#feedHidden ? this.#nextId - 1 : 0;
       this.#pushLog([{ text: 'Game resumed.', tone: 'neutral' }]);
       return;
     }
     const seed = wanted ?? this.#makeSeed();
     this.#state = newGame(seed);
-    this.#view = view(this.#state);
+    this.#setView(view(this.#state));
+    // The intel brief opens at the start of every planning phase (DESIGN.md 6.8).
+    this.#panel = 'wave';
     if (loaded.kind === 'error') {
       this.#pushLog([{ text: 'The saved game could not be loaded.', tone: 'bad' }]);
     }
@@ -226,6 +343,72 @@ export class GameController {
     return this.#notice;
   }
 
+  /** Per-kind numbers of units and trucks (docs/UI.md section 4). */
+  get labels(): Labels {
+    return this.#labels;
+  }
+
+  /** Display name of a unit or truck by id, e.g. `FPV 4` or `Truck 1`. */
+  name(id: number): string {
+    return this.#labels.name(id);
+  }
+
+  /** The open panel (`none`: the selection decides the sheet). */
+  get panel(): Panel {
+    return this.#panel;
+  }
+
+  /**
+   * Enemy kinds of the current wave's intel that the player meets for the
+   * first time in the campaign (the NEW marks of the intel brief; DESIGN.md
+   * 6.8). Only waves before the current one are read.
+   */
+  get newKinds(): readonly EnemyKind[] {
+    const v = this.#view;
+    if (this.#newKinds?.view !== v) {
+      const kinds = firstMetKinds(rulesFor(this.#state).waves, v.intel.wave, v.intel.kinds);
+      this.#newKinds = { view: v, kinds };
+    }
+    return this.#newKinds.kinds;
+  }
+
+  /** The target chosen for the selected FPV spot, or `null`. */
+  get target(): ChosenTarget | null {
+    return this.#target;
+  }
+
+  /**
+   * The chosen target with the selected spot's odds on it, or `null` when no
+   * target is chosen (or the spot can no longer strike it).
+   */
+  chosenStrike(): { readonly unitId: number; readonly target: StrikeTarget } | null {
+    const sel = this.#selection;
+    const t = this.#target;
+    if (sel?.kind !== 'unit' || t === null) return null;
+    const found = strikeTargets(this.#view, sel.id).find((s) => sameTarget(s, t));
+    return found ? { unitId: sel.id, target: found } : null;
+  }
+
+  /** True if the last undoable action can be undone now. */
+  get canUndo(): boolean {
+    return this.#undo.length > 0;
+  }
+
+  /** The event feed is hidden (the field log still records everything). */
+  get feedHidden(): boolean {
+    return this.#feedHidden;
+  }
+
+  /** Log entries added since the feed was hidden (0 while it is shown). */
+  get feedUnseen(): number {
+    if (!this.#feedHidden) return 0;
+    let n = 0;
+    for (const e of this.#log) {
+      if (e.id > this.#feedSeen && e.tone !== 'turn') n++;
+    }
+    return n;
+  }
+
   /** The engine's verdict on an action: `null` if legal, else why not. */
   check(action: Action): RejectReason | null {
     return checkAction(this.#state, action);
@@ -235,6 +418,16 @@ export class GameController {
   legalActions(): readonly Action[] {
     this.#legal ??= legalActions(this.#state);
     return this.#legal;
+  }
+
+  /**
+   * The player's view as it would be after an action, without taking it
+   * (`null` if the engine rejects it). The sheets use it for timing tags,
+   * e.g. the route a Return to base order would take.
+   */
+  preview(action: Action): PlayerView | null {
+    const result = apply(this.#state, action);
+    return result.ok ? view(result.state) : null;
   }
 
   /** Message for an action that is not legal now, or `null` if it is. */
@@ -315,17 +508,40 @@ export class GameController {
    */
   dispatch(action: Action): boolean {
     const before = this.#view;
-    const result = apply(this.#state, action);
+    const prior = this.#state;
+    const result = apply(prior, action);
     if (!result.ok) {
       this.#setNotice(rejectText(result.reason, action, before.rules), 'bad');
       this.#emitChange();
       return false;
     }
+    // Undo only what rolled no dice and changed no phase or turn (a guard
+    // on top of the list of undoable action types).
+    const undoable =
+      UNDOABLE.has(action.type) &&
+      result.state.rng === prior.rng &&
+      result.state.phase === prior.phase &&
+      result.state.turn === prior.turn;
+    if (undoable) {
+      this.#undo.push({
+        state: prior,
+        labels: this.#labels,
+        log: [...this.#log],
+        selection: this.#selection,
+        target: this.#target,
+      });
+      if (this.#undo.length > this.#maxUndo) this.#undo.shift();
+    } else {
+      this.#undo = [];
+    }
     this.#state = result.state;
     this.#legal = null;
-    this.#view = view(result.state);
+    this.#setView(view(result.state));
     const events = visibleEvents(result.events, result.state);
-    this.#pushLog(logLines(events, textContext([before, this.#view])));
+    this.#pushLog(
+      logLines(events, textContext([before, this.#view], this.#labels)),
+      logGroup(before, action),
+    );
     this.#notice = null;
     const placed = events.find((e) => e.type === 'unitPlaced');
     if (placed && this.#mode.kind === 'build') {
@@ -334,6 +550,14 @@ export class GameController {
     }
     if (action.type === 'launchUav' || action.type === 'retaskUav' || action.type === 'moveUnit') {
       this.#mode = NO_MODE;
+    }
+    if (action.type === 'endTurn' || action.type === 'startWave') {
+      this.#target = null;
+    }
+    if (before.phase === 'wave' && this.#view.phase === 'planning') {
+      // A wave ended: the intel brief of the next one opens (DESIGN.md 6.8).
+      this.#mode = NO_MODE;
+      this.#panel = 'wave';
     }
     this.#reconcile();
     this.#save();
@@ -345,9 +569,9 @@ export class GameController {
   }
 
   /**
-   * Handles a tap on a map hex: acts in build / aim mode; with an FPV spot
-   * selected, strikes a target it can reach there from that spot (DESIGN.md
-   * 6.2); else selects (cycling stacks).
+   * Handles a tap on a map hex: acts in build / aim / move mode; with an FPV
+   * spot selected, chooses a target it can reach there (DESIGN.md 6.2; the
+   * STRIKE button confirms); else selects (cycling stacks).
    */
   tapHex(hex: HexIndex): void {
     const mode = this.#mode;
@@ -367,8 +591,11 @@ export class GameController {
     if (sel?.kind === 'unit') {
       const target = strikeTargetAt(this.#view, sel.id, hex);
       if (target) {
-        if (target.kind === 'enemy') this.strike(sel.id, target.id);
-        else this.strikeMine(sel.id, target.hex);
+        this.#target =
+          target.kind === 'enemy' ? { kind: 'enemy', id: target.id } : { kind: 'mine', hex };
+        this.#panel = 'none';
+        this.#notice = null;
+        this.#emitChange();
         return;
       }
     }
@@ -378,10 +605,121 @@ export class GameController {
     this.select(next);
   }
 
-  /** Selects something (or clears the selection with `null`). */
+  /**
+   * Selects something (or clears the selection with `null`). Selecting
+   * closes an open panel (one sheet at a time) and drops a chosen target.
+   */
   select(selection: Selection | null): void {
+    if (!sameSelection(selection, this.#selection)) this.#target = null;
     this.#selection = selection;
+    if (selection !== null) this.#panel = 'none';
     this.#emitChange();
+  }
+
+  /**
+   * Selects an FPV spot and chooses a target for it in one step (the
+   * "Also in reach" and "Can be reached by" chips). Does nothing if the spot
+   * cannot strike that target now.
+   */
+  chooseStrike(unitId: number, target: ChosenTarget): void {
+    const ok = strikeTargets(this.#view, unitId).some((s) => sameTarget(s, target));
+    if (!ok) return;
+    this.#mode = NO_MODE;
+    this.#selection = { kind: 'unit', id: unitId };
+    this.#target = target;
+    this.#panel = 'none';
+    this.#notice = null;
+    this.#emitChange();
+  }
+
+  /** Drops the chosen target (the spot stays selected). @returns true if one was chosen. */
+  clearTarget(): boolean {
+    if (this.#target === null) return false;
+    this.#target = null;
+    this.#emitChange();
+    return true;
+  }
+
+  /**
+   * Strikes the chosen target from the selected FPV spot (the STRIKE
+   * button). The target stays chosen while the spot can still strike it.
+   */
+  confirmStrike(): boolean {
+    const chosen = this.chosenStrike();
+    if (chosen === null) {
+      this.#setNotice('Choose a target first: tap one with a hit chance on the map.', 'neutral');
+      this.#emitChange();
+      return false;
+    }
+    const t = chosen.target;
+    return t.kind === 'enemy'
+      ? this.strike(chosen.unitId, t.id)
+      : this.strikeMine(chosen.unitId, t.hex);
+  }
+
+  /** Opens a panel, or closes it if it is already open. Clears the selection and mode. */
+  togglePanel(panel: Exclude<Panel, 'none'>): void {
+    if (this.#panel === panel) {
+      this.closePanel();
+      return;
+    }
+    this.#panel = panel;
+    this.#mode = NO_MODE;
+    this.#selection = null;
+    this.#target = null;
+    this.#emitChange();
+  }
+
+  /** Closes the open panel. @returns true if one was open. */
+  closePanel(): boolean {
+    if (this.#panel === 'none') return false;
+    this.#panel = 'none';
+    this.#emitChange();
+    return true;
+  }
+
+  /** Hides or shows the event feed (saved with the game). */
+  toggleFeed(): void {
+    this.#feedHidden = !this.#feedHidden;
+    this.#feedSeen = this.#nextId - 1;
+    this.#save();
+    this.#emitChange();
+  }
+
+  /**
+   * Reverts the last undoable action (orders and toggles with no dice roll;
+   * docs/UI.md section 6): the game state, unit numbers, field log and
+   * selection go back to how they were, and the autosave follows.
+   *
+   * @returns true if something was undone.
+   */
+  undo(): boolean {
+    const step = this.#undo.pop();
+    if (!step) {
+      this.#setNotice(
+        'Nothing to undo: strikes, End turn and Start wave cannot be undone.',
+        'neutral',
+      );
+      this.#emitChange();
+      return false;
+    }
+    const before = this.#view;
+    this.#state = step.state;
+    this.#legal = null;
+    this.#labels = step.labels;
+    this.#view = view(step.state);
+    this.#log = [...step.log];
+    this.#selection = step.selection;
+    this.#target = step.target;
+    this.#mode = NO_MODE;
+    this.#notice = null;
+    this.#reconcile();
+    this.#save();
+    for (const fn of this.#eventListeners) {
+      fn([], before, this.#view);
+    }
+    this.#emitChange();
+    return true;
   }
 
   /**
@@ -470,11 +808,13 @@ export class GameController {
     return true;
   }
 
-  /** Escape key: leave the current mode, else clear the selection. */
+  /**
+   * Escape key: drop a chosen target, else leave the current mode, else
+   * close the open panel, else clear the selection.
+   */
   escape(): void {
-    if (!this.cancelMode() && this.#selection !== null) {
-      this.select(null);
-    }
+    if (this.clearTarget() || this.cancelMode() || this.closePanel()) return;
+    if (this.#selection !== null) this.select(null);
   }
 
   /**
@@ -507,10 +847,14 @@ export class GameController {
   newGame(seed?: string): void {
     const before = this.#view;
     this.#state = newGame(seed ?? this.#makeSeed());
-    this.#view = view(this.#state);
+    this.#labels = new Labels();
+    this.#setView(view(this.#state));
     this.#legal = null;
     this.#mode = NO_MODE;
     this.#selection = null;
+    this.#target = null;
+    this.#panel = 'wave';
+    this.#undo = [];
     this.#notice = null;
     this.#log = [];
     this.#pushLog(this.#welcome());
@@ -541,7 +885,7 @@ export class GameController {
     return [
       { text: `New game. Seed ${this.seed}.`, tone: 'neutral' },
       {
-        text: 'Place your defenses, then start the wave. Try an outpost and an FPV spot covering the likely approach, and a recon wing behind them.',
+        text: 'Order your first game units onto the map, then start the wave. Try an outpost and an FPV spot covering the likely approach, and a recon wing behind them.',
         tone: 'neutral',
       },
     ];
@@ -593,11 +937,23 @@ export class GameController {
     } else if (sel?.kind === 'mine' && !v.mines.some((m) => m.hex === sel.hex)) {
       this.#selection = null;
     }
+    if (this.#target !== null && this.chosenStrike() === null) {
+      this.#target = null;
+    }
   }
 
-  #pushLog(lines: readonly LogLine[]): void {
+  /** Sets the view and numbers any new units and trucks. */
+  #setView(v: PlayerView): void {
+    this.#view = v;
+    this.#labels = this.#labels.with(v);
+  }
+
+  #pushLog(
+    lines: readonly LogLine[],
+    group: Pick<LogEntry, 'wave' | 'turn' | 'side'> = logGroup(this.#view, null),
+  ): void {
     for (const l of lines) {
-      this.#log.push({ id: this.#nextId++, text: l.text, tone: l.tone });
+      this.#log.push({ id: this.#nextId++, text: l.text, tone: l.tone, ...group });
     }
     if (this.#log.length > this.#maxLog) {
       this.#log.splice(0, this.#log.length - this.#maxLog);
@@ -609,7 +965,12 @@ export class GameController {
   }
 
   #save(): void {
-    this.#slot.save(this.#state, this.#log, { showMemory: this.#showMemory });
+    this.#slot.save(
+      this.#state,
+      this.#log,
+      { showMemory: this.#showMemory, feedHidden: this.#feedHidden },
+      this.#labels.toSaved(),
+    );
   }
 
   #emitChange(): void {

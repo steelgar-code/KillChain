@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 /**
- * The DOM panels (src/client/ui/) mounted in jsdom over a real controller:
- * what each phase shows, buttons driven by the engine, notices, focus and the
- * game-over overlay. The canvas is not drawn here (see the e2e smoke test).
+ * The one-screen shell (src/client/ui/) mounted in jsdom over a real
+ * controller: top bar, event feed, dock, the single bottom sheet in each of
+ * its states (docs/UI.md section 3), notices, undo, keyboard shortcuts, the
+ * game-over overlay, and where the map layer puts timing badges and edge
+ * arrows. The canvas is not drawn here (see the e2e tests).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameController } from '../../src/client/controller.ts';
-import { attachInput } from '../../src/client/input.ts';
 import { MemoryStore } from '../../src/client/save.ts';
 import { mountUi, NOTICE_MS, type UiShell } from '../../src/client/ui/app.ts';
+import { badgeSpot, edgeOf } from '../../src/client/ui/map-layer.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
 let root: HTMLElement;
@@ -26,23 +28,29 @@ function mount(c: GameController): UiShell {
   return mountUi(root, c);
 }
 
-function fresh(seed = 'ui-test'): GameController {
-  return new GameController({ store: new MemoryStore(), makeSeed: () => seed });
+/**
+ * A new game. It opens on the wave intel brief (DESIGN.md 6.8); most tests
+ * start from the build bar, so the brief is closed unless `brief` is set.
+ */
+function fresh(seed = 'ui-test', brief = false): GameController {
+  const c = new GameController({ store: new MemoryStore(), makeSeed: () => seed });
+  if (!brief) c.closePanel();
+  return c;
 }
 
 function fromScenario(spec: ScenarioSpec): GameController {
   return new GameController({ initialState: scenario(spec), store: null });
 }
 
-/** The button whose label starts with `label`. */
+/** The button whose visible label starts with `label` (or matches it). */
 function buttonNamed(label: string | RegExp): HTMLButtonElement {
   const all = [...root.querySelectorAll<HTMLButtonElement>('button')];
   const found = all.find((b) => {
-    const name = b.querySelector('.lbl')?.textContent ?? b.textContent;
+    const name = (b.querySelector('.lbl')?.textContent ?? b.textContent).trim();
     return typeof label === 'string' ? name.startsWith(label) : label.test(name);
   });
   if (!found) {
-    const names = all.map((b) => b.textContent).join(' | ');
+    const names = all.map((b) => b.textContent.trim()).join(' | ');
     throw new Error(`no button ${String(label)} in: ${names}`);
   }
   return found;
@@ -52,65 +60,191 @@ function text(selector: string): string {
   return root.querySelector(selector)?.textContent ?? '';
 }
 
-describe('planning', () => {
-  it('shows status, intel, build buttons and the seed', () => {
+const sheet = (): string => text('.sheet');
+const sheetKind = (): string | undefined =>
+  root.querySelector<HTMLElement>('.sheet')?.dataset['sheet'];
+
+function press(ui: UiShell, key: string, mods: Partial<KeyboardEvent> = {}): boolean {
+  return ui.key({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
+}
+
+describe('shell', () => {
+  it('opens on the wave intel brief with the new enemy kinds marked', () => {
+    const c = fresh('ui-test', true);
+    mount(c);
+    expect(c.panel).toBe('wave');
+    expect(sheetKind()).toBe('wave');
+    expect(sheet()).toContain('Wave 1 intel');
+    expect(sheet()).toMatch(/~\d+ enemy units/);
+    // Every kind of the first wave is new, with one line on what it does.
+    const rows = [...root.querySelectorAll('.kindrow')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      expect(r.classList.contains('new')).toBe(true);
+      expect(r.textContent).toContain('NEW');
+    }
+    expect(sheet()).toContain('walks to the warehouse');
+    buttonNamed('Plan the wave').click();
+    expect(c.panel).toBe('none');
+    expect(sheetKind()).toBe('planning');
+  });
+
+  it('marks only kinds met for the first time, and reopens the brief when a wave ends', () => {
+    const c = fromScenario({ phase: 'planning', wave: 2 });
+    mount(c);
+    c.togglePanel('wave');
+    const known = c.view.intel.kinds.filter((k) => !c.newKinds.includes(k));
+    expect(root.querySelectorAll('.kindrow.new')).toHaveLength(c.newKinds.length);
+    expect(root.querySelectorAll('.kindrow:not(.new)')).toHaveLength(known.length);
+    // Selecting something closes the brief (one sheet at a time).
+    c.select({ kind: 'warehouse' });
+    expect(sheetKind()).toBe('warehouse');
+  });
+
+  it('shows the top bar, the feed, the dock and the planning sheet', () => {
     const c = fresh();
     mount(c);
-    expect(text('.stats')).toMatch(/Wave\s*1/);
-    expect(text('.stats')).toContain('30/30');
-    expect(text('[aria-label="Orders"]')).toContain('Wave 1 intel');
-    expect(text('[data-testid="seed"]')).toBe('ui-test');
-    for (const label of ['FPV spot', 'Recon wing', 'Outpost', 'Buy truck', 'Start wave 1']) {
+    expect(text('.wavepill')).toBe('W1/10 · PLAN');
+    expect(text('.supply')).toBe('30/30+5');
+    expect(root.querySelectorAll('.wpip.full')).toHaveLength(3);
+    expect(text('.feedlines')).toContain('New game. Seed ui-test.');
+    expect(sheetKind()).toBe('planning');
+    expect(sheet()).toMatch(/Wave 1~\d+ enemy units/);
+    for (const label of ['FPV spot', 'Recon wing', 'Outpost']) {
       expect(buttonNamed(label).getAttribute('aria-disabled')).toBeNull();
     }
-    expect(text('.log')).toContain('New game. Seed ui-test.');
-    expect(text('.help')).toContain('How to play');
+    expect(text('.bbtn[data-key="build-fpv"] .cost')).toBe('8');
+    const main = buttonNamed('START WAVE 1');
+    expect(main.classList.contains('primary')).toBe(true);
+    expect(main.textContent).toContain('no orders yet');
+    expect(text('.dock .trucks')).toContain('1/1');
+    expect(buttonNamed('Undo').getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('enters build mode with a hint and a Cancel button', () => {
+  it('opens one panel at a time from the chrome; selecting closes it', () => {
     const c = fresh();
-    const ui = mount(c);
-    buttonNamed('Outpost').click();
-    expect(c.mode).toEqual({ kind: 'build', unit: 'outpost' });
-    expect(buttonNamed('Outpost').getAttribute('aria-pressed')).toBe('true');
-    expect(text('.hint')).toContain('Tap a marked hex to place the Outpost (6 supply).');
-    expect(ui.mapbox.classList.contains('aiming')).toBe(true);
-    buttonNamed('Cancel').click();
-    expect(c.mode.kind).toBe('none');
-    expect(text('.hint')).toBe('');
+    mount(c);
+    buttonNamed(/^1\/1/).click();
+    expect(c.panel).toBe('trucks');
+    expect(sheetKind()).toBe('trucks');
+    root.querySelector<HTMLButtonElement>('[data-key="menu"]')?.click();
+    expect(sheetKind()).toBe('menu');
+    expect(text('[data-testid="seed"]')).toBe('ui-test');
+    buttonNamed('How to play').click();
+    expect(sheetKind()).toBe('help');
+    expect(sheet()).toContain('Scout drones');
+    expect(sheet()).toContain('Sappers and mines');
+    c.select({ kind: 'warehouse' });
+    expect(c.panel).toBe('none');
+    expect(sheetKind()).toBe('warehouse');
+    root.querySelector<HTMLButtonElement>('[data-key="wave"]')?.click();
+    expect(sheetKind()).toBe('wave');
+    expect(c.selection).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-key="sheet-close"]')?.click();
+    expect(sheetKind()).toBe('planning');
   });
 
-  it('explains disabled buttons when pressed', () => {
+  it('hides and shows the event feed and opens the field log from it', () => {
+    const c = fresh();
+    mount(c);
+    buttonNamed('Events').click();
+    expect(c.feedHidden).toBe(true);
+    expect(root.querySelector('.feedlines')).toBeNull();
+    buttonNamed('FPV spot').click();
+    c.tapHex(c.view.buildable[0] ?? 0);
+    expect(text('.feedtgl')).toBe('Events · 1 new');
+    buttonNamed('Events').click();
+    expect(text('.feedlines')).toContain('FPV spot placed (−8 supply).');
+    root.querySelector<HTMLButtonElement>('.feedlines')?.click();
+    expect(sheetKind()).toBe('log');
+    expect(text('.lgroup h3')).toBe('Wave 1 · Planning');
+    expect(text('.loglist')).toContain('New game. Seed ui-test.');
+  });
+
+  it('explains disabled buttons when pressed, then the notice fades', () => {
     vi.useFakeTimers();
     const c = fromScenario({ phase: 'planning', supply: 4 });
     mount(c);
-    const recon = buttonNamed('Recon wing');
-    expect(recon.getAttribute('aria-disabled')).toBe('true');
-    expect(recon.title).toBe('Not enough supply (needs 10).');
-    // Everything is too expensive, so the card says why once.
-    expect(text('[aria-label="Orders"] .build + .mute')).toBe(
-      'Not enough supply: the cheapest unit costs 6. Income arrives each turn.',
-    );
-
-    recon.click();
+    const recon = root.querySelector<HTMLButtonElement>('[data-key="build-recon"]');
+    expect(recon?.getAttribute('aria-disabled')).toBe('true');
+    expect(recon?.title).toBe('Not enough supply (needs 10).');
+    recon?.click();
     expect(c.mode.kind).toBe('none');
-    expect(text('.hint .notice')).toContain('Not enough supply (needs 10).');
+    expect(text('.toast')).toContain('Not enough supply (needs 10).');
     vi.advanceTimersByTime(NOTICE_MS + 10);
-    expect(text('.hint')).toBe('');
+    expect(text('.toast')).toBe('');
   });
 
   it('keeps keyboard focus across re-renders', () => {
     const c = fresh();
     mount(c);
+    c.togglePanel('menu');
     buttonNamed('Enemy memory').focus();
     buttonNamed('Enemy memory').click();
     expect(c.showMemory).toBe(true);
     const active = document.activeElement as HTMLElement | null;
     expect(active?.dataset['key']).toBe('memory');
-    expect(active?.getAttribute('aria-pressed')).toBe('true');
+    expect(active?.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('offers deployment orders in the unit card (DESIGN.md 6.6)', () => {
+  it('asks before starting over', () => {
+    const c = fresh('first');
+    mount(c);
+    c.togglePanel('menu');
+    buttonNamed('New game').click();
+    expect(c.seed).toBe('first');
+    buttonNamed('Tap again to start over').click();
+    // The new game opens on its intel brief.
+    expect(c.panel).toBe('wave');
+    c.togglePanel('menu');
+    expect(text('[data-testid="seed"]')).toBe('first');
+  });
+
+  it('shows rule text in an (i) popover', () => {
+    const c = fresh();
+    mount(c);
+    const info = (): HTMLButtonElement | null =>
+      root.querySelector<HTMLButtonElement>('.sheet .ibtn.info');
+    info()?.click();
+    expect(text('.pop')).toContain('Pick a unit, then tap a marked hex.');
+    info()?.click();
+    expect(root.querySelector<HTMLElement>('.pop')?.hidden).toBe(true);
+  });
+});
+
+describe('planning orders (DESIGN.md 6.6)', () => {
+  it('builds with the build bar and undoes the order for free', () => {
+    const c = fresh();
+    const ui = mount(c);
+    buttonNamed('Outpost').click();
+    expect(c.mode).toEqual({ kind: 'build', unit: 'outpost' });
+    expect(buttonNamed('Outpost').getAttribute('aria-pressed')).toBe('true');
+    expect(text('.sheet .hint')).toBe('Tap a marked hex · free to change until the wave starts');
+    expect(root.classList.contains('aiming')).toBe(true);
+    press(ui, 'Escape');
+    expect(c.mode.kind).toBe('none');
+
+    buttonNamed('Outpost').click();
+    const hex = c.view.buildable[0];
+    if (hex === undefined) throw new Error('nowhere to build');
+    c.tapHex(hex);
+    expect(c.view.units).toHaveLength(1);
+    expect(c.view.supply).toBe(24);
+    expect(sheetKind()).toBe('planning-unit');
+    expect(sheet()).toContain('Outpost 1');
+    expect(sheet()).toContain('placement ordered');
+    expect(buttonNamed('START WAVE 1').textContent).toContain('1 order set off');
+
+    const undo = buttonNamed('Undo');
+    expect(undo.getAttribute('aria-disabled')).toBeNull();
+    undo.click();
+    expect(c.view.units).toHaveLength(0);
+    expect(c.view.supply).toBe(30);
+    expect(c.log.some((l) => l.text.startsWith('Hidden outpost placed'))).toBe(false);
+    expect(buttonNamed('Undo').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('offers Move, Cancel order and Return to base with timing tags', () => {
     const c = fromScenario({
       phase: 'planning',
       units: [
@@ -121,36 +255,29 @@ describe('planning', () => {
     mount(c);
     c.select({ kind: 'unit', id: 1 });
     expect(() => buttonNamed('Cancel order')).toThrow();
-    expect(buttonNamed('Return to base').textContent).toContain('+6 on arrival');
-    buttonNamed('Return to base').click();
-    expect(text('[aria-label="Selection"]')).toContain('Ordered back to base');
+    const back = buttonNamed('Return to base');
+    expect(back.textContent).toMatch(/pack 1 · travel \d+ · \+6 on arrival/);
+    back.click();
+    expect(sheet()).toContain('return ordered');
     buttonNamed('Cancel order').click();
-    expect(text('[aria-label="Selection"]')).not.toContain('Deployment');
+    expect(sheet()).toContain('ready');
     buttonNamed('Move').click();
     expect(c.mode).toEqual({ kind: 'move', unitId: 1 });
-    expect(text('.hint')).toContain('It packs up when the wave starts.');
+    expect(buttonNamed('Move').textContent).toContain('tap a marked hex');
     c.tapHex(4 * c.view.width + 3);
-    expect(text('[aria-label="Selection"]')).toContain('Ordered to move');
+    expect(sheet()).toContain('move ordered');
+    expect(buttonNamed('Change destination').textContent).toMatch(/pack 1 · travel \d+ · dig in 1/);
 
     // A planned unit: change its hex for free or cancel it for a full refund.
     c.select({ kind: 'unit', id: 2 });
-    expect(text('[aria-label="Selection"]')).toContain('Planned: drives out when the wave starts');
+    expect(sheet()).toContain('placement ordered');
     expect(() => buttonNamed('Return to base')).toThrow();
-    buttonNamed('Change hex').click();
-    expect(text('.hint')).toContain('instead (free)');
-    buttonNamed('Cancel (+8)').click();
-    expect(c.mode.kind).toBe('none');
+    expect(buttonNamed('Change hex').textContent).toMatch(/travel \d+ · dig in 1/);
+    const cancel = buttonNamed('Cancel order');
+    expect(cancel.textContent).toContain('free · +8 back');
+    cancel.click();
     expect(c.view.units).toHaveLength(1);
-    expect(text('.log')).toContain('FPV spot placement cancelled (+8 supply).');
-  });
-
-  it('asks before starting over', () => {
-    const c = fresh('first');
-    mount(c);
-    buttonNamed('New game').click();
-    expect(c.seed).toBe('first');
-    buttonNamed('Tap again to start over').click();
-    expect(text('[data-testid="seed"]')).toBe('first');
+    expect(c.log.at(-1)?.text).toBe('FPV spot placement cancelled (+8 supply).');
   });
 });
 
@@ -167,58 +294,103 @@ describe('wave', () => {
     ],
   };
 
-  it('shows the wave orders and logistics', () => {
+  it('shows no sheet with nothing selected, END TURN and the trucks overview', () => {
     const c = fromScenario(spec);
-    mount(c);
-    expect(text('[aria-label="Orders"]')).toContain('Wave 1 · turn 1');
-    expect(text('[aria-label="Orders"]')).toContain('1 enemy spotted');
-    expect(buttonNamed('End turn').getAttribute('aria-disabled')).toBeNull();
-    expect(text('[aria-label="Logistics"]')).toContain('Idle at the warehouse');
-    expect(text('[aria-label="Logistics"]')).toMatch(/Hold convoy/);
+    const ui = mount(c);
+    expect(root.querySelector<HTMLElement>('.sheet')?.hidden).toBe(true);
+    expect(text('.wavepill')).toBe('W1/10 · T1');
+    expect(buttonNamed('END TURN').getAttribute('aria-disabled')).toBeNull();
+    press(ui, 't');
+    expect(sheetKind()).toBe('trucks');
+    expect(sheet()).toContain('1 of 1 idle · up to 4');
+    expect(sheet()).toContain('Truck 1 idle');
+    expect(sheet()).toContain('leaves for FPV 1 at the end of the turn');
+    expect(text('.qrow')).toContain('FPV 1 2/4');
+    expect(text('.qrow')).toContain('Truck 1 · this turn');
+    expect(buttonNamed('Truck 2').textContent).toContain('6 supply');
+    buttonNamed('Hold convoy').click();
+    expect(c.view.holdConvoy).toBe(true);
+    expect(text('.qrow')).toContain('convoy on hold');
+    buttonNamed('Undo').click();
+    expect(c.view.holdConvoy).toBe(false);
   });
 
-  it('unit-first: the enemy card names its strikers; the FPV card strikes', () => {
+  it('unit-first: enemy info names its strikers; a chip chooses, STRIKE confirms', () => {
     const c = fromScenario(spec);
-    mount(c);
+    const ui = mount(c);
     const enemy = c.view.enemies[0];
     if (!enemy) throw new Error('no visible enemy');
     c.tapHex(enemy.hex);
-    expect(text('[aria-label="Selection"]')).toContain('Armor');
-    // Selecting an enemy only shows it: no Strike button there.
-    expect(() => buttonNamed(/^Strike/)).toThrow();
-    expect(text('[aria-label="Selection"]')).toContain('In reach of these FPV spots');
-    buttonNamed('FPV spot #1 · 75%').click();
+    expect(sheetKind()).toBe('enemy');
+    expect(sheet()).toContain('Armor');
+    expect(() => buttonNamed(/^STRIKE/)).toThrow();
+    expect(sheet()).toContain('Can be reached by');
+    buttonNamed('FPV 1 · 75%').click();
     expect(c.selection).toEqual({ kind: 'unit', id: 1 });
-    const strike = buttonNamed(/^Strike/);
-    expect(strike.textContent).toContain('Strike · 75% hit');
-    expect(strike.textContent).toContain('Armor');
-    strike.click();
-    expect(text('.log')).toMatch(/FPV (hit|strike)/);
-    // The spot already launched this turn: no strike button, a reason instead.
-    expect(text('[aria-label="Selection"]')).toContain('Already launched this turn');
+    expect(c.target).toEqual({ kind: 'enemy', id: enemy.id });
+    expect(sheetKind()).toBe('strike');
+    expect(text('.sh-title')).toContain('FPV 1');
+    expect(text('.sh-title')).toContain('Armor · 75%');
+    const strike = buttonNamed('STRIKE 75%');
+    expect(strike.classList.contains('strike')).toBe(true);
+    expect(strike.textContent).toContain('uses 1 of 2 drones');
+    // While STRIKE is shown, END TURN drops to the secondary tier.
+    expect(buttonNamed('END TURN').classList.contains('secondary')).toBe(true);
+    press(ui, ' ');
+    expect(c.log.some((l) => /^FPV 1 (hit|missed)/.test(l.text))).toBe(true);
+    expect(c.target).toBeNull();
+    expect(sheetKind()).toBe('fpv');
+    expect(sheet()).toContain('Already launched this turn.');
+    // A strike cannot be undone.
+    expect(c.canUndo).toBe(false);
   });
 
-  it('plans a UAV launch, shows it as planned and cancels it', () => {
-    const c = fromScenario(spec);
+  it('lists targets in reach with keys, and switches the acting spot', () => {
+    const c = fromScenario({
+      units: [
+        { kind: 'fpv', at: [5, 9] },
+        { kind: 'fpv', at: [6, 9] },
+      ],
+      enemies: [{ kind: 'armor', at: [5, 6], detected: true }],
+    });
+    const ui = mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(sheet()).toContain('Targets in reach · 1');
+    expect(text('.trow')).toContain('Armor · Open field75%');
+    press(ui, '1');
+    expect(c.target?.kind).toBe('enemy');
+    expect(text('.alsobox')).toContain('FPV 2 · 75%');
+    buttonNamed('FPV 2 · 75%').click();
+    expect(c.selection).toEqual({ kind: 'unit', id: 2 });
+    expect(c.target?.kind).toBe('enemy');
+    press(ui, 'Escape');
+    expect(c.target).toBeNull();
+    expect(c.selection).toEqual({ kind: 'unit', id: 2 });
+    press(ui, 'Escape');
+    expect(c.selection).toBeNull();
+  });
+
+  it('plans a UAV launch for next turn, warns about AA range and cancels it', () => {
+    const c = fromScenario({
+      ...spec,
+      enemies: [{ kind: 'aa', at: [5, 6], detected: true }],
+    });
     mount(c);
     c.select({ kind: 'unit', id: 2 });
-    expect(buttonNamed('Launch UAV').textContent).toContain('moves at End turn');
-    buttonNamed('Launch UAV').click();
-    expect(text('.hint')).toContain('It moves at End turn.');
-    const hex = [...c.targets()][0];
-    if (hex === undefined) throw new Error('no UAV target');
-    c.tapHex(hex);
-    const sel = text('[aria-label="Selection"]');
-    expect(sel).toContain('Ready to launch');
-    expect(sel).toContain('Planned');
-    expect(sel).toContain('Launch: moves at End turn');
-    expect(text('.log')).toContain('Recon wing #2 will launch its UAV at End turn (planned).');
+    expect(sheet()).toContain('UAV ready');
+    buttonNamed('Launch').click();
+    expect(c.mode).toMatchObject({ kind: 'aim', unitId: 2 });
+    expect(sheet()).toContain('Tap a hex within 6 hexes · the UAV moves next turn');
+    c.tapHex(7 * c.view.width + 5);
+    expect(sheet()).toContain('Launch ordered: carried out next turn');
+    expect(text('.aawarn')).toBe('Next area in AA range · 30% a turn');
+    expect(buttonNamed('Change area')).toBeDefined();
     buttonNamed('Cancel order').click();
-    expect(text('[aria-label="Selection"]')).not.toContain('Planned');
+    expect(sheet()).not.toContain('ordered');
     expect(() => buttonNamed('Cancel order')).toThrow();
   });
 
-  it('a flying UAV: planned re-task, then a planned recall disables Recall', () => {
+  it('a flying UAV: Change area and Recall, a second Recall explains itself', () => {
     const c = fromScenario({
       units: [
         {
@@ -231,50 +403,46 @@ describe('wave', () => {
     });
     mount(c);
     c.select({ kind: 'unit', id: 1 });
-    expect(buttonNamed('Change re-task').textContent).toContain('moves at End turn');
-    expect(text('[aria-label="Selection"]')).toContain('Re-task: moves at End turn');
+    expect(sheet()).toContain('UAV up · 4 turns left');
+    expect(sheet()).toContain('New area ordered: carried out next turn');
     buttonNamed('Recall').click();
-    expect(text('[aria-label="Selection"]')).toContain('Recall (landing): moves at End turn');
-    expect(buttonNamed('Re-task UAV')).toBeDefined();
+    expect(sheet()).toContain('Recall ordered');
     buttonNamed('Recall').click();
-    expect(text('[role="status"], .notice')).toContain('That order is already planned.');
+    expect(text('.toast')).toContain('That order is already planned.');
   });
 
-  it('shows the fixed income in the header and the warehouse card', () => {
-    const c = fromScenario(spec);
-    mount(c);
-    expect(text('.stats')).toContain('+5/turn');
-    c.select({ kind: 'warehouse' });
-    expect(text('[aria-label="Selection"]')).toContain('+5 per wave turn, +5 per cleared wave');
-    expect(text('[aria-label="Selection"]')).not.toMatch(/village/i);
-  });
-
-  it('describes every kind of unit, a truck, the warehouse and a hex', () => {
+  it('describes an outpost, a truck, the warehouse and a hex', () => {
     const c = fromScenario({
       ...spec,
       trucks: [{ at: [5, 10], target: [5, 9], cargo: 2 }, {}],
     });
     mount(c);
-    const sel = (): string => text('[aria-label="Selection"]');
-    c.select({ kind: 'unit', id: 1 });
-    expect(sel()).toContain('FPV spot #1');
-    expect(sel()).toMatch(/Drones/);
-    c.select({ kind: 'unit', id: 2 });
-    expect(sel()).toContain('Ready to launch');
-    buttonNamed('Launch UAV').click();
-    expect(c.mode).toMatchObject({ kind: 'aim', unitId: 2 });
-    expect(text('.hint')).toContain('plan where the UAV of Recon wing #2 goes');
-    c.escape();
     c.select({ kind: 'unit', id: 3 });
-    expect(sel()).toContain('Hidden outpost #3');
-    expect(buttonNamed('Hold fire').getAttribute('aria-pressed')).toBe('false');
+    expect(sheet()).toContain('Outpost 1');
+    expect(sheet()).toContain('hidden');
+    const hold = buttonNamed('Hold fire');
+    expect(hold.getAttribute('aria-checked')).toBe('false');
+    hold.click();
+    expect(buttonNamed('Hold fire').getAttribute('aria-checked')).toBe('true');
     c.select({ kind: 'truck', id: 4 });
-    expect(sel()).toContain('To FPV spot #1, 2 crates');
+    expect(sheet()).toContain('Truck 1');
+    expect(sheet()).toContain('To FPV 1, 2 crates');
+    expect(sheet()).toMatch(/arrives in \d+ turn/);
     expect(buttonNamed('Recall').getAttribute('aria-disabled')).toBeNull();
     c.select({ kind: 'warehouse' });
-    expect(sel()).toContain('Warehouse');
+    expect(sheet()).toContain('3/3 hits left · +5 a turn');
     c.select({ kind: 'hex', hex: 3 * c.view.width + 2 });
-    expect(sel()).toMatch(/Open field|Forest|Ruins|River|Ford|Village/);
+    expect(sheet()).toMatch(/Open field|Forest|Ruins|River|Ford|Village/);
+  });
+
+  it('ends the turn with Enter, groups the field log by turn', () => {
+    const c = fromScenario(spec);
+    const ui = mount(c);
+    expect(press(ui, 'Enter')).toBe(true);
+    expect(c.view.turn).toBe(2);
+    c.togglePanel('log');
+    const titles = [...root.querySelectorAll('.lgroup h3')].map((h) => h.textContent);
+    expect(titles[0]).toBe('Wave 1 · Turn 1 · Enemy turn');
   });
 });
 
@@ -288,77 +456,51 @@ describe('scouts, sappers, mines and streaks', () => {
     mines: [{ at: [6, 7], revealed: true }],
     truckTraffic: [[5, 10, 1]],
   };
-  const sel = (): string => text('[aria-label="Selection"]');
 
-  it('shows x/10 waves and the Sapper risk toggle during a wave', () => {
+  it('shows the Sapper risk toggle in the menu', () => {
     const c = fromScenario(spec);
     mount(c);
-    expect(text('.stats')).toMatch(/Wave\s*1\/10/);
+    c.togglePanel('menu');
     const toggle = buttonNamed('Sapper risk');
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
     toggle.click();
     expect(c.showSapperRisk).toBe(true);
-    expect(buttonNamed('Sapper risk').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('describes scouts and sappers with a tip and the streak bonus on Strike', () => {
+  it('describes scouts and sappers and shows the streak bonus', () => {
     const c = fromScenario(spec);
     mount(c);
-    const [scout, sapper] = c.view.enemies;
-    if (!scout || !sapper) throw new Error('enemies not visible');
+    const [scout] = c.view.enemies;
+    if (!scout) throw new Error('enemies not visible');
     c.select({ kind: 'enemy', id: scout.id });
-    expect(sel()).toContain('Scout drone');
-    expect(sel()).toContain('Airborne');
-    expect(buttonNamed('FPV spot #1 · 90%')).toBeDefined();
+    expect(sheet()).toContain('Scout drone');
+    expect(buttonNamed('FPV 1 · 90%')).toBeDefined();
     c.select({ kind: 'unit', id: 1 });
-    expect(buttonNamed(/^Strike/).textContent).toContain('Strike · 90% hit (+15% streak)');
-    c.select({ kind: 'enemy', id: sapper.id });
-    expect(sel()).toContain('Sapper');
-    expect(sel()).toContain('hidden until a sensor spots the hex');
+    expect(sheet()).toContain('2 misses in a row: +15% until it hits');
   });
 
-  it('shows the streak in the FPV card', () => {
-    const c = fromScenario(spec);
-    mount(c);
-    c.select({ kind: 'unit', id: 1 });
-    expect(sel()).toContain('+15% hit chance until a strike hits (2 duds in a row)');
-  });
-
-  it('selects a revealed mine and strikes it from the card', () => {
+  it('selects a revealed mine and clears it from the spot that reaches it', () => {
     const c = fromScenario(spec);
     mount(c);
     const mine = c.view.mines[0];
     if (!mine) throw new Error('mine not visible');
     c.tapHex(mine.hex);
     expect(c.selection).toEqual({ kind: 'mine', hex: mine.hex });
-    expect(sel()).toContain('Mine');
-    expect(sel()).toContain('Trucks now drive around it');
-    expect(sel()).toContain('Clear chance90%');
-    buttonNamed('FPV spot #1 · 90%').click();
-    const strike = [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-      b.textContent.endsWith('Mine'),
-    );
-    if (!strike) throw new Error('no mine strike button');
-    expect(strike.textContent).toContain('Strike · 90% hit (+15% streak)');
-    strike.click();
-    expect(text('.log')).toMatch(/FPV strike (cleared the mine|on the mine was a dud)/);
-    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
-    expect(sel()).toContain('Already launched this turn');
+    expect(sheet()).toContain('clear chance 90%');
+    buttonNamed('FPV 1 · 90%').click();
+    expect(c.target).toEqual({ kind: 'mine', hex: mine.hex });
+    expect(text('.sh-title')).toContain('Mine · 90%');
+    buttonNamed('STRIKE 90%').click();
+    expect(c.log.some((l) => /^FPV 1 (cleared the mine|missed the mine)/.test(l.text))).toBe(true);
   });
 
-  it('marks recently used truck hexes as sapper risk in the hex card', () => {
+  it('marks recently used truck hexes as sapper risk in the hex sheet', () => {
     const c = fromScenario(spec);
     mount(c);
     c.select({ kind: 'hex', hex: 10 * c.view.width + 5 });
-    expect(sel()).toContain('Sapper risk');
+    expect(sheet()).toContain('Sapper risk');
     c.select({ kind: 'hex', hex: 10 * c.view.width + 7 });
-    expect(sel()).not.toContain('Sapper risk');
-  });
-
-  it('explains scouts, sappers and mines in How to play', () => {
-    mount(fresh());
-    expect(text('.help')).toContain('Scout drones');
-    expect(text('.help')).toContain('Sappers and mines');
+    expect(sheet()).not.toContain('Sapper risk');
   });
 });
 
@@ -368,44 +510,44 @@ describe('game over', () => {
     state.phase = 'over';
     state.outcome = 'defeat';
     const c = new GameController({ initialState: state, store: null, makeSeed: () => 'again' });
-    const ui = mount(c);
-    const dialog = root.querySelector('[role="dialog"]');
+    mount(c);
+    const dialog = root.querySelector('.over [role="dialog"]');
     expect(dialog?.textContent).toContain('Warehouse lost');
-    expect(dialog?.textContent).toContain('Enemies destroyed');
-    expect(ui.mapbox.querySelector('.over')?.classList.contains('show')).toBe(true);
-    const again = dialog?.querySelector('button');
-    again?.click();
+    expect(dialog?.textContent).toContain('Enemy units destroyed');
+    expect(root.querySelector('.over')?.classList.contains('show')).toBe(true);
+    expect(buttonNamed('NEW GAME')).toBeDefined();
+    buttonNamed('New game').click();
     expect(c.seed).toBe('again');
     expect(c.view.phase).toBe('planning');
-    expect(ui.mapbox.querySelector('.over')?.classList.contains('show')).toBe(false);
+    expect(root.querySelector('.over')?.classList.contains('show')).toBe(false);
   });
 });
 
-describe('map input', () => {
-  it('turns clicks into hex taps and Escape into cancel', () => {
-    const canvas = document.createElement('canvas');
-    root.append(canvas);
-    const tap = vi.fn();
-    const hover = vi.fn();
-    const escape = vi.fn();
-    const locator = { hexAtClient: (x: number, y: number) => (x < 0 ? null : x + y) };
-    const detach = attachInput(canvas, locator, { tap, hover, escape });
+describe('map layer placement', () => {
+  it('puts a timing badge under its tile, or above when a token is in the way', () => {
+    const p = { x: 200, y: 300 };
+    const below = badgeSpot(p, 1, 'travel 3 · dig in 1', []);
+    expect(below.y).toBeGreaterThan(p.y);
+    // A neighbouring tile down-left (odd-row offset at hex radius 30).
+    const blocked = badgeSpot(p, 1, 'travel 3 · dig in 1', [{ x: 174, y: 345 }]);
+    expect(blocked.y).toBeLessThan(p.y);
+    // Blocked both ways: it stays under the tile.
+    const both = badgeSpot(p, 1, 'travel 3 · dig in 1', [
+      { x: 174, y: 345 },
+      { x: 226, y: 255 },
+    ]);
+    expect(both.y).toBeGreaterThan(p.y);
+    // Another badge already under the tile also sends it above.
+    const taken = badgeSpot(p, 1, 'ready T9', [], [{ x: 150, y: 330, w: 100, h: 24 }]);
+    expect(taken.y).toBeLessThan(p.y);
+  });
 
-    canvas.dispatchEvent(new MouseEvent('click', { clientX: 10, clientY: 5, bubbles: true }));
-    canvas.dispatchEvent(new MouseEvent('click', { clientX: -1, clientY: 5, bubbles: true }));
-    expect(tap.mock.calls).toEqual([[15]]);
-
-    canvas.dispatchEvent(new Event('pointerleave'));
-    expect(hover).toHaveBeenCalledWith(null);
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(escape).toHaveBeenCalledTimes(1);
-
-    detach();
-    canvas.dispatchEvent(new MouseEvent('click', { clientX: 1, clientY: 1 }));
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(tap).toHaveBeenCalledTimes(1);
-    expect(escape).toHaveBeenCalledTimes(1);
+  it('finds the screen edge an off-screen point lies beyond', () => {
+    const r = { x: 0, y: 50, w: 390, h: 500 };
+    expect(edgeOf(r, { x: 200, y: 300 })).toBeNull();
+    expect(edgeOf(r, { x: -80, y: 300 })).toBe('left');
+    expect(edgeOf(r, { x: 500, y: 300 })).toBe('right');
+    expect(edgeOf(r, { x: 200, y: -40 })).toBe('top');
+    expect(edgeOf(r, { x: 200, y: 900 })).toBe('bottom');
   });
 });

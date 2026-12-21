@@ -1,26 +1,37 @@
 /**
- * The Slice 2 flows through the real UI (DESIGN.md 6.2, 6.3 and 6.6):
- * - deployment orders: a placement is shown on its hex with its route, its
- *   hex can be changed for free and it can be cancelled for a full refund;
- *   a new unit drives out when the wave starts and gets ready;
- * - UAV orders: a launch is planned (shown as planned, the UAV stays on the
- *   ground), can be changed and cancelled, and is carried out at End turn;
- * - unit-first strikes: selecting an enemy only shows it and names the FPV
- *   spots in reach; selecting a spot highlights its targets, and a tap on a
- *   target strikes it from that spot.
- * No console or page errors are allowed.
+ * The order flows through the real UI (DESIGN.md 6.2, 6.3 and 6.6; docs/UI.md
+ * section 3):
+ * - deployment orders: a placement is shown on its hex with its route and
+ *   timing tag, its hex can be changed for free and it can be cancelled for
+ *   a full refund; a new unit drives out when the wave starts and gets ready;
+ * - UAV orders: a launch is ordered (the UAV stays on the ground), its area
+ *   can be changed and the order cancelled, and it is carried out at End
+ *   turn; a new area during the wave is an order too;
+ * - unit-first strikes: selecting an enemy unit only shows it and names the
+ *   FPV spots in reach; selecting a spot shows hit-chance chips, a chip
+ *   chooses the target and STRIKE confirms; a strike cannot be undone.
+ * Phone viewport for the deployment flow, desktop for the others. No console
+ * or page errors are allowed.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { PlayerView } from '../src/core/index.ts';
 import {
+  DESKTOP,
+  PHONE,
+  endTurn,
   freshGame,
+  keyed,
   launchUav,
   nearest,
   place,
+  selectOn,
+  selectUnit,
+  selection,
+  sheet,
+  startWave,
   targets,
   tapHex,
   trackErrors,
-  unitHex,
   untilReady,
   view,
 } from './helpers.ts';
@@ -32,53 +43,43 @@ function wingOf(v: PlayerView): Extract<PlayerView['units'][number], { kind: 're
   return wing;
 }
 
-/** Taps a hex until the selection card contains `text` (stacks cycle on repeated taps). */
-async function selectAt(page: Page, hex: number, text: string): Promise<void> {
-  const card = page.getByLabel('Selection');
-  for (let i = 0; i < 4 && !((await card.textContent()) ?? '').includes(text); i++) {
-    await tapHex(page, hex);
-  }
-  await expect(card).toContainText(text);
-}
-
-const endTurn = async (page: Page): Promise<void> => {
-  await page.getByRole('button', { name: 'End turn', exact: true }).click();
-};
-
 test('a placement is an order: moved, cancelled, then driven out when the wave starts', async ({
   page,
 }) => {
   const errors = trackErrors(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(PHONE);
   await freshGame(page, 'e2e-deploy');
-  const first = await place(page, /Outpost/, 5, 7);
+  const first = await place(page, 'outpost', 5, 7);
   let v = await view(page);
   const unit = v.units[0];
   if (!unit) throw new Error('no unit');
   expect(unit).toMatchObject({ deploy: 'reserve', destination: first });
   expect(unit.route?.at(-1)).toBe(first);
   expect(v.supply).toBe(30 - 6);
-  const card = page.getByLabel('Selection');
-  await expect(card).toContainText('Planned: drives out when the wave starts');
+  // The new order is selected: its sheet and its timing badge on the map.
+  expect(await selection(page)).toEqual({ kind: 'unit', id: unit.id });
+  await expect(sheet(page)).toContainText('placement ordered');
+  await expect(page.getByTestId('map-badge')).toContainText(/travel \d+ · dig in 1/);
 
   // Change the hex for free.
-  await card.getByRole('button', { name: /Change hex/ }).click();
+  await keyed(page, 'move-unit').click();
   const other = nearest(await targets(page), v.width, 3, 8);
   await tapHex(page, other);
   v = await view(page);
   expect(v.units[0]?.destination).toBe(other);
   expect(v.supply).toBe(30 - 6);
 
-  // Cancel it for a full refund, then place it again.
-  await selectAt(page, other, 'Hidden outpost');
-  await card.getByRole('button', { name: /Cancel \(\+6\)/ }).click();
+  // Cancel it for a full refund, then order it again.
+  await selectUnit(page, unit.id);
+  await expect(keyed(page, 'cancel-unit-order')).toContainText('+6 back');
+  await keyed(page, 'cancel-unit-order').click();
   v = await view(page);
   expect(v.units).toHaveLength(0);
   expect(v.supply).toBe(30);
-  const hex = await place(page, /Outpost/, 5, 10);
+  const hex = await place(page, 'outpost', 5, 10);
 
   // The wave starts: it drives out, digs in, then is ready on its hex.
-  await page.getByRole('button', { name: /Start wave/ }).click();
+  await startWave(page);
   v = await view(page);
   expect(v.units[0]?.deploy).not.toBe('reserve');
   await untilReady(page);
@@ -87,26 +88,25 @@ test('a placement is an order: moved, cancelled, then driven out when the wave s
   expect(errors).toEqual([]);
 });
 
-test('UAV orders are planned, changed, cancelled and carried out at End turn', async ({ page }) => {
+test('UAV orders are ordered, changed, cancelled and carried out at End turn', async ({ page }) => {
   const errors = trackErrors(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(DESKTOP);
   await freshGame(page, 'e2e-orders');
-  await place(page, /Recon wing/, 5, 11);
+  await place(page, 'recon', 5, 11);
   // A new wing cannot fly before it has driven out and dug in (DESIGN.md 6.6).
-  await page.getByRole('button', { name: /Start wave/ }).click();
+  await startWave(page);
   await untilReady(page);
 
   // The launch is an order: the UAV stays on the ground until End turn.
   await launchUav(page, 5, 5);
   let v = await view(page);
   expect(v.phase).toBe('wave');
-  const card = page.getByLabel('Selection');
-  await expect(card).toContainText('Launch: moves at End turn');
+  await expect(sheet(page)).toContainText('Launch ordered: carried out next turn');
   expect(wingOf(v)).toMatchObject({ uav: { status: 'ready' }, order: { kind: 'launch' } });
 
-  // Change it: aiming again offers every hex in range but the planned one.
+  // Change the area: aiming again offers every hex in range but the planned one.
   const planned = wingOf(v).order?.hex;
-  await page.getByRole('button', { name: /Change launch/ }).click();
+  await keyed(page, 'launch').click();
   const options = await targets(page);
   expect(options).not.toContain(planned);
   const other = nearest(options, v.width, 3, 6);
@@ -114,30 +114,30 @@ test('UAV orders are planned, changed, cancelled and carried out at End turn', a
   v = await view(page);
   expect(wingOf(v).order).toEqual({ kind: 'launch', hex: other });
 
-  // Cancel it.
-  await page.getByRole('button', { name: /Cancel order/ }).click();
+  // Cancel it, then undo the cancel (an order has no dice roll).
+  await keyed(page, 'cancel-order').click();
   v = await view(page);
   expect(wingOf(v).order).toBeNull();
-  await expect(card).not.toContainText('Planned');
+  await keyed(page, 'undo').click();
+  v = await view(page);
+  expect(wingOf(v).order).toEqual({ kind: 'launch', hex: other });
 
-  // Plan again and end the turn: the UAV takes off.
-  await launchUav(page, 5, 5);
-  const target = wingOf(await view(page)).order?.hex;
+  // End the turn: the UAV takes off.
   await endTurn(page);
   v = await view(page);
-  expect(wingOf(v)).toMatchObject({ uav: { status: 'flying', center: target }, order: null });
+  expect(wingOf(v)).toMatchObject({ uav: { status: 'flying', center: other }, order: null });
 
-  // During the wave a re-task is an order too: carried out at End turn.
-  await selectAt(page, unitHex(wingOf(v)), 'Recon wing');
-  await page.getByRole('button', { name: /Re-task UAV/ }).click();
+  // During the wave a new area is an order too: carried out at End turn.
+  await selectUnit(page, wingOf(v).id);
+  await keyed(page, 'retask').click();
   const retask = nearest(await targets(page), v.width, 7, 5);
   await tapHex(page, retask);
   v = await view(page);
   expect(wingOf(v)).toMatchObject({
-    uav: { status: 'flying', center: target },
+    uav: { status: 'flying', center: other },
     order: { kind: 'retask', hex: retask },
   });
-  await expect(card).toContainText('Re-task: moves at End turn');
+  await expect(sheet(page)).toContainText('New area ordered: carried out next turn');
   await endTurn(page);
   v = await view(page);
   if (v.phase === 'wave' && wingOf(v).uav.status === 'flying') {
@@ -146,20 +146,18 @@ test('UAV orders are planned, changed, cancelled and carried out at End turn', a
   expect(errors).toEqual([]);
 });
 
-test('unit-first strikes: an enemy only shows its strikers, the selected spot strikes', async ({
-  page,
-}) => {
+test('unit-first strikes: choose with a chip, confirm with STRIKE', async ({ page }) => {
   const errors = trackErrors(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(DESKTOP);
   await freshGame(page, 'e2e-smoke');
-  await place(page, /FPV spot/, 5, 9);
-  await place(page, /Outpost/, 5, 7);
-  await place(page, /Recon wing/, 5, 11);
-  await page.getByRole('button', { name: /Start wave/ }).click();
+  await place(page, 'fpv', 5, 9);
+  await place(page, 'outpost', 5, 7);
+  await place(page, 'recon', 5, 11);
+  await startWave(page);
   await untilReady(page);
   await launchUav(page, 5, 5);
 
-  // End turns until a spotted enemy is in reach of the FPV spot.
+  // End turns until a spotted enemy unit is in reach of the FPV spot.
   let v = await view(page);
   for (let i = 0; i < 20 && v.phase === 'wave' && !v.enemies.some((e) => e.strikers.length); i++) {
     await endTurn(page);
@@ -167,32 +165,36 @@ test('unit-first strikes: an enemy only shows its strikers, the selected spot st
   }
   expect(v.phase).toBe('wave');
   const enemy = v.enemies.find((e) => e.strikers.length > 0);
-  if (!enemy) throw new Error('no enemy came into reach');
+  if (!enemy) throw new Error('no enemy unit came into reach');
   const spot = v.units.find((u) => u.id === enemy.strikers[0]);
-  if (spot?.kind !== 'fpv') throw new Error('no striking spot');
+  if (spot?.kind !== 'fpv') throw new Error('no FPV spot in reach');
   const strikesBefore = v.stats.strikes;
 
-  // Selecting the enemy alone only shows it.
-  const card = page.getByLabel('Selection');
-  await selectAt(page, enemy.hex, 'In reach of these FPV spots');
-  await expect(card.getByRole('button', { name: /^Strike/ })).toHaveCount(0);
-  expect((await view(page)).stats.strikes).toBe(strikesBefore);
+  // Selecting the enemy unit alone only shows it: no action button.
+  await selectOn(page, enemy.hex, { kind: 'enemy', id: enemy.id });
+  await expect(sheet(page)).toContainText('Can be reached by');
+  await expect(keyed(page, 'strike')).toHaveCount(0);
 
-  // Pick the spot from the enemy card: its card lists the strike with its odds.
-  await card
-    .getByRole('button', { name: /^FPV spot #\d+ · \d+%/ })
-    .first()
-    .click();
-  await expect(card.getByRole('button', { name: /^Strike · \d+% hit/ }).first()).toBeVisible();
+  // Select the spot: every target in reach shows its hit chance on the map.
+  await selectUnit(page, spot.id);
+  const chips = page.getByTestId('chance-chip');
+  await expect(chips.first()).toBeVisible();
+  const box = await chips.first().boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(40);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
+  // A chip chooses its target; STRIKE confirms.
+  await chips.first().click();
+  expect(await page.evaluate(() => window.__KILLCHAIN__?.target())).not.toBeNull();
+  await expect(keyed(page, 'strike')).toContainText(/STRIKE \d+%/);
+  await expect(chips.first()).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.move(0, 0);
   await page.screenshot({ path: 'e2e/artifacts/unit-first.png' });
-
-  // A tap on the enemy now strikes it from the selected spot.
-  await tapHex(page, enemy.hex);
+  await keyed(page, 'strike').click();
   v = await view(page);
   expect(v.stats.strikes).toBe(strikesBefore + 1);
   const after = v.units.find((u) => u.id === spot.id);
   expect(after).toMatchObject({ launches: 1, stock: spot.stock - 1 });
-  await expect(page.getByRole('log')).toContainText(/FPV (hit|strike)/);
+  // A strike cannot be undone.
+  await expect(keyed(page, 'undo')).toHaveAttribute('aria-disabled', 'true');
   expect(errors).toEqual([]);
 });

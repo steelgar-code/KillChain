@@ -1,208 +1,606 @@
 /**
- * The page shell: builds the static layout once and re-renders every panel
- * from the controller after each change.
+ * The one-screen game shell (docs/UI.md section 2): the map fills the
+ * screen and the chrome floats over it.
  *
- * Layout (phone-first, one column in this order): header stats, map with its
- * hint line, action card, selection card, logistics card, field log, "How to
- * play" and the footer with the seed. From 900 px wide the map sits left and
- * the cards form a 380 px side panel (CSS grid in `styles.css`).
+ * - A. Top bar: `W3/10 · T16` (opens wave info), supply with income, the
+ *   warehouse pips, Map (minimap with Fit) and Menu.
+ * - B. Event feed, top left: the latest events over a soft scrim, older
+ *   lines fading; a toggle hides it (`Events · 8 new`); tapping it opens the
+ *   field log.
+ * - C. Map: the stage with the canvas, the chip layer and the off-screen
+ *   arrows (drawn by the renderer).
+ * - D. Bottom sheet: at most one, above the dock (`sheet-*.ts`). From 900 px
+ *   wide it is docked as a right-side panel.
+ * - E. Dock: Trucks (idle/total, with a dot when a game unit has no truck
+ *   route), Undo and the primary END TURN / START WAVE.
+ *
+ * Also here: notices (toasts), the (i) rule popover, the game-over overlay
+ * and the desktop keyboard shortcuts. The page never scrolls.
  *
  * @module
  */
+import type { HexIndex } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
-import { shortUnitName, unitName } from '../text.ts';
-import { renderActionCard, type ActionCardHooks } from './action-card.ts';
+import { plural, turnLabel, waveLabel } from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
-import { renderStats } from './header.ts';
-import { renderHelp } from './help.ts';
-import { renderLog } from './log.ts';
-import { renderLogisticsCard } from './logistics-card.ts';
+import { icon } from './icons.ts';
 import { renderOverlay } from './overlay.ts';
-import { renderSelectionCard } from './selection-card.ts';
-import { BLOCKED_EVENT, button } from './widgets.ts';
+import { panelSheet, planningSheet, type MenuState } from './sheet-panels.ts';
+import type { SheetContent } from './sheet-kit.ts';
+import { selectionSheet } from './sheet-units.ts';
+import { BLOCKED_EVENT, INFO_EVENT, button, iconButton, type InfoDetail } from './widgets.ts';
+
+/** What the shell asks of the map (set by `main.ts` once the renderer runs). */
+export interface MapHooks {
+  /** Fit the whole map into the free screen area. */
+  fit(): void;
+  /** Zoom by a factor around the centre of the free area. */
+  zoom(factor: number): void;
+  /** Pan so a hex is in view. */
+  reveal(hex: HexIndex): void;
+  /** Redraw the minimap (it was just opened). */
+  minimap(): void;
+}
+
+/** Screen space covered by the chrome, in CSS px from each edge. */
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
 
 /** Handles of the mounted shell. */
 export interface UiShell {
-  /** The map canvas (the renderer draws here; input listens here). */
+  /** The full-bleed map stage (input listens here). */
+  readonly stage: HTMLElement;
+  /** The map canvas. */
   readonly canvas: HTMLCanvasElement;
-  /** The map's container (its width drives the map size). */
-  readonly mapbox: HTMLElement;
-  /** The header (its height limits the map on wide screens). */
-  readonly header: HTMLElement;
-  /** Re-renders every panel from the controller. */
+  /** DOM layer for chips anchored to hexes (hit chances, badges). */
+  readonly chips: HTMLElement;
+  /** DOM layer for the off-screen arrows at the screen edges. */
+  readonly edges: HTMLElement;
+  /** The minimap canvas inside the Map popover. */
+  readonly minimap: HTMLCanvasElement;
+  /** The minimap popover is open. */
+  readonly minimapOpen: boolean;
+  /** Map actions used by the chrome; replace with the renderer's. */
+  map: MapHooks;
+  /** Screen space the chrome covers now (the map keeps targets clear of it). */
+  insets(): Insets;
+  /** Re-renders the chrome from the controller. */
   render(): void;
+  /** Handles a key press (desktop shortcuts); returns true if it acted. */
+  key(ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): boolean;
 }
 
 /** How long a notice stays, in ms. */
 export const NOTICE_MS = 3500;
 
-/** Builds the page inside `root` and keeps it in sync with the controller. */
+/** Width from which the sheet docks as a right-side panel (matches `styles.css`). */
+export const WIDE = 900;
+
+/** Lines the event feed shows. */
+export const FEED_LINES = 3;
+
+const NO_MAP: MapHooks = {
+  fit: () => undefined,
+  zoom: () => undefined,
+  reveal: () => undefined,
+  minimap: () => undefined,
+};
+
+/** Builds the shell inside `root` and keeps it in sync with the controller. */
 export function mountUi(root: HTMLElement, c: GameController): UiShell {
-  const stats = h('div', { class: 'stats', attrs: { 'aria-label': 'Game status' } });
-  const header = h(
-    'header',
-    { class: 'top' },
-    h(
-      'div',
-      { class: 'hd' },
-      h(
-        'div',
-        { class: 'brand' },
-        h('h1', null, 'Kill ', h('i', null, 'Chain')),
-        h('p', { class: 'tag' }, 'Spot it, reach it, keep the drones coming.'),
-      ),
-      stats,
-    ),
-  );
   const canvas = h('canvas', {
     class: 'map',
     attrs: {
       role: 'img',
-      'aria-label': 'Battle map. Tap a hex to select it; details appear in the panel.',
+      'aria-label':
+        'Game map. Drag to pan, pinch or scroll to zoom, tap a hex to select it; details appear in the sheet.',
     },
   });
+  const chips = h('div', { class: 'chips' });
+  const edges = h('div', { class: 'edges' });
+  const stage = h('div', { class: 'stage' }, canvas, chips, edges);
+  const top = h('header', { class: 'topbar' });
+  const feed = h('section', { class: 'feed', attrs: { 'aria-label': 'Latest events' } });
+  const minimap = h('canvas', {
+    class: 'minimap',
+    attrs: { role: 'img', 'aria-label': 'Minimap: tap to move the view' },
+  });
+  const mapPop = h('div', { class: 'mappop', attrs: { hidden: true } });
+  const toast = h('div', { class: 'toast', attrs: { 'aria-live': 'polite' } });
+  const pop = h('div', { class: 'pop', attrs: { hidden: true } });
+  const sheet = h('section', { class: 'sheet', attrs: { 'aria-label': 'Details' } });
+  const dock = h('nav', { class: 'dock', attrs: { 'aria-label': 'Turn controls' } });
+  const col = h('div', { class: 'col' }, toast, pop, sheet, dock);
   const over = h('div', { class: 'over' });
-  const mapbox = h('div', { class: 'mapbox' }, canvas, over);
-  const hint = h('div', { class: 'hint', attrs: { 'aria-live': 'polite' } });
-  const act = h('section', { class: 'card', attrs: { 'aria-label': 'Orders' } });
-  const sel = h('section', { class: 'card', attrs: { 'aria-label': 'Selection' } });
-  const fleet = h('section', { class: 'card', attrs: { 'aria-label': 'Logistics' } });
-  const log = h('ol', { class: 'log', attrs: { role: 'log', 'aria-label': 'Field log' } });
-  const help = h('section', { class: 'help' });
-  const footer = h('footer', { class: 'foot' });
+  renderInto(root, stage, top, feed, mapPop, col, over);
+  root.classList.add('kc');
 
-  const main = h(
-    'main',
-    { class: 'game' },
-    h('section', { class: 'mapcol' }, mapbox, hint),
-    h(
-      'aside',
-      { class: 'side' },
-      act,
-      sel,
-      fleet,
-      h('section', { class: 'card' }, h('h2', null, 'Field log'), log),
-    ),
-  );
-  renderInto(root, header, main, help, footer);
+  let mapOpen = false;
+  let info: InfoDetail | null = null;
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  let noticeShown = -1;
+  const menu: MenuState = { confirmNew: false };
+  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastSheet = '';
+
   root.addEventListener(BLOCKED_EVENT, (ev) => {
     if (ev instanceof CustomEvent && typeof ev.detail === 'string') c.explain(ev.detail);
   });
-  renderInto(help, renderHelp(c.view));
+  root.addEventListener(INFO_EVENT, (ev) => {
+    if (ev instanceof CustomEvent) {
+      const d = ev.detail as InfoDetail;
+      info = info?.title === d.title ? null : d;
+      render();
+    }
+  });
 
-  const reducedMotion = (): boolean =>
-    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const hooks: ActionCardHooks = {
-    revealMap: () => {
-      const r = mapbox.getBoundingClientRect();
-      if (r.top < 0 || r.bottom > window.innerHeight + 40) {
-        mapbox.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
-      }
+  const shell: UiShell = {
+    stage,
+    canvas,
+    chips,
+    edges,
+    minimap,
+    get minimapOpen() {
+      return mapOpen;
     },
+    map: NO_MAP,
+    insets,
+    render,
+    key,
   };
 
-  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
-  let noticeShown = -1;
-  let confirmNew = false;
-  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
-  let lastSeed = c.seed;
+  function toggleMap(): void {
+    mapOpen = !mapOpen;
+    render();
+  }
 
-  const renderHint = (): Child[] => {
-    const out: Child[] = [];
-    const n = c.notice;
-    if (n) {
-      out.push(
-        h(
-          'p',
-          { class: `notice ${n.tone}` },
-          h('span', { attrs: { 'aria-hidden': 'true' } }, '! '),
-          n.text,
-        ),
-      );
-      if (n.id !== noticeShown) {
-        noticeShown = n.id;
-        if (noticeTimer) clearTimeout(noticeTimer);
-        noticeTimer = setTimeout(() => {
-          c.clearNotice(n.id);
-        }, NOTICE_MS);
-      }
-    }
-    const mode = c.mode;
-    if (mode.kind !== 'none') {
-      const v = c.view;
-      let text: string;
-      if (mode.kind === 'build') {
-        const cost = (v.rules.units as unknown as Record<string, { cost: number }>)[mode.unit]
-          ?.cost;
-        const price = cost !== undefined ? ` (${cost} supply)` : '';
-        text = `Tap a marked hex to place the ${shortUnitName(mode.unit, v.rules)}${price}.`;
-      } else if (mode.kind === 'move') {
-        const unit = v.units.find((u) => u.id === mode.unitId);
-        const name = unit ? unitName(unit, v.rules) : 'the unit';
-        text =
-          unit?.deploy === 'reserve'
-            ? `Tap a marked hex to place ${name} there instead (free).`
-            : `Tap a marked hex to send ${name} there. It packs up when the wave starts.`;
-      } else {
-        const unit = v.units.find((u) => u.id === mode.unitId);
-        const when = v.phase === 'planning' ? 'when the wave starts' : 'at End turn';
-        text = `Tap a highlighted hex to plan where the UAV of ${unit ? unitName(unit, v.rules) : 'the recon wing'} goes (within ${v.rules.units.recon.uavRange} hexes). It moves ${when}.`;
-      }
-      out.push(
-        h(
-          'p',
-          { class: 'mode' },
-          h('span', null, text),
-          button('Cancel', { key: 'cancel-mode', size: 'sm', onClick: () => c.cancelMode() }),
-        ),
-      );
-    }
-    return out;
-  };
-
-  const renderFooter = (): Child[] => [
-    h('span', null, 'Seed ', h('code', { attrs: { 'data-testid': 'seed' } }, c.seed)),
-    button(confirmNew ? 'Tap again to start over' : 'New game', {
-      key: 'new-game',
-      size: 'sm',
-      variant: confirmNew ? 'danger' : 'plain',
-      onClick: () => {
-        if (confirmNew || c.view.phase === 'over') {
-          confirmNew = false;
-          if (confirmTimer) clearTimeout(confirmTimer);
-          c.newGame();
-          return;
-        }
-        confirmNew = true;
-        confirmTimer = setTimeout(() => {
-          confirmNew = false;
-          render();
-        }, 4000);
-        render();
-      },
-    }),
-    h('span', { class: 'mute' }, 'Progress is saved in this browser.'),
-  ];
-
-  const render = (): void => {
+  function mainAction(): void {
     const v = c.view;
-    if (c.seed !== lastSeed) {
-      lastSeed = c.seed;
-      renderInto(help, renderHelp(v));
+    if (v.phase === 'planning') c.dispatch({ type: 'startWave' });
+    else if (v.phase === 'wave') c.dispatch({ type: 'endTurn' });
+    else c.newGame();
+  }
+
+  // ---- top bar -----------------------------------------------------------
+
+  function renderTop(): Child[] {
+    const v = c.view;
+    const pips: Child[] = [];
+    for (let k = 0; k < v.warehouseMaxHits; k++) {
+      pips.push(h('i', { class: `wpip${k < v.warehouseHits ? ' full' : ''}` }));
     }
-    renderInto(stats, renderStats(v));
-    renderInto(act, renderActionCard(c, hooks));
-    renderInto(sel, renderSelectionCard(c, hooks));
-    renderInto(fleet, renderLogisticsCard(c));
-    renderInto(log, renderLog(c.log));
-    renderInto(hint, renderHint());
-    renderInto(over, renderOverlay(c));
-    over.classList.toggle('show', v.phase === 'over');
-    mapbox.classList.toggle('aiming', c.mode.kind !== 'none');
-    renderInto(footer, renderFooter());
-  };
+    return [
+      h(
+        'button',
+        {
+          class: `pill wavepill${c.panel === 'wave' ? ' on' : ''}`,
+          key: 'wave',
+          attrs: {
+            type: 'button',
+            'aria-label': `Wave ${Math.min(v.wave, v.totalWaves)} of ${v.totalWaves}, ${v.phase === 'wave' ? `turn ${v.turn}` : turnLabel(v).toLowerCase()}: wave info`,
+            'aria-pressed': String(c.panel === 'wave'),
+          },
+          onClick: () => {
+            c.togglePanel('wave');
+          },
+        },
+        h('b', null, `${waveLabel(v)} · ${turnLabel(v)}`),
+        icon('chevDown', 16),
+      ),
+      h(
+        'div',
+        {
+          class: 'pill supply',
+          attrs: {
+            role: 'group',
+            'aria-label': `Supply ${v.supply} of ${v.supplyCap}, +${v.income} a turn`,
+            title: `Supply ${v.supply} of ${v.supplyCap}; +${v.income} every wave turn`,
+          },
+        },
+        icon('crate', 17),
+        h('b', null, `${v.supply}/${v.supplyCap}`),
+        h('span', { class: 'inc' }, `+${v.income}`),
+      ),
+      h(
+        'div',
+        {
+          class: `pill whpill${v.warehouseHits <= 1 ? ' low' : ''}`,
+          attrs: {
+            role: 'img',
+            'aria-label': `Warehouse: ${v.warehouseHits} of ${v.warehouseMaxHits} hits left`,
+            title: `Warehouse: ${v.warehouseHits} of ${v.warehouseMaxHits} hits left`,
+          },
+        },
+        icon('house', 17),
+        h('span', { class: 'wpips' }, pips),
+      ),
+      h('span', { class: 'grow' }),
+      h(
+        'div',
+        { class: 'pill group' },
+        iconButton('map', 'Minimap', {
+          key: 'minimap',
+          pressed: mapOpen,
+          shortcut: 'M',
+          onClick: toggleMap,
+        }),
+        iconButton('menu', 'Menu', {
+          key: 'menu',
+          pressed: c.panel === 'menu' || c.panel === 'help',
+          onClick: () => {
+            c.togglePanel('menu');
+          },
+        }),
+      ),
+    ];
+  }
+
+  // ---- event feed --------------------------------------------------------
+
+  function renderFeed(): Child[] {
+    const hidden = c.feedHidden;
+    const unseen = c.feedUnseen;
+    const toggleBtn = h(
+      'button',
+      {
+        class: 'feedtgl',
+        key: 'feed-toggle',
+        attrs: {
+          type: 'button',
+          'aria-pressed': String(!hidden),
+          'aria-label': hidden ? 'Show the event feed' : 'Hide the event feed',
+        },
+        onClick: () => {
+          c.toggleFeed();
+        },
+      },
+      // A small 28 px pill inside a 36 px touch target.
+      h(
+        'span',
+        { class: 'pill' },
+        icon(hidden ? 'eye' : 'eyeOff', 16),
+        h('span', null, hidden && unseen > 0 ? `Events · ${unseen} new` : 'Events'),
+      ),
+    );
+    if (hidden) return [toggleBtn];
+    const lines = c.log
+      .filter((e) => e.tone !== 'turn')
+      .slice(-FEED_LINES)
+      .reverse();
+    return [
+      toggleBtn,
+      lines.length > 0
+        ? h(
+            'button',
+            {
+              class: 'feedlines',
+              key: 'feed-open',
+              attrs: { type: 'button', 'aria-label': 'Latest events: open the field log' },
+              onClick: () => {
+                c.togglePanel('log');
+              },
+            },
+            lines.map((e, i) =>
+              h(
+                'span',
+                { class: `fl ${e.tone} age${i}`, attrs: { 'data-id': e.id } },
+                h('i', { class: 'dot', attrs: { 'aria-hidden': 'true' } }),
+                h('span', null, e.text),
+              ),
+            ),
+          )
+        : null,
+    ];
+  }
+
+  // ---- minimap popover ---------------------------------------------------
+
+  function renderMapPop(): Child[] {
+    return [
+      minimap,
+      h(
+        'div',
+        { class: 'mpbtns' },
+        button('Fit', {
+          key: 'fit',
+          icon: 'fit',
+          shortcut: 'F',
+          onClick: () => {
+            shell.map.fit();
+          },
+        }),
+        iconButton('zoomOut', 'Zoom out', {
+          key: 'zoom-out',
+          shortcut: '-',
+          onClick: () => {
+            shell.map.zoom(1 / 1.4);
+          },
+        }),
+        iconButton('zoomIn', 'Zoom in', {
+          key: 'zoom-in',
+          shortcut: '+',
+          onClick: () => {
+            shell.map.zoom(1.4);
+          },
+        }),
+        iconButton('close', 'Close the minimap', { key: 'minimap-close', onClick: toggleMap }),
+      ),
+    ];
+  }
+
+  // ---- sheet -------------------------------------------------------------
+
+  function currentSheet(): SheetContent | null {
+    const panel = panelSheet(c, menu, () => {
+      if (confirmTimer) clearTimeout(confirmTimer);
+      confirmTimer = setTimeout(() => {
+        menu.confirmNew = false;
+        render();
+      }, 4000);
+      render();
+    });
+    if (panel) return panel;
+    const sel = selectionSheet(c);
+    if (sel) return sel;
+    return c.view.phase === 'planning' ? planningSheet(c) : null;
+  }
+
+  // ---- dock --------------------------------------------------------------
+
+  function renderDock(): Child[] {
+    const v = c.view;
+    const f = v.fleet;
+    const cut = v.units.some((u) => !u.reachable);
+    const striking = c.chosenStrike() !== null;
+    let label: string;
+    let sub: string | undefined;
+    let reason: string | null = null;
+    if (v.phase === 'planning') {
+      label = `START WAVE ${v.wave}`;
+      const orders = v.units.filter((u) => u.destination !== null).length;
+      sub = orders > 0 ? `${plural(orders, 'order')} set off` : 'no orders yet';
+      reason = c.reasonText({ type: 'startWave' });
+    } else if (v.phase === 'wave') {
+      label = 'END TURN';
+      reason = c.reasonText({ type: 'endTurn' });
+    } else {
+      label = 'NEW GAME';
+    }
+    return [
+      h(
+        'button',
+        {
+          class: `btn secondary trucks${c.panel === 'trucks' ? ' on' : ''}`,
+          key: 'trucks',
+          attrs: {
+            type: 'button',
+            'aria-pressed': String(c.panel === 'trucks'),
+            'aria-label': `Trucks: ${f.idle} of ${f.trucks} idle${cut ? '; a game unit has no truck route' : ''}`,
+            title: 'Trucks (key: T)',
+            'aria-keyshortcuts': 'T',
+          },
+          onClick: () => {
+            c.togglePanel('trucks');
+          },
+        },
+        h('span', { class: 'trow1' }, icon('truck', 18), h('b', null, `${f.idle}/${f.trucks}`)),
+        h('small', null, 'Trucks'),
+        cut ? h('i', { class: 'alertdot', attrs: { 'aria-hidden': 'true' } }) : null,
+      ),
+      button('Undo', {
+        key: 'undo',
+        tier: 'quiet',
+        class: 'undo',
+        icon: 'undo',
+        shortcut: 'Z',
+        disabledReason: c.canUndo
+          ? null
+          : 'Nothing to undo. Orders and other actions with no dice roll can be undone; strikes, End turn and Start wave cannot.',
+        onClick: () => {
+          c.undo();
+        },
+      }),
+      button([label, h('span', { class: 'play' }, icon('play', 14))], {
+        key: 'main',
+        tier: striking ? 'secondary' : 'primary',
+        class: 'main',
+        sub,
+        shortcut: 'Enter',
+        disabledReason: reason,
+        onClick: mainAction,
+      }),
+    ];
+  }
+
+  // ---- notices and popover ---------------------------------------------
+
+  function renderToast(): Child[] {
+    const n = c.notice;
+    if (!n) return [];
+    if (n.id !== noticeShown) {
+      noticeShown = n.id;
+      if (noticeTimer) clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => {
+        c.clearNotice(n.id);
+      }, NOTICE_MS);
+    }
+    return [
+      h(
+        'p',
+        { class: `notice ${n.tone}`, attrs: { role: 'status' } },
+        h(
+          'span',
+          { class: 'nglyph', attrs: { 'aria-hidden': 'true' } },
+          n.tone === 'bad' ? '!' : 'i',
+        ),
+        n.text,
+      ),
+    ];
+  }
+
+  function renderPop(): Child[] {
+    if (!info) return [];
+    const d = info;
+    return [
+      h(
+        'div',
+        { class: 'popcard', attrs: { role: 'dialog', 'aria-label': d.title } },
+        h(
+          'div',
+          { class: 'pophead' },
+          h('b', null, d.title),
+          iconButton('close', 'Close', {
+            key: 'pop-close',
+            onClick: () => {
+              info = null;
+              render();
+            },
+          }),
+        ),
+        h('p', null, d.text),
+      ),
+    ];
+  }
+
+  // ---- render ------------------------------------------------------------
+
+  function render(): void {
+    const v = c.view;
+    renderInto(top, renderTop());
+    renderInto(feed, renderFeed());
+    feed.classList.toggle('hidden', c.feedHidden);
+    const wasHidden = mapPop.hidden;
+    mapPop.hidden = !mapOpen;
+    if (mapOpen) renderInto(mapPop, renderMapPop());
+    if (mapOpen && wasHidden) shell.map.minimap();
+    const content = currentSheet();
+    if (content) {
+      if (content.kind !== lastSheet && info !== null) info = null;
+      lastSheet = content.kind;
+      renderInto(sheet, content.head, h('div', { class: 'sh-body' }, content.body));
+      sheet.dataset['sheet'] = content.kind;
+      sheet.hidden = false;
+    } else {
+      lastSheet = '';
+      info = null;
+      renderInto(sheet);
+      delete sheet.dataset['sheet'];
+      sheet.hidden = true;
+    }
+    renderInto(pop, renderPop());
+    pop.hidden = info === null;
+    renderInto(toast, renderToast());
+    renderInto(dock, renderDock());
+    const showOver = v.phase === 'over' && c.panel === 'none';
+    renderInto(over, showOver ? renderOverlay(c) : []);
+    over.classList.toggle('show', showOver);
+    root.classList.toggle('aiming', c.mode.kind !== 'none');
+    root.dataset['phase'] = v.phase;
+  }
+
+  // ---- layout ------------------------------------------------------------
+
+  function insets(): Insets {
+    const vw = root.clientWidth || window.innerWidth;
+    const vh = root.clientHeight || window.innerHeight;
+    const r = (el: HTMLElement): DOMRect | null => {
+      if (el.hidden) return null;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 ? rect : null;
+    };
+    const topRect = r(top);
+    const topInset = topRect ? topRect.bottom + 4 : 0;
+    if (vw >= WIDE) {
+      const colRect = r(col);
+      return { top: topInset, right: colRect ? vw - colRect.left + 4 : 0, bottom: 0, left: 0 };
+    }
+    const sheetRect = r(sheet);
+    const dockRect = r(dock);
+    const upper = sheetRect ?? dockRect;
+    return { top: topInset, right: 0, bottom: upper ? vh - upper.top + 4 : 0, left: 0 };
+  }
+
+  // ---- keyboard ------------------------------------------------------------
+
+  function key(
+    ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
+  ): boolean {
+    const k = ev.key;
+    const onButton =
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.closest('button') !== null;
+    if (k === 'Escape') {
+      if (info !== null) {
+        info = null;
+        render();
+      } else if (mapOpen) {
+        toggleMap();
+      } else {
+        c.escape();
+      }
+      return true;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (k === 'z' || k === 'Z')) {
+      c.undo();
+      return true;
+    }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+    if (k === 'Enter') {
+      if (onButton) return false;
+      mainAction();
+      return true;
+    }
+    if (k === ' ') {
+      if (onButton || c.chosenStrike() === null) return false;
+      c.confirmStrike();
+      return true;
+    }
+    switch (k.toLowerCase()) {
+      case 'z':
+        c.undo();
+        return true;
+      case 't':
+        c.togglePanel('trucks');
+        return true;
+      case 'l':
+        c.togglePanel('log');
+        return true;
+      case 'm':
+        toggleMap();
+        return true;
+      case 'f':
+        shell.map.fit();
+        return true;
+      case '+':
+      case '=':
+        shell.map.zoom(1.4);
+        return true;
+      case '-':
+        shell.map.zoom(1 / 1.4);
+        return true;
+      default:
+        break;
+    }
+    if (/^[1-9]$/.test(k)) {
+      const sel = c.selection;
+      if (sel?.kind !== 'unit') return false;
+      const t = c.strikeTargets(sel.id)[Number(k) - 1];
+      if (!t) return false;
+      c.chooseStrike(
+        sel.id,
+        t.kind === 'enemy' ? { kind: 'enemy', id: t.id } : { kind: 'mine', hex: t.hex },
+      );
+      return true;
+    }
+    return false;
+  }
 
   c.onChange(render);
   render();
-  return { canvas, mapbox, header, render };
+  return shell;
 }

@@ -1,15 +1,33 @@
 /**
- * Smoke test: plays a real game through the UI. Places an FPV spot, an
- * outpost and a recon wing, starts the wave, waits until the new units have
- * driven out and dug in (DESIGN.md 6.6), plans a UAV launch (it flies at End
- * turn), then strikes what it can (unit first) and ends turns until the game
- * is over or 40 turns have passed. No console or page errors are allowed.
+ * Smoke tests of the one-screen game UI (docs/UI.md) on a phone (390 x 844)
+ * and a desktop (1440 x 900):
+ * - a real game through the UI: orders game units, starts the wave, waits
+ *   until the new units have driven out and dug in (DESIGN.md 6.6), orders
+ *   a UAV launch (it flies at End turn), then strikes what it can (unit
+ *   first: select, choose, STRIKE) and ends turns until the game is over or
+ *   40 turns have passed; the autosave resumes after a reload;
+ * - the layout: no page scrolling, the chrome inside the screen, touch
+ *   targets of at least 36 px, the wave intel brief on a new game, one
+ *   sheet at a time;
+ * - the map: drag pans, the wheel zooms, Fit shows the whole map;
+ * - keyboard: Escape closes the brief, leaves build mode and clears the
+ *   selection; Ctrl+Z undoes an order.
+ * No console or page errors are allowed.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
+  DESKTOP,
+  PHONE,
+  endTurn,
   freshGame,
+  keyed,
   launchUav,
+  mainButton,
+  panel,
   place,
+  selection,
+  sheet,
+  startWave,
   strikeAll,
   tapHex,
   trackErrors,
@@ -17,97 +35,190 @@ import {
   view,
 } from './helpers.ts';
 
-test('plays a game through the UI without errors', async ({ page }) => {
-  const errors = trackErrors(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await freshGame(page, 'e2e-smoke');
+/** Every visible button is inside the screen and at least 36 px tall. */
+async function checkTargets(page: Page, size: { width: number; height: number }): Promise<void> {
+  const boxes = await page
+    .locator('button:visible')
+    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+  expect(boxes.length).toBeGreaterThan(5);
+  for (const b of boxes) {
+    expect(b.height).toBeGreaterThanOrEqual(36);
+    expect(b.left).toBeGreaterThanOrEqual(0);
+    expect(b.right).toBeLessThanOrEqual(size.width + 0.5);
+    expect(b.bottom).toBeLessThanOrEqual(size.height + 0.5);
+  }
+}
 
-  await place(page, /FPV spot/, 5, 9);
-  await place(page, /Outpost/, 5, 7);
-  await place(page, /Recon wing/, 5, 11);
-  let v = await view(page);
-  expect(v.units.map((u) => u.kind).sort()).toEqual(['fpv', 'outpost', 'recon']);
-  expect(v.supply).toBe(30 - 8 - 6 - 10);
-  // Placements are orders: the units wait at the warehouse until the wave starts.
-  expect(v.units.every((u) => u.deploy === 'reserve')).toBe(true);
+function camera(page: Page): Promise<{ size: number; x: number; y: number } | null> {
+  return page.evaluate(() => window.__KILLCHAIN__?.camera() ?? null);
+}
 
-  await page.getByRole('button', { name: /Start wave/ }).click();
-  v = await view(page);
-  expect(v.units.some((u) => u.deploy !== 'ready')).toBe(true);
-  await untilReady(page);
-  v = await view(page);
-  expect(v.units.every((u) => u.deploy === 'ready')).toBe(true);
-  await launchUav(page, 5, 5);
-  v = await view(page);
-  expect(v.phase).toBe('wave');
-  // The launch is an order: the UAV stays on the ground until End turn.
-  expect(v.units.some((u) => u.kind === 'recon' && u.order?.kind === 'launch')).toBe(true);
-  expect(v.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying')).toBe(false);
-  await page.getByRole('button', { name: 'End turn', exact: true }).click();
-  v = await view(page);
-  expect(v.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying')).toBe(true);
+for (const [name, size] of [
+  ['phone', PHONE],
+  ['desktop', DESKTOP],
+] as const) {
+  test(`plays a game through the UI without errors (${name})`, async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.setViewportSize(size);
+    await freshGame(page, 'e2e-smoke');
 
-  let turns = 0;
-  let strikes = 0;
-  while (turns < 40) {
+    await place(page, 'fpv', 5, 9);
+    await place(page, 'outpost', 5, 7);
+    await place(page, 'recon', 5, 11);
+    let v = await view(page);
+    expect(v.units.map((u) => u.kind).sort()).toEqual(['fpv', 'outpost', 'recon']);
+    expect(v.supply).toBe(30 - 8 - 6 - 10);
+    // Placements are orders: the units wait at the warehouse until the wave starts.
+    expect(v.units.every((u) => u.deploy === 'reserve')).toBe(true);
+    await expect(mainButton(page)).toContainText('3 orders set off');
+
+    await startWave(page);
     v = await view(page);
-    if (v.phase === 'over') break;
-    if (v.phase === 'planning') {
-      await page.getByRole('button', { name: /Start wave/ }).click();
-      continue;
+    expect(v.units.some((u) => u.deploy !== 'ready')).toBe(true);
+    await untilReady(page);
+    v = await view(page);
+    expect(v.units.every((u) => u.deploy === 'ready')).toBe(true);
+    await launchUav(page, 5, 5);
+    v = await view(page);
+    expect(v.phase).toBe('wave');
+    // The launch is an order: the UAV stays on the ground until End turn.
+    expect(v.units.some((u) => u.kind === 'recon' && u.order?.kind === 'launch')).toBe(true);
+    expect(v.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying')).toBe(false);
+    await endTurn(page);
+    v = await view(page);
+    expect(v.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying')).toBe(true);
+
+    let turns = 0;
+    let strikes = 0;
+    while (turns < 40) {
+      v = await view(page);
+      if (v.phase === 'over') break;
+      if (v.phase === 'planning') {
+        await startWave(page);
+        continue;
+      }
+      strikes += await strikeAll(page);
+      v = await view(page);
+      if (v.phase !== 'wave') continue;
+      await endTurn(page);
+      turns++;
     }
-    strikes += await strikeAll(page);
     v = await view(page);
-    if (v.phase !== 'wave') continue;
-    await page.getByRole('button', { name: 'End turn', exact: true }).click();
-    turns++;
-  }
-  v = await view(page);
-  expect(turns + strikes).toBeGreaterThan(0);
-  if (v.phase === 'over') {
-    await expect(page.getByRole('dialog')).toBeVisible();
-  }
-  await expect(page.getByRole('log')).not.toBeEmpty();
-  await page.screenshot({ path: 'e2e/artifacts/smoke.png' });
+    expect(turns + strikes).toBeGreaterThan(0);
+    if (v.phase === 'over') {
+      await expect(page.getByRole('dialog')).toBeVisible();
+    }
+    // The event feed shows the latest events; tapping it opens the field log.
+    await expect(page.getByRole('region', { name: 'Latest events' })).not.toBeEmpty();
+    await page.screenshot({ path: `e2e/artifacts/smoke-${name}.png` });
 
-  // Autosave: a reload resumes the same game.
-  const before = await view(page);
-  await page.reload();
-  await page.waitForFunction(() => window.__KILLCHAIN__ !== undefined);
-  const after = await view(page);
-  expect(after.seed).toBe(before.seed);
-  expect(after.wave).toBe(before.wave);
-  expect(after.turn).toBe(before.turn);
-  expect(after.stats).toEqual(before.stats);
+    // Autosave: a reload resumes the same game.
+    const before = await view(page);
+    await page.reload();
+    await page.waitForFunction(() => window.__KILLCHAIN__ !== undefined);
+    const after = await view(page);
+    expect(after.seed).toBe(before.seed);
+    expect(after.wave).toBe(before.wave);
+    expect(after.turn).toBe(before.turn);
+    expect(after.stats).toEqual(before.stats);
 
+    expect(errors).toEqual([]);
+  });
+
+  test(`one screen, no scrolling, large touch targets (${name})`, async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.setViewportSize(size);
+    await freshGame(page, 'e2e-layout');
+    const scroll = await page.evaluate(() => ({
+      w: document.documentElement.scrollWidth,
+      h: document.documentElement.scrollHeight,
+    }));
+    expect(scroll.w).toBeLessThanOrEqual(size.width);
+    expect(scroll.h).toBeLessThanOrEqual(size.height);
+    const canvas = await page.locator('canvas.map').boundingBox();
+    expect(canvas).toMatchObject({ x: 0, y: 0, width: size.width, height: size.height });
+    // A new game opens on the wave intel brief; closing it shows the build
+    // bar. Both times every visible button is inside the screen and at least
+    // 36 px tall (the top bar pills are 38 px, as in the mockups).
+    await expect(sheet(page)).toContainText('Wave 1 intel');
+    await expect(sheet(page)).toContainText('NEW');
+    await checkTargets(page, size);
+    await keyed(page, 'plan-wave').click();
+    await expect(sheet(page)).toContainText('FPV spot');
+    await checkTargets(page, size);
+    // One sheet at a time: the trucks overview replaces the build bar.
+    await keyed(page, 'trucks').click();
+    await expect(sheet(page)).toContainText('Trucks');
+    await expect(sheet(page)).not.toContainText('Recon wing');
+    await keyed(page, 'trucks').click();
+    await expect(sheet(page)).toContainText('Recon wing');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('the map pans, zooms and fits', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize(PHONE);
+  await freshGame(page, 'e2e-camera');
+  const start = await camera(page);
+  if (!start) throw new Error('no camera');
+  // Drag pans (and does not select anything).
+  await page.mouse.move(200, 400);
+  await page.mouse.down();
+  await page.mouse.move(150, 330, { steps: 6 });
+  await page.mouse.up();
+  const panned = await camera(page);
+  expect(panned?.size).toBeCloseTo(start.size);
+  expect(Math.hypot((panned?.x ?? 0) - start.x, (panned?.y ?? 0) - start.y)).toBeGreaterThan(5);
+  expect(await selection(page)).toBeNull();
+  // The wheel zooms in around the pointer.
+  await page.mouse.move(195, 400);
+  await page.mouse.wheel(0, -400);
+  await page.waitForTimeout(100);
+  const zoomed = await camera(page);
+  expect(zoomed?.size ?? 0).toBeGreaterThan(start.size);
+  // Fit (in the Map popover) shows the whole map.
+  await keyed(page, 'minimap').click();
+  await expect(page.locator('canvas.minimap')).toBeVisible();
+  await keyed(page, 'fit').click();
+  await page.waitForTimeout(400);
+  const fit = await camera(page);
+  expect(fit?.size ?? 99).toBeLessThan(zoomed?.size ?? 0);
+  const v = await view(page);
+  for (const hex of [0, v.width - 1, v.width * v.height - 1]) {
+    const p = await page.evaluate((h) => window.__KILLCHAIN__?.hexToClient(h), hex);
+    expect(p?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect(p?.x ?? 1e9).toBeLessThanOrEqual(PHONE.width);
+  }
   expect(errors).toEqual([]);
 });
 
-test('Escape cancels build mode and taps select hexes', async ({ page }) => {
+test('Escape leaves build mode and clears the selection; Ctrl+Z undoes an order', async ({
+  page,
+}) => {
   const errors = trackErrors(page);
+  await page.setViewportSize(DESKTOP);
   await freshGame(page, 'e2e-escape');
-  await page.getByRole('button', { name: /FPV spot/ }).click();
-  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  // Escape closes the wave intel brief a new game opens on.
+  expect(await panel(page)).toBe('wave');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  expect(await panel(page)).toBe('none');
+  await keyed(page, 'build-fpv').click();
+  expect((await page.evaluate(() => window.__KILLCHAIN__?.mode()))?.kind).toBe('build');
+  await page.keyboard.press('Escape');
+  expect((await page.evaluate(() => window.__KILLCHAIN__?.mode()))?.kind).toBe('none');
   const v = await view(page);
   await tapHex(page, v.warehouse);
-  await expect(page.getByRole('heading', { name: 'Warehouse' })).toBeVisible();
-  expect(errors).toEqual([]);
-});
+  expect((await selection(page))?.kind).toBe('warehouse');
+  await expect(sheet(page)).toContainText('Warehouse');
+  await page.keyboard.press('Escape');
+  expect(await selection(page)).toBeNull();
 
-test('phone layout: map fits and buttons are at least 44 px tall', async ({ page }) => {
-  const errors = trackErrors(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await freshGame(page, 'e2e-phone');
-  const canvas = await page.locator('canvas.map').boundingBox();
-  expect(canvas).not.toBeNull();
-  expect((canvas?.x ?? -1) >= 0 && (canvas?.x ?? 0) + (canvas?.width ?? 0) <= 390).toBe(true);
-  const heights = await page
-    .locator('button:visible')
-    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-  expect(heights.length).toBeGreaterThan(3);
-  for (const hgt of heights) expect(hgt).toBeGreaterThanOrEqual(44);
-  await page.screenshot({ path: 'e2e/artifacts/phone-planning.png', fullPage: true });
+  await place(page, 'outpost', 5, 7);
+  expect((await view(page)).units).toHaveLength(1);
+  await page.keyboard.press('Control+z');
+  const after = await view(page);
+  expect(after.units).toHaveLength(0);
+  expect(after.supply).toBe(30);
   expect(errors).toEqual([]);
 });

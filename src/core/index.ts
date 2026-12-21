@@ -29,6 +29,8 @@ export type {
   TurnBackReason,
   UnitOrderKind,
 } from './events.ts';
+export { travelTurns } from './deploy.ts';
+export { firstMetKinds } from './waves.ts';
 export { DEFAULT_OPTIONS, newGame } from './game.ts';
 export {
   cubeToOffset,

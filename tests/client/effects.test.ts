@@ -55,7 +55,7 @@ describe('scheduleEffects', () => {
     for (const [outcome, label, tone] of [
       ['hit', 'HIT', 'good'],
       ['kill', 'KILL', 'good'],
-      ['dud', 'DUD', 'neutral'],
+      ['dud', 'MISS', 'neutral'],
     ] as const) {
       const fx = scheduleEffects([strike(outcome)], AFTER, 1000);
       expect(fx).toEqual([

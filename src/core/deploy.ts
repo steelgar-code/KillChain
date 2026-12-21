@@ -26,7 +26,7 @@
  *
  * @module
  */
-import type { Rules, UnitKind } from '../data/index.ts';
+import type { Rules, TerrainId, UnitKind } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { markDetected } from './detection.ts';
 import { addSupply, spendSupply } from './economy.ts';
@@ -95,6 +95,35 @@ export function deployRoute(
 ): HexIndex[] | null {
   if (unit.destination === null) return null;
   return findPath(grid, unit.hex, unit.destination, cost ?? truckCostField(state, rules, grid));
+}
+
+/**
+ * Turns a traveller with `movePoints` per turn needs to drive `route` (the
+ * hexes still to enter, as in the view), counted like {@link travel} and the
+ * truck move: each turn it enters hexes while their vehicle terrain cost
+ * fits in the points left. `Infinity` if a hex can never be entered (no
+ * vehicle cost, or a cost above `movePoints`); 0 for an empty route. A read
+ * helper for clients (timing tags; DESIGN.md 6.6): re-routing on the way can
+ * change the real count.
+ */
+export function travelTurns(
+  rules: Pick<Rules, 'terrain'>,
+  terrain: readonly TerrainId[],
+  movePoints: number,
+  route: readonly HexIndex[],
+): number {
+  let turns = 0;
+  let points = 0;
+  for (const hex of route) {
+    const cost = rules.terrain[terrain[hex] ?? 'river'].moveCost.vehicle ?? Infinity;
+    if (!(cost <= movePoints)) return Infinity;
+    if (turns === 0 || cost > points) {
+      turns++;
+      points = movePoints;
+    }
+    points -= cost;
+  }
+  return turns;
 }
 
 /** Creates the state of a new unit of a kind, in reserve at the warehouse. */

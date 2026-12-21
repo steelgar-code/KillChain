@@ -1,14 +1,17 @@
 /**
- * Dynamic map overlays drawn every frame above the terrain layer: spawn
- * sectors and intel, the enemy memory heat map, fog of war, the "Sapper
- * risk" hexes, build / aim targets, the selected FPV spot's range and strike
- * targets, AA / EW threat rings of detected enemies, UAV loiter areas and
- * planned UAV areas (pending orders), truck routes, deployment routes and
- * tags of game units on the move (DESIGN.md 6.6) and strike lines.
+ * Map overlays drawn every frame above the terrain (docs/UI.md section 4):
+ * spawn sectors and intel, the enemy memory heat map, fog of war, the
+ * "Sapper risk" hexes, build / move / aim targets, the reach of the selected
+ * game unit, contextual threat rings (AA when a recon wing or an AA team is
+ * selected, EW when an FPV spot is selected or acting), UAV areas (current
+ * and next turn), truck routes (dashed Cartography Blue), deployment routes
+ * of planned orders (dashed white), the action line (dashed Signal Brass),
+ * the no-route rim (pulsing Alert Orange), selection and hover outlines, and
+ * the approach glow at the screen edges.
  *
  * Every overlay reads only the {@link PlayerView} (plus UI state), so nothing
- * hidden can be drawn. Range rings use the player-visible rules; legal target
- * hexes come from the engine via the controller.
+ * hidden can be drawn. Overlays that cover many hexes take the list of hexes
+ * on screen, so a large map costs only what is visible.
  *
  * @module
  */
@@ -21,13 +24,68 @@ import {
   type UnitView,
 } from '../../core/index.ts';
 import { MAP } from '../theme.ts';
-import { hexPath, hexSetOutline, offscreenCanvas, type Ctx2D } from './draw.ts';
+import { hexPath, hexSetOutline, offscreenCanvas, roundRectPath, type Ctx2D } from './draw.ts';
 import { hexCenter, SQRT3, type HexLayout, type Point } from './layout.ts';
+import type { Rect } from './camera.ts';
 import { MAP_FONT, uavShape } from './symbols.ts';
 
+/** A dark halo under a line, then the line itself. */
+function haloStroke(ctx: Ctx2D, color: string, width: number, dash: readonly number[]): void {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.setLineDash([]);
+  ctx.lineWidth = width + 3;
+  ctx.strokeStyle = 'rgba(12, 16, 13, 0.6)';
+  ctx.stroke();
+  ctx.setLineDash(dash);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineCap = 'butt';
+}
+
+/** A map label: condensed caps with a dark outline, centred on (x, y). */
+export function mapLabel(ctx: Ctx2D, x: number, y: number, text: string, color: string): void {
+  ctx.font = `700 12px ${MAP_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = MAP.textShadow;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+/** A small tag (dark pill, coloured text) centred on (x, y). */
+export function mapTagCanvas(
+  ctx: Ctx2D,
+  x: number,
+  y: number,
+  text: string,
+  color: string,
+  dashed = false,
+): void {
+  ctx.font = `700 12px ${MAP_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 14;
+  roundRectPath(ctx, x - w / 2, y - 10, w, 20, 10);
+  ctx.fillStyle = MAP.halo;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  if (dashed) ctx.setLineDash([3, 2]);
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y + 0.5);
+}
+
 /**
- * Spawn sectors: small inward chevrons on every spawn hex; during planning the
- * sectors named by intel are filled red with a hatched outline.
+ * Spawn sectors: small inward chevrons on every spawn hex; during planning
+ * the sectors named by intel are tinted crimson.
  */
 export function drawSectors(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
   const s = layout.size;
@@ -45,7 +103,6 @@ export function drawSectors(ctx: Ctx2D, layout: HexLayout, view: PlayerView): vo
         ctx.fillStyle = MAP.intel;
         ctx.fill();
       }
-      // Small arrowhead at the map edge pointing inward: "enemies enter here".
       const col = h % layout.cols;
       const row = Math.floor(h / layout.cols);
       const a =
@@ -54,7 +111,7 @@ export function drawSectors(ctx: Ctx2D, layout: HexLayout, view: PlayerView): vo
       ctx.save();
       ctx.translate(c.x - Math.cos(a) * s * 0.55, c.y - Math.sin(a) * s * 0.55);
       ctx.rotate(a);
-      ctx.fillStyle = likely.has(h) ? 'rgba(255, 225, 215, 0.95)' : MAP.spawnTick;
+      ctx.fillStyle = likely.has(h) ? MAP.chevron : 'rgba(200, 70, 64, 0.5)';
       ctx.beginPath();
       ctx.moveTo(r, 0);
       ctx.lineTo(-r * 0.7, -r);
@@ -66,31 +123,36 @@ export function drawSectors(ctx: Ctx2D, layout: HexLayout, view: PlayerView): vo
     }
   }
   if (likely.size > 0) {
-    ctx.strokeStyle = 'rgba(255, 140, 120, 0.9)';
-    ctx.lineWidth = Math.max(1.5, s * 0.09);
+    ctx.strokeStyle = 'rgba(232, 145, 138, 0.8)';
+    ctx.lineWidth = Math.max(1.5, s * 0.07);
     hexSetOutline(ctx, layout, likely, s * 0.04);
   }
 }
 
 /** Enemy memory heat map with the value written on strong hexes (not colour alone). */
-export function drawMemory(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
+export function drawMemory(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  view: PlayerView,
+  hexes: readonly HexIndex[],
+): void {
   const s = layout.size;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `600 ${Math.round(s * 0.42)}px ${MAP_FONT}`;
-  for (let h = 0; h < view.danger.length; h++) {
+  ctx.font = `600 ${Math.max(9, Math.round(s * 0.42))}px ${MAP_FONT}`;
+  for (const h of hexes) {
     const d = view.danger[h] ?? 0;
     if (d <= 0.05) continue;
     const c = hexCenter(layout, h);
     hexPath(ctx, c, s);
-    ctx.fillStyle = `rgba(200, 40, 20, ${Math.min(0.65, d * 0.13).toFixed(3)})`;
+    ctx.fillStyle = `rgba(200, 70, 64, ${Math.min(0.6, d * 0.12).toFixed(3)})`;
     ctx.fill();
-    if (d >= 0.5) {
+    if (d >= 0.5 && s >= 14) {
       const label = d >= 10 ? d.toFixed(0) : d.toFixed(1);
       ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.strokeStyle = MAP.textShadow;
       ctx.strokeText(label, c.x, c.y + s * 0.55);
-      ctx.fillStyle = '#ffd9cf';
+      ctx.fillStyle = '#EBB5AB';
       ctx.fillText(label, c.x, c.y + s * 0.55);
     }
   }
@@ -116,17 +178,18 @@ export function makeHatchPattern(ctx: Ctx2D, dpr: number): CanvasPattern | null 
   return pattern;
 }
 
-/** Fog of war: unobserved hexes are darkened and hatched (lighter during planning). */
+/** Fog of war: unobserved hexes on screen are darkened and hatched (lighter during planning). */
 export function drawFog(
   ctx: Ctx2D,
   layout: HexLayout,
   view: PlayerView,
   hatch: CanvasPattern | null,
+  hexes: readonly HexIndex[],
 ): void {
   const s = layout.size;
   ctx.beginPath();
   let any = false;
-  for (let h = 0; h < view.coverage.length; h++) {
+  for (const h of hexes) {
     if (view.coverage[h] !== 0) continue;
     any = true;
     const c = hexCenter(layout, h);
@@ -149,8 +212,8 @@ export function drawFog(
 }
 
 /**
- * "Sapper risk": hexes your trucks used recently enough for sappers to mine
- * them (the view's `recentTruckHexes`; DESIGN.md 5.28), as orange dashed
+ * "Sapper risk": hexes the player's trucks used recently enough for sappers
+ * to mine them (the view's `recentTruckHexes`; DESIGN.md 5.28), as dashed
  * insets with a light tint.
  */
 export function drawSapperRisk(ctx: Ctx2D, layout: HexLayout, hexes: readonly HexIndex[]): void {
@@ -158,11 +221,10 @@ export function drawSapperRisk(ctx: Ctx2D, layout: HexLayout, hexes: readonly He
   const s = layout.size;
   ctx.save();
   ctx.setLineDash([s * 0.22, s * 0.16]);
-  ctx.lineWidth = Math.max(1.2, s * 0.08);
+  ctx.lineWidth = Math.max(1.2, s * 0.07);
   for (const h of hexes) {
-    const c = hexCenter(layout, h);
-    hexPath(ctx, c, s * 0.8);
-    ctx.fillStyle = 'rgba(232, 163, 60, 0.16)';
+    hexPath(ctx, hexCenter(layout, h), s * 0.8);
+    ctx.fillStyle = 'rgba(217, 138, 124, 0.14)';
     ctx.fill();
     ctx.strokeStyle = MAP.sapperRisk;
     ctx.stroke();
@@ -170,97 +232,119 @@ export function drawSapperRisk(ctx: Ctx2D, layout: HexLayout, hexes: readonly He
   ctx.restore();
 }
 
-/** Marks the hexes a tap would act on (placements, move orders or UAV targets). */
+/**
+ * Marks the hexes a tap would act on: placements and move orders get a
+ * white inset rim, UAV areas a light blue fill and outline. Only hexes in
+ * `visible` are drawn.
+ */
 export function drawTargets(
   ctx: Ctx2D,
   layout: HexLayout,
   targets: ReadonlySet<HexIndex>,
   kind: 'build' | 'aim' | 'move',
+  visible: ReadonlySet<HexIndex>,
 ): void {
   if (targets.size === 0) return;
   const s = layout.size;
   if (kind === 'aim') {
     for (const h of targets) {
+      if (!visible.has(h)) continue;
       hexPath(ctx, hexCenter(layout, h), s);
       ctx.fillStyle = MAP.aim;
       ctx.fill();
     }
-    ctx.strokeStyle = MAP.range;
-    ctx.lineWidth = Math.max(1.5, s * 0.09);
-    hexSetOutline(ctx, layout, targets, s * 0.05);
+    ctx.strokeStyle = MAP.uavRing;
+    ctx.lineWidth = Math.max(1.5, s * 0.08);
+    hexSetOutline(
+      ctx,
+      layout,
+      targets,
+      s * 0.05,
+      [...targets].filter((h) => visible.has(h)),
+    );
     return;
   }
+  ctx.lineWidth = Math.max(1.2, s * 0.06);
   ctx.strokeStyle = MAP.build;
-  ctx.lineWidth = Math.max(1, s * 0.06);
-  ctx.setLineDash([s * 0.22, s * 0.14]);
   for (const h of targets) {
-    hexPath(ctx, hexCenter(layout, h), s * 0.8);
+    if (!visible.has(h)) continue;
+    hexPath(ctx, hexCenter(layout, h), s * 0.86);
+    ctx.fillStyle = 'rgba(244, 241, 232, 0.08)';
+    ctx.fill();
     ctx.stroke();
   }
-  ctx.setLineDash([]);
 }
 
-/** Outline of every hex within `range` of `center`, with a light fill. */
-export function drawRange(
+/** Outline of every hex within `range` of `center` (the reach of the selected game unit). */
+export function drawReach(
   ctx: Ctx2D,
   layout: HexLayout,
   center: HexIndex,
   range: number,
   color: string,
-  fill: string | null,
   dashed = false,
 ): void {
   const grid = getGrid(layout.cols, layout.rows);
   const set = new Set(hexesWithin(grid, center, range));
-  if (fill) {
-    ctx.fillStyle = fill;
-    for (const h of set) {
-      hexPath(ctx, hexCenter(layout, h), layout.size);
-      ctx.fill();
-    }
-  }
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3, layout.size * 0.16);
+  ctx.strokeStyle = 'rgba(12, 16, 13, 0.4)';
+  hexSetOutline(ctx, layout, set, layout.size * 0.04);
   ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(1.5, layout.size * 0.09);
+  ctx.lineWidth = Math.max(1.5, layout.size * 0.08);
   if (dashed) ctx.setLineDash([layout.size * 0.3, layout.size * 0.2]);
-  hexSetOutline(ctx, layout, set, layout.size * 0.05);
+  hexSetOutline(ctx, layout, set, layout.size * 0.04);
   ctx.setLineDash([]);
 }
 
-/** AA and EW threat rings around detected enemies (only detected ones are in the view). */
-export function drawThreats(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
+/** Which threat rings to show (docs/UI.md section 4: only in context). */
+export interface ThreatFilter {
+  /** AA ranges (a recon wing or an AA team is selected, or a UAV area is being chosen). */
+  readonly aa: boolean;
+  /** EW cover (an FPV spot is selected or acting). */
+  readonly ew: boolean;
+  /** An enemy unit whose own rings always show (it is selected). */
+  readonly enemyId: number | null;
+}
+
+/** AA and EW rings around detected enemy units, as asked by `filter`. */
+export function drawThreats(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  view: PlayerView,
+  filter: ThreatFilter,
+): void {
   const s = layout.size;
   for (const e of view.enemies) {
     const def = view.rules.enemies[e.kind] as
       (typeof view.rules.enemies)[typeof e.kind] | undefined;
     if (!def) continue;
+    const own = filter.enemyId === e.id;
     const c = hexCenter(layout, e.hex);
     const rings: [number, string, string][] = [];
-    if (def.antiAir) rings.push([def.antiAir.range, MAP.aaThreat, 'AA']);
-    if (def.jammer) rings.push([def.jammer.range, MAP.ewThreat, 'EW']);
+    if (def.antiAir && (filter.aa || own)) {
+      rings.push([def.antiAir.range, MAP.threat, `AA RANGE · ${def.antiAir.range}`]);
+    }
+    if (def.jammer && (filter.ew || own)) {
+      rings.push([def.jammer.range, MAP.ew, `EW RANGE · ${def.jammer.range}`]);
+    }
     for (const [range, color, label] of rings) {
       const radius = SQRT3 * s * (range + 0.45);
       ctx.beginPath();
       ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
-      ctx.setLineDash([s * 0.18, s * 0.22]);
+      ctx.fillStyle = color === MAP.ew ? 'rgba(185, 168, 230, 0.05)' : 'rgba(217, 138, 124, 0.06)';
+      ctx.fill();
+      ctx.setLineDash([Math.max(4, s * 0.24), Math.max(4, s * 0.2)]);
       ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(1.2, s * 0.07);
+      ctx.lineWidth = Math.max(1.4, s * 0.07);
       ctx.stroke();
       ctx.setLineDash([]);
-      const lx = c.x;
-      const ly = c.y - radius;
-      ctx.font = `700 ${Math.round(s * 0.42)}px ${MAP_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const w = ctx.measureText(label).width + s * 0.3;
-      ctx.fillStyle = 'rgba(16, 12, 10, 0.85)';
-      ctx.fillRect(lx - w / 2, ly - s * 0.26, w, s * 0.52);
-      ctx.fillStyle = color;
-      ctx.fillText(label, lx, ly + 1);
+      mapLabel(ctx, c.x + radius * 0.5, c.y - radius * 0.87 + 12, label, color);
     }
   }
 }
 
-/** Loiter areas of flying UAVs: tether from the wing, dashed circle, light fill. */
+/** Current UAV areas: tether from the wing, dashed light blue circle, light fill. */
 export function drawUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
   const s = layout.size;
   const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
@@ -272,47 +356,37 @@ export function drawUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerView): v
     ctx.moveTo(w.x, w.y);
     ctx.lineTo(c.x, c.y);
     ctx.setLineDash([2, 4]);
-    ctx.strokeStyle = 'rgba(140, 185, 255, 0.55)';
+    ctx.strokeStyle = 'rgba(156, 192, 226, 0.55)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
     ctx.fillStyle = MAP.uavArea;
     ctx.fill();
-    ctx.setLineDash([s * 0.25, s * 0.3]);
+    ctx.setLineDash([Math.max(4, s * 0.25), Math.max(4, s * 0.3)]);
     ctx.strokeStyle = MAP.uavRing;
-    ctx.lineWidth = Math.max(1.2, s * 0.08);
+    ctx.lineWidth = Math.max(1.2, s * 0.07);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, s * 0.12, 0, Math.PI * 2);
-    ctx.fillStyle = MAP.uavRing;
-    ctx.fill();
   }
 }
 
-/** A small dark tag with coloured text centred on (x, y). */
-function tag(ctx: Ctx2D, x: number, y: number, text: string, color: string, s: number): void {
-  ctx.font = `700 ${Math.round(s * 0.4)}px ${MAP_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const w = ctx.measureText(text).width + s * 0.3;
-  ctx.fillStyle = 'rgba(16, 12, 10, 0.85)';
-  ctx.fillRect(x - w / 2, y - s * 0.26, w, s * 0.52);
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y + 1);
-}
-
 /**
- * Planned UAV areas of pending orders (DESIGN.md 6.3), distinct from the
- * active (blue, filled) areas: a warm ghost ring with long dashes and no
- * fill, a dashed line from where the UAV is now (or its wing) to the planned
- * centre, and a "PLANNED" tag. A planned recall tags the current area
- * "RECALL".
+ * Planned UAV areas of pending orders (DESIGN.md 6.3): a dashed white ring
+ * tagged `Next turn` (or `Wave start` in planning), with a dashed line from
+ * where the UAV is now. A planned recall tags the current area `Recall`.
+ * `aaWarn` lists the units whose planned area lies in a known AA range: their
+ * ring is light brick instead.
  */
-export function drawPlannedUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
+export function drawPlannedUavAreas(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  view: PlayerView,
+  aaWarn: ReadonlySet<number>,
+): void {
   const s = layout.size;
   const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
+  const when = view.phase === 'planning' ? 'WAVE START' : 'NEXT TURN';
   for (const u of view.units) {
     if (u.kind !== 'recon' || u.order === null) continue;
     const order = u.order;
@@ -320,94 +394,27 @@ export function drawPlannedUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerV
     if (order.hex === null) {
       if (now === null) continue;
       const c = hexCenter(layout, now);
-      tag(ctx, c.x, c.y + radius, 'RECALL', MAP.uavPlanned, s);
+      mapTagCanvas(ctx, c.x, c.y + radius, 'RECALL · NEXT TURN', MAP.ink, true);
       continue;
     }
+    const color = aaWarn.has(u.id) ? MAP.threat : MAP.ink;
     const c = hexCenter(layout, order.hex);
     const from = hexCenter(layout, now ?? u.hex);
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.lineTo(c.x, c.y);
-    ctx.setLineDash([s * 0.12, s * 0.2]);
-    ctx.strokeStyle = MAP.uavPlanned;
-    ctx.lineWidth = Math.max(1, s * 0.06);
-    ctx.stroke();
+    haloStroke(ctx, color, 1.6, [4, 5]);
     ctx.beginPath();
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
-    ctx.setLineDash([s * 0.5, s * 0.3]);
-    ctx.lineWidth = Math.max(1.5, s * 0.1);
-    ctx.strokeStyle = 'rgba(16, 12, 10, 0.5)';
-    ctx.stroke();
-    ctx.lineWidth = Math.max(1, s * 0.06);
-    ctx.strokeStyle = MAP.uavPlanned;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, s * 0.14, 0, Math.PI * 2);
-    ctx.strokeStyle = MAP.uavPlanned;
-    ctx.lineWidth = Math.max(1, s * 0.07);
-    ctx.stroke();
-    tag(ctx, c.x, c.y - radius, 'PLANNED', MAP.uavPlanned, s);
-  }
-}
-
-/** A strike target of the selected FPV spot, where it is drawn, with that spot's odds. */
-export interface StrikeTargetMark {
-  readonly hex: HexIndex;
-  /** Drawn position of the target (airborne enemies are lifted). */
-  readonly pos: Point;
-  /** Hit chance from the selected spot (shown odds, streak bonus included). */
-  readonly chance: number;
-}
-
-/**
- * Unit-first striking (DESIGN.md 6.2): every target the selected FPV spot can
- * reach gets a gold hex and a dashed line from the spot. Drawn below the
- * entities; {@link drawStrikeOdds} adds the hit chances on top.
- */
-export function drawStrikeTargets(
-  ctx: Ctx2D,
-  layout: HexLayout,
-  from: HexIndex,
-  targets: readonly StrikeTargetMark[],
-): void {
-  const s = layout.size;
-  const p = hexCenter(layout, from);
-  for (const t of targets) {
-    hexPath(ctx, hexCenter(layout, t.hex), s);
-    ctx.fillStyle = MAP.strikeTarget;
+    ctx.fillStyle = 'rgba(244, 241, 232, 0.06)';
     ctx.fill();
+    haloStroke(ctx, color, 1.8, [7, 5]);
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(t.pos.x, t.pos.y);
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = 'rgba(255, 209, 102, 0.9)';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    mapTagCanvas(ctx, c.x, c.y - radius, when, color, true);
   }
-  if (targets.length > 0) {
-    ctx.strokeStyle = MAP.select;
-    ctx.lineWidth = Math.max(1.5, s * 0.08);
-    hexSetOutline(ctx, layout, new Set(targets.map((t) => t.hex)), s * 0.05);
-  }
-}
-
-/** Hit-chance tags under the selected FPV spot's targets (drawn above the entities). */
-export function drawStrikeOdds(
-  ctx: Ctx2D,
-  layout: HexLayout,
-  targets: readonly StrikeTargetMark[],
-): void {
-  const s = layout.size;
-  for (const t of targets) {
-    tag(ctx, t.pos.x, t.pos.y + s * 0.78, pctLabel(t.chance), MAP.select, s);
-  }
-}
-
-/** A chance as a whole percentage. */
-function pctLabel(p: number): string {
-  return `${Math.round(p * 100)}%`;
 }
 
 /** Orbiting UAVs (static positions under reduced motion). */
@@ -420,6 +427,7 @@ export function drawUavs(
 ): void {
   const s = layout.size;
   const r = SQRT3 * s * 1.1;
+  const len = Math.max(12, Math.min(26, s * 0.75));
   for (const u of view.units) {
     if (u.kind !== 'recon' || u.uav.status !== 'flying') continue;
     const c = hexCenter(layout, u.uav.center);
@@ -427,11 +435,11 @@ export function drawUavs(
     const x = c.x + Math.cos(a) * r;
     const y = c.y + Math.sin(a) * r;
     // Heading is tangential (counter-clockwise on screen means +90 degrees).
-    uavShape(ctx, x, y, a + Math.PI, s * 0.42, MAP.symbol);
+    uavShape(ctx, x, y, a + Math.PI, len, MAP.ink);
   }
 }
 
-/** Planned truck routes: dashed blue outbound, grey returning, with an end marker. */
+/** Truck routes: dashed Cartography Blue outbound, quiet grey returning, with an end dot. */
 export function drawRoutes(
   ctx: Ctx2D,
   layout: HexLayout,
@@ -449,31 +457,24 @@ export function drawRoutes(
       const p = hexCenter(layout, h);
       ctx.lineTo(p.x, p.y);
     }
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(3, s * 0.2);
-    ctx.strokeStyle = 'rgba(10, 14, 8, 0.45)';
-    ctx.stroke();
-    ctx.setLineDash([s * 0.32, s * 0.22]);
-    ctx.lineWidth = Math.max(1.5, s * 0.1);
-    ctx.strokeStyle = outbound ? MAP.routeOut : MAP.routeBack;
-    ctx.stroke();
-    ctx.setLineDash([]);
+    const w = Math.max(2, Math.min(3.5, s * 0.11));
+    haloStroke(ctx, outbound ? MAP.routeTruck : MAP.routeBack, w, [w * 2.2, w * 1.6]);
     const end = hexCenter(layout, t.route[t.route.length - 1] ?? t.hex);
     ctx.beginPath();
-    ctx.arc(end.x, end.y, s * 0.16, 0, Math.PI * 2);
-    ctx.fillStyle = outbound ? MAP.routeOut : MAP.routeBack;
+    ctx.arc(end.x, end.y, Math.max(2.5, s * 0.12), 0, Math.PI * 2);
+    ctx.fillStyle = outbound ? MAP.routeTruck : MAP.routeBack;
     ctx.fill();
     ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(10, 14, 8, 0.8)';
+    ctx.strokeStyle = MAP.edge;
     ctx.stroke();
   }
 }
 
 /**
- * Deployment routes (DESIGN.md 6.6): for every unit with a destination, a
- * dotted friendly line from where it is now (the warehouse for a planned
- * unit) along the route it would drive, ending in a hex outline on its
- * destination. Units without a route (cut off) get no line.
+ * Deployment routes (DESIGN.md 6.6): for every game unit with a
+ * destination, a dashed white line from where it is now (the warehouse for
+ * a planned unit) along the route it would drive, ending in a dashed hex
+ * rim on its destination. Units without a route get no line.
  */
 export function drawDeployRoutes(ctx: Ctx2D, layout: HexLayout, units: readonly UnitView[]): void {
   const s = layout.size;
@@ -486,72 +487,72 @@ export function drawDeployRoutes(ctx: Ctx2D, layout: HexLayout, units: readonly 
       const p = hexCenter(layout, h);
       ctx.lineTo(p.x, p.y);
     }
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(3, s * 0.18);
-    ctx.strokeStyle = 'rgba(10, 14, 8, 0.4)';
-    ctx.stroke();
-    ctx.setLineDash([s * 0.08, s * 0.18]);
-    ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(1.5, s * 0.1);
-    ctx.strokeStyle = MAP.friendlyLight;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.lineCap = 'butt';
-    hexPath(ctx, hexCenter(layout, u.destination), s * 0.82);
-    ctx.lineWidth = Math.max(1.5, s * 0.08);
-    ctx.strokeStyle = MAP.friendlyLight;
-    ctx.stroke();
+    const w = Math.max(1.8, Math.min(3.2, s * 0.1));
+    haloStroke(ctx, MAP.ink, w, [w * 2, w * 1.6]);
+    if (u.deploy !== 'reserve') {
+      hexPath(ctx, hexCenter(layout, u.destination), s * 0.84);
+      haloStroke(ctx, MAP.ink, Math.max(1.4, s * 0.06), [5, 4]);
+    }
   }
 }
 
-/**
- * Tags under game units that are not ready or have an order (DESIGN.md
- * 6.6), e.g. "PLANNED" or "EN ROUTE". `tagOf` gives the text (or `null`) and
- * `positions` where each unit is drawn.
- */
-export function drawDeployTags(
-  ctx: Ctx2D,
-  layout: HexLayout,
-  units: readonly UnitView[],
-  tagOf: (u: UnitView) => string | null,
-  positions: ReadonlyMap<number, Point>,
-): void {
-  const s = layout.size;
-  for (const u of units) {
-    const text = tagOf(u);
-    const p = positions.get(u.id);
-    if (text === null || !p) continue;
-    tag(ctx, p.x, p.y + s * 0.72, text, MAP.friendlyLight, s);
-  }
+/** The action line from the acting game unit to its target: dashed Signal Brass. */
+export function drawActionLine(ctx: Ctx2D, from: Point, to: Point, k: number): void {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+  const a = Math.min(18 * k, len / 3);
+  const b = Math.min(22 * k, len / 3);
+  ctx.beginPath();
+  ctx.moveTo(from.x + (dx / len) * a, from.y + (dy / len) * a);
+  ctx.lineTo(to.x - (dx / len) * b, to.y - (dy / len) * b);
+  ctx.lineCap = 'butt';
+  ctx.lineWidth = 7 * k;
+  ctx.strokeStyle = 'rgba(12, 16, 13, 0.7)';
+  ctx.stroke();
+  ctx.setLineDash([5 * k, 4 * k]);
+  ctx.lineWidth = 3.4 * k;
+  ctx.strokeStyle = MAP.brass;
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
-/**
- * Dashed gold lines from the FPV spots that can strike the selected target
- * (enemy or mine) to `targetPos`; the first striker's line is brighter.
- */
+/** Faint brass lines from the FPV spots that can reach the selected target. */
 export function drawStrikeLines(
   ctx: Ctx2D,
-  layout: HexLayout,
-  view: PlayerView,
-  strikers: readonly number[],
+  froms: readonly Point[],
   targetPos: Point,
+  k: number,
 ): void {
-  strikers.forEach((id, i) => {
-    const u = view.units.find((x) => x.id === id);
-    if (!u) return;
-    const p = hexCenter(layout, u.hex);
+  for (const p of froms) {
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(targetPos.x, targetPos.y);
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = i === 0 ? 'rgba(255, 209, 102, 0.95)' : 'rgba(255, 209, 102, 0.45)';
-    ctx.lineWidth = i === 0 ? 2 : 1.4;
+    ctx.setLineDash([4 * k, 4 * k]);
+    ctx.strokeStyle = 'rgba(212, 160, 57, 0.6)';
+    ctx.lineWidth = Math.max(1.2, 1.8 * k);
     ctx.stroke();
     ctx.setLineDash([]);
-  });
+  }
 }
 
-/** Gold outline around a hex (selection) or a light one (hover). */
+/** The selection outline: a light fill, a dark halo and a white rim. */
+export function drawHexSelection(ctx: Ctx2D, layout: HexLayout, hex: HexIndex): void {
+  const r = layout.size - 1.5;
+  hexPath(ctx, hexCenter(layout, hex), r);
+  ctx.fillStyle = 'rgba(244, 241, 232, 0.12)';
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3, layout.size * 0.2);
+  ctx.strokeStyle = 'rgba(12, 16, 13, 0.5)';
+  ctx.stroke();
+  ctx.lineWidth = Math.max(1.6, layout.size * 0.1);
+  ctx.strokeStyle = MAP.ink;
+  ctx.stroke();
+}
+
+/** A thin outline around a hex (hover, or the hex a tap would act on). */
 export function drawHexOutline(
   ctx: Ctx2D,
   layout: HexLayout,
@@ -563,4 +564,112 @@ export function drawHexOutline(
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.stroke();
+}
+
+/**
+ * The no-route rim: an Alert Orange hex rim on a game unit that no truck
+ * can reach, with an outer ring that pulses (`pulse` 0..1; constant under
+ * reduced motion).
+ */
+export function drawNoRouteRim(ctx: Ctx2D, c: Point, size: number, pulse: number): void {
+  const k = Math.min(Math.max(size, 8), 40) / 26;
+  hexPath(ctx, c, (29 + pulse * 3) * k);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.2 * k;
+  ctx.strokeStyle = `rgba(226, 121, 59, ${(0.6 - pulse * 0.45).toFixed(3)})`;
+  ctx.stroke();
+  hexPath(ctx, c, 24 * k);
+  ctx.fillStyle = 'rgba(226, 121, 59, 0.16)';
+  ctx.fill();
+  ctx.lineWidth = 5.5 * k;
+  ctx.strokeStyle = 'rgba(12, 16, 13, 0.7)';
+  ctx.stroke();
+  ctx.lineWidth = 2.6 * k;
+  ctx.strokeStyle = MAP.orange;
+  ctx.stroke();
+}
+
+/** A screen edge where enemy units approach, and how far along it. */
+export interface ApproachSide {
+  readonly side: 'left' | 'right' | 'top';
+  /** Span along the edge in CSS px (y for left/right, x for top). */
+  readonly from: number;
+  readonly to: number;
+  readonly label: string;
+}
+
+/**
+ * The approach glow (docs/UI.md section 2, zone C): a crimson gradient along
+ * each screen edge where intel says enemy units enter, with two inward
+ * chevrons and the side's name. Drawn in screen space inside `rect` (the
+ * part of the screen the chrome leaves free).
+ */
+export function drawApproach(ctx: Ctx2D, rect: Rect, sides: readonly ApproachSide[]): void {
+  for (const a of sides) {
+    const len = a.to - a.from;
+    if (len < 24) continue;
+    ctx.save();
+    const chev = (x: number, y: number, rot: number, alpha: number): void => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.moveTo(-3, -6);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(-3, 6);
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = MAP.chevron;
+      ctx.stroke();
+      ctx.restore();
+    };
+    if (a.side === 'top') {
+      const y = rect.y;
+      const g = ctx.createLinearGradient(0, y, 0, y + 34);
+      g.addColorStop(0, MAP.glow);
+      g.addColorStop(1, 'rgba(200, 70, 64, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(a.from, y, len, 34);
+      const cx = (a.from + a.to) / 2;
+      chev(cx, y + 9, Math.PI / 2, 1);
+      chev(cx, y + 16, Math.PI / 2, 0.6);
+      ctx.textAlign = 'left';
+      // Keep the label clear of the event feed toggle at the top left.
+      mapLabelAt(ctx, Math.max(cx + 12, 196), y + 14, a.label, 'left');
+    } else {
+      const left = a.side === 'left';
+      const x0 = left ? rect.x : rect.x + rect.w - 28;
+      const g = ctx.createLinearGradient(left ? x0 : x0 + 28, 0, left ? x0 + 28 : x0, 0);
+      g.addColorStop(0, MAP.glow);
+      g.addColorStop(1, 'rgba(200, 70, 64, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x0, a.from, 28, len);
+      const cy = (a.from + a.to) / 2;
+      const ex = left ? rect.x + 9 : rect.x + rect.w - 9;
+      chev(ex, cy, left ? 0 : Math.PI, 1);
+      chev(ex + (left ? 7 : -7), cy, left ? 0 : Math.PI, 0.6);
+      mapLabelAt(
+        ctx,
+        left ? rect.x + 5 : rect.x + rect.w - 5,
+        cy + 20,
+        a.label,
+        left ? 'left' : 'right',
+      );
+    }
+    ctx.restore();
+  }
+}
+
+function mapLabelAt(ctx: Ctx2D, x: number, y: number, text: string, align: 'left' | 'right'): void {
+  ctx.font = `700 12px ${MAP_FONT}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = MAP.textShadow;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = MAP.chevron;
+  ctx.fillText(text, x, y);
 }
