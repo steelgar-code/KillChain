@@ -24,7 +24,7 @@ import type { GameController } from '../controller.ts';
 import { plural, turnLabel, waveLabel } from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
 import { icon } from './icons.ts';
-import { renderOverlay } from './overlay.ts';
+import { renderBriefCard, renderOverlay } from './overlay.ts';
 import { panelSheet, planningSheet, type MenuState } from './sheet-panels.ts';
 import type { SheetContent } from './sheet-kit.ts';
 import { selectionSheet } from './sheet-units.ts';
@@ -116,6 +116,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const dock = h('nav', { class: 'dock', attrs: { 'aria-label': 'Turn controls' } });
   const col = h('div', { class: 'col' }, toast, pop, sheet, dock);
   const over = h('div', { class: 'over' });
+  // A tap on the dimmed map around the brief card closes it.
+  over.addEventListener('click', (ev) => {
+    if (ev.target === over && c.panel === 'brief') c.closePanel();
+  });
   renderInto(root, stage, top, feed, mapPop, col, over);
   root.classList.add('kc');
 
@@ -344,6 +348,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       render();
     });
     if (panel) return panel;
+    // The brief card stands alone: no sheet under it.
+    if (c.panel === 'brief') return null;
     const sel = selectionSheet(c);
     if (sel) return sel;
     return c.view.phase === 'planning' ? planningSheet(c) : null;
@@ -496,8 +502,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     renderInto(toast, renderToast());
     renderInto(dock, renderDock());
     const showOver = v.phase === 'over' && c.panel === 'none';
-    renderInto(over, showOver ? renderOverlay(c) : []);
-    over.classList.toggle('show', showOver);
+    const card = renderBriefCard(c);
+    renderInto(over, showOver ? renderOverlay(c) : card);
+    over.classList.toggle('show', showOver || card.length > 0);
+    over.classList.toggle('brief', card.length > 0);
     root.classList.toggle('aiming', c.mode.kind !== 'none');
     root.dataset['phase'] = v.phase;
   }
@@ -552,7 +560,9 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
     if (k === 'Enter') {
       if (onButton) return false;
-      mainAction();
+      // On the brief card, Enter means "Plan wave N" (not START WAVE).
+      if (c.panel === 'brief') c.closePanel();
+      else mainAction();
       return true;
     }
     if (k === ' ') {

@@ -5,7 +5,12 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { newGame, view, type GameEvent } from '../../src/core/index.ts';
-import { GameController, sameSelection, unitMapHex } from '../../src/client/controller.ts';
+import {
+  GameController,
+  sameSelection,
+  unitMapHex,
+  waveReport,
+} from '../../src/client/controller.ts';
 import { MemoryStore, SAVE_KEY, SaveSlot } from '../../src/client/save.ts';
 import { noStrikeText } from '../../src/client/text.ts';
 import { WAVES } from '../../src/data/index.ts';
@@ -874,13 +879,14 @@ describe('undo (docs/UI.md section 6)', () => {
 });
 
 describe('wave intel brief (DESIGN.md 6.8)', () => {
-  it('opens on a new game, with every kind of wave 1 new', () => {
+  it('opens the brief card on a new game, with every kind of wave 1 new', () => {
     const c = new GameController({ store: new MemoryStore(), makeSeed: () => 'brief' });
-    expect(c.panel).toBe('wave');
+    expect(c.panel).toBe('brief');
+    expect(c.report).toBeNull();
     expect(c.newKinds).toEqual(c.view.intel.kinds);
     c.closePanel();
     c.newGame('brief-2');
-    expect(c.panel).toBe('wave');
+    expect(c.panel).toBe('brief');
   });
 
   it('reopens when a wave ends and marks only kinds no earlier wave had', () => {
@@ -893,11 +899,42 @@ describe('wave intel brief (DESIGN.md 6.8)', () => {
     expect(c.dispatch({ type: 'endTurn' })).toBe(true);
     expect(c.view.phase).toBe('planning');
     expect(c.view.wave).toBe(2);
-    expect(c.panel).toBe('wave');
+    expect(c.panel).toBe('brief');
+    expect(c.report).toMatchObject({ wave: 1, bonus: c.view.rules.economy.waveBonus });
+    // The wave began before this controller existed: no stats line.
+    expect(c.report?.stopped).toBeNull();
     const earlier = new Set(Object.keys(WAVES[0]?.composition ?? {}));
     expect(c.newKinds).toEqual(c.view.intel.kinds.filter((k) => !earlier.has(k)));
     // Selecting something closes it: one sheet at a time.
     c.select({ kind: 'warehouse' });
     expect(c.panel).toBe('none');
+  });
+
+  it('reports the rewards, enemy units stopped and losses of a cleared wave', () => {
+    const spec: ScenarioSpec = {
+      phase: 'wave',
+      turn: 4,
+      supply: 20,
+      units: [
+        { kind: 'fpv', at: [5, 9], stock: 1 },
+        { kind: 'outpost', at: [5, 7], hp: 1 },
+        { kind: 'recon', at: [5, 11], uav: { status: 'recharging', turnsLeft: 2 } },
+      ],
+      enemies: [],
+      queue: [],
+    };
+    const c = controllerFor(spec);
+    c.dispatch({ type: 'endTurn' });
+    expect(c.panel).toBe('brief');
+    const r = c.report;
+    expect(r).toMatchObject({ wave: 1, bonus: 5, healed: 1, uavsReady: 1, stopped: null });
+    expect(r?.drones).toBeGreaterThan(0);
+    // With the stats at the wave start, the card counts kills and losses.
+    const before = view(scenario(spec));
+    const after = { ...before, stats: { ...before.stats, kills: 4, unitsLost: 1, trucksLost: 1 } };
+    expect(waveReport([], before, after, { kills: 1, lost: 0 })).toMatchObject({
+      stopped: 3,
+      losses: 2,
+    });
   });
 });

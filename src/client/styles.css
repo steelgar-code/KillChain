@@ -1654,6 +1654,168 @@ svg.mini.target .mini-letter {
   display: grid;
 }
 
+/* Area cleared card and the first wave's brief (docs/UI.md section 3). */
+.over.brief {
+  background: rgba(10, 13, 11, 0.45);
+}
+
+.briefcard {
+  width: min(380px, 100%);
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--surface-solid);
+  border: 1px solid var(--brass);
+  outline: 1px solid rgba(212, 160, 57, 0.5);
+  outline-offset: 3px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.bc-head {
+  padding: 14px 16px 11px;
+  border-radius: 13px 13px 0 0;
+  background: linear-gradient(180deg, #ece0c2 0%, #dccba3 100%);
+  border-bottom: 3px double rgba(140, 104, 36, 0.8);
+  color: #2b2416;
+  text-align: center;
+}
+
+.bc-head h2 {
+  margin: 0;
+  font: 700 23px/1.05 var(--cond);
+  letter-spacing: 0.1em;
+}
+
+.bc-head small {
+  display: block;
+  margin-top: 3px;
+  font: 600 12px/1.2 var(--font);
+  letter-spacing: 0.04em;
+  color: #5d4d2c;
+}
+
+.briefcard.cleared .bc-head h2 {
+  color: #24361f;
+}
+
+.bc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+}
+
+.bc-rewards,
+.bc-sides {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bc-rewards li {
+  padding: 4px 10px;
+  border-radius: 13px;
+  border: 1px solid rgba(92, 184, 116, 0.7);
+  background: rgba(92, 184, 116, 0.1);
+  color: var(--green);
+  font: 700 14px/1.1 var(--cond);
+  letter-spacing: 0.02em;
+}
+
+.bc-stats {
+  margin: 0;
+  font: 500 13px/1.3 var(--font);
+  color: var(--quiet);
+}
+
+.bc-rule {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.bc-label {
+  font: 700 12px/1 var(--cond);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.bc-count {
+  margin: 0;
+  font: 500 15px/1.2 var(--font);
+}
+
+.bc-count b {
+  font: 700 19px/1 var(--cond);
+}
+
+.bc-sides li {
+  padding: 3px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(200, 70, 64, 0.75);
+  color: #f0c3bf;
+  font: 600 13px/1.2 var(--font);
+}
+
+.bc-new {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--hairline);
+  background: rgba(212, 160, 57, 0.08);
+}
+
+.bc-new .ktxt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bc-new .ktxt small {
+  font: 500 12px/1.2 var(--font);
+  color: var(--quiet);
+}
+
+.newtag {
+  padding: 2px 7px;
+  border-radius: 9px;
+  border: 1px solid var(--brass);
+  color: var(--brass);
+  font: 700 12px/1.1 var(--cond);
+  letter-spacing: 0.08em;
+}
+
+.bc-known {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font: 500 13px/1.2 var(--font);
+}
+
+.bc-known .kk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bc-body .btnrow {
+  margin-top: 4px;
+}
+
+.bc-body .btnrow .btn.primary {
+  flex: 1;
+}
+
 .overbox {
   width: min(420px, 100%);
   padding: 18px 18px 16px;

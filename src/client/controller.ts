@@ -107,10 +107,87 @@ export interface LogEntry extends LogLine {
 /**
  * The one panel opened from the chrome (docs/UI.md section 3): the trucks
  * overview (dock), the field log (event feed), wave info (top bar) or the
- * menu (and How to play, opened from it). `none` lets the selection decide
- * the bottom sheet.
+ * menu (and How to play, opened from it). `brief` is the centred card that
+ * opens on its own at the start of a planning phase: `Area cleared` with
+ * the next wave's intel, or the first wave's brief. `none` lets the
+ * selection decide the bottom sheet.
  */
-export type Panel = 'none' | 'trucks' | 'log' | 'wave' | 'menu' | 'help';
+export type Panel = 'none' | 'trucks' | 'log' | 'wave' | 'brief' | 'menu' | 'help';
+
+/**
+ * What the `Area cleared` card reports about the wave just cleared: its
+ * rewards (from the wave-clear events) and, when the client saw the wave
+ * start, the enemy units stopped and the player's losses in it.
+ */
+export interface WaveReport {
+  readonly wave: number;
+  readonly bonus: number;
+  /** Drones restocked by the lull restock. */
+  readonly drones: number;
+  /** Outposts healed back to full. */
+  readonly healed: number;
+  /** Trucks called back to the warehouse. */
+  readonly trucksBack: number;
+  /** UAVs that were up or recharging and are ready again. */
+  readonly uavsReady: number;
+  /** Enemy units destroyed during the wave (`null`: the wave began before a reload). */
+  readonly stopped: number | null;
+  /** Game units and trucks lost during the wave (`null` as above). */
+  readonly losses: number | null;
+}
+
+/** Stats at the start of a wave, for the wave report. */
+interface WaveStart {
+  readonly kills: number;
+  readonly lost: number;
+}
+
+/** The report of a cleared wave from the action that cleared it. */
+export function waveReport(
+  events: readonly GameEvent[],
+  before: PlayerView,
+  after: PlayerView,
+  start: WaveStart | null,
+): WaveReport {
+  let wave = before.wave;
+  let bonus = 0;
+  let drones = 0;
+  let trucksBack = 0;
+  let cleared = false;
+  for (const e of events) {
+    if (e.type === 'waveCleared') {
+      cleared = true;
+      wave = e.wave;
+      bonus = e.bonus;
+    } else if (cleared && e.type === 'lullRestock') {
+      drones += e.drones;
+    } else if (cleared && e.type === 'truckReturned') {
+      trucksBack++;
+    }
+  }
+  const maxHp = before.rules.units.outpost.maxHp;
+  const alive = new Set(after.units.map((u) => u.id));
+  const healed = before.units.filter(
+    (u) => u.kind === 'outpost' && u.hp < maxHp && alive.has(u.id),
+  ).length;
+  const uavsReady = before.units.filter(
+    (u) =>
+      u.kind === 'recon' &&
+      alive.has(u.id) &&
+      (u.uav.status === 'flying' || u.uav.status === 'recharging'),
+  ).length;
+  const lost = after.stats.unitsLost + after.stats.trucksLost;
+  return {
+    wave,
+    bonus,
+    drones,
+    healed,
+    trucksBack,
+    uavsReady,
+    stopped: start ? after.stats.kills - start.kills : null,
+    losses: start ? lost - start.lost : null,
+  };
+}
 
 /** The target chosen for the selected FPV spot (confirmed with STRIKE). */
 export type ChosenTarget =
@@ -292,6 +369,8 @@ export class GameController {
   /** Hex of the one-line terrain pill (a plain terrain tap), or `null`. */
   #pill: HexIndex | null = null;
   #railNote: RailNote | null = null;
+  #report: WaveReport | null = null;
+  #waveStart: WaveStart | null = null;
   #newKinds: { readonly view: PlayerView; readonly kinds: readonly EnemyKind[] } | null = null;
   #undo: UndoStep[] = [];
   #feedHidden = false;
@@ -345,7 +424,7 @@ export class GameController {
     this.#state = newGame(seed);
     this.#setView(view(this.#state));
     // The intel brief opens at the start of every planning phase (DESIGN.md 6.8).
-    this.#panel = 'wave';
+    this.#panel = 'brief';
     if (loaded.kind === 'error') {
       this.#pushLog([
         { text: 'The saved game could not be loaded.', tone: 'bad', important: true },
@@ -440,6 +519,14 @@ export class GameController {
    */
   get pill(): HexIndex | null {
     return this.#pill;
+  }
+
+  /**
+   * The report of the wave just cleared for the `Area cleared` card, or
+   * `null` before the first wave (the card is then the first wave's brief).
+   */
+  get report(): WaveReport | null {
+    return this.#report;
   }
 
   /** The confirmation of the last planning order (Orders rail), or `null`. */
@@ -657,10 +744,19 @@ export class GameController {
       this.#target = null;
     }
     if (action.type === 'startWave') this.#railNote = null;
+    if (action.type === 'startWave') {
+      const st = before.stats;
+      this.#waveStart = { kills: st.kills, lost: st.unitsLost + st.trucksLost };
+    }
     if (before.phase === 'wave' && this.#view.phase === 'planning') {
-      // A wave ended: the intel brief of the next one opens (DESIGN.md 6.8).
+      // A wave ended: the Area cleared card with the next wave's intel opens
+      // (DESIGN.md 6.8).
+      this.#report = waveReport(events, before, this.#view, this.#waveStart);
+      this.#waveStart = null;
       this.#mode = NO_MODE;
-      this.#panel = 'wave';
+      this.#selection = null;
+      this.#target = null;
+      this.#panel = 'brief';
     }
     this.#reconcile();
     this.#save();
@@ -1007,7 +1103,9 @@ export class GameController {
     this.#target = null;
     this.#pill = null;
     this.#railNote = null;
-    this.#panel = 'wave';
+    this.#report = null;
+    this.#waveStart = null;
+    this.#panel = 'brief';
     this.#undo = [];
     this.#notice = null;
     this.#log = [];

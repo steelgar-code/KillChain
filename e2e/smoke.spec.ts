@@ -137,16 +137,18 @@ for (const [name, size] of [
     expect(scroll.h).toBeLessThanOrEqual(size.height);
     const canvas = await page.locator('canvas.map').boundingBox();
     expect(canvas).toMatchObject({ x: 0, y: 0, width: size.width, height: size.height });
-    // A new game opens on the wave intel brief; closing it shows the build
-    // bar. Both times every visible button is inside the screen and at least
-    // 36 px tall (the top bar pills are 38 px, as in the mockups).
-    await expect(sheet(page)).toContainText('Wave 1 intel');
-    await expect(sheet(page)).toContainText('NEW');
+    // A new game opens on the WAVE 1 BRIEF card; "Plan wave 1" shows the
+    // Orders rail. Both times every visible button is inside the screen and
+    // at least 36 px tall (the top bar pills are 38 px, as in the mockups).
+    const card = page.getByTestId('brief-card');
+    await expect(card).toContainText('WAVE 1 BRIEF');
+    await expect(card).toContainText('NEW');
     await checkTargets(page, size);
     await keyed(page, 'plan-wave').click();
+    await expect(card).toHaveCount(0);
     await expect(sheet(page)).toContainText('FPV spot');
     await checkTargets(page, size);
-    // One sheet at a time: the trucks overview replaces the build bar.
+    // One sheet at a time: the trucks overview replaces the Orders rail.
     await keyed(page, 'trucks').click();
     await expect(sheet(page)).toContainText('Trucks');
     await expect(sheet(page)).not.toContainText('Recon wing');
@@ -199,8 +201,8 @@ test('Escape leaves build mode and clears the selection; Ctrl+Z undoes an order'
   const errors = trackErrors(page);
   await page.setViewportSize(DESKTOP);
   await freshGame(page, 'e2e-escape');
-  // Escape closes the wave intel brief a new game opens on.
-  expect(await panel(page)).toBe('wave');
+  // Escape closes the WAVE 1 BRIEF card a new game opens on.
+  expect(await panel(page)).toBe('brief');
   await page.keyboard.press('Escape');
   expect(await panel(page)).toBe('none');
   await keyed(page, 'build-fpv').click();

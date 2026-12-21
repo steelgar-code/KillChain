@@ -69,22 +69,59 @@ function press(ui: UiShell, key: string, mods: Partial<KeyboardEvent> = {}): boo
 }
 
 describe('shell', () => {
-  it('opens on the wave intel brief with the new enemy kinds marked', () => {
+  it('opens on the WAVE 1 BRIEF card with the new enemy kinds marked', () => {
     const c = fresh('ui-test', true);
-    mount(c);
-    expect(c.panel).toBe('wave');
+    const ui = mount(c);
+    expect(c.panel).toBe('brief');
+    // The card stands alone: no sheet under it.
+    expect(sheetKind()).toBeUndefined();
+    const card = () => text('[data-testid="brief-card"]');
+    expect(text('.bc-head h2')).toBe('WAVE 1 BRIEF');
+    expect(card()).toMatch(/~\d+ enemy units/);
+    // Every kind of the first wave is new, with one line on what it does.
+    const rows = [...root.querySelectorAll('.bc-new')];
+    expect(rows.length).toBe(c.view.intel.kinds.length);
+    for (const r of rows) expect(r.textContent).toContain('NEW');
+    expect(card()).toContain('walks to the warehouse');
+    expect(root.querySelectorAll('.bc-sides li').length).toBe(c.view.intel.sectors.length);
+    expect(root.querySelector('.bc-rewards')).toBeNull();
+    // Enter means "Plan wave 1" here, not START WAVE.
+    press(ui, 'Enter');
+    expect(c.panel).toBe('none');
+    expect(c.view.phase).toBe('planning');
+    expect(sheetKind()).toBe('planning');
+    expect(root.querySelector('[data-testid="brief-card"]')).toBeNull();
+    // The wave pill still opens the regular intel sheet.
+    root.querySelector<HTMLButtonElement>('[data-key="wave"]')?.click();
     expect(sheetKind()).toBe('wave');
     expect(sheet()).toContain('Wave 1 intel');
-    expect(sheet()).toMatch(/~\d+ enemy units/);
-    // Every kind of the first wave is new, with one line on what it does.
-    const rows = [...root.querySelectorAll('.kindrow')];
-    expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) {
-      expect(r.classList.contains('new')).toBe(true);
-      expect(r.textContent).toContain('NEW');
-    }
-    expect(sheet()).toContain('walks to the warehouse');
-    buttonNamed('Plan the wave').click();
+  });
+
+  it('shows the Area cleared card when a wave is cleared', () => {
+    const c = fromScenario({
+      phase: 'wave',
+      turn: 4,
+      units: [
+        { kind: 'fpv', at: [5, 9], stock: 1 },
+        { kind: 'outpost', at: [5, 7], hp: 1 },
+      ],
+      enemies: [],
+      queue: [],
+    });
+    mount(c);
+    c.dispatch({ type: 'endTurn' });
+    expect(c.panel).toBe('brief');
+    expect(text('.bc-head h2')).toBe('AREA CLEARED · WAVE 1');
+    const pills = [...root.querySelectorAll('.bc-rewards li')].map((li) => li.textContent);
+    expect(pills[0]).toBe('+5 supply');
+    expect(pills).toContain('1 outpost healed');
+    expect(pills.some((p) => /^\+\d+ drones? restocked$/.test(p))).toBe(true);
+    expect(text('.bc-label')).toBe('Wave 2 intel');
+    buttonNamed('Field log').click();
+    expect(c.panel).toBe('log');
+    expect(sheetKind()).toBe('log');
+    c.togglePanel('brief');
+    buttonNamed('Plan wave 2').click();
     expect(c.panel).toBe('none');
     expect(sheetKind()).toBe('planning');
   });
@@ -210,7 +247,7 @@ describe('shell', () => {
     expect(c.seed).toBe('first');
     buttonNamed('Tap again to start over').click();
     // The new game opens on its intel brief.
-    expect(c.panel).toBe('wave');
+    expect(c.panel).toBe('brief');
     c.togglePanel('menu');
     expect(text('[data-testid="seed"]')).toBe('first');
   });
@@ -589,7 +626,8 @@ describe('game over', () => {
     buttonNamed('New game').click();
     expect(c.seed).toBe('again');
     expect(c.view.phase).toBe('planning');
-    expect(root.querySelector('.over')?.classList.contains('show')).toBe(false);
+    // The new game opens on the WAVE 1 BRIEF card instead of the result.
+    expect(root.querySelector('.over [role="dialog"]')?.textContent).toContain('WAVE 1 BRIEF');
   });
 });
 
