@@ -512,10 +512,16 @@ These supersede the sections above where they conflict.
      trucks return at once, section 2.6).
    - **Rules kept.** Orders are given only in planning; during a wave units
      cannot be moved or removed. A destination must be a buildable, empty
-     hex that is no other order's destination. Removing a deployed unit in
-     planning still refunds half its price (5.7), so removing and
-     rebuilding is never better than moving. The exact turn counting is
+     hex that is no other order's destination. The exact turn counting is
      settled in section 5 when implemented.
+   - **Removing a deployed unit** is also an order (replaces the half
+     refund of 5.7): in planning the player orders the unit back to base
+     (free to cancel). When the wave starts it spends 1 turn packing up and
+     then travels to the warehouse like a truck. If it arrives, its full
+     price is refunded (the supply cap applies); if it is destroyed on the
+     way, nothing is refunded. A unit still on its way when the wave is
+     cleared arrives at once. Because removing and rebuilding takes longer
+     than moving, it is never the better choice.
 7. **Maps larger than the screen.** The UI must not assume the 11x15 map:
    maps of any size pan and pinch-zoom, with a Fit control and a minimap.
    Map size becomes a menu option later.

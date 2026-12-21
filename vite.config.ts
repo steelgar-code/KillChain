@@ -9,6 +9,9 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // Simulator tests play whole games; shared CI runners can be several
+    // times slower than a laptop, so the default 5 s limit is too tight.
+    testTimeout: 30_000,
     coverage: {
       provider: 'v8',
       include: ['src/core/**/*.ts', 'src/data/**/*.ts'],
