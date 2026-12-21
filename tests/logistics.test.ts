@@ -413,13 +413,28 @@ describe('2.4 movement, routing and danger', () => {
     expect(ctx.s.supply).toBe(12);
   });
 
-  it('a replacement UAV puts the wing in recharge for 2 turns', () => {
+  it('a replacement UAV is ready at once, with no recharge (DESIGN.md 6.9)', () => {
     const ctx = logistics({
       trucks: [{ at: [5, 12], target: [5, 11], cargo: 2 }],
       units: [{ kind: 'recon', at: [5, 11], uav: { status: 'lost', ordered: true } }],
     });
-    expect(unitAt(ctx.s, 5, 11)).toMatchObject({ uav: { status: 'recharging', turnsLeft: 2 } });
+    expect(unitAt(ctx.s, 5, 11)).toMatchObject({ uav: { status: 'ready' } });
+    expect(eventsOf(ctx.events, 'uavReady')).toHaveLength(0);
     expect(eventsOf(ctx.events, 'truckDelivered')[0]).toMatchObject({ cargo: 'uav', crates: 2 });
+  });
+
+  it('the player can order a delivered UAV to launch on the turn it arrives', () => {
+    const s = scenario({
+      trucks: [{ at: [5, 12], target: [5, 11], cargo: 2 }],
+      units: [{ kind: 'recon', at: [5, 11], uav: { status: 'lost', ordered: true } }],
+      queue: [{ kind: 'infantry', sector: 'N' }],
+    });
+    const arrived = act(s, { type: 'endTurn' });
+    expect(eventsOf(arrived.events, 'truckDelivered')).toHaveLength(1);
+    const launch = act(arrived.state, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 8) });
+    const flown = act(launch.state, { type: 'endTurn' });
+    expect(eventsOf(flown.events, 'uavLaunched')).toHaveLength(1);
+    expect(unitAt(flown.state, 5, 11)).toMatchObject({ uav: { status: 'flying' } });
   });
 
   it('turns back when the target is destroyed and refunds on arrival', () => {

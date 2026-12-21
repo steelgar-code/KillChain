@@ -322,7 +322,7 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
   truckDelivered: (e, c) =>
     good(
       e.cargo === 'uav'
-        ? `${c.truck(e.truckId)} delivered a replacement UAV to ${c.unit(e.unitId)}.`
+        ? `${c.truck(e.truckId)} delivered a new UAV to ${c.unit(e.unitId)}: ready to launch.`
         : `${c.truck(e.truckId)} delivered ${plural(e.crates * c.dronesPerCrate, 'drone')} to ${c.unit(e.unitId)}.`,
     ),
   truckTurnedBack: (e, c) =>

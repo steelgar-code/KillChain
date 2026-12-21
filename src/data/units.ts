@@ -39,7 +39,6 @@ export const UNITS: UnitDefs = {
     rechargeTurns: 3,
     recallRecharge: { base: 3, divisor: 2, min: 1 },
     replacementCrates: 2,
-    replacementRechargeTurns: 2,
   },
   outpost: {
     kind: 'outpost',

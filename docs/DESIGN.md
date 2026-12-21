@@ -73,9 +73,9 @@ that supply reaches the units: **trucks**.
 - Routes are recomputed every step, so trucks swerve around newly detected
   enemies.
 - **Delivery:** entering the target unit's hex delivers the cargo at once
-  (drones up to the unit's maximum; for a UAV order the wing goes to
-  "recharging" for 2 turns; superseded by 6.9: ready at once). Surplus crates stay on the truck. The truck then
-  drives back to the warehouse; on arrival any surplus is refunded to the pool
+  (drones up to the unit's maximum; for a UAV order the new UAV is ready at
+  once and can be ordered to launch on that turn, 6.9). Surplus crates stay
+  on the truck. The truck then drives back to the warehouse; on arrival any surplus is refunded to the pool
   and the truck becomes idle (it can be dispatched again on the next
   logistics step).
 - If the target is destroyed while the truck is on its way, the truck turns

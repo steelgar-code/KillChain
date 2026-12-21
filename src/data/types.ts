@@ -115,8 +115,6 @@ export interface ReconDef extends UnitDefBase {
   };
   /** Crates a truck must deliver to replace a lost UAV (DESIGN.md 2.2). */
   readonly replacementCrates: number;
-  /** Recharge turns after a replacement UAV is delivered (DESIGN.md 2.4). */
-  readonly replacementRechargeTurns: number;
 }
 
 /** Hidden outpost: the only unit that can stop an enemy (original spec). */

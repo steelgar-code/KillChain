@@ -212,7 +212,8 @@ function arriveAtWarehouse(ctx: Ctx, truck: Truck): void {
 
 /**
  * Delivers cargo on entering the target's hex (DESIGN.md 2.4): drones up to
- * the spot's maximum, or a replacement UAV (the wing recharges). Surplus stays
+ * the spot's maximum, or a replacement UAV, ready to launch at once (DESIGN.md
+ * 6.9). Surplus stays
  * on the truck, which turns for home.
  */
 function deliver(ctx: Ctx, truck: Truck, unit: FpvSpot | ReconWing): void {
@@ -228,7 +229,7 @@ function deliver(ctx: Ctx, truck: Truck, unit: FpvSpot | ReconWing): void {
     cargo = 'drones';
   } else {
     used = units.recon.replacementCrates;
-    unit.uav = { status: 'recharging', turnsLeft: units.recon.replacementRechargeTurns };
+    unit.uav = { status: 'ready' };
     cargo = 'uav';
   }
   const surplus = truck.cargo - used;
