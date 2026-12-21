@@ -15,6 +15,7 @@ import type {
   QueuedEnemy,
   Truck,
   TruckStatus,
+  UavOrder,
   UavState,
   WaveIntel,
 } from '../../src/core/state.ts';
@@ -42,7 +43,7 @@ export type UnitSpec =
       priority?: boolean;
       dudStreak?: number;
     }
-  | { kind: 'recon'; at: At; uav?: UavState; priority?: boolean }
+  | { kind: 'recon'; at: At; uav?: UavState; order?: UavOrder | null; priority?: boolean }
   | { kind: 'outpost'; at: At; hp?: number; holdFire?: boolean; revealed?: boolean };
 
 /** An enemy to place in a scenario. */
@@ -90,7 +91,6 @@ export interface ScenarioSpec {
   enemies?: readonly EnemySpec[];
   queue?: readonly QueuedEnemy[];
   danger?: readonly (readonly [number, number, number])[];
-  raided?: readonly (readonly [number, number, number])[];
   mines?: readonly MineSpec[];
   /** (col, row, turn): a truck entered (col, row) on that wave turn. */
   truckTraffic?: readonly (readonly [number, number, number])[];
@@ -161,6 +161,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
           kind: 'recon',
           hex: at(u.at),
           uav: u.uav ?? { status: 'ready' },
+          order: u.order ?? null,
           priority: u.priority ?? false,
         };
       case 'outpost':
@@ -213,9 +214,6 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
 
   for (const [c, r, v] of spec.danger ?? []) {
     s.danger[at([c, r])] = v;
-  }
-  for (const [c, r, v] of spec.raided ?? []) {
-    s.raided[at([c, r])] = v;
   }
   return s;
 }

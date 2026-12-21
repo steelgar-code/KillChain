@@ -7,14 +7,15 @@
  * returns one action per call and is called again with the new view.
  *
  * Planning (in order): remove FPV spots no truck can reach, order a lost UAV,
- * buy trucks up to the fleet target, then buy units by "stride scheduling"
- * (the kind furthest below its share of the build mix), each placed on the
- * best-scoring legal hex, keeping a supply reserve for crates; then start.
+ * buy units by "stride scheduling" (the kind furthest below its share of the
+ * build mix), each placed on the best-scoring legal hex, keeping a supply
+ * reserve for crates; plan the UAV launches for turn 1; then start.
  *
  * Wave (in order): strike the most dangerous visible enemy worth a drone,
- * steer the UAVs (launch, re-task away from detected AA, towards the likely
- * approach), order lost UAVs, buy trucks when deliveries lag, set truck
- * priority and hold fire, end the turn.
+ * plan the UAV flights for the next turn (UAV orders execute at the start of
+ * the enemy turn, DESIGN.md 6.3: launch, re-task away from detected AA,
+ * towards where the enemy front will be), order lost UAVs, buy trucks when
+ * deliveries lag, set truck priority and hold fire, end the turn.
  *
  * @module
  */
@@ -139,6 +140,16 @@ const BASE_THREAT: Readonly<Record<EnemyKind, number>> = {
   sapper: 3.5,
 };
 
+/**
+ * Where a recon wing's UAV will loiter next turn: its pending launch or
+ * re-task target, else its current centre if flying (none after a recall).
+ */
+function plannedCenter(u: UnitView): HexIndex | null {
+  if (u.kind !== 'recon') return null;
+  if (u.order !== null) return u.order.hex;
+  return u.uav.status === 'flying' ? u.uav.center : null;
+}
+
 function find<T extends Action['type']>(
   legal: readonly Action[],
   type: T,
@@ -209,7 +220,8 @@ class HeuristicBot implements Bot {
       const place = this.bestPlacement(v, legal, info, kind);
       if (place) return place;
     }
-    return find(legal, 'startWave');
+    // 4. Plan the UAV launches: orders given now fly when the wave starts.
+    return this.uavOrders(v, legal, info) ?? find(legal, 'startWave');
   }
 
   /** The unit kind to buy next, or `null` if nothing fits the budget or caps. */
@@ -353,9 +365,8 @@ class HeuristicBot implements Bot {
     else if (dw <= 5) value += 2.5 * urgency;
     if (e.kind === 'aa') {
       for (const u of v.units) {
-        if (u.kind === 'recon' && u.uav.status === 'flying') {
-          if (hexDistance(info.grid, u.uav.center, e.hex) <= 4) value += 4;
-        }
+        const c = plannedCenter(u);
+        if (c !== null && hexDistance(info.grid, c, e.hex) <= 4) value += 4;
       }
     }
     if (e.kind === 'raider') {
@@ -423,9 +434,10 @@ class HeuristicBot implements Bot {
     const loiter = v.rules.units.recon.loiterRadius;
     const fpvRange = v.rules.units.fpv.range;
     const spots = v.units.filter((u) => u.kind === 'fpv' && u.stock > 0);
-    const others = v.units.filter(
-      (u) => u.kind === 'recon' && u.id !== selfId && u.uav.status === 'flying',
-    );
+    const others = v.units
+      .filter((u) => u.kind === 'recon' && u.id !== selfId)
+      .map(plannedCenter)
+      .filter((c): c is HexIndex => c !== null);
     const ground = v.units.filter((u) => u.kind === 'outpost').map((u) => u.hex);
     ground.push(v.warehouse);
     let score = 0;
@@ -442,15 +454,8 @@ class HeuristicBot implements Bot {
       if (ground.some((g) => hexDistance(info.grid, g, n) <= 1)) value *= 0.35;
       // Detection is worth most where a drone can then reach.
       if (!spots.some((o) => hexDistance(info.grid, o.hex, n) <= fpvRange)) value *= 0.3;
-      // Do not double up with another UAV.
-      if (
-        others.some(
-          (o) =>
-            o.kind === 'recon' &&
-            o.uav.status === 'flying' &&
-            hexDistance(info.grid, o.uav.center, n) <= loiter,
-        )
-      ) {
+      // Do not double up with another UAV (where it will be next turn).
+      if (others.some((o) => hexDistance(info.grid, o, n) <= loiter)) {
         value *= 0.4;
       }
       score += value * terrain.uavSpotChance;
@@ -463,38 +468,63 @@ class HeuristicBot implements Bot {
     return score;
   }
 
-  private uav(v: PlayerView, legal: readonly Action[], info: MapInfo): Action | undefined {
-    const heat = frontHeat(info, v);
+  /**
+   * UAV orders for the next turn (DESIGN.md 6.3). Each wing has one standing
+   * order: a launch or re-task is placed (or replaced) only when its target
+   * beats the currently planned centre by `retaskGain`, so repeated calls in
+   * one turn settle instead of cycling through targets. A planned move that
+   * became worse than staying put is cancelled.
+   */
+  private uavOrders(v: PlayerView, legal: readonly Action[], info: MapInfo): Action | undefined {
+    const heat = frontHeat(info, v, v.turn + 1);
+    const score = (c: HexIndex, id: number): number => this.centerScore(c, id, v, info, heat);
     for (const u of v.units) {
       if (u.kind !== 'recon') continue;
-      const status = u.uav.status;
-      if (status === 'ready') {
-        let best: Action | undefined;
-        let bestScore = -Infinity;
-        for (const a of legal) {
-          if (a.type !== 'launchUav' || a.unitId !== u.id) continue;
-          const sc = this.centerScore(a.hex, u.id, v, info, heat) + this.jitter();
-          if (sc > bestScore) {
-            best = a;
-            bestScore = sc;
-          }
+      const order = u.order;
+      if (u.uav.status === 'ready') {
+        const best = this.bestTarget(legal, 'launchUav', u.id, (h) => score(h, u.id));
+        const planned = order?.kind === 'launch' ? score(order.hex, u.id) : null;
+        if (planned === null) {
+          if (best && best.score >= this.s.minLaunchScore) return best.action;
+        } else if (best && best.score - planned >= this.s.retaskGain) {
+          return best.action;
+        } else if (planned < this.s.minLaunchScore) {
+          const cancel = find(legal, 'cancelUavOrder', (a) => a.unitId === u.id);
+          if (cancel) return cancel;
         }
-        if (best && bestScore >= this.s.minLaunchScore) return best;
       } else if (u.uav.status === 'flying') {
-        const current = this.centerScore(u.uav.center, u.id, v, info, heat);
-        let best: Action | undefined;
-        let bestScore = -Infinity;
-        for (const a of legal) {
-          if (a.type !== 'retaskUav' || a.unitId !== u.id) continue;
-          const sc = this.centerScore(a.hex, u.id, v, info, heat) + this.jitter();
-          if (sc > bestScore) {
-            best = a;
-            bestScore = sc;
-          }
+        const stay = score(u.uav.center, u.id);
+        const planned = order?.kind === 'retask' ? score(order.hex, u.id) : stay;
+        const best = this.bestTarget(legal, 'retaskUav', u.id, (h) => score(h, u.id));
+        if (best && best.score - planned >= this.s.retaskGain) return best.action;
+        if (order?.kind === 'retask' && stay - planned >= this.s.retaskGain) {
+          const cancel = find(legal, 'cancelUavOrder', (a) => a.unitId === u.id);
+          if (cancel) return cancel;
         }
-        if (best && bestScore - current >= this.s.retaskGain) return best;
       }
     }
+    return undefined;
+  }
+
+  /** The best-scoring legal launch or re-task target of one wing. */
+  private bestTarget(
+    legal: readonly Action[],
+    type: 'launchUav' | 'retaskUav',
+    unitId: number,
+    score: (hex: HexIndex) => number,
+  ): { action: Action; score: number } | undefined {
+    let best: { action: Action; score: number } | undefined;
+    for (const a of legal) {
+      if (a.type !== type || a.unitId !== unitId) continue;
+      const sc = score(a.hex) + this.jitter();
+      if (!best || sc > best.score) best = { action: a, score: sc };
+    }
+    return best;
+  }
+
+  private uav(v: PlayerView, legal: readonly Action[], info: MapInfo): Action | undefined {
+    const planned = this.uavOrders(v, legal, info);
+    if (planned) return planned;
     // A lost UAV: order a replacement when the supply allows.
     if (v.supply >= 2 * v.rules.logistics.crateCost + 2) {
       const order = find(legal, 'orderUav');

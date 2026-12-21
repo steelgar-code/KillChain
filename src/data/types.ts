@@ -16,7 +16,7 @@ export type TerrainId = 'field' | 'forest' | 'ruins' | 'river' | 'ford' | 'villa
 /**
  * How a unit moves: foot units and vehicles pay different terrain costs.
  * `air` (scout drones) flies: cost 1 everywhere, and the ground rules do not
- * apply to it (stacking, cover, pinning, bumps, overruns, raids, ambushes;
+ * apply to it (stacking, cover, pinning, bumps, overruns, ambushes;
  * DESIGN.md 5.27).
  */
 export type MovementClass = 'foot' | 'vehicle' | 'air';
@@ -34,8 +34,6 @@ export interface TerrainDef {
   readonly uavSpotChance: number;
   /** Chance that an outpost or the warehouse spots an enemy here at 2 hexes. */
   readonly groundSpotChance: number;
-  /** Supply per turn while not raided (villages). */
-  readonly income: number;
   /** Whether the player may build here (rows and zones are checked separately). */
   readonly buildable: boolean;
 }
@@ -250,10 +248,11 @@ export interface EnemyDef {
 export interface EconomyRules {
   readonly startSupply: number;
   readonly supplyCap: number;
-  /** Income of the warehouse itself. */
-  readonly baseIncome: number;
-  /** Turns a raided village gives no income. */
-  readonly raidTurns: number;
+  /**
+   * Supply added at the upkeep of every wave turn (DESIGN.md 6.1: no village
+   * income any more; turn 1 has no upkeep, DESIGN.md 5.1).
+   */
+  readonly incomePerTurn: number;
   /** Supply added when a wave is cleared. */
   readonly waveBonus: number;
   /** Share of the cost refunded when a unit is removed during planning. */

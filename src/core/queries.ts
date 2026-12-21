@@ -50,7 +50,7 @@ export function findEnemy(state: GameState, id: number): Enemy | undefined {
 
 /**
  * True for flying enemies (scout drones): the ground rules (stacking, cover,
- * pinning, bumps, overruns, raids, ambushes, truck routing) ignore them
+ * pinning, bumps, overruns, ambushes, truck routing) ignore them
  * (DESIGN.md 5.27).
  */
 export function isAirborne(rules: Rules, kind: EnemyKind): boolean {
@@ -81,19 +81,6 @@ export function isJammed(
     }
   }
   return false;
-}
-
-/** Supply income per turn: base + every village not raided (original spec, "Supply and economy"). */
-export function incomePerTurn(state: GameState, rules: Rules): number {
-  let income = rules.economy.baseIncome;
-  const terrain = state.map.terrain;
-  for (let i = 0; i < terrain.length; i++) {
-    const t = terrain[i];
-    if (t !== undefined && (state.raided[i] ?? 0) === 0) {
-      income += rules.terrain[t].income;
-    }
-  }
-  return income;
 }
 
 /**

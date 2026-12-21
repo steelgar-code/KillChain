@@ -18,8 +18,10 @@ deterministic rules engine.
 Run `npm install && npm run dev` and open the printed URL (add `?seed=...`
 for a specific map). Each wave starts with planning: pick FPV spot, Recon
 wing or Outpost, tap a highlighted hex, then press Start wave. During a wave,
-tap a spotted enemy and press Strike, select the recon wing to launch its UAV
-over unseen ground, and press End turn. Trucks carry drones from the
+select an FPV spot, then tap one of the highlighted targets it can reach (each
+shows its hit chance) to strike it. Select a recon wing to plan where its UAV
+goes: the order can be changed or cancelled until you press End turn, and the
+UAV sees its new area from the next turn. Trucks carry drones from the
 warehouse to your FPV spots on their own; buy more to supply several units at
 once. Hold the warehouse for all 10 waves. The full rules are under "How to
 play" in the game. Progress autosaves in the browser.
@@ -34,7 +36,7 @@ Enemies (red diamonds with a map letter):
 | A | AA team | 3 | Escorts infantry; shoots down UAVs within 3 hexes. |
 | E | EW truck | 4 | Escorts infantry; jams FPV strikes within 3 hexes. |
 | S | Scout drone | 6 | Flies (drawn lifted, with a quadcopter and a ground shadow); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
-| P | Sapper | 7 | Mines hexes your trucks used in the last 5 turns. Hidden mines destroy trucks; revealed mines (spiked discs with clearing odds) can be tapped and cleared with an FPV strike. |
+| P | Sapper | 7 | Mines hexes your trucks used in the last 5 turns. Hidden mines destroy trucks; revealed mines (spiked discs with clearing odds) can be cleared with an FPV strike (select the spot, then tap the mine). |
 
 Wave 10 attacks from three sectors at once. An FPV spot that duds twice in a
 row gets +15% hit chance until it hits; the Strike button shows the bonus.

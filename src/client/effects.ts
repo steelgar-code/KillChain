@@ -83,7 +83,6 @@ export const truckKey = (id: number): string => `t${id}`;
 const CONTACT_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
   'warehouseHit',
   'unitOverrun',
-  'villageRaided',
   'outpostBumped',
   'outpostRevealed',
   'holdFireToggled',
@@ -273,9 +272,6 @@ export function scheduleEffects(
         break;
       case 'truckDelivered':
         text(at, ev.hex, 'DELIVERED', 'supply');
-        break;
-      case 'villageRaided':
-        text(at, ev.hex, 'RAIDED', 'bad');
         break;
       case 'enemySpotted':
         ping(at, ev.hex, 'bad');

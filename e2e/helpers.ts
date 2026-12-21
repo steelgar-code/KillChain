@@ -99,20 +99,27 @@ export async function launchUav(page: Page, col: number, row: number): Promise<v
   await tapHex(page, hex);
 }
 
-/** Strikes every enemy an FPV spot can hit, through the UI. Returns strikes made. */
+/**
+ * Strikes every enemy an FPV spot can hit, through the UI, unit first: tap
+ * the spot to select it, then tap the enemy. Returns strikes made.
+ */
 export async function strikeAll(page: Page): Promise<number> {
   let made = 0;
+  const strikeButton = page.getByRole('button', { name: /^Strike/ }).first();
   for (let guard = 0; guard < 10; guard++) {
     const v = await view(page);
     if (v.phase !== 'wave') break;
     const target = v.enemies.find((e) => e.strikers.length > 0);
-    if (!target) break;
+    const spot = v.units.find((u) => u.id === target?.strikers[0]);
+    if (!target || !spot) break;
+    // A tap on the selected spot cycles past it, so tap again if its card is not up.
+    await tapHex(page, spot.hex);
+    if (!(await strikeButton.isVisible())) await tapHex(page, spot.hex);
+    if (!(await strikeButton.isVisible())) break;
+    const before = JSON.stringify(spot);
     await tapHex(page, target.hex);
-    // A stacked hex cycles: tap until this enemy's Strike button shows.
-    const strike = page.getByRole('button', { name: /^Strike/ });
-    if (!(await strike.isVisible())) await tapHex(page, target.hex);
-    if (!(await strike.isVisible())) break;
-    await strike.click();
+    const after = (await view(page)).units.find((u) => u.id === spot.id);
+    if (JSON.stringify(after) === before) break;
     made++;
   }
   return made;

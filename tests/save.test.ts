@@ -13,6 +13,7 @@ import {
   deserialize,
   migrate,
   migrateV1ToV2,
+  migrateV2ToV3,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -107,24 +108,38 @@ describe('rejecting bad saves', () => {
   });
 });
 
-/** Fields version 2 added (M3a); everything else must survive the migration as is. */
-const M3A_FIELDS = ['dudStreak', 'swept', 'mines', 'truckTraffic', 'minesCleared'];
+/**
+ * Fields version 2 (M3a) and version 3 (Slice 2: `order`) added, and the ones
+ * version 3 removed (`raided`, `taskedTurn`); everything else must survive the
+ * migrations as is.
+ */
+const MIGRATED_FIELDS = [
+  'dudStreak',
+  'swept',
+  'mines',
+  'truckTraffic',
+  'minesCleared',
+  'order',
+  'raided',
+  'taskedTurn',
+];
 
 /** A real version 1 save (wave 2, turn 11), written by the M1 engine. */
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 2 with one migration from version 1', () => {
-    expect(STATE_VERSION).toBe(2);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1']);
+  it('is at version 3 with migrations from versions 1 and 2', () => {
+    expect(STATE_VERSION).toBe(3);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
+    expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(2);
+    expect(s.version).toBe(3);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -137,7 +152,7 @@ describe('migrations', () => {
     const keep = (state: Record<string, unknown>): unknown => {
       const { version: _v, ...rest } = state;
       return JSON.parse(
-        JSON.stringify(rest, (k, v: unknown) => (M3A_FIELDS.includes(k) ? undefined : v)),
+        JSON.stringify(rest, (k, v: unknown) => (MIGRATED_FIELDS.includes(k) ? undefined : v)),
       ) as unknown;
     };
     expect(keep(JSON.parse(serialize(s)) as Record<string, unknown>)).toEqual(keep(before));
@@ -147,7 +162,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(2);
+    expect(next.version).toBe(3);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -159,6 +174,47 @@ describe('migrations', () => {
     const noMap = migrateV1ToV2({ version: 1, stats: 'x' });
     expect(noMap['truckTraffic']).toEqual([]);
     expect(noMap['stats']).toBe('x');
+  });
+
+  it('version 2 to 3: drops village raids, no pending orders, no taskedTurn (Slice 2)', () => {
+    const v1 = JSON.parse(V1_SAVE) as Record<string, unknown>;
+    const v2 = migrateV1ToV2(v1);
+    expect(v2['raided']).toBeDefined();
+    const v3 = migrateV2ToV3(v2);
+    expect(v3['version']).toBe(3);
+    expect('raided' in v3).toBe(false);
+    const wing = (v3['units'] as Record<string, unknown>[]).find((u) => u['kind'] === 'recon');
+    // The fixture is mid-wave with a flying UAV: it keeps flying.
+    expect(wing).toMatchObject({
+      order: null,
+      uav: { status: 'flying', center: 71, turnsLeft: 5 },
+    });
+    expect(JSON.stringify(wing)).not.toContain('taskedTurn');
+    const others = (v3['units'] as Record<string, unknown>[]).filter((u) => u['kind'] !== 'recon');
+    for (const u of others) expect('order' in u).toBe(false);
+  });
+
+  it('version 2 to 3: a UAV flying during planning becomes ready with a launch order there', () => {
+    const v2 = migrateV1ToV2(JSON.parse(V1_SAVE) as Record<string, unknown>);
+    const planning = migrateV2ToV3({ ...v2, phase: 'planning' });
+    const wing = (planning['units'] as Record<string, unknown>[]).find(
+      (u) => u['kind'] === 'recon',
+    );
+    expect(wing?.['uav']).toEqual({ status: 'ready' });
+    expect(wing?.['order']).toEqual({ kind: 'launch', hex: 71 });
+    expect(migrateV2ToV3({ version: 2, units: 'nope' })['units']).toBe('nope');
+  });
+
+  it('version 2 to 3: a planning save with a flying UAV loads and launches it at wave start', () => {
+    const v2 = migrateV1ToV2(JSON.parse(V1_SAVE) as Record<string, unknown>);
+    // Turn a mid-wave save into a planning one (as a version 2 engine wrote it).
+    const planning = { ...v2, phase: 'planning', turn: 0, enemies: [], queue: [] };
+    const s = deserialize(JSON.stringify(planning));
+    const wing = s.units.find((u) => u.kind === 'recon');
+    expect(wing).toMatchObject({ uav: { status: 'ready' }, order: { kind: 'launch', hex: 71 } });
+    const r = apply(s, { type: 'startWave' });
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.events).toContainEqual({ type: 'uavLaunched', unitId: wing?.id, center: 71 });
   });
 
   it('runs one migration per version step, in order', () => {

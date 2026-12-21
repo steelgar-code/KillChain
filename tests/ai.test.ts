@@ -553,7 +553,7 @@ describe('entering hexes', () => {
     expect(ctx.s.stats.trucksLost).toBe(1);
   });
 
-  it('raids villages for 3 turns', () => {
+  it('walks through villages without raiding them (DESIGN.md 6.1)', () => {
     const rows = openMap();
     rows[4] = '.....V.....';
     rows[3] = '...........';
@@ -563,12 +563,10 @@ describe('entering hexes', () => {
       // A recon wing beside the village lures the raider through it.
       units: [{ kind: 'recon', at: [5, 5] }],
     });
-    expect(ctx.s.raided[hexOf(ctx.s, 5, 4)]).toBe(3);
-    expect(eventsOf(ctx.events, 'villageRaided')[0]).toMatchObject({
-      hex: hexOf(ctx.s, 5, 4),
-      turns: 3,
-      enemyKind: 'raider',
-    });
+    const steps = eventsOf(ctx.events, 'enemyMoved').map((e) => e.to);
+    expect(steps).toContain(hexOf(ctx.s, 5, 4));
+    expect(ctx.events.map((e) => e.type)).not.toContain('villageRaided');
+    expect(ctx.s.supply).toBe(30);
   });
 });
 
@@ -580,7 +578,7 @@ describe('turn order', () => {
         {
           kind: 'recon',
           at: [5, 11],
-          uav: { status: 'flying', center: hexOf(base, 5, 4), turnsLeft: 6, taskedTurn: null },
+          uav: { status: 'flying', center: hexOf(base, 5, 4), turnsLeft: 6 },
         },
       ],
       enemies: [{ kind: 'aa', at: [5, 0] }],

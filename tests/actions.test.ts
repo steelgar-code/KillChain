@@ -94,6 +94,7 @@ function candidateActions(s: GameState): Action[] {
     out.push(
       { type: 'remove', unitId },
       { type: 'recallUav', unitId },
+      { type: 'cancelUavOrder', unitId },
       { type: 'orderUav', unitId },
       { type: 'toggleHold', unitId },
       { type: 'togglePriority', unitId },
@@ -386,90 +387,97 @@ describe('recon UAV actions (DESIGN 2.4)', () => {
     expect(reason(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 5) })).toBe('outOfRange');
   });
 
-  it('launch in a wave scans at once and marks the UAV tasked this turn', () => {
+  it('launch, re-task and recall only place an order (DESIGN.md 6.3)', () => {
     const s = scenario({
       turn: 3,
-      units: [{ kind: 'recon', at: [5, 12] }],
+      units: [
+        { kind: 'recon', at: [5, 12] },
+        { kind: 'recon', at: [3, 12], uav: { status: 'flying', center: 93, turnsLeft: 4 } },
+      ],
       enemies: [{ kind: 'infantry', at: [5, 7] }],
     });
     const r = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 7) }, ALWAYS);
     expect(unitAt(r.state, 5, 12)).toMatchObject({
-      uav: { status: 'flying', center: hexOf(s, 5, 7), turnsLeft: 6, taskedTurn: 3 },
+      uav: { status: 'ready' },
+      order: { kind: 'launch', hex: hexOf(s, 5, 7) },
     });
-    expect(eventsOf(r.events, 'enemySpotted')).toHaveLength(1);
+    // No immediate scan any more, and no other event than the order.
+    expect(r.events).toEqual([
+      {
+        type: 'uavOrderPlaced',
+        unitId: 1,
+        order: { kind: 'launch', hex: hexOf(s, 5, 7) },
+        replaced: null,
+      },
+    ]);
+    expect(r.state.enemies[0]?.detected).toBe(false);
+    const t = act(s, { type: 'retaskUav', unitId: 2, hex: 94 }, ALWAYS);
+    expect(unitAt(t.state, 3, 12)).toMatchObject({
+      uav: { status: 'flying', center: 93, turnsLeft: 4 },
+      order: { kind: 'retask', hex: 94 },
+    });
+    const c = act(s, { type: 'recallUav', unitId: 2 });
+    expect(unitAt(c.state, 3, 12)).toMatchObject({
+      uav: { status: 'flying', center: 93, turnsLeft: 4 },
+      order: { kind: 'recall', hex: null },
+    });
   });
 
-  it('launch in planning does not scan and leaves the UAV untasked', () => {
-    const s = scenario({ phase: 'planning', units: [{ kind: 'recon', at: [5, 12] }] });
-    const r = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 7) });
-    expect(unitAt(r.state, 5, 12)).toMatchObject({ uav: { status: 'flying', taskedTurn: null } });
-    expect(eventsOf(r.events, 'enemySpotted')).toHaveLength(0);
+  it('a new order replaces the pending one; the same order again is rejected', () => {
+    let s = scenario({
+      units: [{ kind: 'recon', at: [5, 12], uav: { status: 'flying', center: 93, turnsLeft: 4 } }],
+    });
+    s = act(s, { type: 'retaskUav', unitId: 1, hex: 94 }).state;
+    expect(reason(s, { type: 'retaskUav', unitId: 1, hex: 94 })).toBe('orderUnchanged');
+    expect(reason(s, { type: 'retaskUav', unitId: 1, hex: 93 })).toBe('sameLoiterCenter');
+    const r = act(s, { type: 'recallUav', unitId: 1 });
+    expect(eventsOf(r.events, 'uavOrderPlaced')).toEqual([
+      {
+        type: 'uavOrderPlaced',
+        unitId: 1,
+        order: { kind: 'recall', hex: null },
+        replaced: { kind: 'retask', hex: 94 },
+      },
+    ]);
+    expect(reason(r.state, { type: 'recallUav', unitId: 1 })).toBe('orderUnchanged');
+    // Re-tasking again replaces the recall: one standing order per wing.
+    const back = act(r.state, { type: 'retaskUav', unitId: 1, hex: 92 }).state;
+    expect(unitAt(back, 5, 12)).toMatchObject({ order: { kind: 'retask', hex: 92 } });
   });
 
-  it('re-task: once per wave turn, never to the same centre, keeps flight time', () => {
+  it('launch orders can be replaced any number of times, in planning too', () => {
+    let s = scenario({ phase: 'planning', units: [{ kind: 'recon', at: [5, 12] }] });
+    s = act(s, { type: 'launchUav', unitId: 1, hex: 93 }).state;
+    expect(reason(s, { type: 'launchUav', unitId: 1, hex: 93 })).toBe('orderUnchanged');
+    s = act(s, { type: 'launchUav', unitId: 1, hex: 94 }).state;
+    s = act(s, { type: 'launchUav', unitId: 1, hex: 92 }).state;
+    expect(unitAt(s, 5, 12)).toMatchObject({
+      uav: { status: 'ready' },
+      order: { kind: 'launch', hex: 92 },
+    });
+    // UAVs never fly during planning, so re-task and recall do not apply.
+    expect(reason(s, { type: 'retaskUav', unitId: 1, hex: 94 })).toBe('uavNotFlying');
+    expect(reason(s, { type: 'recallUav', unitId: 1 })).toBe('uavNotFlying');
+  });
+
+  it('cancelUavOrder: reasons and effect', () => {
     const s = scenario({
-      turn: 2,
       units: [
-        {
-          kind: 'recon',
-          at: [5, 12],
-          uav: { status: 'flying', center: 93, turnsLeft: 4, taskedTurn: 1 },
-        },
+        { kind: 'recon', at: [5, 12], order: { kind: 'launch', hex: 93 } },
         { kind: 'recon', at: [3, 12] },
+        { kind: 'fpv', at: [8, 12] },
       ],
     });
-    expect(reason(s, { type: 'retaskUav', unitId: 1, hex: 93 })).toBe('sameLoiterCenter');
-    expect(reason(s, { type: 'retaskUav', unitId: 2, hex: 93 })).toBe('uavNotFlying');
-    const r = act(s, { type: 'retaskUav', unitId: 1, hex: 94 });
-    expect(unitAt(r.state, 5, 12)).toMatchObject({
-      uav: { status: 'flying', center: 94, turnsLeft: 4, taskedTurn: 2 },
-    });
-    expect(eventsOf(r.events, 'uavRetasked')).toHaveLength(1);
-    expect(reason(r.state, { type: 'retaskUav', unitId: 1, hex: 92 })).toBe('uavAlreadyTasked');
-    // A launch also uses the turn's re-task.
-    const l = act(s, { type: 'launchUav', unitId: 2, hex: 93 });
-    expect(reason(l.state, { type: 'retaskUav', unitId: 2, hex: 94 })).toBe('uavAlreadyTasked');
-  });
-
-  it('re-task is unlimited during planning', () => {
-    let s = scenario({ phase: 'planning', units: [{ kind: 'recon', at: [5, 12] }] });
-    s = act(s, { type: 'launchUav', unitId: 1, hex: 93 }).state;
-    s = act(s, { type: 'retaskUav', unitId: 1, hex: 94 }).state;
-    s = act(s, { type: 'retaskUav', unitId: 1, hex: 92 }).state;
-    expect(unitAt(s, 5, 12)).toMatchObject({ uav: { center: 92 } });
-  });
-
-  it('recall in a wave: recharge = max(1, 3 - floor(turnsLeft / 2))', () => {
-    for (const [turnsLeft, expected] of [
-      [6, 1],
-      [5, 1],
-      [4, 1],
-      [3, 2],
-      [2, 2],
-      [1, 3],
-    ] as const) {
-      const s = scenario({
-        units: [
-          {
-            kind: 'recon',
-            at: [5, 12],
-            uav: { status: 'flying', center: 93, turnsLeft, taskedTurn: null },
-          },
-        ],
-      });
-      const r = act(s, { type: 'recallUav', unitId: 1 });
-      expect(unitAt(r.state, 5, 12)).toMatchObject({
-        uav: { status: 'recharging', turnsLeft: expected },
-      });
-      expect(eventsOf(r.events, 'uavRecalled')[0]?.rechargeTurns).toBe(expected);
-    }
-  });
-
-  it('recall in planning makes the UAV ready at once (DESIGN.md 5.18)', () => {
-    let s = scenario({ phase: 'planning', units: [{ kind: 'recon', at: [5, 12] }] });
-    s = act(s, { type: 'launchUav', unitId: 1, hex: 93 }).state;
-    s = act(s, { type: 'recallUav', unitId: 1 }).state;
-    expect(unitAt(s, 5, 12)).toMatchObject({ uav: { status: 'ready' } });
+    expect(reason(s, { type: 'cancelUavOrder', unitId: 2 })).toBe('noUavOrder');
+    expect(reason(s, { type: 'cancelUavOrder', unitId: 3 })).toBe('wrongUnitKind');
+    expect(reason(s, { type: 'cancelUavOrder', unitId: 40 })).toBe('unknownUnit');
+    const r = act(s, { type: 'cancelUavOrder', unitId: 1 });
+    expect(unitAt(r.state, 5, 12)).toMatchObject({ uav: { status: 'ready' }, order: null });
+    expect(r.events).toEqual([
+      { type: 'uavOrderCancelled', unitId: 1, order: { kind: 'launch', hex: 93 } },
+    ]);
+    const p = act({ ...s, phase: 'planning', turn: 0 }, { type: 'cancelUavOrder', unitId: 1 });
+    expect(unitAt(p.state, 5, 12)).toMatchObject({ order: null });
   });
 
   it('recall and order reasons', () => {
@@ -585,15 +593,18 @@ describe('legalActions', () => {
         {
           kind: 'recon',
           at: [7, 12],
-          uav: { status: 'flying', center: 60, turnsLeft: 3, taskedTurn: 2 },
+          uav: { status: 'flying', center: 60, turnsLeft: 3 },
+          order: { kind: 'retask', hex: 95 },
         },
         {
           kind: 'recon',
           at: [8, 12],
-          uav: { status: 'flying', center: 61, turnsLeft: 3, taskedTurn: 1 },
+          uav: { status: 'flying', center: 61, turnsLeft: 3 },
+          order: { kind: 'recall', hex: null },
         },
         { kind: 'recon', at: [2, 12], uav: { status: 'lost', ordered: false } },
         { kind: 'recon', at: [1, 12], uav: { status: 'recharging', turnsLeft: 1 } },
+        { kind: 'recon', at: [0, 12], order: { kind: 'launch', hex: 125 } },
         { kind: 'outpost', at: [5, 6] },
       ],
       trucks: [{}, { at: [5, 12], target: [5, 10], cargo: 1 }],
@@ -607,9 +618,17 @@ describe('legalActions', () => {
     for (const a of candidateActions(s)) {
       expect(keys.has(JSON.stringify(a)), JSON.stringify(a)).toBe(checkAction(s, a) === null);
     }
-    expect(legal.some((a) => a.type === 'retaskUav' && a.unitId === 3)).toBe(false);
-    expect(legal.some((a) => a.type === 'retaskUav' && a.unitId === 4)).toBe(true);
-    expect(legal.some((a) => a.type === 'strike' && a.enemyId === 11)).toBe(false);
+    const has = (a: Action): boolean => keys.has(JSON.stringify(a));
+    expect(has({ type: 'retaskUav', unitId: 3, hex: 95 })).toBe(false);
+    expect(has({ type: 'retaskUav', unitId: 3, hex: 96 })).toBe(true);
+    expect(has({ type: 'recallUav', unitId: 3 })).toBe(true);
+    expect(has({ type: 'recallUav', unitId: 4 })).toBe(false);
+    expect(has({ type: 'retaskUav', unitId: 4, hex: 95 })).toBe(true);
+    expect(has({ type: 'cancelUavOrder', unitId: 3 })).toBe(true);
+    expect(has({ type: 'cancelUavOrder', unitId: 5 })).toBe(false);
+    expect(has({ type: 'launchUav', unitId: 7, hex: 125 })).toBe(false);
+    expect(has({ type: 'launchUav', unitId: 7, hex: 124 })).toBe(true);
+    expect(legal.some((a) => a.type === 'strike' && a.enemyId === 12)).toBe(false);
   });
 
   it('is deterministic', () => {

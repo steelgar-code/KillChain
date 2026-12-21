@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { newGame, view, type GameEvent } from '../../src/core/index.ts';
 import { GameController, sameSelection } from '../../src/client/controller.ts';
 import { MemoryStore, SAVE_KEY, SaveSlot } from '../../src/client/save.ts';
+import { noStrikeText } from '../../src/client/text.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
 /** Hex index of (col, row) on the controller's map. */
@@ -249,32 +250,36 @@ describe('mines (DESIGN.md 5.28)', () => {
     expect(c.selection).toEqual({ kind: 'hex', hex: at(c, 2, 3) });
   });
 
-  it('strikes a mine from the nearest spot, then explains why no spot can', () => {
+  it('strikes a mine from the chosen spot, then explains a second launch', () => {
     const c = controllerFor(spec);
     const hex = at(c, 5, 7);
     expect(c.view.mines[0]?.strikers).toEqual([1]);
-    c.select({ kind: 'mine', hex });
     const events: GameEvent[][] = [];
     c.onEvents((evs) => events.push([...evs]));
-    expect(c.strikeMine(hex)).toBe(true);
+    expect(c.strikeMine(1, hex)).toBe(true);
     expect(events[0]?.[0]).toMatchObject({ type: 'mineStrike', unitId: 1, hex });
     expect(c.log.at(-1)?.text).toMatch(/^FPV strike (cleared the mine|on the mine was a dud)/);
-    const cleared = !c.view.mines.some((m) => m.hex === hex);
-    expect(c.selection).toEqual(cleared ? null : { kind: 'mine', hex });
-    if (!cleared) {
-      expect(c.strikeMine(hex)).toBe(false);
-      expect(c.notice?.text).toBe(
-        'No FPV spot can strike now: 1 spot already launched this turn, 1 spot out of range.',
-      );
-      expect(c.mineStrikeReasons(hex)).toEqual(['alreadyLaunched', 'outOfRange']);
+    if (c.view.mines.some((m) => m.hex === hex)) {
+      expect(c.strikeMine(1, hex)).toBe(false);
+      expect(c.notice?.text).toBe('This FPV spot already launched this turn.');
     }
+    expect(c.strikeMine(2, hex)).toBe(false);
+  });
+
+  it('a tap on a hex with an enemy and a mine strikes the enemy first', () => {
+    const c = controllerFor(spec);
+    c.select({ kind: 'unit', id: 1 });
+    const events: GameEvent[][] = [];
+    c.onEvents((evs) => events.push([...evs]));
+    c.tapHex(at(c, 5, 7));
+    expect(events[0]?.[0]).toMatchObject({ type: 'strike', unitId: 1 });
   });
 
   it('refuses hidden or missing mines without revealing them', () => {
     const c = controllerFor(spec);
-    expect(c.strikeMine(at(c, 2, 3))).toBe(false);
+    expect(c.strikeMine(1, at(c, 2, 3))).toBe(false);
     expect(c.notice?.text).toBe('No known mine there.');
-    expect(c.strikeMine(at(c, 9, 9))).toBe(false);
+    expect(c.strikeMine(1, at(c, 9, 9))).toBe(false);
     expect(c.notice?.text).toBe('No known mine there.');
   });
 
@@ -288,11 +293,11 @@ describe('mines (DESIGN.md 5.28)', () => {
     });
     const hex = at(c, 5, 7);
     expect(c.view.mines[0]?.strikers).toEqual([]);
-    expect(c.strikeMine(hex)).toBe(false);
-    expect(c.notice?.text).toBe(
+    expect(c.mineStrikeReasons(hex)).toEqual(['alreadyLaunched', 'outOfRange']);
+    expect(noStrikeText(c.mineStrikeReasons(hex), c.view.rules)).toBe(
       'No FPV spot can strike now: 1 spot already launched this turn, 1 spot out of range.',
     );
-    expect(c.view.mines).toHaveLength(1);
+    expect(c.strikeTargets(1)).toEqual([]);
   });
 
   it('toggles the Sapper risk overlay', () => {
@@ -318,7 +323,7 @@ describe('UAV aiming', () => {
     enemies: [{ kind: 'infantry', at: [0, 1] }],
   };
 
-  it('launches where the player taps, then re-tasks next turn', () => {
+  it('plans a launch where the player taps; the UAV flies at End turn (DESIGN.md 6.3)', () => {
     const c = controllerFor(spec);
     c.beginAim(1);
     expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'launchUav' });
@@ -328,16 +333,49 @@ describe('UAV aiming', () => {
 
     c.tapHex(at(c, 5, 6));
     expect(c.mode.kind).toBe('none');
-    const wing = c.view.units[0];
-    expect(wing?.kind === 'recon' && wing.uav.status).toBe('flying');
+    let wing = c.view.units[0];
+    expect(wing?.kind === 'recon' && wing.uav.status).toBe('ready');
+    expect(wing?.kind === 'recon' && wing.order).toEqual({ kind: 'launch', hex: at(c, 5, 6) });
+    expect(c.log.at(-1)?.text).toBe('Recon wing #1 will launch its UAV at End turn (planned).');
 
+    // The plan can be changed: aiming again excludes the planned hex.
     c.beginAim(1);
-    expect(c.mode.kind).toBe('none');
-    expect(c.notice?.text).toBe('The UAV was already tasked this turn.');
+    expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'launchUav' });
+    expect(c.targets().has(at(c, 5, 6))).toBe(false);
+    c.tapHex(at(c, 4, 6));
+    wing = c.view.units[0];
+    expect(wing?.kind === 'recon' && wing.order).toEqual({ kind: 'launch', hex: at(c, 4, 6) });
 
     c.dispatch({ type: 'endTurn' });
+    wing = c.view.units[0];
+    expect(wing?.kind === 'recon' && wing.uav).toMatchObject({
+      status: 'flying',
+      center: at(c, 4, 6),
+    });
+    expect(c.log.some((l) => l.text === 'Recon wing #1 launched its UAV.')).toBe(true);
     c.beginAim(1);
     expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'retaskUav' });
+  });
+
+  it('cancels a planned order', () => {
+    const c = controllerFor(spec);
+    c.beginAim(1);
+    c.tapHex(at(c, 5, 6));
+    expect(c.dispatch({ type: 'cancelUavOrder', unitId: 1 })).toBe(true);
+    const wing = c.view.units[0];
+    expect(wing?.kind === 'recon' && wing.order).toBeNull();
+    expect(c.log.at(-1)?.text).toBe('UAV order of Recon wing #1 cancelled.');
+    expect(c.dispatch({ type: 'cancelUavOrder', unitId: 1 })).toBe(false);
+    expect(c.notice?.text).toBe('No UAV order to cancel.');
+  });
+
+  it('says a planning order flies when the wave starts', () => {
+    const c = controllerFor({ ...spec, phase: 'planning', enemies: [] });
+    c.beginAim(1);
+    c.tapHex(at(c, 5, 6));
+    expect(c.log.at(-1)?.text).toBe(
+      'Recon wing #1 will launch its UAV when the wave starts (planned).',
+    );
   });
 
   it('explains taps out of range and keeps aiming', () => {
@@ -358,35 +396,71 @@ describe('UAV aiming', () => {
 });
 
 describe('strikes and dispatch', () => {
-  it('strikes from the nearest FPV spot', () => {
-    const c = controllerFor({
-      units: [
-        { kind: 'fpv', at: [5, 12] },
-        { kind: 'fpv', at: [5, 9] },
-      ],
-      enemies: [{ kind: 'armor', at: [5, 6], detected: true }],
-    });
+  /** Two FPV spots in range of one armor, plus a revealed mine in range of spot 2 only. */
+  const twoSpots: ScenarioSpec = {
+    units: [
+      { kind: 'fpv', at: [5, 9] },
+      { kind: 'fpv', at: [6, 9] },
+    ],
+    enemies: [{ kind: 'armor', at: [5, 6], detected: true }],
+    mines: [{ at: [9, 7], revealed: true }],
+  };
+
+  it('unit-first: select an FPV spot, then tap a target to strike from THAT spot', () => {
+    const c = controllerFor(twoSpots);
     const enemy = c.view.enemies[0];
     if (!enemy) throw new Error('enemy not visible');
-    expect(enemy.strikers).toEqual([2]);
+    expect(enemy.strikers).toEqual([1, 2]);
     const events: GameEvent[][] = [];
     c.onEvents((evs) => events.push([...evs]));
 
-    expect(c.strike(enemy.id)).toBe(true);
+    c.select({ kind: 'unit', id: 2 });
+    c.tapHex(enemy.hex);
     expect(events[0]?.[0]).toMatchObject({ type: 'strike', unitId: 2, enemyId: enemy.id });
     expect(c.log.at(-1)?.text).toMatch(/^FPV (hit|strike)/);
+    expect(c.selection).toEqual({ kind: 'unit', id: 2 });
 
-    // The spot already launched this turn and the other is out of range.
-    expect(c.strike(enemy.id)).toBe(false);
-    expect(c.notice?.text).toBe(
-      'No FPV spot can strike now: 1 spot out of range, 1 spot already launched this turn.',
-    );
-    expect(c.strikeReasons(enemy.id)).toEqual(['outOfRange', 'alreadyLaunched']);
+    // Spot 2 has launched: a tap now selects instead of striking.
+    if (c.view.enemies.some((e) => e.id === enemy.id)) {
+      c.tapHex(enemy.hex);
+      expect(events).toHaveLength(1);
+      expect(c.selection).toEqual({ kind: 'enemy', id: enemy.id });
+    }
+  });
+
+  it('selecting an enemy alone only shows it: no striker is picked', () => {
+    const c = controllerFor(twoSpots);
+    const events = vi.fn();
+    c.onEvents(events);
+    const enemy = c.view.enemies[0];
+    if (!enemy) throw new Error('enemy not visible');
+    c.tapHex(enemy.hex);
+    expect(c.selection).toEqual({ kind: 'enemy', id: enemy.id });
+    expect(events).not.toHaveBeenCalled();
+  });
+
+  it("lists a spot's targets (enemies, then mines) with its own odds", () => {
+    const c = controllerFor(twoSpots);
+    const enemy = c.view.enemies[0];
+    if (!enemy) throw new Error('enemy not visible');
+    expect(c.strikeTargets(1)).toEqual([
+      { kind: 'enemy', id: enemy.id, hex: enemy.hex, chance: 0.75, jammed: false },
+    ]);
+    expect(c.strikeTargets(2)).toEqual([
+      { kind: 'enemy', id: enemy.id, hex: enemy.hex, chance: 0.75, jammed: false },
+      { kind: 'mine', hex: at(c, 9, 7), chance: 0.75, jammed: false },
+    ]);
+    // A tap on the mine with spot 2 selected clears it from spot 2.
+    const events: GameEvent[][] = [];
+    c.onEvents((evs) => events.push([...evs]));
+    c.select({ kind: 'unit', id: 2 });
+    c.tapHex(at(c, 9, 7));
+    expect(events[0]?.[0]).toMatchObject({ type: 'mineStrike', unitId: 2 });
   });
 
   it('explains strikes on enemies out of sight', () => {
     const c = controllerFor({ units: [{ kind: 'fpv', at: [5, 9] }] });
-    expect(c.strike(77)).toBe(false);
+    expect(c.strike(1, 77)).toBe(false);
     expect(c.notice?.text).toBe('That enemy is not in sight.');
   });
 

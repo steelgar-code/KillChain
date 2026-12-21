@@ -1,7 +1,8 @@
 /**
  * Terrain table (original spec, "Map and terrain"; DESIGN.md 2.4 for trucks,
  * which use the vehicle costs). Flying enemies (scout drones) pay 1 on every
- * hex, river included (spec, "Enemy units": "Ignores terrain").
+ * hex, river included (spec, "Enemy units": "Ignores terrain"). Villages are
+ * plain terrain since DESIGN.md 6.1 (no income, no raids).
  *
  * @module
  */
@@ -26,7 +27,6 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     moveCost: { foot: 1, vehicle: 1, air: 1 },
     uavSpotChance: 0.9,
     groundSpotChance: 0.6,
-    income: 0,
     buildable: true,
   },
   forest: {
@@ -36,7 +36,6 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     moveCost: { foot: 1, vehicle: 2, air: 1 },
     uavSpotChance: 0.4,
     groundSpotChance: 0.3,
-    income: 0,
     buildable: true,
   },
   ruins: {
@@ -46,7 +45,6 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     moveCost: { foot: 1, vehicle: 1.5, air: 1 },
     uavSpotChance: 0.6,
     groundSpotChance: 0.6,
-    income: 0,
     buildable: true,
   },
   river: {
@@ -56,7 +54,6 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     moveCost: { foot: null, vehicle: null, air: 1 },
     uavSpotChance: 0,
     groundSpotChance: 0,
-    income: 0,
     buildable: false,
   },
   ford: {
@@ -66,7 +63,6 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     moveCost: { foot: 1.5, vehicle: 1.5, air: 1 },
     uavSpotChance: 0.9,
     groundSpotChance: 0.6,
-    income: 0,
     buildable: true,
   },
   village: {
@@ -76,7 +72,6 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     moveCost: { foot: 1, vehicle: 1, air: 1 },
     uavSpotChance: 0.75,
     groundSpotChance: 0.6,
-    income: 1,
     buildable: true,
   },
 };

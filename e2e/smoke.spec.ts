@@ -1,7 +1,7 @@
 /**
  * Smoke test: plays a real game through the UI. Places an FPV spot, an
- * outpost and a recon wing, starts the wave, launches the UAV, then strikes
- * what it can and ends turns until the game is over or 40 turns have passed.
+ * outpost and a recon wing, starts the wave, plans a UAV launch (it flies at End turn), then strikes
+ * what it can (unit first) and ends turns until the game is over or 40 turns have passed.
  * No console or page errors are allowed.
  */
 import { expect, test } from '@playwright/test';
@@ -23,6 +23,11 @@ test('plays a game through the UI without errors', async ({ page }) => {
   await launchUav(page, 5, 5);
   v = await view(page);
   expect(v.phase).toBe('wave');
+  // The launch is an order: the UAV stays on the ground until End turn.
+  expect(v.units.some((u) => u.kind === 'recon' && u.order?.kind === 'launch')).toBe(true);
+  expect(v.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying')).toBe(false);
+  await page.getByRole('button', { name: 'End turn', exact: true }).click();
+  v = await view(page);
   expect(v.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying')).toBe(true);
 
   let turns = 0;
@@ -37,7 +42,7 @@ test('plays a game through the UI without errors', async ({ page }) => {
     strikes += await strikeAll(page);
     v = await view(page);
     if (v.phase !== 'wave') continue;
-    await page.getByRole('button', { name: 'End turn' }).click();
+    await page.getByRole('button', { name: 'End turn', exact: true }).click();
     turns++;
   }
   v = await view(page);

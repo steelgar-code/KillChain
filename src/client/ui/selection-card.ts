@@ -1,10 +1,11 @@
 /**
  * The selection card: details and orders for whatever is selected - an
- * enemy (Strike with the shown hit chance and streak bonus), a revealed mine
- * (Strike to clear it), an FPV spot (stock, streak protection), a recon wing
- * (UAV orders), an outpost (Hold fire), a truck (Recall), the warehouse or a
- * plain hex (terrain, spot chances, raids, enemy memory, coverage, sapper
- * risk).
+ * enemy or a revealed mine (information, and which FPV spots can reach it),
+ * an FPV spot (stock, streak protection and one Strike button per target it
+ * can reach: striking is unit-first, DESIGN.md 6.2), a recon wing (UAV orders
+ * that fly at End turn, with Cancel order; 6.3), an outpost (Hold fire), a
+ * truck (Recall), the warehouse or a plain hex (terrain, spot chances, enemy
+ * memory, coverage, sapper risk).
  *
  * All enablement comes from the engine (`checkAction` / `legalActions`); the
  * card only reads the player's view.
@@ -17,9 +18,11 @@ import type {
   PlayerView,
   StrikeOdds,
   TruckView,
+  UavOrder,
   UnitView,
 } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
+import type { StrikeTarget } from '../targets.ts';
 import {
   enemyDescription,
   enemyKindName,
@@ -97,29 +100,40 @@ function enemyBadge(letter: string): HTMLElement {
 }
 
 /**
- * The Strike button for a target with these odds (the first striker's chance
- * and streak bonus), or `null` when no FPV spot can strike it now.
+ * Which FPV spots can reach a target now (unit-first striking, DESIGN.md
+ * 6.2): one small button per spot, with that spot's odds, that selects the
+ * spot (its card and the map then offer the strike). Explains why when no
+ * spot can.
  */
-function strikeButton(c: GameController, odds: StrikeOdds, onClick: () => void): Child {
+function strikersBlock(
+  c: GameController,
+  odds: StrikeOdds,
+  reasons: () => readonly ReturnType<GameController['check']>[],
+): Child[] {
   const v = c.view;
-  const striker = odds.strikers[0];
-  if (striker === undefined) return null;
-  const unit = v.units.find((u) => u.id === striker);
-  const bonus = unit?.kind === 'fpv' ? unit.streakBonus : 0;
-  return button(strikeLabel(odds.strikeChance, odds.jammed, bonus), {
-    key: 'strike',
-    variant: 'danger',
-    size: 'big',
-    sub: unit ? `from ${unitName(unit, v.rules)}` : undefined,
-    onClick,
+  if (odds.strikers.length === 0) {
+    return [note(noStrikeText(reasons(), v.rules))];
+  }
+  const picks = odds.strikers.map((id, i) => {
+    const unit = v.units.find((u) => u.id === id);
+    const name = unit ? unitName(unit, v.rules) : `Unit #${id}`;
+    return button(`${name} · ${pct(odds.strikerChances[i] ?? odds.strikeChance)}`, {
+      key: `pick-${id}`,
+      size: 'sm',
+      onClick: () => {
+        c.select({ kind: 'unit', id });
+      },
+    });
   });
+  return [
+    note('In reach of these FPV spots. Select one, then tap the target to strike.'),
+    actions(...picks),
+  ];
 }
 
 function enemyCard(c: GameController, e: EnemyView): Child[] {
   const v = c.view;
   const terrain = v.terrain[e.hex] ?? 'field';
-  const strike =
-    strikeButton(c, e, () => c.strike(e.id)) ?? note(noStrikeText(c.strikeReasons(e.id), v.rules));
   const tip = enemyTip(e.kind, v.rules);
   return [
     title(enemyKindName(e.kind, v.rules), enemyBadge(enemyLetter(e.kind, v.rules))),
@@ -130,16 +144,13 @@ function enemyCard(c: GameController, e: EnemyView): Child[] {
       ['Terrain', terrainName(terrain, v.rules)],
       e.jammed ? ['Jamming', status('A spotted EW truck jams strikes here', 'warn')] : null,
     ]),
-    strike,
+    ...strikersBlock(c, e, () => c.strikeReasons(e.id)),
   ];
 }
 
 function mineCard(c: GameController, m: MineView): Child[] {
   const v = c.view;
   const terrain = v.terrain[m.hex] ?? 'field';
-  const strike =
-    strikeButton(c, m, () => c.strikeMine(m.hex)) ??
-    note(noStrikeText(c.mineStrikeReasons(m.hex), v.rules));
   return [
     title('Mine', h('span', { class: 'badge mine', attrs: { 'aria-hidden': 'true' } })),
     h('p', null, mineDescription()),
@@ -148,7 +159,7 @@ function mineCard(c: GameController, m: MineView): Child[] {
       ['Clear chance', pct(m.strikeChance)],
       m.jammed ? ['Jamming', status('A spotted EW truck jams strikes here', 'warn')] : null,
     ]),
-    strike,
+    ...strikersBlock(c, m, () => c.mineStrikeReasons(m.hex)),
   ];
 }
 
@@ -224,11 +235,59 @@ function fpvCard(c: GameController, u: UnitOf<'fpv'>): Child[] {
       v.phase === 'wave' ? ['This turn', launched ? 'Launched' : 'Ready to launch'] : null,
       streak !== null ? ['Streak', u.streakBonus > 0 ? status(streak, 'good') : streak] : null,
     ]),
-    v.phase === 'wave'
-      ? note('Tap a spotted enemy or a revealed mine within range to strike it.')
-      : null,
+    ...(v.phase === 'wave' ? fpvTargets(c, u, launched) : []),
     actions(priorityToggle(c, u), removeButton(c, u)),
   ];
+}
+
+/** Display name of a strike target, e.g. "Infantry" or "Mine". */
+function targetName(c: GameController, t: StrikeTarget): string {
+  if (t.kind === 'mine') return 'Mine';
+  const e = c.view.enemies.find((x) => x.id === t.id);
+  return e ? enemyKindName(e.kind, c.view.rules) : 'Enemy';
+}
+
+/**
+ * Unit-first striking (DESIGN.md 6.2): one Strike button per target this spot
+ * can reach (the map highlights the same targets with their odds; tapping
+ * one there strikes too).
+ */
+function fpvTargets(c: GameController, u: UnitOf<'fpv'>, launched: boolean): Child[] {
+  const targets = c.strikeTargets(u.id);
+  if (targets.length === 0) {
+    const why =
+      u.stock <= 0
+        ? 'Out of drones: a truck is needed.'
+        : launched
+          ? 'Already launched this turn.'
+          : 'No spotted enemy or revealed mine in range.';
+    return [note(why)];
+  }
+  return [
+    note('Tap a highlighted target on the map, or strike from here.'),
+    actions(
+      ...targets.map((t) =>
+        button(strikeLabel(t.chance, t.jammed, u.streakBonus), {
+          key: t.kind === 'enemy' ? `strike-e${t.id}` : `strike-m${t.hex}`,
+          variant: 'danger',
+          sub: targetName(c, t),
+          onClick: () => (t.kind === 'enemy' ? c.strike(u.id, t.id) : c.strikeMine(u.id, t.hex)),
+        }),
+      ),
+    ),
+  ];
+}
+
+/** When a UAV order given now is carried out (DESIGN.md 6.3). */
+function orderWhen(v: PlayerView): string {
+  return v.phase === 'planning' ? 'flies when the wave starts' : 'moves at End turn';
+}
+
+/** The pending UAV order for the recon card, e.g. "Launch, moves at End turn". */
+function orderText(order: UavOrder, v: PlayerView): string {
+  const what =
+    order.kind === 'launch' ? 'Launch' : order.kind === 'retask' ? 'Re-task' : 'Recall (landing)';
+  return `${what}: ${orderWhen(v)}`;
 }
 
 function reconCard(c: GameController, u: UnitOf<'recon'>, hooks: ActionCardHooks): Child[] {
@@ -236,34 +295,36 @@ function reconCard(c: GameController, u: UnitOf<'recon'>, hooks: ActionCardHooks
   const name = unitName(u, v.rules);
   const desc = h('p', { class: 'mute' }, unitDescription(u.kind, v.rules));
   const uav = u.uav;
+  const order = u.order;
   const orders: Child[] = [];
+  const aim = (): void => {
+    c.beginAim(u.id);
+    if (c.mode.kind === 'aim') hooks.revealMap();
+  };
+  const canAim = (type: 'launchUav' | 'retaskUav'): boolean =>
+    c.legalActions().some((a) => a.type === type && a.unitId === u.id);
   if (uav.status === 'ready' || uav.status === 'recharging') {
     orders.push(
-      button('Launch UAV', {
+      button(order?.kind === 'launch' ? 'Change launch' : 'Launch UAV', {
         key: 'launch',
         variant: 'primary',
-        disabledReason: c.legalActions().some((a) => a.type === 'launchUav' && a.unitId === u.id)
+        sub: orderWhen(v),
+        disabledReason: canAim('launchUav')
           ? null
           : c.reasonText({ type: 'launchUav', unitId: u.id, hex: u.hex }),
-        onClick: () => {
-          c.beginAim(u.id);
-          if (c.mode.kind === 'aim') hooks.revealMap();
-        },
+        onClick: aim,
       }),
     );
   } else if (uav.status === 'flying') {
-    const canRetask = c.legalActions().some((a) => a.type === 'retaskUav' && a.unitId === u.id);
     orders.push(
-      button('Re-task UAV', {
+      button(order?.kind === 'retask' ? 'Change re-task' : 'Re-task UAV', {
         key: 'retask',
         variant: 'primary',
-        disabledReason: canRetask
+        sub: orderWhen(v),
+        disabledReason: canAim('retaskUav')
           ? null
           : c.reasonText({ type: 'retaskUav', unitId: u.id, hex: u.hex }),
-        onClick: () => {
-          c.beginAim(u.id);
-          if (c.mode.kind === 'aim') hooks.revealMap();
-        },
+        onClick: aim,
       }),
       button('Recall', {
         key: 'recall-uav',
@@ -284,14 +345,29 @@ function reconCard(c: GameController, u: UnitOf<'recon'>, hooks: ActionCardHooks
       }),
     );
   }
+  if (order !== null) {
+    orders.push(
+      button('Cancel order', {
+        key: 'cancel-order',
+        disabledReason: c.reasonText({ type: 'cancelUavOrder', unitId: u.id }),
+        onClick: () => c.dispatch({ type: 'cancelUavOrder', unitId: u.id }),
+      }),
+    );
+  }
   return [
     title(name),
     desc,
     kv([
       ['UAV', uavStatusText(uav)],
       uav.status === 'flying' ? ['Battery', plural(uav.turnsLeft, 'turn')] : null,
+      order !== null ? ['Planned', status(orderText(order, v), 'warn')] : null,
       uav.status === 'lost' ? supplyRow(u) : null,
     ]),
+    order !== null && order.hex !== null
+      ? note(
+          'The dashed "planned" circle shows where the UAV will circle; it sees that area from the next turn.',
+        )
+      : null,
     actions(...orders, priorityToggle(c, u), removeButton(c, u)),
   ];
 }
@@ -350,7 +426,6 @@ function truckCard(c: GameController, t: TruckView): Child[] {
 }
 
 function warehouseCard(v: PlayerView): Child[] {
-  const producing = v.villages.filter((x) => x.raidedTurns <= 0).length;
   return [
     title('Warehouse'),
     h(
@@ -366,10 +441,7 @@ function warehouseCard(v: PlayerView): Child[] {
           ` ${v.warehouseHits}/${v.warehouseMaxHits}`,
         ],
       ],
-      [
-        'Income',
-        `+${v.income} per turn (${v.rules.economy.baseIncome} base, ${plural(producing, 'village')} of ${v.villages.length})`,
-      ],
+      ['Income', `+${v.income} per wave turn, +${v.rules.economy.waveBonus} per cleared wave`],
       [
         'Trucks',
         `${v.fleet.idle} idle of ${v.fleet.trucks}${v.fleet.onOrder > 0 ? `, ${v.fleet.onOrder} on order` : ''}`,
@@ -393,15 +465,6 @@ function hexCard(c: GameController, hex: number): Child[] {
     rows.push(['Outpost spot chance', `${pct(def.groundSpotChance)} at 2 hexes`]);
     const vehicle = def.moveCost.vehicle;
     if (vehicle !== null) rows.push(['Truck move cost', String(vehicle)]);
-  }
-  const village = v.villages.find((x) => x.hex === hex);
-  if (village) {
-    rows.push([
-      'Village',
-      village.raidedTurns > 0
-        ? status(`Raided: no income for ${plural(village.raidedTurns, 'turn')}`, 'bad')
-        : status(`Gives +${def?.income ?? 1} supply per turn`, 'good'),
-    ]);
   }
   const danger = v.danger[hex] ?? 0;
   if (danger > 0.05) rows.push(['Enemy memory', danger.toFixed(1)]);

@@ -342,7 +342,7 @@ describe('mine detection (DESIGN.md 5.28)', () => {
         {
           kind: 'recon',
           at: [5, 8],
-          uav: { status: 'flying', center, turnsLeft: 3, taskedTurn: null },
+          uav: { status: 'flying', center, turnsLeft: 3 },
         },
       ],
       mines: [{ at: [5, 4] }],
@@ -361,18 +361,23 @@ describe('mine detection (DESIGN.md 5.28)', () => {
     expect(ctx.events).toEqual([]);
   });
 
-  it('a UAV launched during a wave scans hidden mines at once', () => {
+  it('a UAV launched during a wave first rolls hidden mines in the next detection step', () => {
     const s = scenario({
       units: [{ kind: 'recon', at: [5, 8] }],
       mines: [{ at: [5, 5] }, { at: [6, 5], revealed: true }],
       queue: [{ kind: 'infantry', sector: 'N' }],
     });
-    const rolls = scripted([0]);
-    const r = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 5) }, rolls);
-    expect(rolls.used()).toBe(1); // only the hidden mine is rolled
+    // The order rolls nothing (no immediate scan; DESIGN.md 6.3).
+    const o = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 5) }, scripted([]));
+    expect(o.state.mines[0]?.revealed).toBe(false);
+    // End turn: the UAV arrives before AA fire; after the spawn roll, detection
+    // rolls the hidden mine only (the revealed one is not rolled again).
+    const rolls = scripted([0, 0]);
+    const r = act(o.state, { type: 'endTurn' }, rolls);
+    expect(rolls.used()).toBe(2);
     expect(r.state.mines.every((m) => m.revealed)).toBe(true);
     expect(eventsOf(r.events, 'mineRevealed')).toEqual([
-      { type: 'mineRevealed', hex: hexOf(s, 5, 5), cause: 'uavScan' },
+      { type: 'mineRevealed', hex: hexOf(s, 5, 5), cause: 'sensor' },
     ]);
   });
 });
@@ -594,7 +599,7 @@ describe('mines and hidden information', () => {
         {
           kind: 'recon',
           at: [5, 8],
-          uav: { status: 'flying', center, turnsLeft: 3, taskedTurn: null },
+          uav: { status: 'flying', center, turnsLeft: 3 },
         },
       ],
     });

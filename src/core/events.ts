@@ -14,16 +14,19 @@
  */
 import type { EnemyKind, SectorId, UnitKind } from '../data/index.ts';
 import type { HexIndex } from './hex.ts';
-import type { GameState, Outcome } from './state.ts';
+import type { GameState, Outcome, UavOrder } from './state.ts';
 
-/** How an enemy came into view. */
-export type SpotCause = 'sensor' | 'uavScan' | 'ambush';
+/**
+ * How an enemy came into view: the detection step, or an ambushed truck. (The
+ * immediate UAV scan of earlier versions is gone, DESIGN.md 6.3.)
+ */
+export type SpotCause = 'sensor' | 'ambush';
 
 /** Why an outpost became known to the enemy. */
 export type RevealCause = 'fired' | 'bumped' | 'scouted';
 
-/** How a mine came into view (DESIGN.md 5.28). */
-export type MineRevealCause = 'sensor' | 'uavScan';
+/** How a mine came into view (DESIGN.md 5.28): only the detection step reveals mines. */
+export type MineRevealCause = 'sensor';
 
 /** Why a truck turned back early. */
 export type TurnBackReason = 'recalled' | 'targetLost';
@@ -63,6 +66,23 @@ export type GameEvent =
       /** A dud caused by an undetected EW truck. */
       possibleJamming: boolean;
     }
+  | {
+      /**
+       * A standing UAV order was given (DESIGN.md 6.3); it is carried out at
+       * the start of the enemy turn, or when the wave starts.
+       */
+      type: 'uavOrderPlaced';
+      unitId: number;
+      order: UavOrder;
+      /** The pending order this one replaced, or `null`. */
+      replaced: UavOrder | null;
+    }
+  | { type: 'uavOrderCancelled'; unitId: number; order: UavOrder }
+  /**
+   * UAV orders carried out (DESIGN.md 6.3): `uavLaunched`, `uavRetasked` and
+   * `uavRecalled` are emitted when the standing order is executed, at the
+   * start of `endTurn` (before AA fire) or at `startWave`.
+   */
   | { type: 'uavLaunched'; unitId: number; center: HexIndex }
   | { type: 'uavRetasked'; unitId: number; center: HexIndex }
   | { type: 'uavRecalled'; unitId: number; rechargeTurns: number }
@@ -177,14 +197,6 @@ export type GameEvent =
       hitsLeft: number;
     }
   | {
-      type: 'villageRaided';
-      hex: HexIndex;
-      turns: number;
-      /** `null` in player-visible events unless the raider is detected. */
-      enemyId: number | null;
-      enemyKind: EnemyKind | null;
-    }
-  | {
       type: 'income';
       /** Income this turn before the cap. */
       amount: number;
@@ -269,8 +281,6 @@ export type EventOfType<T extends GameEventType> = Extract<GameEvent, { type: T 
  *   UAV downed, outpost revealed by a bump or a scout) are kept, because a
  *   friendly unit observed the contact (an outpost knows it was seen), but
  *   the id of a hidden enemy is replaced by `null` so it cannot be tracked;
- * - a village raid by a hidden enemy loses both id and kind (villages are not
- *   sensors);
  * - everything else is kept unchanged (strikes and kills only ever involve
  *   enemies the player saw).
  */
@@ -314,11 +324,6 @@ export function visibleEvents(events: readonly GameEvent[], after: GameState): G
       case 'outpostRevealed':
         out.push({ ...ev, enemyId: redact(ev.enemyId) });
         break;
-      case 'villageRaided': {
-        const id = redact(ev.enemyId);
-        out.push({ ...ev, enemyId: id, enemyKind: id === null ? null : ev.enemyKind });
-        break;
-      }
       default:
         out.push(ev);
     }

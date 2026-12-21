@@ -103,7 +103,7 @@ describe('scheduleEffects', () => {
         enemyKind: 'armor',
       },
       { type: 'outpostDamaged', unitId: 3, hex: 62, damage: 1, hp: 2, enemyId: 1, enemyKind: 'aa' },
-      { type: 'villageRaided', hex: 63, turns: 3, enemyId: null, enemyKind: null },
+      { type: 'truckMined', truckId: 4, hex: 63, cargoLost: 1 },
       { type: 'lullRestock', unitId: 1, drones: 2, cost: 4 },
     ];
     const labels = texts(scheduleEffects(events, AFTER, 0)).map((t) => [t.text, t.tone]);
@@ -114,7 +114,7 @@ describe('scheduleEffects', () => {
       ['DELIVERED', 'supply'],
       ['LOST', 'bad'],
       ['−1', 'bad'],
-      ['RAIDED', 'bad'],
+      ['MINED', 'bad'],
       ['+2', 'supply'],
     ]);
     const restock = texts(scheduleEffects(events, AFTER, 0)).at(-1);
@@ -124,7 +124,7 @@ describe('scheduleEffects', () => {
   it('pings sightings and UAV taskings', () => {
     const fx = scheduleEffects(
       [
-        { type: 'enemySpotted', enemyId: 1, enemyKind: 'aa', hex: 7, cause: 'uavScan' },
+        { type: 'enemySpotted', enemyId: 1, enemyKind: 'aa', hex: 7, cause: 'sensor' },
         { type: 'uavLaunched', unitId: 2, center: 8 },
       ],
       AFTER,
@@ -254,7 +254,7 @@ describe('scheduleEffects', () => {
             enemyKind: 'aa',
             cargoLost: 0,
           },
-          { type: 'villageRaided', hex: 100, turns: 2, enemyId: null, enemyKind: null },
+          { type: 'truckMined', truckId: 6, hex: 100, cargoLost: 0 },
           lost(5, 101),
         ],
         AFTER,
@@ -266,7 +266,7 @@ describe('scheduleEffects', () => {
       [100, 'LOST', 1],
       [100, 'UAV DOWN', 2],
       [100, 'AMBUSH', 3],
-      [100, 'RAIDED', 3],
+      [100, 'MINED', 3],
       [101, 'LOST', 0],
     ]);
   });

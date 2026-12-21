@@ -1,9 +1,9 @@
 /**
- * Dynamic map overlays drawn every frame above the terrain layer: raided
- * villages, spawn sectors and intel, the enemy memory heat map, fog of war,
- * the "Sapper risk" hexes, build / aim targets, the selected FPV spot's range,
- * AA / EW threat rings of detected enemies, UAV loiter areas, truck routes
- * and strike lines.
+ * Dynamic map overlays drawn every frame above the terrain layer: spawn
+ * sectors and intel, the enemy memory heat map, fog of war, the "Sapper
+ * risk" hexes, build / aim targets, the selected FPV spot's range and strike
+ * targets, AA / EW threat rings of detected enemies, UAV loiter areas and
+ * planned UAV areas (pending orders), truck routes and strike lines.
  *
  * Every overlay reads only the {@link PlayerView} (plus UI state), so nothing
  * hidden can be drawn. Range rings use the player-visible rules; legal target
@@ -19,31 +19,9 @@ import {
   type TruckView,
 } from '../../core/index.ts';
 import { MAP } from '../theme.ts';
-import { hexPath, hexSetOutline, type Ctx2D } from './draw.ts';
+import { hexPath, hexSetOutline, offscreenCanvas, type Ctx2D } from './draw.ts';
 import { hexCenter, SQRT3, type HexLayout, type Point } from './layout.ts';
 import { MAP_FONT, uavShape } from './symbols.ts';
-
-/** Red cross over raided villages (also named in the hex card). */
-export function drawRaids(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
-  const s = layout.size;
-  for (const v of view.villages) {
-    if (v.raidedTurns <= 0) continue;
-    const c = hexCenter(layout, v.hex);
-    hexPath(ctx, c, s);
-    ctx.fillStyle = 'rgba(120, 20, 10, 0.28)';
-    ctx.fill();
-    ctx.strokeStyle = '#c2321c';
-    ctx.lineWidth = Math.max(2, s * 0.13);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(c.x - s * 0.42, c.y - s * 0.42);
-    ctx.lineTo(c.x + s * 0.42, c.y + s * 0.42);
-    ctx.moveTo(c.x + s * 0.42, c.y - s * 0.42);
-    ctx.lineTo(c.x - s * 0.42, c.y + s * 0.42);
-    ctx.stroke();
-    ctx.lineCap = 'butt';
-  }
-}
 
 /**
  * Spawn sectors: small inward chevrons on every spawn hex; during planning the
@@ -119,11 +97,7 @@ export function drawMemory(ctx: Ctx2D, layout: HexLayout, view: PlayerView): voi
 /** A small diagonal-hatch tile for fogged hexes (a pattern, so fog is not colour alone). */
 export function makeHatchPattern(ctx: Ctx2D, dpr: number): CanvasPattern | null {
   const size = Math.max(4, Math.round(7 * dpr));
-  const tile =
-    typeof OffscreenCanvas !== 'undefined'
-      ? new OffscreenCanvas(size, size)
-      : Object.assign(document.createElement('canvas'), { width: size, height: size });
-  const t = tile.getContext('2d');
+  const { canvas: tile, ctx: t } = offscreenCanvas(size, size);
   if (!t) return null;
   t.strokeStyle = MAP.fogHatch;
   t.lineWidth = Math.max(1, dpr);
@@ -313,6 +287,125 @@ export function drawUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerView): v
     ctx.fillStyle = MAP.uavRing;
     ctx.fill();
   }
+}
+
+/** A small dark tag with coloured text centred on (x, y). */
+function tag(ctx: Ctx2D, x: number, y: number, text: string, color: string, s: number): void {
+  ctx.font = `700 ${Math.round(s * 0.4)}px ${MAP_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + s * 0.3;
+  ctx.fillStyle = 'rgba(16, 12, 10, 0.85)';
+  ctx.fillRect(x - w / 2, y - s * 0.26, w, s * 0.52);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y + 1);
+}
+
+/**
+ * Planned UAV areas of pending orders (DESIGN.md 6.3), distinct from the
+ * active (blue, filled) areas: a warm ghost ring with long dashes and no
+ * fill, a dashed line from where the UAV is now (or its wing) to the planned
+ * centre, and a "PLANNED" tag. A planned recall tags the current area
+ * "RECALL".
+ */
+export function drawPlannedUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
+  const s = layout.size;
+  const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
+  for (const u of view.units) {
+    if (u.kind !== 'recon' || u.order === null) continue;
+    const order = u.order;
+    const now = u.uav.status === 'flying' ? u.uav.center : null;
+    if (order.hex === null) {
+      if (now === null) continue;
+      const c = hexCenter(layout, now);
+      tag(ctx, c.x, c.y + radius, 'RECALL', MAP.uavPlanned, s);
+      continue;
+    }
+    const c = hexCenter(layout, order.hex);
+    const from = hexCenter(layout, now ?? u.hex);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(c.x, c.y);
+    ctx.setLineDash([s * 0.12, s * 0.2]);
+    ctx.strokeStyle = MAP.uavPlanned;
+    ctx.lineWidth = Math.max(1, s * 0.06);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+    ctx.setLineDash([s * 0.5, s * 0.3]);
+    ctx.lineWidth = Math.max(1.5, s * 0.1);
+    ctx.strokeStyle = 'rgba(16, 12, 10, 0.5)';
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1, s * 0.06);
+    ctx.strokeStyle = MAP.uavPlanned;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, s * 0.14, 0, Math.PI * 2);
+    ctx.strokeStyle = MAP.uavPlanned;
+    ctx.lineWidth = Math.max(1, s * 0.07);
+    ctx.stroke();
+    tag(ctx, c.x, c.y - radius, 'PLANNED', MAP.uavPlanned, s);
+  }
+}
+
+/** A strike target of the selected FPV spot, where it is drawn, with that spot's odds. */
+export interface StrikeTargetMark {
+  readonly hex: HexIndex;
+  /** Drawn position of the target (airborne enemies are lifted). */
+  readonly pos: Point;
+  /** Hit chance from the selected spot (shown odds, streak bonus included). */
+  readonly chance: number;
+}
+
+/**
+ * Unit-first striking (DESIGN.md 6.2): every target the selected FPV spot can
+ * reach gets a gold hex and a dashed line from the spot. Drawn below the
+ * entities; {@link drawStrikeOdds} adds the hit chances on top.
+ */
+export function drawStrikeTargets(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  from: HexIndex,
+  targets: readonly StrikeTargetMark[],
+): void {
+  const s = layout.size;
+  const p = hexCenter(layout, from);
+  for (const t of targets) {
+    hexPath(ctx, hexCenter(layout, t.hex), s);
+    ctx.fillStyle = MAP.strikeTarget;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(t.pos.x, t.pos.y);
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(255, 209, 102, 0.9)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (targets.length > 0) {
+    ctx.strokeStyle = MAP.select;
+    ctx.lineWidth = Math.max(1.5, s * 0.08);
+    hexSetOutline(ctx, layout, new Set(targets.map((t) => t.hex)), s * 0.05);
+  }
+}
+
+/** Hit-chance tags under the selected FPV spot's targets (drawn above the entities). */
+export function drawStrikeOdds(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  targets: readonly StrikeTargetMark[],
+): void {
+  const s = layout.size;
+  for (const t of targets) {
+    tag(ctx, t.pos.x, t.pos.y + s * 0.78, pctLabel(t.chance), MAP.select, s);
+  }
+}
+
+/** A chance as a whole percentage. */
+function pctLabel(p: number): string {
+  return `${Math.round(p * 100)}%`;
 }
 
 /** Orbiting UAVs (static positions under reduced motion). */

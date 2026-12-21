@@ -51,7 +51,15 @@ export type { CargoKind, RankedRequest, SupplyRequest } from './logistics.ts';
 export { ReplayError, canonicalJson, replay, stateHash } from './replay.ts';
 export type { Seed } from './rng.ts';
 export { rulesFor } from './rules.ts';
-export { MIGRATIONS, SaveError, deserialize, migrate, migrateV1ToV2, serialize } from './save.ts';
+export {
+  MIGRATIONS,
+  SaveError,
+  deserialize,
+  migrate,
+  migrateV1ToV2,
+  migrateV2ToV3,
+  serialize,
+} from './save.ts';
 export type { Migration } from './save.ts';
 export { STATE_VERSION } from './state.ts';
 export type {
@@ -70,6 +78,8 @@ export type {
   ReconWing,
   Truck,
   TruckStatus,
+  UavOrder,
+  UavOrderKind,
   UavState,
   WaveIntel,
 } from './state.ts';
@@ -85,7 +95,6 @@ export type {
   TruckView,
   UnitLogistics,
   UnitView,
-  VillageView,
 } from './view.ts';
 export {
   BASE_RULES,

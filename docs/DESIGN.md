@@ -21,9 +21,9 @@ Everything not mentioned here follows the original spec. Numbers marked
 
 ## 2. Logistics: the truck fleet
 
-Supply is still one shared pool at the warehouse (start 30, cap 30, income
-1 + 1 per un-raided village, +5 per cleared wave). What changes is how that
-supply reaches the front: **trucks**.
+Supply is still one shared pool at the warehouse (start 30, cap 30, a fixed
+income every wave turn since 6.1, +5 per cleared wave). What changes is how
+that supply reaches the units: **trucks**.
 
 ### 2.1 Fleet
 
@@ -87,7 +87,9 @@ supply reaches the front: **trucks**.
 The original order is kept, with step 5 removed and a logistics step added
 after detection (so trucks route on the freshest information):
 
-1. Player phase (strikes, UAV launch/re-task, toggles, purchases).
+1. Player phase (strikes, UAV orders, toggles, purchases). UAV launch,
+   re-task and recall orders are carried out at the end of this step, just
+   before AA fire (6.3, 5.33).
 2. AA fire.
 3. Enemy movement, in spawn order. An enemy entering a hex holding a truck
    destroys the truck (like any support unit) and keeps moving.
@@ -95,8 +97,8 @@ after detection (so trucks route on the freshest information):
 5. *(removed — no supply lines to cut)*
 6. Turn counter +1.
 7. Spawn.
-8. Upkeep: income, raid counters tick (see 5.5), UAV timers, FPV launch flags
-   reset, trucks bought last turn join the fleet.
+8. Upkeep: fixed income (6.1), UAV timers, FPV launch flags reset, trucks
+   bought last turn join the fleet.
 9. Detection (enemies, then hidden mines; 5.28).
 10. **Logistics:** dispatch idle trucks (section 2.3), then move every truck in
     transit (section 2.4), in truck id order. A truck that steps into a hex
@@ -177,18 +179,18 @@ Each is covered by tests; the balance milestone may revisit any of them.
    victory (no bonus). Otherwise: trucks in transit return and their cargo is
    refunded → +5 bonus → outposts heal → UAVs flying or recharging are ready
    (prototype behaviour; the spec says "land and recharge", but no turns pass
-   in planning, so the UAV would start the next wave grounded) → FPV launch
-   flags and village raids reset → danger memory ×0.85 → lull restock → next
-   wave's queue and intel.
+   in planning, so the UAV would start the next wave grounded) and pending
+   UAV orders are dropped (5.33) → FPV launch flags reset → danger memory
+   ×0.85 → lull restock → next wave's queue and intel. (Village raids no
+   longer exist, 6.1.)
 3. **All outposts heal** between waves (the spec's "if supplied" condition no
    longer applies: outposts do not take crates).
 4. **A strike can clear the wave** at once: the end check also runs after each
    strike.
-5. **Raid length.** "3 turns without income" is literal (owner decision): a
-   raid costs the village exactly 3 incomes. Upkeep therefore collects income
-   *before* the raid counters tick (the spec listed them the other way round,
-   which cost only 2 incomes). A village's `raidedTurns` in the view is the
-   number of incomes it will still miss.
+5. *Superseded by 6.1 (villages give no income and are not raided; see
+   5.32).* **Raid length.** "3 turns without income" was literal (owner
+   decision): a raid cost the village exactly 3 incomes, so upkeep collected
+   income *before* the raid counters ticked.
 
 **Economy**
 
@@ -227,7 +229,8 @@ Each is covered by tests; the balance milestone may revisit any of them.
 
 17. **Fords are buildable** (the prototype allows it; only river hexes are
     excluded besides the build zone, spawn hexes and the warehouse).
-18. **UAVs in planning.** Launching in planning does not scan and does not use
+18. *Superseded by 6.3 (UAV orders; see 5.33).* **UAVs in planning.**
+    Launching in planning does not scan and does not use
     the turn's re-task; re-tasking is unlimited in planning; recalling in
     planning makes the UAV ready at once (no flight time has passed). During
     a wave a UAV can be launched or re-tasked once per turn, and re-tasking to
@@ -247,7 +250,8 @@ Each is covered by tests; the balance milestone may revisit any of them.
 21. **Visible events.** Steps of an enemy are shown only if it was detected
     when it moved and is still detected; a hidden enemy's id is removed from
     contact events (bumps, overruns, warehouse hits, outpost fire, UAV
-    losses) and a hidden village raider's kind is removed too.
+    losses). (Village raids, whose hidden raider also lost its kind, no
+    longer exist; 6.1.)
 22. **Enemies still to arrive.** The view shows how many enemies of the
     current wave have not spawned yet (as the prototype does), but not their
     kinds or sectors. Whether this count should be hidden is open.
@@ -300,7 +304,7 @@ Each is covered by tests; the balance milestone may revisit any of them.
     on every terrain, river included; it ignores the stacking limit and does
     not count for it, is never pinned, never bumps outposts, and outposts
     never engage it (nor does it fire back). It never overruns units or
-    trucks, raids villages, ambushes trucks or hits the warehouse, and truck
+    trucks, ambushes trucks or hits the warehouse, and truck
     routing ignores scouts and their last-seen markers. It has no terrain
     cover: sensors see it at their open-field chance (jamming still
     applies). FPV spots strike it like any enemy, and a kill leaves danger
@@ -332,9 +336,10 @@ Each is covered by tests; the balance milestone may revisit any of them.
     - **Hidden mines:** rolled after the enemies at detection (step 9), with
       the chances of spotting an infantry on that hex (sure within 1 hex of
       an outpost or the warehouse, the terrain's ground chance at 2, the
-      terrain's UAV chance under a UAV, ×0.6 near an EW truck); a UAV
-      launched or re-tasked during a wave also scans hidden mines at once.
-      Revealing is permanent.
+      terrain's UAV chance under a UAV, ×0.6 near an EW truck). Revealing
+      is permanent. (The immediate scan of a UAV launched or re-tasked
+      during a wave is gone since 6.3: a UAV rolls hidden mines in the
+      detection step like enemies; 5.33.)
     - **Trucks:** a truck entering a hidden mine is destroyed with its cargo
       and the mine is used up (`truckMined`; this happens before any ambush
       on that hex, and no enemy is detected by it). Revealed mines are
@@ -392,6 +397,60 @@ Each is covered by tests; the balance milestone may revisit any of them.
     sectors (the false-sector rule applies only to single-sector waves).
     Clearing wave 10 is the victory. Not rebalanced yet: the simulator's
     balanced bot wins about 28% of the 10-wave games.
+
+**Playtest changes (Slice 2)**
+
+32. **Fixed income** (6.1) *(Slice 2)*. Every wave turn's upkeep adds
+    `economy.incomePerTurn` (5) to the pool, capped (5.6); turn 1 has no
+    upkeep and so no income (5.1). Clearing a wave still adds the +5 bonus.
+    Villages stay on the map as terrain (movement costs and spot chances
+    unchanged) but give no income, and enemies entering them do nothing
+    special. The view's `income` is the fixed amount; the village list, the
+    raid counters (`raided`) and the `villageRaided` event are gone (save
+    version 3 drops `raided`).
+33. **UAV orders** (6.3) *(Slice 2)*.
+    - **One standing order per recon wing** (`order` on the wing, shown in
+      the view): `launchUav` (ready UAV), `retaskUav` (flying UAV, not to
+      its current loiter centre) or `recallUav` (flying UAV). A new order
+      replaces the pending one (`uavOrderPlaced` names the replaced order);
+      giving exactly the pending order again is rejected (`orderUnchanged`).
+      `cancelUavOrder` removes it (`noUavOrder` without one). Orders can be
+      changed any number of times; the once-per-turn re-task limit is gone.
+      UAVs never fly during planning, so planning only knows launch orders.
+    - **Execution:** in unit order, at the start of `endTurn` before AA fire,
+      and at `startWave` (orders given in planning) before turn 1's spawn and
+      detection. A launch into the range of an AA team can therefore be shot
+      down in the same enemy turn; a re-task or recall away from it is safe.
+      An order that no longer fits the UAV is dropped without effect (normal
+      play cannot reach that state).
+    - **Flight time counts from arrival:** a UAV launched at the start of
+      `endTurn` keeps its full battery at that turn's upkeep, so every launch
+      (at wave start or during a wave) watches its area in exactly
+      `flightTurns` detection steps, as an immediate scan plus the following
+      detection steps did before. A recall gives the same recharge as before
+      (`max(1, 3 - floor(turnsLeft / 2))`), and that recharge already ticks
+      at the same turn's upkeep.
+    - **No immediate scan:** the new area is first rolled in the detection
+      step (enemies, then hidden mines; the `uavScan` spot and reveal cause
+      is gone).
+    - **Wave clear:** pending orders are dropped (UAVs are ready again
+      anyway), without events.
+    - **Saves:** version 3 adds `order: null` to every wing and drops the
+      flying UAV's `taskedTurn`; a version 2 planning save with a UAV in the
+      air (launched in planning under the old rules) gets a launch order to
+      the same centre instead.
+34. **Unit-first strikes in the client** (6.2) *(Slice 2)*. The engine's
+    `strike` and `strikeMine` actions already name the FPV spot; the change
+    is in the client. With an FPV spot selected during a wave, every target
+    it can strike now (detected enemies, then revealed mines) is highlighted
+    with that spot's shown hit chance, and its card lists one Strike button
+    per target. Tapping a highlighted hex strikes from that spot (on a hex
+    with several targets: the first enemy in view order, else the mine; the
+    card's buttons reach the others) and the spot stays selected. Once the
+    spot cannot strike (launched this turn, no drones), taps select as
+    usual. Selecting an enemy or a mine shows its information and the FPV
+    spots in reach with their odds (each button selects that spot), or why
+    no spot can strike it; it never strikes.
 
 ## 6. Owner decisions after the first playtest (builds 1–2)
 

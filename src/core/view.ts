@@ -32,7 +32,7 @@ import {
 import { isBuildableHex } from './map-gen.ts';
 import { recentTruckHexes } from './mines.ts';
 import { cloneJson } from './clone.ts';
-import { incomePerTurn, isJammed } from './queries.ts';
+import { isJammed } from './queries.ts';
 import type { Seed } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type {
@@ -64,7 +64,11 @@ export interface FpvExtras {
   readonly streakBonus: number;
 }
 
-/** A player unit as the player sees it. */
+/**
+ * A player unit as the player sees it. A recon wing includes its pending UAV
+ * `order` (kind and target hex, `null` hex for a recall; DESIGN.md 6.3), so
+ * a client can draw the planned area.
+ */
 export type UnitView =
   | (Readonly<FpvSpot> & UnitLogistics & FpvExtras)
   | (Readonly<ReconWing> & UnitLogistics)
@@ -115,13 +119,6 @@ export interface MineView extends StrikeOdds {
   readonly hex: HexIndex;
 }
 
-/** A village and its raid status. */
-export interface VillageView {
-  readonly hex: HexIndex;
-  /** Turns without income left; 0 = producing. */
-  readonly raidedTurns: number;
-}
-
 /** Rules as the player sees them (the exact wave table is not shown). */
 export type PlayerRules = Omit<Rules, 'waves' | 'spawning'>;
 
@@ -143,7 +140,7 @@ export interface PlayerView {
   readonly turn: number;
   readonly supply: number;
   readonly supplyCap: number;
-  /** Income per turn at the current raid status. */
+  /** Supply added at the upkeep of every wave turn (fixed; DESIGN.md 6.1). */
   readonly income: number;
   readonly warehouseHits: number;
   readonly warehouseMaxHits: number;
@@ -167,7 +164,6 @@ export interface PlayerView {
   readonly intel: WaveIntel;
   /** Danger memory per hex (the "Enemy memory" overlay). */
   readonly danger: readonly number[];
-  readonly villages: readonly VillageView[];
   /** Sensor coverage per hex: 0 none, 1 ground sensor, 2 UAV. */
   readonly coverage: readonly Coverage[];
   readonly stats: Readonly<GameStats>;
@@ -233,14 +229,9 @@ export function view(state: GameState): PlayerView {
 
   const occupied = new Set(state.units.map((u) => u.hex));
   const buildable: HexIndex[] = [];
-  const villages: VillageView[] = [];
   for (let h = 0; h < grid.size; h++) {
     if (!occupied.has(h) && isBuildableHex(state.map, rules, h)) {
       buildable.push(h);
-    }
-    const t = state.map.terrain[h];
-    if (t !== undefined && rules.terrain[t].income > 0) {
-      villages.push({ hex: h, raidedTurns: state.raided[h] ?? 0 });
     }
   }
 
@@ -262,7 +253,7 @@ export function view(state: GameState): PlayerView {
     turn: state.turn,
     supply: state.supply,
     supplyCap: rules.economy.supplyCap,
-    income: incomePerTurn(state, rules),
+    income: rules.economy.incomePerTurn,
     warehouseHits: state.warehouseHits,
     warehouseMaxHits: rules.economy.warehouseHits,
     units,
@@ -287,7 +278,6 @@ export function view(state: GameState): PlayerView {
     enemiesToArrive: state.phase === 'wave' ? state.queue.length : 0,
     intel: cloneJson(state.intel),
     danger: [...state.danger],
-    villages,
     coverage: coverage(state, rules, grid),
     stats: { ...state.stats },
     rules: playerRules,

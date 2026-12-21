@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCtx } from '../src/core/context.ts';
-import { collectIncome, tickRaids } from '../src/core/economy.ts';
+import { collectIncome } from '../src/core/economy.ts';
 import { newGame } from '../src/core/game.ts';
-import { incomePerTurn } from '../src/core/queries.ts';
 import { prepareWave, spawnEnemies } from '../src/core/waves.ts';
 import { BASE_RULES, SECTOR_IDS } from '../src/data/index.ts';
 import {
@@ -25,13 +24,15 @@ const villageMap = (): string[] => {
   return rows;
 };
 
-describe('economy (original spec, "Supply and economy")', () => {
-  it('income is 1 + 1 per village not raided', () => {
-    expect(incomePerTurn(scenario({ map: villageMap() }), BASE_RULES)).toBe(5);
-    expect(incomePerTurn(scenario({ map: villageMap(), raided: [[1, 10, 2]] }), BASE_RULES)).toBe(
-      4,
-    );
-    expect(incomePerTurn(scenario(), BASE_RULES)).toBe(1);
+describe('economy (original spec, "Supply and economy"; DESIGN.md 6.1)', () => {
+  it('income is a fixed amount per wave turn; villages give nothing', () => {
+    expect(BASE_RULES.economy.incomePerTurn).toBe(5);
+    for (const map of [villageMap(), openMap()]) {
+      const ctx = createCtx(scenario({ map, supply: 0 }));
+      collectIncome(ctx);
+      expect(ctx.s.supply).toBe(5);
+      expect(ctx.events).toEqual([{ type: 'income', amount: 5, gained: 5, wasted: 0, supply: 5 }]);
+    }
   });
 
   it('caps the pool at 30 and counts the waste', () => {
@@ -42,29 +43,30 @@ describe('economy (original spec, "Supply and economy")', () => {
     expect(ctx.events).toEqual([{ type: 'income', amount: 5, gained: 2, wasted: 3, supply: 30 }]);
   });
 
-  it('a village with a raid counter of 1 gives no income at that upkeep', () => {
-    const ctx = createCtx(scenario({ map: villageMap(), supply: 0, raided: [[1, 10, 1]] }));
-    collectIncome(ctx);
-    tickRaids(ctx);
-    expect(ctx.s.supply).toBe(4);
-    expect(ctx.s.raided[hexOf(ctx.s, 1, 10)]).toBe(0);
-  });
-
-  it('a raid costs the village exactly 3 incomes (DESIGN.md 5.5)', () => {
+  it('every wave turn pays the income, even with enemies walking through villages', () => {
+    const rows = openMap();
+    rows[2] = 'VVVVVVVVVVV';
+    rows[3] = 'VVVVVVVVVVV';
     let s = scenario({
-      map: villageMap(),
+      map: rows,
       supply: 0,
-      raided: [[1, 10, 3]],
       queue: [{ kind: 'infantry', sector: 'N' }],
-      enemies: [{ kind: 'infantry', at: [0, 0] }],
+      enemies: [
+        { kind: 'infantry', at: [5, 1] },
+        { kind: 'raider', at: [3, 1] },
+      ],
     });
     const gains: number[] = [];
-    for (let i = 0; i < 4; i++) {
+    const types = new Set<string>();
+    for (let i = 0; i < 3; i++) {
       const r = act(s, { type: 'endTurn' });
       gains.push(eventsOf(r.events, 'income')[0]?.gained ?? -1);
+      for (const e of r.events) types.add(e.type);
       s = r.state;
     }
-    expect(gains).toEqual([4, 4, 4, 5]);
+    expect(gains).toEqual([5, 5, 5]);
+    expect(types.has('villageRaided')).toBe(false);
+    expect(Object.keys(s)).not.toContain('raided');
   });
 
   it('removing a unit during planning refunds half its cost (rounded down)', () => {
@@ -235,7 +237,7 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
         {
           kind: 'recon',
           at: [5, 10],
-          uav: { status: 'flying', center: hexOf(scenario(), 2, 3), turnsLeft: 3, taskedTurn: 1 },
+          uav: { status: 'flying', center: hexOf(scenario(), 2, 3), turnsLeft: 3 },
         },
       ],
       enemies: [
@@ -271,13 +273,13 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
         {
           kind: 'recon',
           at: [5, 10],
-          uav: { status: 'flying', center: hexOf(base, 5, 8), turnsLeft: 1, taskedTurn: 1 },
+          uav: { status: 'flying', center: hexOf(base, 5, 8), turnsLeft: 1 },
         },
         { kind: 'recon', at: [7, 10], uav: { status: 'recharging', turnsLeft: 1 } },
         {
           kind: 'recon',
           at: [8, 10],
-          uav: { status: 'flying', center: hexOf(base, 8, 8), turnsLeft: 4, taskedTurn: 1 },
+          uav: { status: 'flying', center: hexOf(base, 8, 8), turnsLeft: 4 },
         },
       ],
       enemies: [{ kind: 'infantry', at: [0, 0] }],
@@ -290,7 +292,7 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
       { launches: 0 },
       { status: 'recharging', turnsLeft: 3 },
       { status: 'ready' },
-      { status: 'flying', center: hexOf(base, 8, 8), turnsLeft: 3, taskedTurn: 1 },
+      { status: 'flying', center: hexOf(base, 8, 8), turnsLeft: 3 },
     ]);
     expect(eventsOf(r.events, 'uavLanded')).toEqual([
       { type: 'uavLanded', unitId: 2, rechargeTurns: 3 },
@@ -330,19 +332,18 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
     ]);
   });
 
-  it('wave cleared: bonus, outposts heal, UAVs ready, raids reset, danger decays, new intel', () => {
+  it('wave cleared: bonus, outposts heal, UAVs ready, danger decays, new intel', () => {
     const base = scenario();
     const s = scenario({
       map: villageMap(),
       supply: 10,
-      raided: [[1, 10, 2]],
       danger: [[4, 4, 2]],
       units: [
         { kind: 'outpost', at: [5, 5], hp: 1 },
         {
           kind: 'recon',
           at: [5, 10],
-          uav: { status: 'flying', center: hexOf(base, 5, 8), turnsLeft: 2, taskedTurn: 1 },
+          uav: { status: 'flying', center: hexOf(base, 5, 8), turnsLeft: 2 },
         },
         { kind: 'recon', at: [6, 10], uav: { status: 'recharging', turnsLeft: 2 } },
         // Far away: the truck sent with its UAV is still on the road at the clear.
@@ -357,12 +358,12 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
     expect(st.turn).toBe(0);
     expect(st.warehouseHits).toBe(2);
     expect(eventsOf(r.events, 'waveCleared')).toEqual([{ type: 'waveCleared', wave: 1, bonus: 5 }]);
-    // 10 + 4 income (one village raided) - 4 (UAV crates) + 4 refund + 5 bonus.
+    // 10 + 5 income - 4 (UAV crates) + 4 refund + 5 bonus.
     expect(eventsOf(r.events, 'truckDispatched')).toHaveLength(1);
     expect(eventsOf(r.events, 'truckReturned')).toEqual([
       { type: 'truckReturned', truckId: 5, refund: 4 },
     ]);
-    expect(st.supply).toBe(19);
+    expect(st.supply).toBe(20);
     expect(unitAt(st, 5, 5)).toMatchObject({ hp: 3 });
     expect(st.units.map((u) => (u.kind === 'recon' ? u.uav.status : null))).toEqual([
       null,
@@ -370,7 +371,6 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
       'ready',
       'lost',
     ]);
-    expect(st.raided.every((x) => x === 0)).toBe(true);
     expect(st.danger[hexOf(st, 4, 4)]).toBeCloseTo(1.7);
     expect(st.intel.wave).toBe(2);
     expect(st.intel.kinds).toEqual(['infantry', 'raider']);

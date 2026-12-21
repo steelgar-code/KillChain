@@ -138,7 +138,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         text = `Tap a marked hex to place the ${shortUnitName(mode.unit, v.rules)}${price}.`;
       } else {
         const unit = v.units.find((u) => u.id === mode.unitId);
-        text = `Tap a highlighted hex to send the UAV of ${unit ? unitName(unit, v.rules) : 'the recon wing'} there (within ${v.rules.units.recon.uavRange} hexes).`;
+        const when = v.phase === 'planning' ? 'when the wave starts' : 'at End turn';
+        text = `Tap a highlighted hex to plan where the UAV of ${unit ? unitName(unit, v.rules) : 'the recon wing'} goes (within ${v.rules.units.recon.uavRange} hexes). It moves ${when}.`;
       }
       out.push(
         h(

@@ -3,12 +3,13 @@
  * (ResizeObserver), respects `devicePixelRatio`, caches the static terrain
  * layer offscreen and draws the dynamic layers every frame they change.
  *
- * Layer order (bottom to top): terrain (cached) -> raided villages -> spawn
- * sectors / intel -> enemy memory -> fog of war -> sapper risk -> build /
- * aim targets -> ranges and threat rings -> UAV loiter areas -> truck routes
- * -> strike lines -> warehouse -> units -> trucks -> last-seen markers ->
- * ground enemies -> revealed mines -> airborne enemies -> orbiting UAVs ->
- * selection and hover -> effects.
+ * Layer order (bottom to top): terrain (cached) -> spawn sectors / intel ->
+ * enemy memory -> fog of war -> sapper risk -> build / aim targets -> ranges
+ * and threat rings -> UAV loiter areas -> planned UAV areas (pending orders)
+ * -> truck routes -> the selected FPV spot's targets -> strike lines ->
+ * warehouse -> units -> trucks -> last-seen markers -> ground enemies ->
+ * revealed mines -> airborne enemies -> orbiting UAVs -> the selected FPV
+ * spot's hit chances -> selection and hover -> effects.
  *
  * The renderer reads a {@link RenderFrame} (the player's view plus UI state)
  * through a callback; it never sees the engine state. It redraws only when
@@ -20,9 +21,10 @@
 import type { HexIndex, PlayerView } from '../../core/index.ts';
 import type { Selection, UiMode } from '../controller.ts';
 import { enemyKey, truckKey, type EffectQueue } from '../effects.ts';
+import { strikeTargets } from '../targets.ts';
 import { enemyLetter, pct } from '../text.ts';
 import { MAP } from '../theme.ts';
-import type { Ctx2D } from './draw.ts';
+import { offscreenCanvas, type AnyCanvas } from './draw.ts';
 import { drawEffects } from './fx.ts';
 import {
   alongPath,
@@ -36,17 +38,20 @@ import {
   drawFog,
   drawHexOutline,
   drawMemory,
-  drawRaids,
+  drawPlannedUavAreas,
   drawRange,
   drawRoutes,
   drawSapperRisk,
   drawSectors,
   drawStrikeLines,
+  drawStrikeOdds,
+  drawStrikeTargets,
   drawTargets,
   drawThreats,
   drawUavAreas,
   drawUavs,
   makeHatchPattern,
+  type StrikeTargetMark,
 } from './overlays.ts';
 import {
   AIR_LIFT,
@@ -87,8 +92,6 @@ export interface RendererOptions {
   /** Clock (default `performance.now`). */
   readonly now?: () => number;
 }
-
-type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 
 /** Draws the map; see the module comment. */
 export class MapRenderer {
@@ -220,7 +223,6 @@ export class MapRenderer {
     const s = layout.size;
     const sel = frame.selection;
 
-    drawRaids(ctx, layout, v);
     drawSectors(ctx, layout, v);
     if (frame.showMemory) drawMemory(ctx, layout, v);
     drawFog(ctx, layout, v, this.#hatch);
@@ -270,11 +272,31 @@ export class MapRenderer {
     }
     drawThreats(ctx, layout, v);
     drawUavAreas(ctx, layout, v);
+    drawPlannedUavAreas(ctx, layout, v);
 
     // Entity positions (tweens and stacking).
     const truckPos = this.#truckPositions(v, layout, now);
     const enemyPos = this.#enemyPositions(v, layout, now);
     drawRoutes(ctx, layout, v.trucks, new Map([...truckPos].map(([id, t]) => [id, t.p])));
+
+    // Unit-first striking (DESIGN.md 6.2): the selected FPV spot's targets.
+    const fpvTargets: StrikeTargetMark[] = [];
+    if (selUnit?.kind === 'fpv' && frame.mode.kind === 'none') {
+      for (const t of strikeTargets(v, selUnit.id)) {
+        let pos = hexCenter(layout, t.hex);
+        if (t.kind === 'enemy') {
+          const p = enemyPos.get(t.id) ?? pos;
+          const kind = v.enemies.find((e) => e.id === t.id)?.kind ?? '';
+          pos = flies(v, kind) ? { x: p.x, y: p.y - s * AIR_LIFT } : p;
+        } else {
+          pos = minePoint(pos, s);
+        }
+        fpvTargets.push({ hex: t.hex, pos, chance: t.chance });
+      }
+      drawStrikeTargets(ctx, layout, selUnit.hex, fpvTargets);
+    }
+    // Gold brackets: strikable by the selected spot, or by any spot when no spot is selected.
+    const fpvId = selUnit?.kind === 'fpv' ? selUnit.id : null;
     if (sel?.kind === 'enemy') {
       const p = enemyPos.get(sel.id);
       const enemy = v.enemies.find((e) => e.id === sel.id);
@@ -326,7 +348,8 @@ export class MapRenderer {
         size: s,
         letter: enemyLetter(e.kind, v.rules),
         selected: sel?.kind === 'enemy' && sel.id === e.id,
-        strikable: v.phase === 'wave' && e.strikers.length > 0,
+        strikable:
+          fpvId !== null ? e.strikers.includes(fpvId) : v.phase === 'wave' && e.strikers.length > 0,
         airborne,
         minelayer: v.rules.enemies[e.kind].minelayer !== null,
       });
@@ -336,12 +359,15 @@ export class MapRenderer {
       drawMine(ctx, hexCenter(layout, m.hex), {
         size: s,
         selected: sel?.kind === 'mine' && sel.hex === m.hex,
-        strikable: v.phase === 'wave' && m.strikers.length > 0,
-        odds: v.phase === 'wave' ? pct(m.strikeChance) : null,
+        strikable:
+          fpvId !== null ? m.strikers.includes(fpvId) : v.phase === 'wave' && m.strikers.length > 0,
+        // With a spot selected, its own odds are drawn by drawStrikeOdds instead.
+        odds: v.phase === 'wave' && fpvId === null ? pct(m.strikeChance) : null,
       });
     }
     for (const e of v.enemies) if (flies(v, e.kind)) paintEnemy(e, true);
     drawUavs(ctx, layout, v, now, reduced);
+    drawStrikeOdds(ctx, layout, fpvTargets);
 
     // Selection and hover.
     if (frame.hover !== null && frame.mode.kind === 'none') {
@@ -379,11 +405,7 @@ export class MapRenderer {
     }
     const w = Math.round(layout.width * dpr);
     const h = Math.round(layout.height * dpr);
-    const canvas: AnyCanvas =
-      typeof OffscreenCanvas !== 'undefined'
-        ? new OffscreenCanvas(w, h)
-        : Object.assign(document.createElement('canvas'), { width: w, height: h });
-    const ctx = canvas.getContext('2d') as Ctx2D | null;
+    const { canvas, ctx } = offscreenCanvas(w, h);
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawTerrain(ctx, layout, { terrain: v.terrain, seed: String(v.seed) });

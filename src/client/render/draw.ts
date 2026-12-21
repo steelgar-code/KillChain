@@ -1,7 +1,8 @@
 /**
  * Canvas drawing primitives shared by the map layers: hex, rounded-square and
- * diamond paths, pips, outlines of hex sets, and a small deterministic hash
- * for procedural decoration (so the same map always looks the same).
+ * diamond paths, pips, outlines of hex sets, off-screen canvases, and a small
+ * deterministic hash for procedural decoration (so the same map always looks
+ * the same).
  *
  * @module
  */
@@ -9,6 +10,27 @@ import { hexCenter, hexCorner, type HexLayout, type Point } from './layout.ts';
 
 /** The 2D context type the renderer draws with (on-screen or offscreen). */
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/** A canvas the renderer draws into off screen (cached layers, patterns). */
+export type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
+
+/**
+ * Creates an off-screen canvas of `width` x `height` device pixels and its 2D
+ * context: an `OffscreenCanvas` where available, else a detached `<canvas>`.
+ * Each branch asks its own concrete canvas type for the context, so the
+ * context type never depends on overload resolution over a union.
+ */
+export function offscreenCanvas(
+  width: number,
+  height: number,
+): { readonly canvas: AnyCanvas; readonly ctx: Ctx2D | null } {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const canvas = new OffscreenCanvas(width, height);
+    return { canvas, ctx: canvas.getContext('2d') };
+  }
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  return { canvas, ctx: canvas.getContext('2d') };
+}
 
 /** Adds a pointy-top hex path (radius = centre to corner). */
 export function hexPath(ctx: Ctx2D, c: Point, radius: number): void {

@@ -23,9 +23,10 @@ import type { Seed } from './rng.ts';
 /**
  * Version of the state shape; bump it and add a migration in `save.ts` on
  * change. Version 2 (M3a) added FPV dud streaks, mines, truck traffic and
- * per-enemy sapper / scout state.
+ * per-enemy sapper / scout state. Version 3 (Slice 2) removed village raids
+ * and added standing UAV orders on recon wings.
  */
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -64,8 +65,6 @@ export type UavState =
       readonly center: HexIndex;
       /** Turns of battery left. */
       readonly turnsLeft: number;
-      /** Wave turn of the last launch or re-task; `null` if tasked during planning. */
-      readonly taskedTurn: number | null;
     }
   | { readonly status: 'recharging'; readonly turnsLeft: number }
   | {
@@ -92,12 +91,26 @@ export interface FpvSpot {
   dudStreak: number;
 }
 
+/** Kinds of standing UAV orders (DESIGN.md 6.3). */
+export type UavOrderKind = 'launch' | 'retask' | 'recall';
+
+/**
+ * A standing UAV order of a recon wing (DESIGN.md 6.3): carried out at the
+ * start of the next enemy turn (or when the wave starts, for an order given
+ * in planning). `hex` is the new loiter centre; `null` for a recall.
+ */
+export type UavOrder =
+  | { readonly kind: 'launch' | 'retask'; readonly hex: HexIndex }
+  | { readonly kind: 'recall'; readonly hex: null };
+
 /** Recon wing with its UAV. */
 export interface ReconWing {
   readonly id: number;
   readonly kind: 'recon';
   readonly hex: HexIndex;
   uav: UavState;
+  /** The standing UAV order, or `null` (one per wing; DESIGN.md 6.3). */
+  order: UavOrder | null;
   /** Served first by trucks (DESIGN.md 2.3). */
   priority: boolean;
 }
@@ -236,8 +249,6 @@ export interface GameState {
   intel: WaveIntel;
   /** Enemy danger memory per hex. */
   danger: number[];
-  /** Turns of raid left per hex (villages only). */
-  raided: number[];
   /** Mines on the map, in planting order (DESIGN.md 5.28). */
   mines: Mine[];
   /**

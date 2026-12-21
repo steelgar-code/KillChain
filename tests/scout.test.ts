@@ -128,9 +128,9 @@ describe('scout movement (DESIGN.md 5.27)', () => {
     expect(combat.s.enemies).toHaveLength(1);
   });
 
-  it('never damages anything: units, trucks, villages and the warehouse are safe', () => {
+  it('never damages anything: units, trucks and the warehouse are safe', () => {
     const rows = openMap();
-    rows[11] = 'V'.repeat(11); // a wall of villages between it and the warehouse
+    rows[11] = 'V'.repeat(11); // villages are plain terrain (DESIGN.md 6.1)
     let s = scenario({
       map: rows,
       units: [
@@ -159,12 +159,11 @@ describe('scout movement (DESIGN.md 5.27)', () => {
       expect.arrayContaining([hexOf(s, 5, 9), hexOf(s, 5, 10), s.map.warehouse]),
     );
     expect(rowsVisited).toEqual(expect.arrayContaining([11, 12]));
-    for (const t of ['unitOverrun', 'truckOverrun', 'villageRaided', 'warehouseHit']) {
+    for (const t of ['unitOverrun', 'truckOverrun', 'warehouseHit']) {
       expect(types).not.toContain(t);
     }
     expect(s.units).toHaveLength(2);
     expect(s.trucks).toHaveLength(11);
-    expect(s.raided.every((r) => r === 0)).toBe(true);
     expect(s.warehouseHits).toBe(3);
     expect(s.enemies[0]?.swept).toEqual([hexOf(s, 5, 9), hexOf(s, 5, 10), s.map.warehouse]);
   });
@@ -357,7 +356,6 @@ describe('scout detection: no cover (DESIGN.md 5.27)', () => {
         status: 'flying',
         center: hexOf(scenario(), col, row),
         turnsLeft: 3,
-        taskedTurn: null,
       },
     },
   ];

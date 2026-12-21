@@ -385,7 +385,6 @@ describe('AA fire (turn step 2)', () => {
     status: 'flying' as const,
     center: hexOf(s, c, r),
     turnsLeft: 4,
-    taskedTurn: null,
   });
 
   it('downs a UAV within 3 hexes of an AA team at 30%', () => {

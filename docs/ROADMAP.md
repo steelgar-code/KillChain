@@ -26,7 +26,7 @@ deploys every push to the work branch).
 | Slice | Content | Status |
 | --- | --- | --- |
 | 1 | 10-wave campaign, scouts, sappers and mines in the client | Done |
-| 2 | Playtest changes: fixed income (no villages), unit-first strikes, UAV orders next turn | In progress |
+| 2 | Playtest changes: fixed income (no villages), unit-first strikes, UAV orders next turn | Done |
 | 3 | UI redesign: three one-screen drafts for the owner to choose from | Drafts in progress |
 | 4 | Implement the chosen UI | After the owner picks |
 | Later | Balance pass, animations and sound, tutorial, menus (difficulty, map size, seeds); backlog in DESIGN.md section 7 | Planned |

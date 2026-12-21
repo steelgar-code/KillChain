@@ -14,6 +14,10 @@
  * - after the enemies, every hidden mine is rolled with the chances of an
  *   infantry on its hex; a detected mine stays revealed (DESIGN.md 5.28).
  *
+ * A UAV sees its loiter area only in this step: launching or re-tasking it is
+ * an order carried out at the start of the enemy turn, so the new area is
+ * first rolled on the next turn (no immediate scan; DESIGN.md 6.3).
+ *
  * @module
  */
 import type { TerrainDef } from '../data/index.ts';
@@ -140,33 +144,6 @@ export function runDetection(ctx: Ctx): void {
   for (const m of ctx.s.mines) {
     if (!m.revealed && rollSpot(ctx, m.hex, terrainOf(ctx, m.hex), ground, uavs)) {
       revealMine(ctx, m, 'sensor');
-    }
-  }
-}
-
-/**
- * Immediate scan of a UAV launched or re-tasked during a wave (original spec,
- * "Recon wing"): rolls only for enemies within the loiter radius that are not
- * already detected this turn, so it can never un-detect anything; then for
- * hidden mines within the radius (DESIGN.md 5.28).
- */
-export function uavScan(ctx: Ctx, center: HexIndex): void {
-  const { units } = ctx.rules;
-  for (const e of ctx.s.enemies) {
-    if (e.detected || hexDistance(ctx.grid, center, e.hex) > units.recon.loiterRadius) {
-      continue;
-    }
-    const t = coverOf(ctx, e);
-    if (ctx.rng.chance(t.uavSpotChance * jamFactor(ctx, e.hex))) {
-      markDetected(ctx, e, 'uavScan');
-    }
-  }
-  for (const m of ctx.s.mines) {
-    if (m.revealed || hexDistance(ctx.grid, center, m.hex) > units.recon.loiterRadius) {
-      continue;
-    }
-    if (ctx.rng.chance(terrainOf(ctx, m.hex).uavSpotChance * jamFactor(ctx, m.hex))) {
-      revealMine(ctx, m, 'uavScan');
     }
   }
 }

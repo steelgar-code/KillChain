@@ -65,22 +65,30 @@ export function legalActions(state: GameState): Action[] {
   const recon = rules.units.recon;
   for (const u of state.units) {
     if (u.kind === 'recon') {
+      // Standing UAV orders (DESIGN.md 6.3): every target but the current
+      // centre and the pending order's own target.
       const uav = u.uav;
+      const order = u.order;
       if (uav.status === 'ready') {
         for (const hex of hexesWithin(grid, u.hex, recon.uavRange)) {
-          out.push({ type: 'launchUav', unitId: u.id, hex });
-        }
-      } else if (uav.status === 'flying') {
-        if (planning || uav.taskedTurn !== state.turn) {
-          for (const hex of hexesWithin(grid, u.hex, recon.uavRange)) {
-            if (hex !== uav.center) {
-              out.push({ type: 'retaskUav', unitId: u.id, hex });
-            }
+          if (!(order?.kind === 'launch' && order.hex === hex)) {
+            out.push({ type: 'launchUav', unitId: u.id, hex });
           }
         }
-        out.push({ type: 'recallUav', unitId: u.id });
+      } else if (uav.status === 'flying') {
+        for (const hex of hexesWithin(grid, u.hex, recon.uavRange)) {
+          if (hex !== uav.center && !(order?.kind === 'retask' && order.hex === hex)) {
+            out.push({ type: 'retaskUav', unitId: u.id, hex });
+          }
+        }
+        if (order?.kind !== 'recall') {
+          out.push({ type: 'recallUav', unitId: u.id });
+        }
       } else if (uav.status === 'lost' && !uav.ordered) {
         out.push({ type: 'orderUav', unitId: u.id });
+      }
+      if (order !== null) {
+        out.push({ type: 'cancelUavOrder', unitId: u.id });
       }
       out.push({ type: 'togglePriority', unitId: u.id });
     } else if (u.kind === 'fpv') {

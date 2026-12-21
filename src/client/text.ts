@@ -48,6 +48,8 @@ export interface TextContext {
   unitKind(kind: string): string;
   /** Drones per crate, to turn delivered crates into drones. */
   readonly dronesPerCrate: number;
+  /** The game is in planning (UAV orders then fly when the wave starts). */
+  readonly planning: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -156,6 +158,7 @@ export function textContext(views: readonly PlayerView[]): TextContext {
     enemy: (kind) => (rules ? enemyKindName(kind, rules) : capitalize(kind)),
     unitKind: (kind) => (rules ? unitKindName(kind, rules) : capitalize(kind)),
     dronesPerCrate: rules?.logistics.dronesPerCrate ?? 1,
+    planning: last?.phase === 'planning',
   };
 }
 
@@ -190,6 +193,17 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
       ? neutral('FPV lost its signal: possible jamming nearby.')
       : neutral(`FPV strike on the ${name} was a dud.`);
   },
+  uavOrderPlaced: (e, c) => {
+    const when = c.planning ? 'when the wave starts' : 'at End turn';
+    const what =
+      e.order.kind === 'launch'
+        ? 'will launch its UAV'
+        : e.order.kind === 'retask'
+          ? 'will move its UAV'
+          : 'will recall its UAV';
+    return neutral(`${c.unit(e.unitId)} ${what} ${when} (planned).`);
+  },
+  uavOrderCancelled: (e, c) => neutral(`UAV order of ${c.unit(e.unitId)} cancelled.`),
   uavLaunched: (e, c) => neutral(`${c.unit(e.unitId)} launched its UAV.`),
   uavRetasked: (e, c) => neutral(`UAV of ${c.unit(e.unitId)} re-tasked.`),
   uavRecalled: (e, c) =>
@@ -248,12 +262,6 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
     bad(`${c.unit(e.unitId)} overrun by ${article(inSentence(c.enemy(e.enemyKind)))}.`),
   warehouseHit: (e, c) =>
     bad(`${c.enemy(e.enemyKind)} reached the warehouse! ${plural(e.hitsLeft, 'hit')} left.`),
-  villageRaided: (e, c) =>
-    bad(
-      e.enemyKind === null
-        ? `A village was raided: no income for ${plural(e.turns, 'turn')}.`
-        : `${c.enemy(e.enemyKind)} raided a village: no income for ${plural(e.turns, 'turn')}.`,
-    ),
   income: () => null,
   truckJoined: (e) => good(`${truckName(e.truckId)} joined the fleet.`),
   truckDispatched: (e, c) =>
@@ -379,7 +387,8 @@ export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
   alreadyLaunched: 'This FPV spot already launched this turn.',
   uavNotReady: 'The UAV is not ready to launch.',
   uavNotFlying: 'The UAV is not in the air.',
-  uavAlreadyTasked: 'The UAV was already tasked this turn.',
+  orderUnchanged: 'That UAV order is already planned.',
+  noUavOrder: 'No UAV order to cancel.',
   sameLoiterCenter: 'The UAV is already circling there.',
   uavNotLost: 'The UAV is not lost.',
   uavAlreadyOrdered: 'A replacement UAV is already on order.',
@@ -390,7 +399,7 @@ export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
 /** Message for a rejected action, with action-specific detail where it helps. */
 export function rejectText(reason: RejectReason, action?: Action, rules?: PlayerRules): string {
   if (reason === 'outOfRange' && action && rules) {
-    if (action.type === 'strike') {
+    if (action.type === 'strike' || action.type === 'strikeMine') {
       return `Out of FPV range (${plural(rules.units.fpv.range, 'hex', 'hexes')}).`;
     }
     if (action.type === 'launchUav' || action.type === 'retaskUav') {
@@ -637,11 +646,11 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
     },
     {
       term: 'FPV spot',
-      text: `Tap a spotted enemy, then Strike. Range ${fpv.range}, one launch per spot per turn, ${pct(fpv.hitChance)} hit (${pct(fpv.jammedHitChance)} when jammed). Each strike uses one drone. After ${plural(fpv.streakProtection.duds, 'dud')} in a row a spot gets +${pct(fpv.streakProtection.bonus)} hit chance until it hits again (shown on the Strike button).`,
+      text: `Select an FPV spot first: the spotted enemies and revealed mines it can reach light up with their hit chance. Tap one to strike it with that spot. Range ${fpv.range}, one launch per spot per turn, ${pct(fpv.hitChance)} hit (${pct(fpv.jammedHitChance)} when jammed). Each strike uses one drone. After ${plural(fpv.streakProtection.duds, 'dud')} in a row a spot gets +${pct(fpv.streakProtection.bonus)} hit chance until it hits again. Selecting an enemy shows which spots can reach it.`,
     },
     {
       term: 'Recon wing',
-      text: `Select it, press Launch UAV, then tap where the UAV should circle (within ${recon.uavRange} hexes). It flies ${recon.flightTurns} turns, then recharges ${recon.rechargeTurns}. Re-task it once per turn. If AA shoots it down, order a new UAV: a truck brings it.`,
+      text: `Select it, press Launch UAV, then tap where the UAV should circle (within ${recon.uavRange} hexes). UAV orders are plans: the dashed "planned" circle shows where it will go, and you can change or cancel it until End turn. The UAV moves at the start of the enemy turn (before AA fire, so moving away from a spotted AA team saves it) and watches the new area from the next turn. Orders given before the wave fly when it starts. It flies ${recon.flightTurns} turns, then recharges ${recon.rechargeTurns}. If AA shoots it down, order a new UAV: a truck brings it.`,
     },
     {
       term: 'Hidden outpost',
@@ -660,8 +669,8 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
       text: 'FPV spots, recon wings and trucks on the road are destroyed by the first enemy that reaches them, and that enemy keeps going.',
     },
     {
-      term: 'Territory',
-      text: `Income is ${e.baseIncome} + 1 per village each turn; the warehouse stores at most ${e.supplyCap}. An enemy passing a village cuts its income for ${plural(e.raidTurns, 'turn')}. Clearing a wave gives +${e.waveBonus}.`,
+      term: 'Supply',
+      text: `Supply arrives on its own: +${e.incomePerTurn} every wave turn and +${e.waveBonus} for each cleared wave. The warehouse stores at most ${e.supplyCap}; anything above is lost, so spend it.`,
     },
     {
       term: 'Scout drones',
@@ -669,7 +678,7 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
     },
     {
       term: 'Sappers and mines',
-      text: `Sappers (P) plant mines on hexes your trucks used in the last ${plural(sapperTurns, 'turn')}. A hidden mine destroys the first truck that drives onto it. Sensors reveal mines like enemies; trucks drive around revealed mines (spiked discs). Tap one and Strike to clear it. Sapper risk shows the hexes they can target.`,
+      text: `Sappers (P) plant mines on hexes your trucks used in the last ${plural(sapperTurns, 'turn')}. A hidden mine destroys the first truck that drives onto it. Sensors reveal mines like enemies; trucks drive around revealed mines (spiked discs). Select an FPV spot in range and tap the mine to clear it. Sapper risk shows the hexes they can target.`,
     },
     {
       term: 'Enemies adapt',

@@ -24,6 +24,7 @@
 import type { Rules } from '../data/index.ts';
 import { fireDrone } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
+import type { MineRevealCause } from './events.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
 import { withinWalk, type CostField } from './pathfinding.ts';
 import type { Enemy, FpvSpot, GameState, Mine, Truck } from './state.ts';
@@ -170,7 +171,7 @@ export function triggerMine(ctx: Ctx, truck: Truck): boolean {
 }
 
 /** Reveals a mine (permanent) and emits `mineRevealed`. */
-export function revealMine(ctx: Ctx, mine: Mine, cause: 'sensor' | 'uavScan'): void {
+export function revealMine(ctx: Ctx, mine: Mine, cause: MineRevealCause): void {
   mine.revealed = true;
   emit(ctx, { type: 'mineRevealed', hex: mine.hex, cause });
 }

@@ -13,7 +13,6 @@ import type { UnitKind } from '../data/index.ts';
 import { UNIT_KINDS } from '../data/index.ts';
 import { resolveStrike } from './combat.ts';
 import { createCtx, emit, type Ctx } from './context.ts';
-import { uavScan } from './detection.ts';
 import { addSupply, spendSupply } from './economy.ts';
 import type { GameEvent } from './events.ts';
 import { getGrid, hexDistance, isHexIndex, type HexIndex } from './hex.ts';
@@ -25,6 +24,7 @@ import type { RandomFn } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState, PlayerUnit } from './state.ts';
 import { endCheck, endTurn, startWave } from './turn.ts';
+import { cancelUavOrder, placeUavOrder } from './uav.ts';
 
 /** Every player action (JSON-serializable; a replay is a list of these). */
 export type Action =
@@ -38,12 +38,18 @@ export type Action =
   | { readonly type: 'strike'; readonly unitId: number; readonly enemyId: number }
   /** Wave: strike a revealed mine from an FPV spot to clear it (DESIGN.md 5.28). */
   | { readonly type: 'strikeMine'; readonly unitId: number; readonly hex: HexIndex }
-  /** Launch a ready UAV to loiter over a hex (scans at once during a wave). */
+  /**
+   * Order a ready UAV to launch and loiter over a hex. Like every UAV order
+   * it is carried out at the start of the enemy turn (or at wave start) and
+   * replaces the wing's pending order (DESIGN.md 6.3).
+   */
   | { readonly type: 'launchUav'; readonly unitId: number; readonly hex: HexIndex }
-  /** Move a flying UAV's loiter centre (once per wave turn; scans at once). */
+  /** Order a flying UAV to move its loiter centre (DESIGN.md 6.3). */
   | { readonly type: 'retaskUav'; readonly unitId: number; readonly hex: HexIndex }
-  /** Land a flying UAV early. */
+  /** Order a flying UAV to land early (DESIGN.md 6.3). */
   | { readonly type: 'recallUav'; readonly unitId: number }
+  /** Cancel a recon wing's pending UAV order (DESIGN.md 6.3). */
+  | { readonly type: 'cancelUavOrder'; readonly unitId: number }
   /** Order a replacement for a lost UAV (creates a truck request). */
   | { readonly type: 'orderUav'; readonly unitId: number }
   /** Toggle an outpost's hold fire. */
@@ -88,8 +94,10 @@ export type RejectReason =
   | 'alreadyLaunched'
   | 'uavNotReady'
   | 'uavNotFlying'
-  /** The UAV was already launched or re-tasked this turn. */
-  | 'uavAlreadyTasked'
+  /** The wing's pending UAV order is already exactly this one. */
+  | 'orderUnchanged'
+  /** The wing has no pending UAV order to cancel. */
+  | 'noUavOrder'
   | 'sameLoiterCenter'
   | 'uavNotLost'
   | 'uavAlreadyOrdered'
@@ -116,6 +124,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   launchUav: ['unitId', 'hex'],
   retaskUav: ['unitId', 'hex'],
   recallUav: ['unitId'],
+  cancelUavOrder: ['unitId'],
   orderUav: ['unitId'],
   toggleHold: ['unitId'],
   togglePriority: ['unitId'],
@@ -206,22 +215,30 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       if (typeof u === 'string') return u;
       if (u.kind !== 'recon') return 'wrongUnitKind';
       if (!isHexIndex(grid, action.hex)) return 'invalidHex';
-      if (action.type === 'launchUav') {
+      // One standing order per wing; a new one replaces it (DESIGN.md 6.3, 5.33).
+      const kind = action.type === 'launchUav' ? 'launch' : 'retask';
+      if (kind === 'launch') {
         if (u.uav.status !== 'ready') return 'uavNotReady';
       } else {
-        // Once per wave turn, unlimited in planning (DESIGN.md 5.18).
         if (u.uav.status !== 'flying') return 'uavNotFlying';
-        if (!planning && u.uav.taskedTurn === state.turn) return 'uavAlreadyTasked';
         if (u.uav.center === action.hex) return 'sameLoiterCenter';
       }
       if (hexDistance(grid, u.hex, action.hex) > rules.units.recon.uavRange) return 'outOfRange';
+      if (u.order?.kind === kind && u.order.hex === action.hex) return 'orderUnchanged';
       return null;
     }
     case 'recallUav': {
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
       if (u.kind !== 'recon') return 'wrongUnitKind';
-      return u.uav.status === 'flying' ? null : 'uavNotFlying';
+      if (u.uav.status !== 'flying') return 'uavNotFlying';
+      return u.order?.kind === 'recall' ? 'orderUnchanged' : null;
+    }
+    case 'cancelUavOrder': {
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.kind !== 'recon') return 'wrongUnitKind';
+      return u.order === null ? 'noUavOrder' : null;
     }
     case 'orderUav': {
       const u = needUnit(state, action.unitId);
@@ -276,7 +293,14 @@ function perform(ctx: Ctx, action: Action): void {
               dudStreak: 0,
             }
           : action.unit === 'recon'
-            ? { id, kind: 'recon', hex: action.hex, uav: { status: 'ready' }, priority: false }
+            ? {
+                id,
+                kind: 'recon',
+                hex: action.hex,
+                uav: { status: 'ready' },
+                order: null,
+                priority: false,
+              }
             : {
                 id,
                 kind: 'outpost',
@@ -328,37 +352,20 @@ function perform(ctx: Ctx, action: Action): void {
     case 'retaskUav': {
       const u = findUnit(s, action.unitId);
       if (u?.kind !== 'recon') return;
-      const wave = s.phase === 'wave';
-      const turnsLeft = u.uav.status === 'flying' ? u.uav.turnsLeft : rules.units.recon.flightTurns;
-      u.uav = {
-        status: 'flying',
-        center: action.hex,
-        turnsLeft,
-        taskedTurn: wave ? s.turn : null,
-      };
-      emit(ctx, {
-        type: action.type === 'launchUav' ? 'uavLaunched' : 'uavRetasked',
-        unitId: u.id,
-        center: action.hex,
-      });
-      if (wave) {
-        uavScan(ctx, action.hex);
-      }
+      const kind = action.type === 'launchUav' ? 'launch' : 'retask';
+      placeUavOrder(ctx, u, { kind, hex: action.hex });
       return;
     }
     case 'recallUav': {
       const u = findUnit(s, action.unitId);
-      if (u?.kind !== 'recon' || u.uav.status !== 'flying') return;
-      if (s.phase === 'planning') {
-        // No flight time has passed during planning: the UAV is simply ready.
-        u.uav = { status: 'ready' };
-        emit(ctx, { type: 'uavRecalled', unitId: u.id, rechargeTurns: 0 });
-        return;
-      }
-      const r = rules.units.recon.recallRecharge;
-      const rechargeTurns = Math.max(r.min, r.base - Math.floor(u.uav.turnsLeft / r.divisor));
-      u.uav = { status: 'recharging', turnsLeft: rechargeTurns };
-      emit(ctx, { type: 'uavRecalled', unitId: u.id, rechargeTurns });
+      if (u?.kind !== 'recon') return;
+      placeUavOrder(ctx, u, { kind: 'recall', hex: null });
+      return;
+    }
+    case 'cancelUavOrder': {
+      const u = findUnit(s, action.unitId);
+      if (u?.kind !== 'recon') return;
+      cancelUavOrder(ctx, u);
       return;
     }
     case 'orderUav': {

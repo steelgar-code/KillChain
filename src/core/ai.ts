@@ -15,7 +15,6 @@
 import type { HuntTarget, Rules } from '../data/index.ts';
 import { firingOutpostNear } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
-import { raidVillage } from './economy.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
 import { withinWalk, type CostField } from './pathfinding.ts';
 import { overrunTrucksAt } from './logistics.ts';
@@ -135,7 +134,8 @@ type EnterResult = 'stay' | 'removed' | 'revealed';
 
 /**
  * Applies the hex an enemy just entered (original spec, step 3: "warehouse
- * hit, unit overrun, village raid"; DESIGN.md 2.5 step 3 for trucks). A
+ * hit, unit overrun"; DESIGN.md 2.5 step 3 for trucks; villages are no longer
+ * raided, DESIGN.md 6.1). A
  * flying enemy only reveals outposts around it, marks its sweep and may
  * leave the map (DESIGN.md 5.27).
  */
@@ -163,9 +163,6 @@ function enterHex(ctx: Ctx, enemy: Enemy): EnterResult {
     return 'removed';
   }
   overrunSupportAt(ctx, hex, enemy);
-  if (ctx.rules.terrain[s.map.terrain[hex] ?? 'field'].income > 0) {
-    raidVillage(ctx, hex, enemy);
-  }
   return 'stay';
 }
 
@@ -285,7 +282,7 @@ function makeWay(ctx: Ctx, yielder: Enemy, to: HexIndex): void {
  * - next hex holds 2 ground enemies: stop, unless one of them makes way by
  *   swapping places (a waiting escort, or head-on; DESIGN.md 5.30) (ground
  *   enemies only);
- * - move, then apply the hex (warehouse hit, overrun, village raid; for a
+ * - move, then apply the hex (warehouse hit, overrun; for a
  *   scout: reveal outposts, sweep, leave);
  * - a sapper now on a minable hex plants a mine and stops;
  * - stop if now next to a firing outpost.

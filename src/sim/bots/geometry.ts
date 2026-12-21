@@ -167,12 +167,13 @@ export function approachHeat(info: MapInfo, v: PlayerView): number[] {
 }
 
 /**
- * Where enemies are expected *now*: like {@link approachHeat} but only the
- * stretch of each path an enemy that spawned a few turns ago would have
- * reached by this wave turn (infantry speed with the move bank, spawns spread
- * over the first turns), plus a faint static share. Used to aim UAVs.
+ * Where enemies are expected on wave turn `turn` (default: the current one):
+ * like {@link approachHeat} but only the stretch of each path an enemy that
+ * spawned a few turns ago would have reached by then (infantry speed with the
+ * move bank, spawns spread over the first turns), plus a faint static share.
+ * Used to aim UAVs, whose orders take effect on the next turn.
  */
-export function frontHeat(info: MapInfo, v: PlayerView): number[] {
+export function frontHeat(info: MapInfo, v: PlayerView, turn: number = v.turn): number[] {
   const heat = approachHeat(info, v).map((x) => 0.15 * x);
   const likely = new Set(v.intel.sectors);
   const speed = 1.0;
@@ -183,7 +184,7 @@ export function frontHeat(info: MapInfo, v: PlayerView): number[] {
       for (let i = 0; i < p.hexes.length; i++) {
         let k = 0;
         for (let delay = 0; delay <= 3; delay++) {
-          const off = at(p.walked, i, 0) - speed * (v.turn - delay);
+          const off = at(p.walked, i, 0) - speed * (turn - delay);
           k += Math.exp(-(off * off) / 4.5);
         }
         const h = at(p.hexes, i, 0);

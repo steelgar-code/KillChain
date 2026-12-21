@@ -1,0 +1,91 @@
+/**
+ * Standing UAV orders of recon wings (DESIGN.md 6.3).
+ *
+ * Launching, re-tasking and recalling a UAV are *orders*: the player plans
+ * them during their turn (or in planning) and may replace or cancel them
+ * until End turn. Each wing holds at most one order. Orders are carried out
+ * by {@link executeUavOrders}:
+ * - at the very start of `endTurn`, before AA fire, so moving a UAV away from
+ *   a detected AA team protects it; the new loiter area is first seen in the
+ *   detection step, i.e. on the next turn;
+ * - at `startWave` for orders given in planning, before turn 1's detection.
+ *
+ * Flight time counts from arrival: a UAV launched at the start of `endTurn`
+ * does not lose battery at that turn's upkeep, so it watches its area on
+ * `flightTurns` turns, like a UAV launched when the wave starts.
+ *
+ * @module
+ */
+import { emit, type Ctx } from './context.ts';
+import type { ReconWing, UavOrder } from './state.ts';
+
+/**
+ * Gives a wing a standing order, replacing any pending one. The caller has
+ * validated it (`checkAction`).
+ */
+export function placeUavOrder(ctx: Ctx, wing: ReconWing, order: UavOrder): void {
+  const replaced = wing.order;
+  wing.order = order;
+  emit(ctx, { type: 'uavOrderPlaced', unitId: wing.id, order, replaced });
+}
+
+/** Cancels a wing's pending order (no-op without one). */
+export function cancelUavOrder(ctx: Ctx, wing: ReconWing): void {
+  const order = wing.order;
+  if (order === null) return;
+  wing.order = null;
+  emit(ctx, { type: 'uavOrderCancelled', unitId: wing.id, order });
+}
+
+/** Recharge turns after a recall with `turnsLeft` of battery (original spec, "Recon wing"). */
+export function recallRechargeTurns(ctx: Ctx, turnsLeft: number): number {
+  const r = ctx.rules.units.recon.recallRecharge;
+  return Math.max(r.min, r.base - Math.floor(turnsLeft / r.divisor));
+}
+
+/**
+ * Carries out every pending UAV order, in unit order, and clears it. An order
+ * that no longer fits the UAV's status is dropped silently (cannot happen in
+ * normal play: nothing changes a UAV between the order and its execution).
+ *
+ * @returns ids of the wings whose UAV was launched now; their flight time
+ *   starts counting at the next upkeep, not this one.
+ */
+export function executeUavOrders(ctx: Ctx): Set<number> {
+  const launched = new Set<number>();
+  const recon = ctx.rules.units.recon;
+  for (const u of ctx.s.units) {
+    if (u.kind !== 'recon' || u.order === null) continue;
+    const order = u.order;
+    u.order = null;
+    const uav = u.uav;
+    switch (order.kind) {
+      case 'launch':
+        if (uav.status !== 'ready') break;
+        u.uav = { status: 'flying', center: order.hex, turnsLeft: recon.flightTurns };
+        launched.add(u.id);
+        emit(ctx, { type: 'uavLaunched', unitId: u.id, center: order.hex });
+        break;
+      case 'retask':
+        if (uav.status !== 'flying') break;
+        u.uav = { ...uav, center: order.hex };
+        emit(ctx, { type: 'uavRetasked', unitId: u.id, center: order.hex });
+        break;
+      case 'recall': {
+        if (uav.status !== 'flying') break;
+        const rechargeTurns = recallRechargeTurns(ctx, uav.turnsLeft);
+        u.uav = { status: 'recharging', turnsLeft: rechargeTurns };
+        emit(ctx, { type: 'uavRecalled', unitId: u.id, rechargeTurns });
+        break;
+      }
+    }
+  }
+  return launched;
+}
+
+/** Drops every pending UAV order without events (the wave was cleared; DESIGN.md 5.33). */
+export function dropUavOrders(ctx: Ctx): void {
+  for (const u of ctx.s.units) {
+    if (u.kind === 'recon') u.order = null;
+  }
+}

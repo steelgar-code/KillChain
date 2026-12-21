@@ -92,8 +92,10 @@ warehouse per unit kind), `shield`, `minLaunchScore`, `holdFire`,
 **Planning.** (1) Remove FPV spots no truck can reach (the view's `reachable`
 flag). (2) Order a replacement for a lost UAV. (3) Buy the unit kind that is
 furthest below its share of the mix (after the per-kind minimums), place it on
-the best-scoring legal hex, and repeat while supply allows. Trucks are bought
-during the wave, from income that would otherwise be lost at the supply cap.
+the best-scoring legal hex, and repeat while supply allows. (4) Plan the UAV
+launches for turn 1 (orders given in planning are carried out when the wave
+starts), then start the wave. Trucks are bought during the wave, from income
+that would otherwise be lost at the supply cap.
 Placement scores: outposts go where predicted enemy paths (foot-cost shortest
 paths from the sectors named by the intel, with a small weight on the other
 sectors and on the enemy-memory overlay) pass, 3 to 6 hexes from the warehouse,
@@ -107,12 +109,16 @@ visible enemy with the best value, `hit chance x threat / hit points`, where
 threat counts the enemy kind (AA near a flying UAV, EW, raiders near FPV spots,
 recon wings or trucks), proximity to the warehouse (scaled by hits left) and
 whether it is the last hit; enemies within 4 hexes of the warehouse are always
-struck; the spot with the most drones fires. (2) **UAVs**: launch or re-task to
-the loiter centre with the best score: expected enemy front (path position
-that infantry would have reached this turn), last-seen markers, terrain
-detection chance, preferably within FPV range and not already covered by
-outposts or another UAV; centres within 3 hexes of a detected or last-seen AA
-team are almost forbidden (UAVs are re-tasked away at once); a lost UAV is
+struck; the spot with the most drones fires. (2) **UAVs**: UAV orders are
+carried out at the start of the enemy turn and the new area is first seen on
+the next turn (DESIGN.md 6.3), so the bot plans a launch or re-task to the
+loiter centre with the best score for the next turn: expected enemy front
+(path position that infantry would have reached by then), last-seen markers,
+terrain detection chance, preferably within FPV range and not already covered
+by outposts or another UAV's planned area; centres within 3 hexes of a
+detected or last-seen AA team are almost forbidden (UAVs are ordered away at
+once). A planned order is replaced only when a target beats it by
+`retaskGain`, and cancelled when staying put became better; a lost UAV is
 re-ordered when supply allows. (3) **Trucks**: buy one when the fleet is below
 its target or requests queue up behind busy trucks. (4) **Priority** on FPV
 spots with at most 1 drone near the action and on wings waiting for a UAV.

@@ -13,6 +13,10 @@
  * `checkAction` / `legalActions` decide which buttons and hexes are enabled,
  * and reject reasons become messages via `text.ts`.
  *
+ * Striking is unit-first (DESIGN.md 6.2): with an FPV spot selected, tapping
+ * a target it can reach strikes it from that spot; selecting an enemy alone
+ * only shows it. UAV buttons place orders that fly at End turn (6.3).
+ *
  * After every successful action the game is autosaved (`save.ts`).
  *
  * @module
@@ -34,14 +38,8 @@ import {
 } from '../core/index.ts';
 import { SaveSlot, type KeyValueStore } from './save.ts';
 import { randomSeed } from './seed.ts';
-import {
-  logLines,
-  noStrikeText,
-  rejectText,
-  textContext,
-  type LogLine,
-  type Tone,
-} from './text.ts';
+import { strikeTargetAt, strikeTargets, type StrikeTarget } from './targets.ts';
+import { logLines, rejectText, textContext, type LogLine, type Tone } from './text.ts';
 
 /** What a map tap does right now. */
 export type UiMode =
@@ -254,6 +252,14 @@ export class GameController {
   }
 
   /**
+   * What the FPV spot `unitId` can strike now, with its odds (enemies, then
+   * mines; empty for other units and outside a wave).
+   */
+  strikeTargets(unitId: number): StrikeTarget[] {
+    return strikeTargets(this.#view, unitId);
+  }
+
+  /**
    * The engine's reject reason for a strike on an enemy from each FPV spot
    * (`null` where the strike is legal), in unit order.
    */
@@ -325,7 +331,11 @@ export class GameController {
     return true;
   }
 
-  /** Handles a tap on a map hex: acts in build / aim mode, else selects (cycling stacks). */
+  /**
+   * Handles a tap on a map hex: acts in build / aim mode; with an FPV spot
+   * selected, strikes a target it can reach there from that spot (DESIGN.md
+   * 6.2); else selects (cycling stacks).
+   */
   tapHex(hex: HexIndex): void {
     const mode = this.#mode;
     if (mode.kind === 'build') {
@@ -335,6 +345,15 @@ export class GameController {
     if (mode.kind === 'aim') {
       this.dispatch({ type: mode.action, unitId: mode.unitId, hex });
       return;
+    }
+    const sel = this.#selection;
+    if (sel?.kind === 'unit') {
+      const target = strikeTargetAt(this.#view, sel.id, hex);
+      if (target) {
+        if (target.kind === 'enemy') this.strike(sel.id, target.id);
+        else this.strikeMine(sel.id, target.hex);
+        return;
+      }
     }
     const options = this.#selectablesAt(hex);
     const current = options.findIndex((s) => sameSelection(s, this.#selection));
@@ -413,41 +432,17 @@ export class GameController {
     }
   }
 
-  /** Strikes an enemy from the nearest FPV spot that can (the view's first striker). */
-  strike(enemyId: number): boolean {
-    const enemy = this.#view.enemies.find((e) => e.id === enemyId);
-    if (!enemy) {
-      this.#setNotice(rejectText('enemyNotVisible'), 'bad');
-      this.#emitChange();
-      return false;
-    }
-    const striker = enemy.strikers[0];
-    if (striker === undefined) {
-      this.#setNotice(noStrikeText(this.strikeReasons(enemyId), this.#view.rules), 'bad');
-      this.#emitChange();
-      return false;
-    }
-    return this.dispatch({ type: 'strike', unitId: striker, enemyId });
+  /**
+   * Strikes an enemy from the given FPV spot (unit-first: the player picks
+   * the striker; DESIGN.md 6.2). The selection stays on the spot.
+   */
+  strike(unitId: number, enemyId: number): boolean {
+    return this.dispatch({ type: 'strike', unitId, enemyId });
   }
 
-  /**
-   * Strikes the revealed mine at `hex` from the nearest FPV spot that can
-   * (the view's first striker), to clear it (DESIGN.md 5.28).
-   */
-  strikeMine(hex: HexIndex): boolean {
-    const mine = this.#view.mines.find((m) => m.hex === hex);
-    if (!mine) {
-      this.#setNotice(rejectText('mineNotVisible'), 'bad');
-      this.#emitChange();
-      return false;
-    }
-    const striker = mine.strikers[0];
-    if (striker === undefined) {
-      this.#setNotice(noStrikeText(this.mineStrikeReasons(hex), this.#view.rules), 'bad');
-      this.#emitChange();
-      return false;
-    }
-    return this.dispatch({ type: 'strikeMine', unitId: striker, hex });
+  /** Strikes the revealed mine at `hex` from the given FPV spot, to clear it (DESIGN.md 5.28). */
+  strikeMine(unitId: number, hex: HexIndex): boolean {
+    return this.dispatch({ type: 'strikeMine', unitId, hex });
   }
 
   /** Toggles the "Sapper risk" overlay. */

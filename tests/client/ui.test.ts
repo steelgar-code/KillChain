@@ -143,21 +143,76 @@ describe('wave', () => {
     expect(text('[aria-label="Logistics"]')).toMatch(/Hold convoy/);
   });
 
-  it('strikes a selected enemy and logs the result', () => {
+  it('unit-first: the enemy card names its strikers; the FPV card strikes', () => {
     const c = fromScenario(spec);
     mount(c);
     const enemy = c.view.enemies[0];
     if (!enemy) throw new Error('no visible enemy');
     c.tapHex(enemy.hex);
     expect(text('[aria-label="Selection"]')).toContain('Armor');
+    // Selecting an enemy only shows it: no Strike button there.
+    expect(() => buttonNamed(/^Strike/)).toThrow();
+    expect(text('[aria-label="Selection"]')).toContain('In reach of these FPV spots');
+    buttonNamed('FPV spot #1 · 75%').click();
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
     const strike = buttonNamed(/^Strike/);
-    expect(strike.textContent).toContain('from FPV spot #1');
+    expect(strike.textContent).toContain('Strike · 75% hit');
+    expect(strike.textContent).toContain('Armor');
     strike.click();
     expect(text('.log')).toMatch(/FPV (hit|strike)/);
     // The spot already launched this turn: no strike button, a reason instead.
-    if (c.view.enemies.some((e) => e.id === enemy.id)) {
-      expect(text('[aria-label="Selection"]')).toContain('already launched this turn');
-    }
+    expect(text('[aria-label="Selection"]')).toContain('Already launched this turn');
+  });
+
+  it('plans a UAV launch, shows it as planned and cancels it', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    c.select({ kind: 'unit', id: 2 });
+    expect(buttonNamed('Launch UAV').textContent).toContain('moves at End turn');
+    buttonNamed('Launch UAV').click();
+    expect(text('.hint')).toContain('It moves at End turn.');
+    const hex = [...c.targets()][0];
+    if (hex === undefined) throw new Error('no UAV target');
+    c.tapHex(hex);
+    const sel = text('[aria-label="Selection"]');
+    expect(sel).toContain('Ready to launch');
+    expect(sel).toContain('Planned');
+    expect(sel).toContain('Launch: moves at End turn');
+    expect(text('.log')).toContain('Recon wing #2 will launch its UAV at End turn (planned).');
+    buttonNamed('Cancel order').click();
+    expect(text('[aria-label="Selection"]')).not.toContain('Planned');
+    expect(() => buttonNamed('Cancel order')).toThrow();
+  });
+
+  it('a flying UAV: planned re-task, then a planned recall disables Recall', () => {
+    const c = fromScenario({
+      units: [
+        {
+          kind: 'recon',
+          at: [5, 11],
+          uav: { status: 'flying', center: 5 * 11 + 5, turnsLeft: 4 },
+          order: { kind: 'retask', hex: 6 * 11 + 5 },
+        },
+      ],
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(buttonNamed('Change re-task').textContent).toContain('moves at End turn');
+    expect(text('[aria-label="Selection"]')).toContain('Re-task: moves at End turn');
+    buttonNamed('Recall').click();
+    expect(text('[aria-label="Selection"]')).toContain('Recall (landing): moves at End turn');
+    expect(buttonNamed('Re-task UAV')).toBeDefined();
+    buttonNamed('Recall').click();
+    expect(text('[role="status"], .notice')).toContain('That UAV order is already planned.');
+  });
+
+  it('shows the fixed income in the header and the warehouse card', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    expect(text('.stats')).toContain('+5/turn');
+    c.select({ kind: 'warehouse' });
+    expect(text('[aria-label="Selection"]')).toContain('+5 per wave turn, +5 per cleared wave');
+    expect(text('[aria-label="Selection"]')).not.toMatch(/village/i);
   });
 
   it('describes every kind of unit, a truck, the warehouse and a hex', () => {
@@ -174,7 +229,7 @@ describe('wave', () => {
     expect(sel()).toContain('Ready to launch');
     buttonNamed('Launch UAV').click();
     expect(c.mode).toMatchObject({ kind: 'aim', unitId: 2 });
-    expect(text('.hint')).toContain('send the UAV of Recon wing #2');
+    expect(text('.hint')).toContain('plan where the UAV of Recon wing #2 goes');
     c.escape();
     c.select({ kind: 'unit', id: 3 });
     expect(sel()).toContain('Hidden outpost #3');
@@ -220,6 +275,8 @@ describe('scouts, sappers, mines and streaks', () => {
     c.select({ kind: 'enemy', id: scout.id });
     expect(sel()).toContain('Scout drone');
     expect(sel()).toContain('Airborne');
+    expect(buttonNamed('FPV spot #1 · 90%')).toBeDefined();
+    c.select({ kind: 'unit', id: 1 });
     expect(buttonNamed(/^Strike/).textContent).toContain('Strike · 90% hit (+15% streak)');
     c.select({ kind: 'enemy', id: sapper.id });
     expect(sel()).toContain('Sapper');
@@ -243,16 +300,16 @@ describe('scouts, sappers, mines and streaks', () => {
     expect(sel()).toContain('Mine');
     expect(sel()).toContain('Trucks now drive around it');
     expect(sel()).toContain('Clear chance90%');
-    const strike = buttonNamed(/^Strike/);
+    buttonNamed('FPV spot #1 · 90%').click();
+    const strike = [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent.endsWith('Mine'),
+    );
+    if (!strike) throw new Error('no mine strike button');
     expect(strike.textContent).toContain('Strike · 90% hit (+15% streak)');
-    expect(strike.textContent).toContain('from FPV spot #1');
     strike.click();
     expect(text('.log')).toMatch(/FPV strike (cleared the mine|on the mine was a dud)/);
-    if (c.view.mines.length > 0) {
-      expect(sel()).toContain('already launched this turn');
-    } else {
-      expect(c.selection).toBeNull();
-    }
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+    expect(sel()).toContain('Already launched this turn');
   });
 
   it('marks recently used truck hexes as sapper risk in the hex card', () => {

@@ -81,6 +81,10 @@ export const MAP = {
   range: 'rgba(140, 185, 255, 0.85)',
   uavArea: 'rgba(91, 156, 255, 0.10)',
   uavRing: 'rgba(150, 195, 255, 0.95)',
+  /** Planned UAV area of a pending order (DESIGN.md 6.3): warm ghost ring. */
+  uavPlanned: 'rgba(255, 228, 170, 0.95)',
+  /** Strike targets of the selected FPV spot (DESIGN.md 6.2). */
+  strikeTarget: 'rgba(255, 209, 102, 0.18)',
   aaThreat: 'rgba(255, 122, 99, 0.85)',
   ewThreat: 'rgba(196, 140, 255, 0.85)',
   select: '#ffd166',

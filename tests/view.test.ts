@@ -193,7 +193,7 @@ describe('view: invariance to hidden information', () => {
 });
 
 describe('view: player status', () => {
-  it('reports supply, income, fleet, villages, buildable hexes and logistics', () => {
+  it('reports supply, fixed income, fleet, buildable hexes and logistics', () => {
     const map = Array.from({ length: 15 }, () => '...........');
     map[12] = 'V..........';
     map[11] = '..........V';
@@ -203,17 +203,15 @@ describe('view: player status', () => {
       supply: 12,
       trucks: 2,
       trucksOnOrder: 1,
-      raided: [[0, 12, 2]],
       units: [{ kind: 'fpv', at: [5, 8], stock: 1 }],
     });
     const v = view(s);
     expect(v.supply).toBe(12);
     expect(v.supplyCap).toBe(BASE_RULES.economy.supplyCap);
-    expect(v.income).toBe(BASE_RULES.economy.baseIncome + 1);
-    expect(v.villages).toEqual([
-      { hex: hexOf(s, 10, 11), raidedTurns: 0 },
-      { hex: hexOf(s, 0, 12), raidedTurns: 2 },
-    ]);
+    // Villages give nothing any more (DESIGN.md 6.1).
+    expect(v.income).toBe(BASE_RULES.economy.incomePerTurn);
+    expect(v.income).toBe(5);
+    expect('villages' in v).toBe(false);
     expect(v.fleet).toEqual({
       trucks: 2,
       onOrder: 1,
@@ -307,19 +305,6 @@ describe('visibleEvents', () => {
     expect(out[1]).toMatchObject({ type: 'warehouseHit', enemyId: null });
     expect(out[2]).toMatchObject({ type: 'warehouseHit', enemyId: 50 });
     expect(out[3]).toMatchObject({ type: 'uavDown', enemyId: 2 });
-  });
-
-  it('hides both id and kind of a hidden village raider', () => {
-    const raid: GameEvent = {
-      type: 'villageRaided',
-      hex: 9,
-      enemyId: 3,
-      enemyKind: 'raider',
-      turns: 3,
-    };
-    expect(visibleEvents([raid], after)).toEqual([{ ...raid, enemyId: null, enemyKind: null }]);
-    const seen = { ...raid, enemyId: 2 };
-    expect(visibleEvents([seen], after)).toEqual([seen]);
   });
 
   it('never names a hidden enemy in real games', () => {

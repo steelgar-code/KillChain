@@ -49,8 +49,18 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
       if (!Number.isInteger(u.dudStreak) || u.dudStreak < 0) fail(`fpv dud streak ${u.dudStreak}`);
     } else if (u.kind === 'outpost') {
       if (u.hp < 1 || u.hp > R.units.outpost.maxHp) fail(`outpost hp ${u.hp}`);
-    } else if (u.uav.status === 'flying' || u.uav.status === 'recharging') {
-      if (u.uav.turnsLeft < 0) fail('uav turns');
+    } else {
+      if ((u.uav.status === 'flying' || u.uav.status === 'recharging') && u.uav.turnsLeft < 0) {
+        fail('uav turns');
+      }
+      // UAV orders (DESIGN.md 6.3): one per wing, fitting the UAV's status;
+      // UAVs never fly during planning.
+      const o = u.order;
+      if (o !== null) {
+        const fits = o.kind === 'launch' ? u.uav.status === 'ready' : u.uav.status === 'flying';
+        if (!fits) fail(`uav order ${o.kind} with status ${u.uav.status}`);
+      }
+      if (s.phase === 'planning' && u.uav.status === 'flying') fail('uav flying in planning');
     }
   }
 
@@ -100,7 +110,6 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
 
   // Memory.
   if (s.danger.some((d) => !Number.isFinite(d) || d < 0)) fail('danger');
-  if (s.raided.some((r) => !Number.isInteger(r) || r < 0)) fail('raided');
 
   // Hidden information.
   const v = view(s);

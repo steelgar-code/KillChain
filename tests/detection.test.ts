@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createCtx } from '../src/core/context.ts';
-import { runDetection, uavScan } from '../src/core/detection.ts';
+import { runDetection } from '../src/core/detection.ts';
 import { coverage, lastSeenMarkers } from '../src/core/knowledge.ts';
 import { BASE_RULES } from '../src/data/index.ts';
 import {
-  ALWAYS,
   NEVER,
   act,
   eventsOf,
@@ -128,7 +127,6 @@ describe('UAV detection', () => {
     status: 'flying' as const,
     center: hexOf(s, center[0], center[1]),
     turnsLeft: 6,
-    taskedTurn: null,
   });
 
   it.each([
@@ -174,61 +172,19 @@ describe('UAV detection', () => {
     expect(ctx.s.enemies[0]?.detected).toBe(false);
   });
 
-  it('a re-task scan rolls only for enemies not already detected', () => {
+  it('placing a launch or re-task order rolls nothing: no immediate scan (DESIGN.md 6.3)', () => {
     const s = scenario({
-      units: [{ kind: 'recon', at: [5, 9], uav: flying([5, 9]) }],
-      enemies: [
-        { kind: 'infantry', at: [4, 4], detected: true },
-        { kind: 'infantry', at: [5, 4] },
+      units: [
+        { kind: 'recon', at: [5, 9] },
+        { kind: 'recon', at: [6, 9], uav: flying([6, 9]) },
       ],
-    });
-    const random = scripted([justUnder(0.9)]);
-    const r = act(s, { type: 'retaskUav', unitId: 1, hex: hexOf(s, 4, 3) }, random);
-    expect(random.used()).toBe(1);
-    expect(r.state.enemies.every((e) => e.detected)).toBe(true);
-    expect(eventsOf(r.events, 'enemySpotted')).toEqual([
-      {
-        type: 'enemySpotted',
-        enemyId: 4,
-        enemyKind: 'infantry',
-        hex: hexOf(s, 5, 4),
-        cause: 'uavScan',
-      },
-    ]);
-  });
-
-  it('a scan never un-detects enemies left behind', () => {
-    const s = scenario({
-      units: [{ kind: 'recon', at: [5, 9], uav: flying([4, 3]) }],
-      enemies: [{ kind: 'infantry', at: [4, 3], detected: true }],
-    });
-    const r = act(s, { type: 'retaskUav', unitId: 1, hex: hexOf(s, 5, 9) }, NEVER);
-    expect(r.state.enemies[0]?.detected).toBe(true);
-  });
-
-  it('does not scan when launched during planning', () => {
-    const s = scenario({
-      phase: 'planning',
-      units: [{ kind: 'recon', at: [5, 9] }],
-    });
-    const r = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 5) }, scripted([]));
-    expect(r.state.units[0]).toMatchObject({ uav: { status: 'flying', taskedTurn: null } });
-  });
-
-  it('launching during a wave scans at once', () => {
-    const s = scenario({
-      units: [{ kind: 'recon', at: [5, 9] }],
       enemies: [{ kind: 'infantry', at: [5, 5] }],
     });
-    const r = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 5) }, ALWAYS);
-    expect(r.state.enemies[0]?.detected).toBe(true);
-    expect(r.state.enemies[0]?.lastSeenTurn).toBe(1);
-  });
-
-  it('uavScan helper ignores enemies outside the radius', () => {
-    const ctx = createCtx(scenario({ enemies: [{ kind: 'infantry', at: [0, 0] }] }), scripted([]));
-    uavScan(ctx, hexOf(ctx.s, 5, 5));
-    expect(ctx.s.enemies[0]?.detected).toBe(false);
+    // scripted([]) throws on any roll.
+    const l = act(s, { type: 'launchUav', unitId: 1, hex: hexOf(s, 5, 5) }, scripted([]));
+    const r = act(l.state, { type: 'retaskUav', unitId: 2, hex: hexOf(s, 5, 4) }, scripted([]));
+    expect(r.state.enemies[0]?.detected).toBe(false);
+    expect(eventsOf([...l.events, ...r.events], 'enemySpotted')).toEqual([]);
   });
 });
 
@@ -299,7 +255,7 @@ describe('coverage', () => {
         {
           kind: 'recon',
           at: [8, 9],
-          uav: { status: 'flying', center: 3 * 11 + 8, turnsLeft: 3, taskedTurn: null },
+          uav: { status: 'flying', center: 3 * 11 + 8, turnsLeft: 3 },
         },
       ],
     });

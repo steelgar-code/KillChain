@@ -97,6 +97,22 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
       possibleJamming: true,
     },
   ],
+  uavOrderPlaced: [
+    {
+      type: 'uavOrderPlaced',
+      unitId: 2,
+      order: { kind: 'launch', hex: 40 },
+      replaced: null,
+    },
+    {
+      type: 'uavOrderPlaced',
+      unitId: 2,
+      order: { kind: 'retask', hex: 41 },
+      replaced: { kind: 'recall', hex: null },
+    },
+    { type: 'uavOrderPlaced', unitId: 2, order: { kind: 'recall', hex: null }, replaced: null },
+  ],
+  uavOrderCancelled: [{ type: 'uavOrderCancelled', unitId: 2, order: { kind: 'launch', hex: 40 } }],
   uavLaunched: [{ type: 'uavLaunched', unitId: 2, center: 40 }],
   uavRetasked: [{ type: 'uavRetasked', unitId: 2, center: 41 }],
   uavRecalled: [
@@ -131,15 +147,11 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   ],
   enemySpotted: [
     { type: 'enemySpotted', enemyId: 9, enemyKind: 'ew', hex: 13, cause: 'sensor' },
-    { type: 'enemySpotted', enemyId: 9, enemyKind: 'ew', hex: 13, cause: 'uavScan' },
     { type: 'enemySpotted', enemyId: 9, enemyKind: 'ew', hex: 13, cause: 'ambush' },
   ],
   enemyLeft: [{ type: 'enemyLeft', enemyId: 12, enemyKind: 'scout', hex: 0, tracked: true }],
   minePlanted: [{ type: 'minePlanted', hex: 40, enemyId: null }],
-  mineRevealed: [
-    { type: 'mineRevealed', hex: 40, cause: 'sensor' },
-    { type: 'mineRevealed', hex: 40, cause: 'uavScan' },
-  ],
+  mineRevealed: [{ type: 'mineRevealed', hex: 40, cause: 'sensor' }],
   mineStrike: [
     ...(['cleared', 'dud'] as const).map((outcome) => ({
       type: 'mineStrike' as const,
@@ -198,10 +210,6 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   ],
   warehouseHit: [
     { type: 'warehouseHit', hex: 100, enemyId: null, enemyKind: 'raider', hitsLeft: 1 },
-  ],
-  villageRaided: [
-    { type: 'villageRaided', hex: 20, turns: 3, enemyId: 9, enemyKind: 'raider' },
-    { type: 'villageRaided', hex: 20, turns: 1, enemyId: null, enemyKind: null },
   ],
   income: [{ type: 'income', amount: 4, gained: 3, wasted: 1, supply: 30 }],
   truckJoined: [{ type: 'truckJoined', truckId: 7 }],
@@ -300,7 +308,7 @@ describe('field log', () => {
     const silent = ALL_SAMPLES.filter((e) => !SILENT.has(e.type) && eventLine(e, CTX) === null);
     expect(silent.map((e) => JSON.stringify(e)).sort()).toEqual(
       [
-        sample(SAMPLES.enemySpotted, 2),
+        sample(SAMPLES.enemySpotted, 1),
         sample(SAMPLES.enemyKilled, 1),
         sample(SAMPLES.outpostRevealed, 1),
         sample(SAMPLES.truckTurnedBack, 1),
@@ -423,7 +431,7 @@ describe('reject reasons', () => {
 
   it('covers every reason the engine can return', () => {
     // Compile-time list: adding a reason to the engine breaks REJECT_TEXT's type.
-    expect(reasons).toHaveLength(24);
+    expect(reasons).toHaveLength(25);
     expect(new Set(Object.values(REJECT_TEXT)).size).toBe(reasons.length);
   });
 
@@ -490,9 +498,26 @@ describe('names and status texts', () => {
     expect(unitDescription('mortar', RULES)).toBe('Mortar');
   });
 
+  it('logs UAV orders as plans with their timing', () => {
+    const [launch, retask, recall] = SAMPLES.uavOrderPlaced;
+    expect(launch && eventLine(launch, CTX)?.text).toBe(
+      'Recon wing #2 will launch its UAV at End turn (planned).',
+    );
+    expect(retask && eventLine(retask, CTX)?.text).toBe(
+      'Recon wing #2 will move its UAV at End turn (planned).',
+    );
+    expect(recall && eventLine(recall, CTX)?.text).toBe(
+      'Recon wing #2 will recall its UAV at End turn (planned).',
+    );
+    const planning = { ...CTX, planning: true };
+    expect(launch && eventLine(launch, planning)?.text).toBe(
+      'Recon wing #2 will launch its UAV when the wave starts (planned).',
+    );
+  });
+
   it('describes UAV, truck and supply states', () => {
     expect(uavStatusText({ status: 'ready' })).toBe('Ready to launch');
-    expect(uavStatusText({ status: 'flying', center: 3, turnsLeft: 1, taskedTurn: null })).toBe(
+    expect(uavStatusText({ status: 'flying', center: 3, turnsLeft: 1 })).toBe(
       'Flying, 1 turn of battery',
     );
     expect(uavStatusText({ status: 'recharging', turnsLeft: 2 })).toBe('Recharging, 2 turns');
@@ -560,7 +585,11 @@ describe('names and status texts', () => {
     expect(byTerm.get('Scout drones')).toContain('within 2 hexes');
     expect(byTerm.get('Scout drones')).toContain('ground shadow');
     expect(byTerm.get('Sappers and mines')).toContain('in the last 5 turns');
-    expect(byTerm.get('Sappers and mines')).toContain('Strike to clear it');
+    expect(byTerm.get('Sappers and mines')).toContain('tap the mine to clear it');
+    expect(byTerm.get('FPV spot')).toContain('Select an FPV spot first');
+    expect(byTerm.get('Recon wing')).toContain('until End turn');
+    expect(byTerm.get('Supply')).toContain('+5 every wave turn');
+    expect([...byTerm.values()].join(' ')).not.toMatch(/village|raided|raids/i);
     expect(byTerm.get('FPV spot')).toContain('After 2 duds in a row');
     expect(byTerm.get('FPV spot')).toContain('+15% hit chance');
     expect(byTerm.get('Enemy types')).toContain('S scout drone:');

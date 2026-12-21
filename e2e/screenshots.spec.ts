@@ -22,7 +22,10 @@ import { freshGame, launchUav, place, strikeAll, tapHex, trackErrors, view } fro
 const OUT = process.env['UPDATE_SCREENSHOTS'] ? 'docs/screenshots' : 'e2e/artifacts';
 const SEED = 'ridge-42';
 
-/** Sets up a game and plays into the middle of wave 1. */
+/**
+ * Sets up a game and plays into the middle of wave 1 (planning a UAV launch,
+ * striking unit first), leaving an FPV spot with targets selected.
+ */
 async function midWave(page: Page): Promise<void> {
   await freshGame(page, SEED);
   await place(page, /Outpost/, 5, 7);
@@ -33,13 +36,22 @@ async function midWave(page: Page): Promise<void> {
   await launchUav(page, 5, 4);
   for (let turn = 0; turn < 4; turn++) {
     await strikeAll(page);
-    await page.getByRole('button', { name: 'End turn' }).click();
+    await page.getByRole('button', { name: 'End turn', exact: true }).click();
   }
+  // Unit first: show an FPV spot with its targets and hit chances if one can
+  // strike, else an enemy's card.
   const v = await view(page);
+  const target = v.enemies.find((e) => e.strikers.length > 0);
+  const spot = v.units.find((u) => u.id === target?.strikers[0]);
   const enemy = v.enemies[0];
-  if (enemy) {
-    const p = await page.evaluate((h) => window.__KILLCHAIN__?.hexToClient(h) ?? null, enemy.hex);
-    if (p) await page.mouse.click(p.x, p.y);
+  const card = page.getByLabel('Selection');
+  if (spot) {
+    // A tap on the selected spot cycles past it: tap until its card is up.
+    for (let i = 0; i < 3 && !((await card.textContent()) ?? '').includes('Strike'); i++) {
+      await tapHex(page, spot.hex);
+    }
+  } else if (enemy) {
+    await tapHex(page, enemy.hex);
   }
   await page.mouse.move(0, 0);
   await page.waitForTimeout(1600);
@@ -64,8 +76,8 @@ test('phone screenshot', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-/** Seed whose balanced-bot game shows a scout, a sapper and revealed mines in wave 10. */
-const LATE_SEED = 'scene-8';
+/** Seed whose balanced-bot game shows a scout, a sapper and revealed mines in wave 9. */
+const LATE_SEED = 'scene-153';
 
 /**
  * Plays `LATE_SEED` with the simulator's balanced bot until a wave-7+ turn

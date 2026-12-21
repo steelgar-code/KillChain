@@ -56,11 +56,43 @@ export function migrateV1ToV2(raw: Record<string, unknown>): Record<string, unkn
 }
 
 /**
+ * Version 2 (M3a) to version 3 (Slice 2):
+ * - drops the village raid counters (`raided`; DESIGN.md 6.1);
+ * - every recon wing gets `order: null` (no pending UAV order; DESIGN.md 6.3);
+ * - flying UAVs lose `taskedTurn` (the once-per-turn limit is gone). A UAV
+ *   flying during planning (launched there under the old rules) becomes
+ *   ready with a launch order to the same centre, since UAVs no longer fly
+ *   in planning: it takes off there when the wave starts, as the player
+ *   planned (DESIGN.md 5.33).
+ */
+export function migrateV2ToV3(raw: Record<string, unknown>): Record<string, unknown> {
+  const { raided: _raided, ...rest } = raw;
+  const planning = raw['phase'] === 'planning';
+  return {
+    ...rest,
+    version: 3,
+    units: mapRecords(raw['units'], (u) => {
+      if (u['kind'] !== 'recon') return u;
+      const uav = u['uav'];
+      if (isRecord(uav) && uav['status'] === 'flying') {
+        const { taskedTurn: _tasked, ...flying } = uav;
+        if (planning) {
+          return { ...u, uav: { status: 'ready' }, order: { kind: 'launch', hex: uav['center'] } };
+        }
+        return { ...u, uav: flying, order: null };
+      }
+      return { ...u, order: null };
+    }),
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   1: migrateV1ToV2,
+  2: migrateV2ToV3,
 };
 
 /**
@@ -109,7 +141,6 @@ const ARRAY_FIELDS = [
   'enemies',
   'queue',
   'danger',
-  'raided',
   'mines',
   'truckTraffic',
 ] as const;
@@ -150,7 +181,7 @@ function assertStateShape(raw: Record<string, unknown>): void {
   if (!isRecord(sectors) || !SECTOR_IDS.every((id) => Array.isArray(sectors[id]))) {
     throw new SaveError('Save map has no sectors');
   }
-  for (const f of ['danger', 'raided', 'truckTraffic'] as const) {
+  for (const f of ['danger', 'truckTraffic'] as const) {
     if ((raw[f] as unknown[]).length !== size) {
       throw new SaveError(`Save field "${f}" does not match the map size`);
     }
