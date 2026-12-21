@@ -425,13 +425,38 @@ These supersede the sections above where they conflict.
 5. **One-screen game UI.** The client is redesigned as a game screen with no
    page scrolling, phone portrait first. Draft options are reviewed by the
    owner before implementation.
-6. **Free removal in planning (undo).** Removing a game unit during
-   planning refunds its full price (supersedes 5.7 and the original spec's
-   half refund), so placing and then removing a unit is an exact undo. An
-   FPV spot also refunds 2 supply for each drone in stock above its starting
-   stock; a recon wing whose UAV is lost refunds its price minus the new-UAV
-   cost. The supply cap still applies. This also makes moving units between
-   waves free. During a wave units cannot be removed (unchanged).
+6. **Deployment takes time** (replaces the free-removal rule recorded
+   first). Game units no longer appear or move instantly.
+   - **New units.** In planning the player picks the hex for each new game
+     unit. This is an order: paid when given, fully refunded when cancelled
+     during planning, and its hex can be changed for free (this is the
+     planning undo). When the wave starts, each new unit sets off from the
+     warehouse and travels like a truck (same move points, terrain costs and
+     routing over what the player knows, section 2.4). After reaching its
+     hex it spends **1 turn digging in**, then it is ready.
+   - **Moving existing units.** In planning the player can order an
+     existing unit to another hex, and change or cancel that order for free.
+     When the wave starts the unit spends **1 turn packing up**, then
+     travels, then spends 1 turn digging in.
+   - **Not ready means idle.** While packing, travelling or digging in, a
+     unit does not act: no detection, no launches or strikes, no outpost
+     combat, no supply requests. A travelling unit is exposed like a truck:
+     an enemy unit entering its hex destroys it, and stepping into an
+     undetected enemy unit or a hidden mine destroys it (ambush); hunters
+     that target trucks may target it. A packing or digging-in unit stands
+     on its hex and can be attacked as usual.
+   - **Timing.** Travel happens in the logistics step (section 2.5), after
+     the trucks. A new FPV spot carries its starting stock with it; a moving
+     unit keeps its stock. Move points per unit kind are tunable, starting
+     at the truck's value. When a wave is cleared, units that are still
+     packing, travelling or digging in finish at once and are ready (as
+     trucks return at once, section 2.6).
+   - **Rules kept.** Orders are given only in planning; during a wave units
+     cannot be moved or removed. A destination must be a buildable, empty
+     hex that is no other order's destination. Removing a deployed unit in
+     planning still refunds half its price (5.7), so removing and
+     rebuilding is never better than moving. The exact turn counting is
+     settled in section 5 when implemented.
 7. **Maps larger than the screen.** The UI must not assume the 11x15 map:
    maps of any size pan and pinch-zoom, with a Fit control and a minimap.
    Map size becomes a menu option later.
