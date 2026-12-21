@@ -62,7 +62,11 @@ explanations sit behind an (i) popover.
 - **Terrain tap:** with nothing armed, tapping plain terrain shows a
   one-line pill at the hex (`Forest · UAV spot 40%`) with a Details chevron
   that opens the full terrain sheet; no sheet opens for a plain terrain tap.
-  Any chip or other tap (or Escape, or the same hex again) closes the pill.
+  When the hex lies inside one or more UAV areas, one chip per observing
+  recon wing sits under the pill (`Wing 1 · 2 turns left`, `Wing 2 · last
+  turn`); one tap on a chip selects that wing, so the player can find which
+  wing watches a spot without hunting for its tile. Any chip or other tap
+  (or Escape, or the same hex again) closes the pill.
 - **FPV spot after a strike:** when it cannot act again that turn, its
   sheet closes on its own.
 - **Field log:** newest first, grouped by turn (Your turn / Enemy turn).

@@ -136,11 +136,45 @@ button {
   border: 1px solid var(--ew);
 }
 
-.tpill {
+.tpwrap {
   position: absolute;
   left: 0;
   top: 0;
   transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.tpchips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  max-width: 260px;
+}
+
+.tpchip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  border: 1px solid var(--blue-light);
+  background: var(--surface-solid);
+  box-shadow: 0 0 0 1px rgba(12, 16, 13, 0.88);
+  color: var(--ink);
+  font: 700 13px/1 var(--cond);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tpill {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -970,6 +1004,7 @@ svg.mini.target .mini-letter {
 .trow:focus-visible,
 .mchip:focus-visible,
 .tpill:focus-visible,
+.tpchip:focus-visible,
 .edgebtn:focus-visible,
 .pill:focus-visible,
 .feedlines:focus-visible,

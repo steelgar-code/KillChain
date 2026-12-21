@@ -303,6 +303,23 @@ describe('selection', () => {
     expect(c.selection).toEqual({ kind: 'unit', id: 1 });
   });
 
+  it('lists the recon wings whose UAV watches a hex (the pill observer chips)', () => {
+    const w = scenario().map.width;
+    const c = controllerFor({
+      units: [
+        { kind: 'recon', at: [3, 12], uav: { status: 'flying', center: 6 * w + 3, turnsLeft: 2 } },
+        { kind: 'recon', at: [6, 12], uav: { status: 'flying', center: 6 * w + 5, turnsLeft: 5 } },
+        { kind: 'recon', at: [8, 12] },
+      ],
+    });
+    expect(c.observersAt(at(c, 4, 6))).toEqual([
+      { unitId: 1, turnsLeft: 2 },
+      { unitId: 2, turnsLeft: 5 },
+    ]);
+    expect(c.observersAt(at(c, 7, 6))).toEqual([{ unitId: 2, turnsLeft: 5 }]);
+    expect(c.observersAt(at(c, 9, 1))).toEqual([]);
+  });
+
   it('selects a truck on the road', () => {
     const c = controllerFor({
       units: [{ kind: 'fpv', at: [5, 9] }],

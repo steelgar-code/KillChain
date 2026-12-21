@@ -33,6 +33,8 @@ import {
   apply,
   checkAction,
   firstMetKinds,
+  getGrid,
+  hexDistance,
   legalActions,
   newGame,
   rulesFor,
@@ -820,6 +822,25 @@ export class GameController {
     const current = options.findIndex((s) => sameSelection(s, this.#selection));
     const next = options[(current + 1) % options.length] ?? { kind: 'hex', hex };
     this.select(next);
+  }
+
+  /**
+   * Recon wings whose flying UAV watches `hex` (its loiter area covers it),
+   * in unit order, with the UAV's turns of battery left (the terrain pill's
+   * observer chips; docs/UI.md section 3).
+   */
+  observersAt(hex: HexIndex): { readonly unitId: number; readonly turnsLeft: number }[] {
+    const v = this.#view;
+    const grid = getGrid(v.width, v.height);
+    const radius = v.rules.units.recon.loiterRadius;
+    const out: { unitId: number; turnsLeft: number }[] = [];
+    for (const u of v.units) {
+      if (u.kind !== 'recon' || u.uav.status !== 'flying') continue;
+      if (hexDistance(grid, u.uav.center, hex) <= radius) {
+        out.push({ unitId: u.id, turnsLeft: u.uav.turnsLeft });
+      }
+    }
+    return out;
   }
 
   /** Opens the full terrain sheet of the pill's hex (its Details chevron). */

@@ -309,36 +309,75 @@ export function pillText(v: PlayerView, hex: HexIndex): string {
   return def.passable ? `${name} · UAV spot ${pct(def.uavSpotChance)}` : `${name} · impassable`;
 }
 
+/** Label of an observer chip: `Wing 1 · 2 turns left` (`last turn` on the last one). */
+export function observerLabel(name: string, turnsLeft: number): string {
+  return `${name} · ${turnsLeft <= 1 ? 'last turn' : `${turnsLeft} turns left`}`;
+}
+
+/**
+ * The terrain pill, and under it one chip per recon wing whose UAV watches
+ * the hex; a chip selects that wing (docs/UI.md section 3).
+ */
 function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] {
   const hex = c.pill;
   if (hex === null) return [];
+  const watchers = c.observersAt(hex);
   const p = hexCenter(scene.layout, hex);
-  const lift = 24 * scene.k + 22;
+  const lift = 24 * scene.k + 22 + (watchers.length > 0 ? 22 : 0);
   const at =
-    p.y - lift - 20 >= scene.free.y ? { x: p.x, y: p.y - lift } : { x: p.x, y: p.y + lift };
+    p.y - lift - 40 >= scene.free.y ? { x: p.x, y: p.y - lift } : { x: p.x, y: p.y + lift };
   if (!inside(scene.free, at, 40)) return [];
   const text = pillText(v, hex);
+  const labels = watchers.map((w) => observerLabel(c.name(w.unitId), w.turnsLeft));
+  const sig = [text, ...labels].join('|');
   return [
     {
       key: 'pill',
       x: Math.max(scene.free.x + 120, Math.min(scene.free.x + scene.free.w - 120, at.x)),
       y: at.y,
-      make: () =>
-        h('button', {
-          class: 'tpill',
-          attrs: { type: 'button', 'data-testid': 'terrain-pill' },
-          onClick: () => {
-            c.pillDetails();
-          },
-        }),
+      make: () => h('div', { class: 'tpwrap' }),
       update: (el) => {
-        el.setAttribute('aria-label', `${text}: show terrain details`);
-        if (el.dataset['sig'] === text) return;
-        el.dataset['sig'] = text;
-        el.replaceChildren(
+        if (el.dataset['sig'] === sig) return;
+        el.dataset['sig'] = sig;
+        const pill = h(
+          'button',
+          {
+            class: 'tpill',
+            attrs: {
+              type: 'button',
+              'data-testid': 'terrain-pill',
+              'aria-label': `${text}: show terrain details`,
+            },
+            onClick: () => {
+              c.pillDetails();
+            },
+          },
           h('span', { class: 'ptxt' }, text),
           h('span', { class: 'pmore' }, 'Details', icon('chevRight', 14)),
         );
+        if (watchers.length === 0) {
+          el.replaceChildren(pill);
+          return;
+        }
+        const chips = h(
+          'div',
+          { class: 'tpchips', attrs: { 'aria-label': 'UAVs watching this hex' } },
+          watchers.map((w, i) =>
+            h(
+              'button',
+              {
+                class: 'tpchip',
+                attrs: { type: 'button', 'data-testid': `observer-${w.unitId}` },
+                onClick: () => {
+                  c.select({ kind: 'unit', id: w.unitId });
+                },
+              },
+              icon('eye', 14),
+              labels[i] ?? '',
+            ),
+          ),
+        );
+        el.replaceChildren(pill, chips);
       },
     },
   ];
