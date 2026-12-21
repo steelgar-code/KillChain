@@ -538,3 +538,14 @@ In priority order:
 2. **Upgrade picks**: pick 1 of 3 global upgrades after waves 3, 6 and 9
    (list in section 3).
 3. **Decoy unit** (section 3).
+4. **Large maps: travel distance and extra bases** (needed once a map size
+   option exists; on the current map deployment travel takes 2 to 3 turns).
+   With the warehouse at the map edge, deploying and resupplying the front
+   of a big map would take many turns. Planned answers:
+   - **Forward depot**: a supply point the player builds closer to the
+     front, from which new units set off and trucks load; it is worth
+     defending.
+   - **Additional main bases** ("request new brigade"): after a waiting
+     period a new main base appears, extending coverage to the flanks. Each
+     base deploys and supplies only its own units and has its own supply
+     pool and truck fleet.
