@@ -247,7 +247,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     const toggleBtn = h(
       'button',
       {
-        class: 'pill feedtgl',
+        class: 'feedtgl',
         key: 'feed-toggle',
         attrs: {
           type: 'button',
@@ -258,8 +258,13 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
           c.toggleFeed();
         },
       },
-      icon(hidden ? 'eye' : 'eyeOff', 16),
-      h('span', null, hidden && unseen > 0 ? `Events · ${unseen} new` : 'Events'),
+      // A small 28 px pill inside a 36 px touch target.
+      h(
+        'span',
+        { class: 'pill' },
+        icon(hidden ? 'eye' : 'eyeOff', 16),
+        h('span', null, hidden && unseen > 0 ? `Events · ${unseen} new` : 'Events'),
+      ),
     );
     if (hidden) return [toggleBtn];
     const lines = c.log

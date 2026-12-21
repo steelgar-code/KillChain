@@ -32,11 +32,14 @@
 import {
   apply,
   checkAction,
+  firstMetKinds,
   legalActions,
   newGame,
+  rulesFor,
   view,
   visibleEvents,
   type Action,
+  type EnemyKind,
   type GameEvent,
   type GameState,
   type HexIndex,
@@ -239,6 +242,7 @@ export class GameController {
   #labels = new Labels();
   #panel: Panel = 'none';
   #target: ChosenTarget | null = null;
+  #newKinds: { readonly view: PlayerView; readonly kinds: readonly EnemyKind[] } | null = null;
   #undo: UndoStep[] = [];
   #feedHidden = false;
   /** Id of the newest log entry when the feed was hidden. */
@@ -285,6 +289,8 @@ export class GameController {
     const seed = wanted ?? this.#makeSeed();
     this.#state = newGame(seed);
     this.#setView(view(this.#state));
+    // The intel brief opens at the start of every planning phase (DESIGN.md 6.8).
+    this.#panel = 'wave';
     if (loaded.kind === 'error') {
       this.#pushLog([{ text: 'The saved game could not be loaded.', tone: 'bad' }]);
     }
@@ -350,6 +356,20 @@ export class GameController {
   /** The open panel (`none`: the selection decides the sheet). */
   get panel(): Panel {
     return this.#panel;
+  }
+
+  /**
+   * Enemy kinds of the current wave's intel that the player meets for the
+   * first time in the campaign (the NEW marks of the intel brief; DESIGN.md
+   * 6.8). Only waves before the current one are read.
+   */
+  get newKinds(): readonly EnemyKind[] {
+    const v = this.#view;
+    if (this.#newKinds?.view !== v) {
+      const kinds = firstMetKinds(rulesFor(this.#state).waves, v.intel.wave, v.intel.kinds);
+      this.#newKinds = { view: v, kinds };
+    }
+    return this.#newKinds.kinds;
   }
 
   /** The target chosen for the selected FPV spot, or `null`. */
@@ -533,6 +553,11 @@ export class GameController {
     }
     if (action.type === 'endTurn' || action.type === 'startWave') {
       this.#target = null;
+    }
+    if (before.phase === 'wave' && this.#view.phase === 'planning') {
+      // A wave ended: the intel brief of the next one opens (DESIGN.md 6.8).
+      this.#mode = NO_MODE;
+      this.#panel = 'wave';
     }
     this.#reconcile();
     this.#save();
@@ -828,7 +853,7 @@ export class GameController {
     this.#mode = NO_MODE;
     this.#selection = null;
     this.#target = null;
-    this.#panel = 'none';
+    this.#panel = 'wave';
     this.#undo = [];
     this.#notice = null;
     this.#log = [];

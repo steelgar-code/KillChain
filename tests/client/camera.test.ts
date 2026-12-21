@@ -2,7 +2,8 @@
  * The map camera (src/client/render/camera.ts) on the generated map size and
  * on much larger synthetic maps (DESIGN.md 6.7): fitting, zooming around a
  * point, clamping, revealing a hex clear of the chrome, and the range of
- * hexes on screen. Also the terrain tile levels.
+ * hexes on screen, and where the approach glow goes. Also the terrain tile
+ * levels.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -11,6 +12,7 @@ import {
   COMFORT_SIZE,
   EMPTY_RANGE,
   fieldBox,
+  fieldOnScreen,
   fitCamera,
   freeRect,
   hexInView,
@@ -195,6 +197,27 @@ describe('camera', () => {
     const range = visibleRange({ size: 20, x: 5000, y: 5000 }, 40, 48, 390, 844);
     expect(range).toEqual(EMPTY_RANGE);
     expect(hexesInRange(range, 40)).toEqual([]);
+  });
+
+  it('puts the approach glow on the map edges, inside the free area', () => {
+    // A small map fitted on a desktop: the glow hugs the field, not the screen.
+    const fit = fitCamera(11, 15, DESKTOP);
+    const edge = fieldOnScreen(fit, 11, 15, DESKTOP);
+    const field = fieldRect(11, 15, fit);
+    const free = freeRect(DESKTOP);
+    expect(edge.x).toBeCloseTo(Math.max(free.x, field.x));
+    expect(edge.x + edge.w).toBeCloseTo(Math.min(free.x + free.w, field.x + field.w));
+    expect(edge.w).toBeLessThan(free.w);
+    // A large map at a comfortable zoom covers the whole free area.
+    for (const [cols, rows] of [
+      [40, 48],
+      [120, 80],
+    ] as const) {
+      const cam = clampCamera({ size: COMFORT_SIZE, x: -200, y: -200 }, cols, rows, PHONE);
+      expect(fieldOnScreen(cam, cols, rows, PHONE)).toEqual(freeRect(PHONE));
+    }
+    // Off screen: the free area.
+    expect(fieldOnScreen({ size: 20, x: 5000, y: 5000 }, 40, 48, PHONE)).toEqual(freeRect(PHONE));
   });
 });
 

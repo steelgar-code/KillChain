@@ -411,7 +411,24 @@ svg.mini.target .mini-letter {
 }
 
 .feedtgl {
-  margin-left: var(--gap);
+  margin: -4px 0 -4px calc(var(--gap) - 4px);
+  height: 36px;
+  padding: 4px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.feedtgl:focus-visible {
+  outline: none;
+}
+
+.feedtgl:focus-visible .pill {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.feedtgl .pill {
   height: 28px;
   padding: 0 10px 0 8px;
   border-radius: 14px;
@@ -1356,18 +1373,52 @@ svg.mini.target .mini-letter {
   max-height: min(62dvh, 460px);
 }
 
-/* Wave info. */
-.kinds {
+/* Wave intel brief (DESIGN.md 6.8). */
+.kindlist {
+  list-style: none;
+  margin: 2px 0 8px;
+  padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 4px 6px;
 }
 
-.kind {
+.kindrow {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font: 700 14px/1 var(--cond);
+  gap: 8px;
+  min-height: 34px;
+  padding: 3px 10px 3px 4px;
+  border-radius: 8px;
+}
+
+.kindrow.new {
+  flex: 1 1 100%;
+  padding: 6px 8px;
+  background: rgba(212, 160, 57, 0.08);
+  border: 1px solid var(--hairline);
+}
+
+.kindrow .ktxt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kindrow .ktxt b {
+  font: 700 15px/1.1 var(--cond);
+  letter-spacing: 0.02em;
+}
+
+.kindrow .ktxt small {
+  font: 500 13px/1.25 var(--font);
+  color: var(--quiet);
+}
+
+.kindrow.new .tag {
+  color: var(--brass);
+  border-color: var(--brass);
 }
 
 /* How to play. */
@@ -1544,7 +1595,7 @@ svg.mini.target .mini-letter {
   .col {
     left: auto;
     top: calc(var(--safe-top) + 58px);
-    width: 344px;
+    width: 380px;
     max-height: none;
   }
 
@@ -1556,7 +1607,7 @@ svg.mini.target .mini-letter {
   }
 
   .mappop {
-    right: calc(var(--gap) + 352px);
+    right: calc(var(--gap) + 388px);
     width: 180px;
   }
 

@@ -221,18 +221,54 @@ export function badgeText(v: PlayerView, u: UnitView): string | null {
   return readyBadgeText(u, v.turn, turns, v.warehouse);
 }
 
+/** The screen box of a timing badge centred at `at` (24 px tall, width from the text). */
+function badgeBox(at: Point, text: string): Rect {
+  const w = text.length * 6.4 + 34;
+  return { x: at.x - w / 2, y: at.y - 12, w, h: 24 };
+}
+
+/**
+ * Where a unit's timing badge goes: under its tile and pips, or above the
+ * tile when the space under it covers another token or badge (and above is
+ * clear).
+ */
+export function badgeSpot(
+  p: Point,
+  k: number,
+  text: string,
+  tokens: readonly Point[],
+  placed: readonly Rect[] = [],
+): Point {
+  const below = { x: p.x, y: p.y + 33 * k + 4 };
+  const above = { x: p.x, y: p.y - 15 * k - 16 };
+  const t = 15 * k;
+  const clear = (at: Point): boolean => {
+    const b = badgeBox(at, text);
+    return (
+      !tokens.some((q) => overlaps(b, { x: q.x - t, y: q.y - t, w: 2 * t, h: 2 * t })) &&
+      !placed.some((r) => overlaps(b, r))
+    );
+  };
+  return clear(below) || !clear(above) ? below : above;
+}
+
 function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
   const sel = c.selection;
   const selId = sel?.kind === 'unit' ? sel.id : null;
   const all = scene.camera.size >= BADGE_ZOOM;
   const out: Item[] = [];
+  const placed: Rect[] = [];
   for (const u of v.units) {
     if (u.id !== selId && !(all && u.deploy !== 'ready' && u.deploy !== 'reserve')) continue;
     const text = badgeText(v, u);
     const p = scene.units.get(u.id);
     if (text === null || !p) continue;
-    const at = { x: p.x, y: p.y + 33 * scene.k + 4 };
+    const others: Point[] = [];
+    for (const [id, q] of scene.units) if (id !== u.id) others.push(q);
+    others.push(...scene.enemies.values(), ...scene.trucks.values(), scene.warehouse);
+    const at = badgeSpot(p, scene.k, text, others, placed);
     if (!inside(scene.free, at)) continue;
+    placed.push(badgeBox(at, text));
     out.push({
       key: `badge:${u.id}`,
       x: at.x,

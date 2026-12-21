@@ -39,6 +39,7 @@ import {
   centredOn,
   clampCamera,
   fieldBox,
+  fieldOnScreen,
   fitCamera,
   freeRect,
   hexesInRange,
@@ -620,7 +621,11 @@ export class MapRenderer {
       drawHexOutline(ctx, layout, frame.hover, MAP.brass, Math.max(2, s * 0.1));
     }
     drawEffects(ctx, layout, this.#o.effects.active(now), now, reduced);
-    if (v.phase !== 'over') drawApproach(ctx, free, approachSides(v, layout, free));
+    if (v.phase !== 'over') {
+      // The glow hugs the map's edges where the map is smaller than the screen.
+      const edge = fieldOnScreen(cam, v.width, v.height, this.#vp);
+      drawApproach(ctx, edge, approachSides(v, layout, edge));
+    }
 
     const scene: MapScene = {
       camera: cam,
@@ -808,7 +813,8 @@ export function aaWarnings(v: PlayerView): Set<number> {
 /**
  * Screen edges where intel says enemy units enter (the approach glow): north
  * sectors on the top edge, west and east on the side edges, placed along the
- * edge where the sector is (clamped to the free area).
+ * edge where the sector is (clamped to `free`: the free area, or the part of
+ * it the map covers).
  */
 export function approachSides(v: PlayerView, layout: HexLayout, free: Rect): ApproachSide[] {
   const out: ApproachSide[] = [];

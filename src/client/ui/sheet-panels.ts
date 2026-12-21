@@ -7,7 +7,8 @@
  *   status estimate per request, `+ Truck`, Hold convoy.
  * - Field log (tap on the event feed): newest first, grouped by turn
  *   (Your turn / Enemy turn / Planning).
- * - Wave info (tap on `W3/10 · T16`): intel and approach sides.
+ * - Wave intel brief (opens at the start of every planning phase, and from
+ *   `W3/10 · T16`): count, kinds with NEW marks, approach sides (DESIGN.md 6.8).
  * - Menu: How to play, map overlays, the seed and New game.
  * - Planning with nothing selected: the build bar with costs from the rules.
  *
@@ -18,6 +19,7 @@ import type { GameController, LogEntry } from '../controller.ts';
 import {
   enemyKindName,
   enemyLetter,
+  enemyRole,
   howToPlay,
   intelLine,
   plural,
@@ -31,7 +33,7 @@ import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
 import { sheetHead, unitCost, type SheetContent } from './sheet-kit.ts';
 import { truckEta } from './sheet-units.ts';
-import { button, note, sectionLabel, toggle } from './widgets.ts';
+import { button, note, sectionLabel, tag, toggle } from './widgets.ts';
 
 /** UI-only state of the menu (the New game confirmation). */
 export interface MenuState {
@@ -305,37 +307,57 @@ function logSheet(c: GameController): SheetContent {
 // Wave info
 // ---------------------------------------------------------------------------
 
+/**
+ * The wave intel brief (DESIGN.md 6.8): the estimated count, the enemy kinds
+ * (kinds met for the first time marked NEW, with what they do) and the
+ * likely approach sides. Opens on its own at the start of every planning
+ * phase; "Plan the wave" closes it to the build bar.
+ */
 function waveSheet(c: GameController): SheetContent {
   const v = c.view;
   const it = v.intel;
   const planning = v.phase === 'planning';
   const sides = it.sectors.map((s) => capitalize(sectorName(s)));
+  const fresh = new Set<string>(c.newKinds);
+  const wave = Math.min(v.wave, v.totalWaves);
   return {
     kind: 'wave',
     head: sheetHead({
       glyph: h('span', { class: 'hglyph' }, icon('wave', 20)),
-      title: `Wave ${Math.min(v.wave, v.totalWaves)} of ${v.totalWaves}`,
-      frag: planning ? 'planning' : v.phase === 'wave' ? `turn ${v.turn}` : 'game over',
+      title: planning ? `Wave ${wave} intel` : `Wave ${wave} of ${v.totalWaves}`,
+      frag: planning
+        ? `of ${v.totalWaves} · planning`
+        : v.phase === 'wave'
+          ? `turn ${v.turn}`
+          : 'game over',
       info: ['Wave intel', ruleText('wave', v.rules)],
       close: closePanel(c),
     }),
     body: [
-      h('p', { class: 'line' }, planning ? `Expected: ${intelLine(v)}` : `Intel: ${intelLine(v)}`),
+      h('p', { class: 'line' }, h('b', null, `~${plural(it.estimatedCount, 'enemy unit')}`)),
       sides.length > 0
-        ? h('p', { class: 'line' }, `Approach: ${sides.join(', ')} (marked on the map edge)`)
+        ? h('p', { class: 'line' }, `Likely from ${sides.join(', ')} (glow on the map edge)`)
         : null,
       it.kinds.length > 0
         ? h(
-            'div',
-            { class: 'kinds' },
-            it.kinds.map((k) =>
-              h(
-                'span',
-                { class: 'kind' },
-                miniDiamond(enemyLetter(k, v.rules), 20),
-                enemyKindName(k, v.rules),
-              ),
-            ),
+            'ul',
+            { class: 'kindlist', attrs: { 'aria-label': 'Enemy kinds expected' } },
+            it.kinds.map((k) => {
+              const isNew = fresh.has(k);
+              const role = enemyRole(k);
+              return h(
+                'li',
+                { class: `kindrow${isNew ? ' new' : ''}` },
+                miniDiamond(enemyLetter(k, v.rules), 22),
+                h(
+                  'span',
+                  { class: 'ktxt' },
+                  h('b', null, enemyKindName(k, v.rules)),
+                  isNew && role !== null ? h('small', null, role) : null,
+                ),
+                isNew ? tag('NEW', 'plain') : null,
+              );
+            }),
           )
         : null,
       v.phase === 'wave'
@@ -343,6 +365,19 @@ function waveSheet(c: GameController): SheetContent {
             'p',
             { class: 'line' },
             `${plural(v.enemiesToArrive, 'enemy unit')} still to arrive · ${plural(v.enemies.length, 'spotted now', 'spotted now')}`,
+          )
+        : null,
+      planning
+        ? h(
+            'div',
+            { class: 'btnrow' },
+            button('Plan the wave', {
+              key: 'plan-wave',
+              icon: 'chevRight',
+              onClick: () => {
+                c.closePanel();
+              },
+            }),
           )
         : null,
     ],

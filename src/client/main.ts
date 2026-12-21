@@ -20,7 +20,14 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './styles.css';
 import type { HexIndex, PlayerView } from '../core/index.ts';
-import { GameController, unitMapHex, type Selection, type UiMode } from './controller.ts';
+import {
+  GameController,
+  unitMapHex,
+  type ChosenTarget,
+  type Panel,
+  type Selection,
+  type UiMode,
+} from './controller.ts';
 import { DEFAULT_TIMING, EffectQueue, scheduleEffects } from './effects.ts';
 import { attachInput } from './input.ts';
 import type { Camera } from './render/camera.ts';
@@ -37,6 +44,11 @@ export interface DebugHandle {
   mode(): UiMode;
   /** The game seed. */
   seed(): string;
+  /** What is selected, and the target chosen for a selected FPV spot. */
+  selection(): Selection | null;
+  target(): ChosenTarget | null;
+  /** The panel open in the sheet when nothing is selected ('none' if closed). */
+  panel(): Panel;
   /** Hexes a tap acts on in the current mode. */
   targets(): HexIndex[];
   /** Viewport coordinates of a hex centre. */
@@ -220,6 +232,9 @@ function boot(): void {
     view: () => controller.view,
     mode: () => controller.mode,
     seed: () => controller.seed,
+    selection: () => controller.selection,
+    target: () => controller.target,
+    panel: () => controller.panel,
     targets: () => [...controller.targets()],
     hexToClient: (hex) => renderer.clientPointOf(hex),
     camera: () => renderer.camera,

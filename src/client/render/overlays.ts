@@ -637,7 +637,7 @@ export function drawApproach(ctx: Ctx2D, rect: Rect, sides: readonly ApproachSid
       chev(cx, y + 16, Math.PI / 2, 0.6);
       ctx.textAlign = 'left';
       // Keep the label clear of the event feed toggle at the top left.
-      mapLabelAt(ctx, Math.max(cx + 12, rect.x + 196), y + 14, a.label, 'left');
+      mapLabelAt(ctx, Math.max(cx + 12, 196), y + 14, a.label, 'left');
     } else {
       const left = a.side === 'left';
       const x0 = left ? rect.x : rect.x + rect.w - 28;

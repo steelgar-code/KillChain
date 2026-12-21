@@ -15,6 +15,7 @@
  */
 import type {
   Action,
+  EnemyKind,
   EventOfType,
   GameEvent,
   GameEventType,
@@ -119,6 +120,25 @@ export function unitKindName(kind: string, rules: PlayerRules): string {
 export function enemyKindName(kind: string, rules: PlayerRules): string {
   const defs = rules.enemies as Readonly<Partial<Record<string, { name: string }>>>;
   return defs[kind]?.name ?? capitalize(kind);
+}
+
+/**
+ * One line on what each enemy kind does, for the intel brief's NEW marks
+ * (DESIGN.md 6.8). Exhaustive: a new kind needs a line here.
+ */
+export const ENEMY_ROLE: Readonly<Record<EnemyKind, string>> = {
+  infantry: 'walks to the warehouse',
+  raider: 'hunts support units and trucks',
+  armor: 'hunts revealed outposts',
+  aa: 'shoots recon UAVs in range',
+  ew: 'lowers FPV hit chance nearby',
+  scout: 'reveals outposts',
+  sapper: 'mines truck routes',
+};
+
+/** What an enemy kind does (one line), or `null` for a kind without one. */
+export function enemyRole(kind: string): string | null {
+  return (ENEMY_ROLE as Readonly<Partial<Record<string, string>>>)[kind] ?? null;
 }
 
 /** Map letter of an enemy kind (data letter, else the first letter of the kind). */

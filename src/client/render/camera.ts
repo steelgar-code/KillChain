@@ -79,6 +79,22 @@ export function fieldBox(cols: number, rows: number, size: number): Rect {
   return { x: (-SQRT3 * size) / 2, y: -size, w: f.w, h: f.h };
 }
 
+/**
+ * The part of the free area the hex field covers on screen (where the
+ * approach glow hugs the map's edges). The free area itself if the field
+ * covers less than 40 x 40 px of it.
+ */
+export function fieldOnScreen(cam: Camera, cols: number, rows: number, vp: Viewport): Rect {
+  const free = freeRect(vp);
+  const box = fieldBox(cols, rows, cam.size);
+  const x0 = Math.max(free.x, cam.x + box.x);
+  const y0 = Math.max(free.y, cam.y + box.y);
+  const x1 = Math.min(free.x + free.w, cam.x + box.x + box.w);
+  const y1 = Math.min(free.y + free.h, cam.y + box.y + box.h);
+  if (x1 - x0 < 40 || y1 - y0 < 40) return free;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 /** The camera as a layout for the drawing helpers (screen coordinates). */
 export function cameraLayout(
   cols: number,

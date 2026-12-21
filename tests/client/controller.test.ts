@@ -8,6 +8,7 @@ import { newGame, view, type GameEvent } from '../../src/core/index.ts';
 import { GameController, sameSelection, unitMapHex } from '../../src/client/controller.ts';
 import { MemoryStore, SAVE_KEY, SaveSlot } from '../../src/client/save.ts';
 import { noStrikeText } from '../../src/client/text.ts';
+import { WAVES } from '../../src/data/index.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
 function fail(): never {
@@ -796,5 +797,34 @@ describe('undo (docs/UI.md section 6)', () => {
     expect(wing()).toEqual({ kind: 'launch', hex: at(c, 5, 6) });
     c.undo();
     expect(wing()).toBeNull();
+  });
+});
+
+describe('wave intel brief (DESIGN.md 6.8)', () => {
+  it('opens on a new game, with every kind of wave 1 new', () => {
+    const c = new GameController({ store: new MemoryStore(), makeSeed: () => 'brief' });
+    expect(c.panel).toBe('wave');
+    expect(c.newKinds).toEqual(c.view.intel.kinds);
+    c.closePanel();
+    c.newGame('brief-2');
+    expect(c.panel).toBe('wave');
+  });
+
+  it('reopens when a wave ends and marks only kinds no earlier wave had', () => {
+    const c = new GameController({
+      initialState: scenario({ phase: 'wave', wave: 1, turn: 4, enemies: [], queue: [] }),
+      store: null,
+    });
+    c.select({ kind: 'warehouse' });
+    expect(c.panel).toBe('none');
+    expect(c.dispatch({ type: 'endTurn' })).toBe(true);
+    expect(c.view.phase).toBe('planning');
+    expect(c.view.wave).toBe(2);
+    expect(c.panel).toBe('wave');
+    const earlier = new Set(Object.keys(WAVES[0]?.composition ?? {}));
+    expect(c.newKinds).toEqual(c.view.intel.kinds.filter((k) => !earlier.has(k)));
+    // Selecting something closes it: one sheet at a time.
+    c.select({ kind: 'warehouse' });
+    expect(c.panel).toBe('none');
   });
 });

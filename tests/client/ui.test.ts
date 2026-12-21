@@ -2,13 +2,15 @@
 /**
  * The one-screen shell (src/client/ui/) mounted in jsdom over a real
  * controller: top bar, event feed, dock, the single bottom sheet in each of
- * its states (docs/UI.md section 3), notices, undo, keyboard shortcuts and
- * the game-over overlay. The canvas is not drawn here (see the e2e tests).
+ * its states (docs/UI.md section 3), notices, undo, keyboard shortcuts, the
+ * game-over overlay, and where the map layer puts timing badges and edge
+ * arrows. The canvas is not drawn here (see the e2e tests).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameController } from '../../src/client/controller.ts';
 import { MemoryStore } from '../../src/client/save.ts';
 import { mountUi, NOTICE_MS, type UiShell } from '../../src/client/ui/app.ts';
+import { badgeSpot, edgeOf } from '../../src/client/ui/map-layer.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
 let root: HTMLElement;
@@ -26,8 +28,14 @@ function mount(c: GameController): UiShell {
   return mountUi(root, c);
 }
 
-function fresh(seed = 'ui-test'): GameController {
-  return new GameController({ store: new MemoryStore(), makeSeed: () => seed });
+/**
+ * A new game. It opens on the wave intel brief (DESIGN.md 6.8); most tests
+ * start from the build bar, so the brief is closed unless `brief` is set.
+ */
+function fresh(seed = 'ui-test', brief = false): GameController {
+  const c = new GameController({ store: new MemoryStore(), makeSeed: () => seed });
+  if (!brief) c.closePanel();
+  return c;
 }
 
 function fromScenario(spec: ScenarioSpec): GameController {
@@ -61,6 +69,38 @@ function press(ui: UiShell, key: string, mods: Partial<KeyboardEvent> = {}): boo
 }
 
 describe('shell', () => {
+  it('opens on the wave intel brief with the new enemy kinds marked', () => {
+    const c = fresh('ui-test', true);
+    mount(c);
+    expect(c.panel).toBe('wave');
+    expect(sheetKind()).toBe('wave');
+    expect(sheet()).toContain('Wave 1 intel');
+    expect(sheet()).toMatch(/~\d+ enemy units/);
+    // Every kind of the first wave is new, with one line on what it does.
+    const rows = [...root.querySelectorAll('.kindrow')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      expect(r.classList.contains('new')).toBe(true);
+      expect(r.textContent).toContain('NEW');
+    }
+    expect(sheet()).toContain('walks to the warehouse');
+    buttonNamed('Plan the wave').click();
+    expect(c.panel).toBe('none');
+    expect(sheetKind()).toBe('planning');
+  });
+
+  it('marks only kinds met for the first time, and reopens the brief when a wave ends', () => {
+    const c = fromScenario({ phase: 'planning', wave: 2 });
+    mount(c);
+    c.togglePanel('wave');
+    const known = c.view.intel.kinds.filter((k) => !c.newKinds.includes(k));
+    expect(root.querySelectorAll('.kindrow.new')).toHaveLength(c.newKinds.length);
+    expect(root.querySelectorAll('.kindrow:not(.new)')).toHaveLength(known.length);
+    // Selecting something closes the brief (one sheet at a time).
+    c.select({ kind: 'warehouse' });
+    expect(sheetKind()).toBe('warehouse');
+  });
+
   it('shows the top bar, the feed, the dock and the planning sheet', () => {
     const c = fresh();
     mount(c);
@@ -154,7 +194,8 @@ describe('shell', () => {
     buttonNamed('New game').click();
     expect(c.seed).toBe('first');
     buttonNamed('Tap again to start over').click();
-    expect(c.panel).toBe('none');
+    // The new game opens on its intel brief.
+    expect(c.panel).toBe('wave');
     c.togglePanel('menu');
     expect(text('[data-testid="seed"]')).toBe('first');
   });
@@ -479,5 +520,34 @@ describe('game over', () => {
     expect(c.seed).toBe('again');
     expect(c.view.phase).toBe('planning');
     expect(root.querySelector('.over')?.classList.contains('show')).toBe(false);
+  });
+});
+
+describe('map layer placement', () => {
+  it('puts a timing badge under its tile, or above when a token is in the way', () => {
+    const p = { x: 200, y: 300 };
+    const below = badgeSpot(p, 1, 'travel 3 · dig in 1', []);
+    expect(below.y).toBeGreaterThan(p.y);
+    // A neighbouring tile down-left (odd-row offset at hex radius 30).
+    const blocked = badgeSpot(p, 1, 'travel 3 · dig in 1', [{ x: 174, y: 345 }]);
+    expect(blocked.y).toBeLessThan(p.y);
+    // Blocked both ways: it stays under the tile.
+    const both = badgeSpot(p, 1, 'travel 3 · dig in 1', [
+      { x: 174, y: 345 },
+      { x: 226, y: 255 },
+    ]);
+    expect(both.y).toBeGreaterThan(p.y);
+    // Another badge already under the tile also sends it above.
+    const taken = badgeSpot(p, 1, 'ready T9', [], [{ x: 150, y: 330, w: 100, h: 24 }]);
+    expect(taken.y).toBeLessThan(p.y);
+  });
+
+  it('finds the screen edge an off-screen point lies beyond', () => {
+    const r = { x: 0, y: 50, w: 390, h: 500 };
+    expect(edgeOf(r, { x: 200, y: 300 })).toBeNull();
+    expect(edgeOf(r, { x: -80, y: 300 })).toBe('left');
+    expect(edgeOf(r, { x: 500, y: 300 })).toBe('right');
+    expect(edgeOf(r, { x: 200, y: -40 })).toBe('top');
+    expect(edgeOf(r, { x: 200, y: 900 })).toBe('bottom');
   });
 });
