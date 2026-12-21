@@ -1,36 +1,369 @@
 /**
- * Map symbols: the prototype's map language, polished.
+ * Map tokens (docs/UI.md section 4), drawn procedurally on the canvas.
  *
- * - Friendly units: blue rounded squares with a white symbol (outposts
- *   green), pips for drone stock (green = a truck can reach it, orange = cut
- *   off, plus a warning triangle so colour is never the only cue) or HP.
- *   Outposts: red corner dot = revealed, yellow dot + dashed rim = holding
- *   fire, translucent = still hidden. A gold star marks truck Priority.
- * - Hostiles: red diamonds with the enemy's map letter; HP pips above 1 HP;
- *   gold corner brackets when an FPV spot can strike it now. Airborne
- *   enemies (scout drones) float above a ground shadow with a quadcopter
- *   silhouette instead of the letter; minelayers (sappers) carry a small mine
- *   badge at the upper right.
- * - Revealed mines: dark spiked discs with an orange rim, the clearing odds
- *   beside them during a wave, gold brackets when an FPV spot can strike.
- * - Last seen: dashed red diamond with "?" and the kind's letter, fading.
- * - Trucks: small top-down vehicles with cargo crates; returning trucks are
- *   grey with a dashed outline.
+ * - Player game units: rounded-square tiles in Cartography Blue with one
+ *   glyph per kind (FPV spot, recon wing, outpost, warehouse, truck), a
+ *   number badge (`FPV 4` shows a 4) and stock pips below. Pips are filled
+ *   green when a truck can reach the unit and hollow orange with a slash
+ *   when not, so shape and colour both differ. A brass star marks truck
+ *   priority.
+ * - A planned order (a unit still in reserve, during planning) is a
+ *   translucent tile with a dashed white rim; a unit that is not ready
+ *   (packing, travelling, digging in) is a desaturated tile with an
+ *   hourglass badge.
+ * - Enemy units: diamonds with a letter, muted brick by default, crimson for
+ *   the chosen target, dimmed while the player chooses a target. Airborne
+ *   enemy units float above a ground shadow; minelayers carry a mine badge.
+ *   Last-seen markers are dashed diamonds with `A?`.
+ * - Revealed mines: dark discs with a light brick rim.
+ * - Trucks: small tiles with a truck glyph, crates above and a number.
+ *
+ * Tokens are drawn in the units of the design mockups (a 30 px tile at hex
+ * radius 26) and scaled with the zoom by {@link tokenScale}; below
+ * {@link COMPACT_SIZE} badges and pips are left out so a zoomed-out large
+ * map stays legible. Glyphs are SVG path data turned into `Path2D`s.
  *
  * Unit and enemy kinds the client does not know yet are drawn with a
- * fallback symbol and the letter from the rules data, so new engine content
- * renders before it gets a bespoke symbol. To add a bespoke unit symbol,
- * add a painter to {@link UNIT_PAINTERS}.
+ * fallback letter, so new engine content renders before it gets a glyph.
  *
  * @module
  */
 import type { EnemyView, LastSeenMarker, TruckView, UnitView } from '../../core/index.ts';
 import { MAP } from '../theme.ts';
-import { diamondPath, pips, roundRectPath, type Ctx2D } from './draw.ts';
+import { diamondPath, roundRectPath, type Ctx2D } from './draw.ts';
 import type { Point } from './layout.ts';
 
 /** Font stack for map letters and floating texts. */
 export const MAP_FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
+
+/** Hex radius below which tokens drop their badges and pips. */
+export const COMPACT_SIZE = 15;
+
+/** Scale of the tokens at a hex radius (1 at radius 26, the mockups' size). */
+export function tokenScale(size: number): number {
+  return Math.min(Math.max(size, 8), 40) / 26;
+}
+
+/** Half the height of a unit tile in CSS px at a hex radius (chips sit outside it). */
+export function tokenHalf(size: number): number {
+  return 15 * tokenScale(size);
+}
+
+// ---------------------------------------------------------------------------
+// Glyphs (SVG path data in the mockup's units, centred on 0,0)
+// ---------------------------------------------------------------------------
+
+const PLANE =
+  'M0,-8.5L1.2,-4.2L8.5,-1L8.5,0.8L1.2,-0.4L1,4.8L3.8,6.8L3.8,8L0,7.2L-3.8,8L-3.8,6.8L-1,4.8L-1.2,-0.4L-8.5,0.8L-8.5,-1L-1.2,-4.2Z';
+const D = {
+  plane: PLANE,
+  fpvArms: 'M-5.5,-5.5L5.5,5.5M5.5,-5.5L-5.5,5.5',
+  outpostDome: 'M-7.5,4A7.5,7.5 0 0 1 7.5,4M-9,4.2H9',
+  outpostSlit: 'M-3,0H3',
+  house: 'M-8,-0.5L0,-7.5L8,-0.5V7.5H-8Z M-2.5,7.5V2.5H2.5V7.5',
+  truck: 'M-8,-4H2V3.5H-8ZM2,-1.5H5.5L8,1.5V3.5H2Z',
+  hourglass:
+    'M6.5 3.5h11M6.5 20.5h11M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5',
+  slash: 'M-8,8L8,-8',
+} as const;
+
+const paths = new Map<string, Path2D>();
+
+/** A cached `Path2D` of SVG path data. */
+function p2d(d: string): Path2D {
+  let p = paths.get(d);
+  if (!p) {
+    p = new Path2D(d);
+    paths.set(d, p);
+  }
+  return p;
+}
+
+/**
+ * Draws a glyph in local units (the context is already at the tile centre
+ * and scale): `fpv`, `recon`, `reconLost`, `outpost`, `house` or `truck`;
+ * any other kind is drawn as its first letter.
+ */
+function glyph(ctx: Ctx2D, kind: string, alpha = 1): void {
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.strokeStyle = MAP.glyph;
+  ctx.fillStyle = MAP.glyph;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.scale(0.95, 0.95);
+  switch (kind) {
+    case 'fpv':
+      ctx.lineWidth = 2;
+      ctx.stroke(p2d(D.fpvArms));
+      ctx.lineWidth = 1.6;
+      for (const [x, y] of [
+        [-5.6, -5.6],
+        [5.6, -5.6],
+        [5.6, 5.6],
+        [-5.6, 5.6],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillRect(-2, -2, 4, 4);
+      break;
+    case 'recon':
+      ctx.fill(p2d(D.plane));
+      break;
+    case 'reconLost':
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fill(p2d(D.plane));
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = MAP.edge;
+      ctx.stroke(p2d(D.slash));
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = MAP.threat;
+      ctx.stroke(p2d(D.slash));
+      break;
+    case 'outpost':
+      ctx.lineWidth = 2;
+      ctx.stroke(p2d(D.outpostDome));
+      ctx.lineWidth = 1.8;
+      ctx.stroke(p2d(D.outpostSlit));
+      break;
+    case 'house':
+      ctx.lineWidth = 2;
+      ctx.stroke(p2d(D.house));
+      break;
+    case 'truck':
+      ctx.lineWidth = 1.7;
+      ctx.stroke(p2d(D.truck));
+      for (const x of [-4.5, 4.6]) {
+        ctx.beginPath();
+        ctx.arc(x, 5, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    default:
+      ctx.font = `700 17px ${MAP_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(kind.charAt(0).toUpperCase() || '?', 0, 1);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Parts
+// ---------------------------------------------------------------------------
+
+/** A small number badge (local units) centred on (x, y). */
+function numBadge(ctx: Ctx2D, x: number, y: number, n: number, ghost = false): void {
+  roundRectPath(ctx, x - 6, y - 6, 12, 12, 3.5);
+  ctx.fillStyle = ghost ? 'rgba(20, 26, 21, 0.8)' : MAP.badge;
+  ctx.fill();
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = ghost ? 'rgba(244, 241, 232, 0.6)' : 'rgba(244, 241, 232, 0.7)';
+  ctx.stroke();
+  ctx.fillStyle = MAP.ink;
+  ctx.font = `700 9.5px ${MAP_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(n), x, y + 0.6);
+}
+
+/** Five-pointed brass star (truck priority), local units. */
+function star(ctx: Ctx2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 === 0 ? r : r * 0.45;
+    const px = x + Math.cos(a) * rr;
+    const py = y + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = MAP.brass;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = MAP.brassInk;
+  ctx.stroke();
+}
+
+/** How a pip row reads: reachable stock, unreachable stock, or hit points. */
+export type PipKind = 'ok' | 'cut' | 'hp';
+
+/** A row of pips on a dark plate, centred on (x, y), local units. */
+export function pipRow(
+  ctx: Ctx2D,
+  x: number,
+  y: number,
+  have: number,
+  max: number,
+  kind: PipKind,
+): void {
+  if (max <= 0) return;
+  const gap = 2;
+  const s = kind === 'hp' ? 6 : 5.6;
+  const w = max * s + (max - 1) * gap;
+  roundRectPath(ctx, x - w / 2 - 3, y - s / 2 - 2.5, w + 6, s + 5, 3.5);
+  ctx.fillStyle = 'rgba(12, 16, 13, 0.84)';
+  ctx.fill();
+  for (let i = 0; i < max; i++) {
+    const cx = x - w / 2 + s / 2 + i * (s + gap);
+    const full = i < have;
+    ctx.beginPath();
+    if (kind === 'ok') {
+      if (full) {
+        ctx.arc(cx, y, s / 2, 0, Math.PI * 2);
+        ctx.fillStyle = MAP.green;
+        ctx.fill();
+      } else {
+        ctx.arc(cx, y, s / 2 - 0.6, 0, Math.PI * 2);
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = 'rgba(92, 184, 116, 0.6)';
+        ctx.stroke();
+      }
+    } else if (kind === 'cut') {
+      const rr = s / 2 - 0.5;
+      ctx.arc(cx, y, full ? rr : rr - 0.2, 0, Math.PI * 2);
+      ctx.lineWidth = full ? 1.4 : 1;
+      ctx.strokeStyle = full ? MAP.orange : 'rgba(226, 121, 59, 0.45)';
+      ctx.stroke();
+      if (full) {
+        const d = rr * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(cx - d, y + d);
+        ctx.lineTo(cx + d, y - d);
+        ctx.lineWidth = 1.3;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+    } else {
+      roundRectPath(ctx, cx - s / 2, y - 1.6, s, 3.2, 1);
+      ctx.fillStyle = full ? MAP.ink : 'rgba(244, 241, 232, 0.3)';
+      ctx.fill();
+    }
+  }
+}
+
+/** The hourglass badge of a unit that is not ready, local units. */
+function hourglassBadge(ctx: Ctx2D, x: number, y: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, 7, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.badge;
+  ctx.fill();
+  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = 'rgba(244, 241, 232, 0.75)';
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(0.42, 0.42);
+  ctx.translate(-12, -12);
+  ctx.strokeStyle = MAP.ink;
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke(p2d(D.hourglass));
+  ctx.restore();
+}
+
+/** How a tile looks. */
+export type TileLook = 'ready' | 'ghost' | 'notReady';
+
+/** Options of {@link drawTile}. */
+export interface TileOptions {
+  readonly glyph: string;
+  readonly look?: TileLook;
+  /** Number badge (per-kind number), or `null`. */
+  readonly num?: number | null;
+  readonly priority?: boolean;
+  /** Opacity of the glyph (e.g. a spot that has launched this turn). */
+  readonly glyphAlpha?: number;
+  /** Dashed brass rim (an outpost holding fire). */
+  readonly dashedRim?: boolean;
+  /** Edge length in local units (default 30). */
+  readonly edge?: number;
+  /** Leave out badges (zoomed far out). */
+  readonly compact?: boolean;
+}
+
+/** A rounded-square tile centred on `p` at token scale `k`. */
+export function drawTile(ctx: Ctx2D, p: Point, k: number, o: TileOptions): void {
+  const look = o.look ?? 'ready';
+  const e = o.edge ?? 30;
+  const h = e / 2;
+  const r = 7 * (e / 30);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  if (look === 'ghost') {
+    roundRectPath(ctx, -h, -h, e, e, r);
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = MAP.tile;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = MAP.ink;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    glyph(ctx, o.glyph, 0.8);
+    if (!o.compact && typeof o.num === 'number') numBadge(ctx, h - 1, h - 1, o.num, true);
+    ctx.restore();
+    return;
+  }
+  roundRectPath(ctx, -h + 0.5, -h + 1.5, e, e, r);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.fill();
+  roundRectPath(ctx, -h, -h, e, e, r);
+  ctx.fillStyle = look === 'notReady' ? MAP.tileIdle : MAP.tile;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = MAP.edge;
+  ctx.stroke();
+  if (o.dashedRim === true) {
+    roundRectPath(ctx, -h - 2.5, -h - 2.5, e + 5, e + 5, r + 2);
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = MAP.brass;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (look === 'ready') {
+    roundRectPath(ctx, -h + 2, -h + 2, e - 4, e * 0.42, 5.5 * (e / 30));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fill();
+  }
+  glyph(ctx, o.glyph, (look === 'notReady' ? 0.6 : 1) * (o.glyphAlpha ?? 1));
+  if (!o.compact) {
+    if (look === 'notReady') hourglassBadge(ctx, h - 1, -h + 1);
+    else if (o.priority === true) star(ctx, h - 1, -h + 1, 6);
+    if (typeof o.num === 'number') numBadge(ctx, h - 1, h - 1, o.num);
+  }
+  ctx.restore();
+}
+
+/** Pips under a tile centred on `p` (local offset 21.5), at token scale `k`. */
+function pipsBelow(
+  ctx: Ctx2D,
+  p: Point,
+  k: number,
+  have: number,
+  max: number,
+  kind: PipKind,
+  alpha = 1,
+): void {
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  pipRow(ctx, 0, kind === 'hp' ? 21 : 21.5, have, max, kind);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Player game units
+// ---------------------------------------------------------------------------
 
 /** Facts a unit painter needs besides the unit. */
 export interface UnitPaintContext {
@@ -43,275 +376,65 @@ export interface UnitPaintContext {
   readonly fpvLaunches: number;
   /** Outpost maximum HP (rules). */
   readonly outpostMaxHp: number;
+  /** The per-kind number of the unit (`FPV 4` -> 4), or `null`. */
+  readonly num: number | null;
 }
 
-/** Draws a unit's symbol and badges centred on `p`. */
-export type UnitPainter = (ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaintContext) => void;
-
-/** Rounded-square body of a friendly marker with a soft shadow and top light. */
-function body(ctx: Ctx2D, p: Point, half: number, fill: string, dashed = false): void {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  roundRectPath(
-    ctx,
-    p.x - half + half * 0.08,
-    p.y - half + half * 0.12,
-    2 * half,
-    2 * half,
-    half * 0.32,
-  );
-  ctx.fill();
-  roundRectPath(ctx, p.x - half, p.y - half, 2 * half, 2 * half, half * 0.32);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  const g = ctx.createLinearGradient(p.x, p.y - half, p.x, p.y + half);
-  g.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
-  g.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
-  g.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.lineWidth = Math.max(1, half * 0.11);
-  ctx.strokeStyle = dashed ? MAP.hold : MAP.friendlyInk;
-  if (dashed) ctx.setLineDash([half * 0.3, half * 0.2]);
-  ctx.stroke();
-  ctx.setLineDash([]);
+/** How a unit's tile looks: a planned order, not ready, or ready. */
+export function unitLook(unit: Pick<UnitView, 'deploy'>): TileLook {
+  if (unit.deploy === 'reserve') return 'ghost';
+  return unit.deploy === 'ready' ? 'ready' : 'notReady';
 }
 
-/** Small filled dot at a corner of a marker. */
-function cornerDot(ctx: Ctx2D, x: number, y: number, r: number, color: string): void {
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.lineWidth = Math.max(0.8, r * 0.35);
-  ctx.strokeStyle = 'rgba(10, 12, 8, 0.85)';
-  ctx.stroke();
+/** The glyph of a unit. */
+function unitGlyph(unit: UnitView): string {
+  if (unit.kind === 'recon' && unit.uav.status === 'lost') return 'reconLost';
+  return unit.kind;
 }
 
-/** Five-pointed star (truck Priority). */
-function star(ctx: Ctx2D, x: number, y: number, r: number, color: string): void {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rr = i % 2 === 0 ? r : r * 0.45;
-    const px = x + Math.cos(a) * rr;
-    const py = y + Math.sin(a) * rr;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.lineWidth = Math.max(0.7, r * 0.2);
-  ctx.strokeStyle = 'rgba(10, 12, 8, 0.85)';
-  ctx.stroke();
-}
-
-/** Orange warning triangle: no truck can reach the unit. */
-function cutOffBadge(ctx: Ctx2D, x: number, y: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x, y - r);
-  ctx.lineTo(x + r * 0.95, y + r * 0.7);
-  ctx.lineTo(x - r * 0.95, y + r * 0.7);
-  ctx.closePath();
-  ctx.fillStyle = MAP.pipWarn;
-  ctx.fill();
-  ctx.lineWidth = Math.max(0.7, r * 0.2);
-  ctx.strokeStyle = 'rgba(10, 12, 8, 0.9)';
-  ctx.stroke();
-  ctx.fillStyle = '#1d0904';
-  ctx.fillRect(x - r * 0.1, y - r * 0.45, r * 0.2, r * 0.6);
-  ctx.fillRect(x - r * 0.1, y + r * 0.25, r * 0.2, r * 0.2);
-}
-
-/** Quadcopter symbol (FPV spot). */
-function quadSymbol(ctx: Ctx2D, p: Point, s: number): void {
-  ctx.strokeStyle = MAP.symbol;
-  ctx.lineWidth = Math.max(1.2, s * 0.16);
-  ctx.beginPath();
-  ctx.moveTo(p.x - s * 0.7, p.y - s * 0.7);
-  ctx.lineTo(p.x + s * 0.7, p.y + s * 0.7);
-  ctx.moveTo(p.x + s * 0.7, p.y - s * 0.7);
-  ctx.lineTo(p.x - s * 0.7, p.y + s * 0.7);
-  ctx.stroke();
-  ctx.lineWidth = Math.max(1, s * 0.13);
-  for (const [dx, dy] of [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ] as const) {
-    ctx.beginPath();
-    ctx.arc(p.x + dx * s * 0.7, p.y + dy * s * 0.7, s * 0.34, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.fillStyle = MAP.symbol;
-  ctx.fillRect(p.x - s * 0.18, p.y - s * 0.18, s * 0.36, s * 0.36);
-}
-
-/** Fixed-wing UAV silhouette pointing along `angle` (radians, 0 = up). */
-export function uavShape(
-  ctx: Ctx2D,
-  x: number,
-  y: number,
-  angle: number,
-  s: number,
-  fill: string,
-  outline = 'rgba(10, 20, 40, 0.8)',
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.beginPath();
-  ctx.moveTo(0, -s);
-  ctx.lineTo(s * 0.12, -s * 0.55);
-  ctx.lineTo(s * 1.0, -s * 0.15);
-  ctx.lineTo(s * 1.0, s * 0.05);
-  ctx.lineTo(s * 0.12, -s * 0.05);
-  ctx.lineTo(s * 0.1, s * 0.6);
-  ctx.lineTo(s * 0.42, s * 0.82);
-  ctx.lineTo(s * 0.42, s * 0.95);
-  ctx.lineTo(0, s * 0.85);
-  ctx.lineTo(-s * 0.42, s * 0.95);
-  ctx.lineTo(-s * 0.42, s * 0.82);
-  ctx.lineTo(-s * 0.1, s * 0.6);
-  ctx.lineTo(-s * 0.12, -s * 0.05);
-  ctx.lineTo(-s * 1.0, s * 0.05);
-  ctx.lineTo(-s * 1.0, -s * 0.15);
-  ctx.lineTo(-s * 0.12, -s * 0.55);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.lineWidth = Math.max(0.6, s * 0.08);
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** Bunker symbol (outpost). */
-function bunkerSymbol(ctx: Ctx2D, p: Point, s: number): void {
-  ctx.strokeStyle = MAP.symbol;
-  ctx.fillStyle = MAP.symbol;
-  ctx.lineWidth = Math.max(1.2, s * 0.16);
-  ctx.beginPath();
-  ctx.arc(p.x, p.y + s * 0.45, s * 0.85, Math.PI, 0);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(p.x - s, p.y + s * 0.45);
-  ctx.lineTo(p.x + s, p.y + s * 0.45);
-  ctx.stroke();
-  ctx.fillRect(p.x - s * 0.45, p.y + s * 0.02, s * 0.9, s * 0.16);
-}
-
-const fpvPainter: UnitPainter = (ctx, unit, p, pc) => {
-  if (unit.kind !== 'fpv') return;
-  const half = pc.size * 0.72;
-  body(ctx, p, half, MAP.friendly);
-  const spent = pc.phase === 'wave' && unit.launches >= pc.fpvLaunches;
-  ctx.globalAlpha = spent ? 0.5 : 1;
-  quadSymbol(ctx, p, pc.size * 0.42);
-  ctx.globalAlpha = 1;
-  pips(
-    ctx,
-    p.x,
-    p.y + half + pc.size * 0.2,
-    unit.stock,
-    pc.fpvMax,
-    unit.reachable ? MAP.pipGood : MAP.pipWarn,
-    pc.size * 0.1,
-  );
-  if (!unit.reachable) cutOffBadge(ctx, p.x - half * 0.95, p.y - half * 0.95, pc.size * 0.24);
-  if (unit.priority) star(ctx, p.x + half * 0.95, p.y - half * 0.95, pc.size * 0.22, MAP.priority);
-};
-
-const reconPainter: UnitPainter = (ctx, unit, p, pc) => {
-  if (unit.kind !== 'recon') return;
-  const half = pc.size * 0.72;
-  body(ctx, p, half, MAP.friendly);
-  const uav = unit.uav;
-  const away = uav.status === 'flying' || uav.status === 'lost';
-  uavShape(
-    ctx,
-    p.x,
-    p.y,
-    0,
-    pc.size * 0.46,
-    away ? 'rgba(238, 244, 255, 0.3)' : MAP.symbol,
-    away ? 'rgba(238, 244, 255, 0.5)' : 'rgba(10, 20, 40, 0.8)',
-  );
-  if (uav.status === 'lost') {
-    ctx.strokeStyle = MAP.revealed;
-    ctx.lineWidth = Math.max(1.5, pc.size * 0.12);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(p.x - half * 0.6, p.y - half * 0.6);
-    ctx.lineTo(p.x + half * 0.6, p.y + half * 0.6);
-    ctx.stroke();
-    ctx.lineCap = 'butt';
-  }
-  if (uav.status === 'recharging') {
-    // Battery glyph under the marker, one segment per turn left (up to 3).
-    const w = pc.size * 0.62;
-    const h = pc.size * 0.26;
-    const x = p.x - w / 2;
-    const y = p.y + half + pc.size * 0.08;
-    ctx.fillStyle = 'rgba(10, 12, 8, 0.8)';
-    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-    ctx.fillRect(x + w, y + h * 0.3, pc.size * 0.06, h * 0.4);
-    const segs = 3;
-    const filled = Math.max(0, segs - Math.min(segs, uav.turnsLeft));
-    for (let i = 0; i < segs; i++) {
-      ctx.fillStyle = i < filled ? MAP.pipGood : 'rgba(255, 255, 255, 0.18)';
-      ctx.fillRect(x + 1 + (i * (w - 2)) / segs, y + 1, (w - 2) / segs - 1, h - 2);
-    }
-  }
-  if (uav.status === 'lost' && uav.ordered && !unit.reachable) {
-    cutOffBadge(ctx, p.x - half * 0.95, p.y - half * 0.95, pc.size * 0.24);
-  }
-  if (unit.priority) star(ctx, p.x + half * 0.95, p.y - half * 0.95, pc.size * 0.22, MAP.priority);
-};
-
-const outpostPainter: UnitPainter = (ctx, unit, p, pc) => {
-  if (unit.kind !== 'outpost') return;
-  const half = pc.size * 0.72;
-  ctx.globalAlpha = unit.revealed ? 1 : 0.78;
-  body(ctx, p, half, MAP.outpost, unit.holdFire);
-  bunkerSymbol(ctx, p, pc.size * 0.42);
-  ctx.globalAlpha = 1;
-  pips(ctx, p.x, p.y + half + pc.size * 0.2, unit.hp, pc.outpostMaxHp, MAP.pipGood, pc.size * 0.1);
-  const r = pc.size * 0.15;
-  if (unit.revealed) cornerDot(ctx, p.x - half * 0.95, p.y - half * 0.95, r, MAP.revealed);
-  if (unit.holdFire) cornerDot(ctx, p.x + half * 0.95, p.y - half * 0.95, r, MAP.hold);
-};
-
-/** Fallback for unit kinds without a bespoke painter: square and first letter. */
-const fallbackPainter: UnitPainter = (ctx, unit, p, pc) => {
-  const half = pc.size * 0.72;
-  body(ctx, p, half, MAP.friendly);
-  letter(ctx, p, unit.kind.charAt(0).toUpperCase() || '?', pc.size * 0.8, MAP.symbol);
-};
-
-/** Bespoke painters by unit kind; kinds missing here use the fallback. */
-export const UNIT_PAINTERS: Readonly<Partial<Record<string, UnitPainter>>> = {
-  fpv: fpvPainter,
-  recon: reconPainter,
-  outpost: outpostPainter,
-};
-
-/** Draws a friendly unit. */
+/** Draws a player game unit centred on `p`. */
 export function drawUnit(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaintContext): void {
-  (UNIT_PAINTERS[unit.kind] ?? fallbackPainter)(ctx, unit, p, pc);
+  const k = tokenScale(pc.size);
+  const compact = pc.size < COMPACT_SIZE;
+  const look = unitLook(unit);
+  let glyphAlpha = 1;
+  if (unit.kind === 'fpv' && pc.phase === 'wave' && unit.launches >= pc.fpvLaunches) {
+    glyphAlpha = 0.5;
+  }
+  if (unit.kind === 'recon' && unit.uav.status === 'flying') glyphAlpha = 0.35;
+  drawTile(ctx, p, k, {
+    glyph: unitGlyph(unit),
+    look,
+    num: pc.num,
+    priority: unit.kind !== 'outpost' && unit.priority,
+    glyphAlpha,
+    dashedRim: unit.kind === 'outpost' && unit.holdFire,
+    compact,
+  });
+  if (compact || look === 'ghost') return;
+  const alpha = look === 'notReady' ? 0.5 : 1;
+  if (unit.kind === 'fpv') {
+    pipsBelow(ctx, p, k, unit.stock, pc.fpvMax, unit.reachable ? 'ok' : 'cut', alpha);
+  } else if (unit.kind === 'outpost') {
+    pipsBelow(ctx, p, k, unit.hp, pc.outpostMaxHp, 'hp', alpha);
+    if (unit.revealed) {
+      // A light brick dot at the upper left: the enemy knows where it is.
+      ctx.beginPath();
+      ctx.arc(p.x - 14 * k, p.y - 14 * k, 4 * k, 0, Math.PI * 2);
+      ctx.fillStyle = MAP.threat;
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.8, k);
+      ctx.strokeStyle = MAP.edge;
+      ctx.stroke();
+    }
+  } else if (unit.uav.status === 'recharging') {
+    // Recharge progress: one bar per turn (up to 3), filled as it charges.
+    const segs = 3;
+    pipsBelow(ctx, p, k, Math.max(0, segs - Math.min(segs, unit.uav.turnsLeft)), segs, 'hp');
+  }
 }
 
-/** Centred bold letter. */
-function letter(ctx: Ctx2D, p: Point, text: string, px: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.font = `700 ${Math.round(px)}px ${MAP_FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, p.x, p.y + px * 0.06);
-}
-
-/** The warehouse: a large blue marker with a depot symbol, hit pips and idle trucks. */
+/** The warehouse: a larger tile with the house glyph and its integrity. */
 export function drawWarehouse(
   ctx: Ctx2D,
   p: Point,
@@ -320,147 +443,136 @@ export function drawWarehouse(
   maxHits: number,
   idleTrucks: number,
 ): void {
-  const half = size * 0.9;
-  body(ctx, p, half, MAP.friendly);
-  const s = half;
-  ctx.fillStyle = MAP.symbol;
-  ctx.beginPath();
-  ctx.moveTo(p.x - s * 0.62, p.y - s * 0.05);
-  ctx.lineTo(p.x, p.y - s * 0.55);
-  ctx.lineTo(p.x + s * 0.62, p.y - s * 0.05);
-  ctx.lineTo(p.x + s * 0.62, p.y + s * 0.5);
-  ctx.lineTo(p.x - s * 0.62, p.y + s * 0.5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = MAP.friendly;
-  ctx.fillRect(p.x - s * 0.24, p.y + s * 0.08, s * 0.48, s * 0.42);
-  ctx.fillStyle = 'rgba(11, 24, 48, 0.55)';
-  for (let i = 0; i < 3; i++) {
-    ctx.fillRect(p.x - s * 0.24, p.y + s * (0.14 + i * 0.12), s * 0.48, s * 0.03);
-  }
-  pips(ctx, p.x, p.y + half + size * 0.2, hitsLeft, maxHits, MAP.pipGood, size * 0.11);
+  const k = tokenScale(size);
+  const compact = size < COMPACT_SIZE;
+  drawTile(ctx, p, k, { glyph: 'house', edge: 34, compact });
+  if (compact) return;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  pipRow(ctx, 0, 23.5, hitsLeft, maxHits, 'hp');
   if (idleTrucks > 0) {
-    const bx = p.x + half * 0.95;
-    const by = p.y - half * 0.95;
-    const w = size * 0.95;
-    const h = size * 0.5;
-    roundRectPath(ctx, bx - w / 2, by - h / 2, w, h, h / 2);
-    ctx.fillStyle = 'rgba(16, 20, 12, 0.92)';
+    // Idle trucks parked here: a small truck badge with the count.
+    roundRectPath(ctx, 8, -26, 26, 14, 7);
+    ctx.fillStyle = MAP.badge;
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = MAP.truck;
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = 'rgba(244, 241, 232, 0.7)';
     ctx.stroke();
-    truckGlyph(ctx, bx - w * 0.2, by, size * 0.34, 0, MAP.truck, 0, 0, false);
-    ctx.fillStyle = MAP.symbol;
-    ctx.font = `700 ${Math.round(size * 0.42)}px ${MAP_FONT}`;
+    ctx.save();
+    ctx.translate(15, -19);
+    ctx.scale(0.55, 0.55);
+    glyph(ctx, 'truck');
+    ctx.restore();
+    ctx.fillStyle = MAP.ink;
+    ctx.font = `700 10px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`×${idleTrucks}`, bx + w * 0.2, by + 1);
-  }
-}
-
-/**
- * A top-down truck of length `len` pointing along `angle` (radians, 0 =
- * east): cab in front, bed with `capacity` crate slots, `cargo` of them full.
- */
-export function truckGlyph(
-  ctx: Ctx2D,
-  x: number,
-  y: number,
-  len: number,
-  angle: number,
-  color: string,
-  cargo: number,
-  capacity: number,
-  dashed: boolean,
-): void {
-  const w = len * 0.55;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  // Shadow.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  roundRectPath(ctx, -len / 2 + len * 0.06, -w / 2 + len * 0.08, len, w, len * 0.1);
-  ctx.fill();
-  // Bed.
-  roundRectPath(ctx, -len / 2, -w / 2, len * 0.66, w, len * 0.08);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.lineWidth = Math.max(0.8, len * 0.07);
-  ctx.strokeStyle = dashed ? 'rgba(235, 235, 225, 0.9)' : MAP.truckInk;
-  if (dashed) ctx.setLineDash([len * 0.12, len * 0.08]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  // Cab.
-  roundRectPath(ctx, len * 0.2, -w / 2 + w * 0.06, len * 0.3, w * 0.88, len * 0.1);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.strokeStyle = MAP.truckInk;
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(11, 24, 48, 0.75)';
-  ctx.fillRect(len * 0.38, -w * 0.32, len * 0.08, w * 0.64);
-  // Crates.
-  if (capacity > 0) {
-    const slot = (len * 0.56) / capacity;
-    const cs = Math.min(slot * 0.78, w * 0.66);
-    for (let i = 0; i < capacity; i++) {
-      const cx = -len / 2 + len * 0.05 + slot * i + (slot - cs) / 2;
-      ctx.fillStyle = i < cargo ? MAP.crate : 'rgba(11, 24, 48, 0.35)';
-      ctx.fillRect(cx, -cs / 2, cs, cs);
-      if (i < cargo) {
-        ctx.strokeStyle = 'rgba(60, 35, 5, 0.8)';
-        ctx.lineWidth = Math.max(0.6, cs * 0.12);
-        ctx.strokeRect(cx, -cs / 2, cs, cs);
-      }
-    }
+    ctx.fillText(String(idleTrucks), 27, -18.4);
   }
   ctx.restore();
 }
 
-/** A truck on the map; returning trucks are grey with a dashed outline. */
+// ---------------------------------------------------------------------------
+// Trucks and UAVs
+// ---------------------------------------------------------------------------
+
+/** A truck on the map: a small tile with crates above; returning trucks are grey. */
 export function drawTruck(
   ctx: Ctx2D,
   truck: TruckView,
   p: Point,
   size: number,
-  angle: number,
-  capacity: number,
+  num: number | null,
+  selected: boolean,
 ): void {
-  const returning = truck.status === 'returning';
-  truckGlyph(
-    ctx,
-    p.x,
-    p.y,
-    size * 0.95,
-    angle,
-    returning ? MAP.truckReturn : MAP.truck,
-    truck.cargo,
-    capacity,
-    returning,
-  );
+  const k = tokenScale(size);
+  const compact = size < COMPACT_SIZE;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  if (selected) {
+    roundRectPath(ctx, -19, -15, 38, 30, 9);
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = 'rgba(12, 16, 13, 0.6)';
+    ctx.stroke();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = MAP.ink;
+    ctx.stroke();
+  }
+  roundRectPath(ctx, -14.5, -9.5, 30, 20, 6);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.fill();
+  roundRectPath(ctx, -15, -11, 30, 20, 6);
+  ctx.fillStyle = truck.status === 'returning' ? MAP.tileIdle : MAP.tile;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = MAP.edge;
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(0, -1.5);
+  glyph(ctx, 'truck');
+  ctx.restore();
+  if (!compact) {
+    for (let i = 0; i < truck.cargo; i++) {
+      roundRectPath(ctx, -13 + i * 8, -18.5, 6.5, 6.5, 1);
+      ctx.fillStyle = MAP.brass;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = MAP.brassInk;
+      ctx.stroke();
+    }
+    if (num !== null) numBadge(ctx, 15, 9, num);
+  }
+  ctx.restore();
 }
+
+/** A UAV silhouette pointing along `angle` (radians, 0 = up), `s` px across. */
+export function uavShape(
+  ctx: Ctx2D,
+  x: number,
+  y: number,
+  angle: number,
+  s: number,
+  fill: string,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(s / 17, s / 17);
+  ctx.fillStyle = fill;
+  ctx.fill(p2d(D.plane));
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = MAP.edge;
+  ctx.stroke(p2d(D.plane));
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Enemy units and mines
+// ---------------------------------------------------------------------------
+
+/** How an enemy diamond reads: default, the chosen target, or dimmed while choosing. */
+export type EnemyLook = 'muted' | 'target' | 'dim';
 
 /** Options of {@link drawEnemy}. */
 export interface EnemyPaint {
   readonly size: number;
   readonly letter: string;
-  readonly selected: boolean;
-  /** An FPV spot can strike it now: gold target brackets. */
-  readonly strikable: boolean;
-  /** It flies (scout drone): drawn lifted above a ground shadow, with a drone silhouette. */
+  readonly look: EnemyLook;
+  /** It flies (scout drone): drawn lifted above a ground shadow. */
   readonly airborne?: boolean;
   /** It lays mines (sapper): a small mine badge at its upper right. */
   readonly minelayer?: boolean;
 }
 
-/** How far above its ground point an airborne enemy is drawn, in hex radii. */
+/** How far above its ground point an airborne enemy unit is drawn, in hex radii. */
 export const AIR_LIFT = 0.5;
 
-/** Gold corner brackets around a target that an FPV spot can strike now. */
-function targetBrackets(ctx: Ctx2D, p: Point, r: number, size: number): void {
-  const t = r * 0.31;
-  ctx.strokeStyle = MAP.select;
-  ctx.lineWidth = Math.max(1.2, size * 0.07);
+/** Brass corner brackets of half-size `half` around `p` (the chosen target). */
+export function brackets(ctx: Ctx2D, p: Point, half: number, k: number): void {
+  const a = half;
+  const l = 8 * k;
   ctx.beginPath();
   for (const [sx, sy] of [
     [-1, -1],
@@ -468,170 +580,157 @@ function targetBrackets(ctx: Ctx2D, p: Point, r: number, size: number): void {
     [1, 1],
     [-1, 1],
   ] as const) {
-    ctx.moveTo(p.x + sx * r, p.y + sy * (r - t));
-    ctx.lineTo(p.x + sx * r, p.y + sy * r);
-    ctx.lineTo(p.x + sx * (r - t), p.y + sy * r);
+    ctx.moveTo(p.x + sx * a, p.y + sy * (a - l));
+    ctx.lineTo(p.x + sx * a, p.y + sy * a);
+    ctx.lineTo(p.x + sx * (a - l), p.y + sy * a);
   }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 5 * k;
+  ctx.strokeStyle = MAP.brassInk;
   ctx.stroke();
+  ctx.lineWidth = 2.6 * k;
+  ctx.strokeStyle = MAP.brass;
+  ctx.stroke();
+  ctx.lineCap = 'butt';
 }
 
-/** Small quadcopter silhouette (scout drone) of half-width `a`. */
-function droneSilhouette(ctx: Ctx2D, p: Point, a: number, color: string): void {
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = Math.max(1, a * 0.22);
+/** A mine mark: dark disc, light brick rim and spokes, local units (radius 10). */
+function mineMark(ctx: Ctx2D): void {
   ctx.beginPath();
-  ctx.moveTo(p.x - a, p.y - a);
-  ctx.lineTo(p.x + a, p.y + a);
-  ctx.moveTo(p.x + a, p.y - a);
-  ctx.lineTo(p.x - a, p.y + a);
-  ctx.stroke();
-  ctx.lineWidth = Math.max(0.8, a * 0.16);
-  for (const [dx, dy] of [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ] as const) {
-    ctx.beginPath();
-    ctx.arc(p.x + dx * a, p.y + dy * a, a * 0.5, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, a * 0.32, 0, Math.PI * 2);
+  ctx.arc(0, 0, 10, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.mine;
   ctx.fill();
-}
-
-/** A mine glyph: a dark disc with short spikes and an orange rim, radius `r`. */
-export function mineGlyph(ctx: Ctx2D, p: Point, r: number): void {
-  ctx.strokeStyle = MAP.mine;
-  ctx.lineWidth = Math.max(1, r * 0.3);
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = MAP.threat;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.threat;
+  ctx.fill();
   ctx.beginPath();
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4;
-    ctx.moveTo(p.x + Math.cos(a) * r * 0.8, p.y + Math.sin(a) * r * 0.8);
-    ctx.lineTo(p.x + Math.cos(a) * r * 1.45, p.y + Math.sin(a) * r * 1.45);
+    ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5);
+    ctx.lineTo(Math.cos(a) * 7.5, Math.sin(a) * 7.5);
   }
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-  ctx.fillStyle = MAP.mine;
-  ctx.fill();
-  ctx.lineWidth = Math.max(1, r * 0.28);
-  ctx.strokeStyle = MAP.mineRim;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.28, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-  ctx.fill();
+  ctx.lineCap = 'butt';
+}
+
+/** A mine glyph of radius `r` px centred on `p` (also used by floating results). */
+export function mineGlyph(ctx: Ctx2D, p: Point, r: number): void {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(r / 10, r / 10);
+  mineMark(ctx);
+  ctx.restore();
 }
 
 /**
- * A detected enemy: red diamond with its letter, HP pips, selection and
- * target cues. `p` is its ground point; airborne enemies are drawn
- * {@link AIR_LIFT} hex radii above it, over a shadow on `p`.
+ * A detected enemy unit: a diamond with its letter and HP bars. `ground` is
+ * its ground point; airborne units are drawn {@link AIR_LIFT} hex radii
+ * above it, over a shadow on `ground`.
  */
 export function drawEnemy(ctx: Ctx2D, enemy: EnemyView, ground: Point, o: EnemyPaint): void {
+  const k = tokenScale(o.size);
   const air = o.airborne === true;
-  const s = o.size * (air ? 0.55 : 0.62);
   const p = air ? { x: ground.x, y: ground.y - o.size * AIR_LIFT } : ground;
+  const target = o.look === 'target';
+  ctx.save();
+  if (o.look === 'dim') ctx.globalAlpha = 0.5;
   if (air) {
     ctx.beginPath();
-    ctx.ellipse(ground.x, ground.y + o.size * 0.08, s * 0.9, s * 0.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(ground.x, ground.y + o.size * 0.08, 11 * k, 5 * k, 0, 0, Math.PI * 2);
     ctx.fillStyle = MAP.airShadow;
     ctx.fill();
     ctx.beginPath();
     ctx.moveTo(ground.x, ground.y + o.size * 0.08);
-    ctx.lineTo(p.x, p.y + s);
+    ctx.lineTo(p.x, p.y + 14 * k);
     ctx.setLineDash([2, 2]);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.setLineDash([]);
-  } else {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    diamondPath(ctx, p.x + s * 0.08, p.y + s * 0.14, s);
-    ctx.fill();
   }
-  diamondPath(ctx, p.x, p.y, s);
-  ctx.fillStyle = MAP.hostile;
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  const s = air ? 13 : 16;
+  ctx.beginPath();
+  ctx.moveTo(0.5, -s + 1.5);
+  ctx.lineTo(s, 1.5);
+  ctx.lineTo(0.5, s + 1.5);
+  ctx.lineTo(-s + 1, 1.5);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
   ctx.fill();
-  const g = ctx.createLinearGradient(p.x, p.y - s, p.x, p.y + s);
-  g.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
-  g.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = g;
+  diamondPath(ctx, 0, 0, s);
+  ctx.fillStyle = target ? MAP.enemyTarget : MAP.enemy;
   ctx.fill();
-  ctx.lineWidth = Math.max(1, s * 0.12);
-  ctx.strokeStyle = MAP.hostileInk;
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = MAP.enemyEdge;
+  ctx.stroke();
+  diamondPath(ctx, 0, 0, s - 3.4);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = `rgba(255, 255, 255, ${target ? 0.75 : 0.32})`;
   ctx.stroke();
   if (air) {
-    droneSilhouette(ctx, p, s * 0.36, '#ffffff');
+    ctx.save();
+    ctx.scale(0.62, 0.62);
+    ctx.fillStyle = target ? '#ffffff' : MAP.ink;
+    ctx.fill(p2d(D.plane));
+    ctx.restore();
   } else {
-    letter(ctx, p, o.letter, o.size * 0.62, '#ffffff');
+    ctx.fillStyle = target ? '#ffffff' : MAP.ink;
+    ctx.font = `700 15.5px ${MAP_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(o.letter, 0, 1);
   }
-  if (o.minelayer === true) {
-    mineGlyph(ctx, { x: p.x + s * 0.78, y: p.y - s * 0.62 }, o.size * 0.13);
+  if (o.size >= COMPACT_SIZE) {
+    if (o.minelayer === true) {
+      ctx.save();
+      ctx.translate(12, -11);
+      ctx.scale(0.45, 0.45);
+      mineMark(ctx);
+      ctx.restore();
+    }
+    if (enemy.maxHp > 1) pipRow(ctx, 0, -s - 6, enemy.hp, enemy.maxHp, 'hp');
   }
-  if (enemy.maxHp > 1) {
-    pips(ctx, p.x, p.y + s + o.size * 0.16, enemy.hp, enemy.maxHp, MAP.pipEnemy, o.size * 0.09);
-  }
-  if (o.strikable) {
-    targetBrackets(ctx, p, s * 1.35, o.size);
-  }
-  if (o.selected) {
-    diamondPath(ctx, p.x, p.y, s * 1.3);
-    ctx.strokeStyle = MAP.select;
-    ctx.lineWidth = Math.max(2, o.size * 0.12);
-    ctx.stroke();
-  }
+  ctx.restore();
 }
 
 /** Options of {@link drawMine}. */
 export interface MinePaint {
   readonly size: number;
-  readonly selected: boolean;
-  /** An FPV spot can strike it now: gold target brackets. */
-  readonly strikable: boolean;
-  /** Clearing odds to print beside it (during a wave), or `null`. */
-  readonly odds: string | null;
+  /** Dim while the player chooses a target and this is not it. */
+  readonly dim: boolean;
 }
 
 /**
- * Where a mine sits inside its hex: below the centre, so an enemy standing on
- * the hex does not hide it.
+ * Where a mine sits inside its hex: below the centre, so an enemy unit
+ * standing on the hex does not hide it.
  */
 export function minePoint(c: Point, size: number): Point {
   return { x: c.x, y: c.y + size * 0.42 };
 }
 
-/** A revealed mine on hex centre `c`, with its clearing odds and target cues. */
+/** A revealed mine on hex centre `c`. */
 export function drawMine(ctx: Ctx2D, c: Point, o: MinePaint): void {
   const p = minePoint(c, o.size);
-  const r = o.size * 0.2;
-  mineGlyph(ctx, p, r);
-  if (o.odds !== null) {
-    ctx.font = `700 ${Math.round(o.size * 0.38)}px ${MAP_FONT}`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = MAP.textShadow;
-    // Right of the brackets and the selection ring, so neither cuts it.
-    const x = p.x + r * 2.6;
-    ctx.strokeText(o.odds, x, p.y);
-    ctx.fillStyle = o.strikable ? MAP.select : 'rgba(236, 235, 224, 0.8)';
-    ctx.fillText(o.odds, x, p.y);
-  }
-  if (o.strikable) targetBrackets(ctx, p, r * 2.1, o.size);
-  if (o.selected) {
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r * 2.3, 0, Math.PI * 2);
-    ctx.strokeStyle = MAP.select;
-    ctx.lineWidth = Math.max(2, o.size * 0.1);
-    ctx.stroke();
-  }
+  const k = tokenScale(o.size) * 0.8;
+  ctx.save();
+  if (o.dim) ctx.globalAlpha = 0.5;
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  mineMark(ctx);
+  ctx.restore();
 }
 
-/** A last-seen marker: dashed diamond with "?" and the kind's letter, fading with age. */
+/** A last-seen marker: dashed diamond with the kind's letter and "?", fading with age. */
 export function drawLastSeen(
   ctx: Ctx2D,
   marker: LastSeenMarker,
@@ -639,19 +738,24 @@ export function drawLastSeen(
   size: number,
   kindLetter: string,
 ): void {
-  const s = size * 0.5;
-  ctx.globalAlpha = Math.max(0.3, 0.85 - 0.25 * (marker.age - 1));
-  diamondPath(ctx, p.x, p.y, s);
-  ctx.fillStyle = 'rgba(40, 10, 5, 0.35)';
+  const k = tokenScale(size);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.35, 0.9 - 0.2 * (marker.age - 1));
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  diamondPath(ctx, 0, 0, 14);
+  ctx.fillStyle = 'rgba(20, 26, 21, 0.55)';
   ctx.fill();
-  ctx.setLineDash([3, 3]);
-  ctx.strokeStyle = MAP.revealed;
-  ctx.lineWidth = Math.max(1.2, size * 0.07);
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = MAP.threat;
   ctx.stroke();
   ctx.setLineDash([]);
-  letter(ctx, p, '?', size * 0.58, MAP.hostileLight);
-  ctx.font = `700 ${Math.round(size * 0.34)}px ${MAP_FONT}`;
-  ctx.fillStyle = MAP.hostileLight;
-  ctx.fillText(kindLetter, p.x + s * 0.95, p.y + s * 0.8);
-  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#EBB5AB';
+  ctx.font = `700 13px ${MAP_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${kindLetter}?`, 0, 1);
+  ctx.restore();
 }

@@ -38,6 +38,8 @@ export interface MapHooks {
   zoom(factor: number): void;
   /** Pan so a hex is in view. */
   reveal(hex: HexIndex): void;
+  /** Redraw the minimap (it was just opened). */
+  minimap(): void;
 }
 
 /** Screen space covered by the chrome, in CSS px from each edge. */
@@ -85,6 +87,7 @@ const NO_MAP: MapHooks = {
   fit: () => undefined,
   zoom: () => undefined,
   reveal: () => undefined,
+  minimap: () => undefined,
 };
 
 /** Builds the shell inside `root` and keeps it in sync with the controller. */
@@ -465,8 +468,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     renderInto(top, renderTop());
     renderInto(feed, renderFeed());
     feed.classList.toggle('hidden', c.feedHidden);
+    const wasHidden = mapPop.hidden;
     mapPop.hidden = !mapOpen;
     if (mapOpen) renderInto(mapPop, renderMapPop());
+    if (mapOpen && wasHidden) shell.map.minimap();
     const content = currentSheet();
     if (content) {
       if (content.kind !== lastSheet && info !== null) info = null;

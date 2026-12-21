@@ -101,17 +101,21 @@ export function pips(
 /**
  * Strokes the outline of a set of hexes: only edges between a hex in the set
  * and one outside it (or the map border), so a range reads as one shape.
+ * `only` limits the hexes whose edges are stroked (e.g. the hexes of one
+ * terrain tile); membership is still checked against the whole `set`.
  */
 export function hexSetOutline(
   ctx: Ctx2D,
   layout: HexLayout,
   set: ReadonlySet<number>,
   inset = 0,
+  only: Iterable<number> = set,
 ): void {
   const r = layout.size - inset;
   const d = Math.sqrt(3) * layout.size;
   ctx.beginPath();
-  for (const hex of set) {
+  for (const hex of only) {
+    if (!set.has(hex)) continue;
     const c = hexCenter(layout, hex);
     for (let k = 0; k < 6; k++) {
       const a = (Math.PI / 3) * k;

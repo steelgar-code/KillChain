@@ -491,7 +491,7 @@ svg.mini.target .mini-letter {
   position: absolute;
   top: calc(var(--safe-top) + var(--gap) + 44px);
   right: var(--gap);
-  width: 150px;
+  width: 188px;
   padding: 6px;
   border-radius: 12px;
   background: var(--surface);

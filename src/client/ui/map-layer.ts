@@ -1,0 +1,390 @@
+/**
+ * The DOM layer over the map canvas (docs/UI.md section 4): hit-chance
+ * chips, timing badges and the off-screen arrows.
+ *
+ * - **Hit-chance chips:** while an FPV spot is selected in a wave, every
+ *   target it can reach gets a chip with its hit chance, centred above its
+ *   token (below when there is no room), as a button with a 40 x 40 px touch
+ *   target that chooses the target. The chosen one is crimson. Chips that
+ *   would cover each other move to the other side.
+ * - **Timing badges:** `ready T18`, `digging in`, or in planning the order's
+ *   timing tag (`pack 1 · travel 3 · dig in 1`), under the selected game
+ *   unit, and under every unit that is not ready when the map is zoomed in.
+ * - **Off-screen arrows:** detected enemy units outside the free part of
+ *   the screen are grouped per screen edge into one button with the nearest
+ *   unit's letter and a count; it pans to and selects the nearest. The
+ *   warehouse gets an arrow too when it is off screen.
+ *
+ * The renderer reports where everything was drawn after every frame
+ * ({@link MapScene}); this layer only places elements. Elements are reused by
+ * key, so a chip under the finger is never replaced between frames.
+ *
+ * @module
+ */
+import type { EnemyView, HexIndex, PlayerView, UnitView } from '../../core/index.ts';
+import type { GameController } from '../controller.ts';
+import type { MapScene } from '../render/renderer.ts';
+import type { Point } from '../render/layout.ts';
+import type { Rect } from '../render/camera.ts';
+import { strikeTargets, type StrikeTarget } from '../targets.ts';
+import { enemyLetter, moveTimingText, pct, readyBadgeText, returnTimingText } from '../text.ts';
+import { h } from './dom.ts';
+import { icon, miniDiamond } from './icons.ts';
+import { unitCost, unitTravelTurns } from './sheet-kit.ts';
+
+/** Zoom (hex radius) from which every unit that is not ready shows its badge. */
+export const BADGE_ZOOM = 34;
+
+/** What the layer asks of the map. */
+export interface MapLayerHooks {
+  /** Pan so a hex is in view. */
+  reveal(hex: HexIndex): void;
+}
+
+/** The mounted layer. */
+export interface MapLayer {
+  /** Places chips, badges and arrows for a drawn frame. */
+  sync(scene: MapScene): void;
+}
+
+/** One element to show this frame. */
+interface Item {
+  readonly key: string;
+  readonly make: () => HTMLElement;
+  /** Updates content that changes without a new key (text, class). */
+  readonly update?: (el: HTMLElement) => void;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Keeps a container's children in step with a list of keyed items. */
+class KeyedLayer {
+  readonly #root: HTMLElement;
+  readonly #els = new Map<string, HTMLElement>();
+
+  constructor(root: HTMLElement) {
+    this.#root = root;
+  }
+
+  set(items: readonly Item[]): void {
+    const keep = new Set<string>();
+    for (const it of items) {
+      keep.add(it.key);
+      let el = this.#els.get(it.key);
+      if (!el) {
+        el = it.make();
+        this.#els.set(it.key, el);
+        this.#root.appendChild(el);
+      }
+      it.update?.(el);
+      el.style.left = `${Math.round(it.x)}px`;
+      el.style.top = `${Math.round(it.y)}px`;
+    }
+    for (const [key, el] of this.#els) {
+      if (keep.has(key)) continue;
+      el.remove();
+      this.#els.delete(key);
+    }
+  }
+}
+
+/** Mounts the layer into the stage's chip and edge containers. */
+export function mountMapLayer(
+  chips: HTMLElement,
+  edges: HTMLElement,
+  c: GameController,
+  hooks: MapLayerHooks,
+): MapLayer {
+  const chipLayer = new KeyedLayer(chips);
+  const edgeLayer = new KeyedLayer(edges);
+  return {
+    sync(scene) {
+      const v = c.view;
+      chipLayer.set([...strikeChips(c, v, scene), ...badges(c, v, scene)]);
+      edgeLayer.set(edgeArrows(c, v, scene, hooks));
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Hit-chance chips
+// ---------------------------------------------------------------------------
+
+/** Half height of a chip's touch target, and the visible chip. */
+const CHIP_HALF = 20;
+const CHIP_VISIBLE = 13;
+
+function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] {
+  const sel = c.selection;
+  if (v.phase !== 'wave' || c.mode.kind !== 'none' || sel?.kind !== 'unit') return [];
+  const unit = v.units.find((u) => u.id === sel.id);
+  if (unit?.kind !== 'fpv') return [];
+  const chosen = c.target;
+  const free = scene.free;
+  const placed: Rect[] = [];
+  const out: Item[] = [];
+  // Chips keep clear of other enemy tokens and of each other.
+  const tokens: { id: number; r: Rect }[] = [];
+  const tk = 14 * scene.k;
+  for (const [id, p] of scene.enemies) {
+    tokens.push({ id, r: { x: p.x - tk, y: p.y - tk, w: 2 * tk, h: 2 * tk } });
+  }
+  strikeTargets(v, unit.id).forEach((t, i) => {
+    const at = t.kind === 'enemy' ? scene.enemies.get(t.id) : scene.mines.get(t.hex);
+    if (!at) return;
+    const self = t.kind === 'enemy' ? t.id : -1;
+    const isChosen =
+      chosen !== null &&
+      (t.kind === 'enemy'
+        ? chosen.kind === 'enemy' && chosen.id === t.id
+        : chosen.kind === 'mine' && chosen.hex === t.hex);
+    const reach = (t.kind === 'enemy' ? 16 : 9) * scene.k + 4 + CHIP_VISIBLE;
+    const above = { x: at.x, y: at.y - reach };
+    const below = { x: at.x, y: at.y + reach };
+    const width = 64;
+    const box = (p: Point): Rect => ({ x: p.x - width / 2, y: p.y - CHIP_HALF, w: width, h: 40 });
+    const visible = (p: Point): Rect => ({
+      x: p.x - width / 2 + 6,
+      y: p.y - CHIP_VISIBLE,
+      w: width - 12,
+      h: 2 * CHIP_VISIBLE,
+    });
+    const fits = (p: Point): boolean =>
+      p.y - CHIP_VISIBLE >= free.y &&
+      p.y + CHIP_VISIBLE <= free.y + free.h &&
+      !placed.some((r) => overlaps(r, box(p))) &&
+      !tokens.some((o) => o.id !== self && overlaps(o.r, visible(p)));
+    const side = { x: at.x + reach + width / 2 - CHIP_VISIBLE, y: at.y };
+    const p = [above, below, side].find(fits) ?? above;
+    if (!inside(free, p)) return;
+    placed.push(box(p));
+    const name = targetName(v, t);
+    const text = pct(t.chance);
+    out.push({
+      key: `strike:${t.kind === 'enemy' ? `e${t.id}` : `m${t.hex}`}`,
+      x: p.x,
+      y: p.y,
+      make: () =>
+        h('button', {
+          class: 'mchip',
+          attrs: { type: 'button', 'data-testid': 'chance-chip' },
+          onClick: () => {
+            c.chooseStrike(
+              unit.id,
+              t.kind === 'enemy' ? { kind: 'enemy', id: t.id } : { kind: 'mine', hex: t.hex },
+            );
+          },
+        }),
+      update: (el) => {
+        const label = `${name}: ${text} hit chance${t.jammed ? ', in EW cover' : ''}${isChosen ? ' (chosen)' : ''}`;
+        el.classList.toggle('chosen', isChosen);
+        el.setAttribute('aria-label', label);
+        el.setAttribute('aria-pressed', String(isChosen));
+        el.setAttribute('aria-keyshortcuts', i < 9 ? String(i + 1) : '');
+        const sig = `${text}|${t.jammed ? 1 : 0}`;
+        if (el.dataset['sig'] === sig) return;
+        el.dataset['sig'] = sig;
+        el.replaceChildren(
+          h('span', null, text, t.jammed ? h('span', { class: 'ewtag' }, 'EW') : null),
+        );
+      },
+    });
+  });
+  return out;
+}
+
+function targetName(v: PlayerView, t: StrikeTarget): string {
+  if (t.kind === 'mine') return 'Mine';
+  const e = v.enemies.find((x) => x.id === t.id);
+  return e ? enemyName(v, e) : 'Enemy unit';
+}
+
+function enemyName(v: PlayerView, e: EnemyView): string {
+  const defs = v.rules.enemies as Readonly<Partial<Record<string, { name: string }>>>;
+  return defs[e.kind]?.name ?? e.kind;
+}
+
+// ---------------------------------------------------------------------------
+// Timing badges
+// ---------------------------------------------------------------------------
+
+/** The timing badge of a game unit, or `null`. */
+export function badgeText(v: PlayerView, u: UnitView): string | null {
+  const turns = unitTravelTurns(v, u.kind, u.route);
+  if (v.phase === 'planning') {
+    if (u.deploy === 'reserve') return moveTimingText(turns, false);
+    if (u.destination === null) return null;
+    if (u.destination === v.warehouse) return returnTimingText(turns, unitCost(v, u.kind));
+    return moveTimingText(turns, true);
+  }
+  if (v.phase !== 'wave') return null;
+  return readyBadgeText(u, v.turn, turns, v.warehouse);
+}
+
+function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
+  const sel = c.selection;
+  const selId = sel?.kind === 'unit' ? sel.id : null;
+  const all = scene.camera.size >= BADGE_ZOOM;
+  const out: Item[] = [];
+  for (const u of v.units) {
+    if (u.id !== selId && !(all && u.deploy !== 'ready' && u.deploy !== 'reserve')) continue;
+    const text = badgeText(v, u);
+    const p = scene.units.get(u.id);
+    if (text === null || !p) continue;
+    const at = { x: p.x, y: p.y + 33 * scene.k + 4 };
+    if (!inside(scene.free, at)) continue;
+    out.push({
+      key: `badge:${u.id}`,
+      x: at.x,
+      y: at.y,
+      make: () => h('div', { class: 'mtag', attrs: { 'data-testid': 'map-badge' } }),
+      update: (el) => {
+        if (el.dataset['sig'] === text) return;
+        el.dataset['sig'] = text;
+        el.replaceChildren(icon('hourglass', 12), text);
+      },
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Off-screen arrows
+// ---------------------------------------------------------------------------
+
+type Edge = 'left' | 'right' | 'top' | 'bottom';
+
+/** The screen edge a point outside `r` lies beyond (seen from the centre of `r`). */
+export function edgeOf(r: Rect, p: Point): Edge | null {
+  if (inside(r, p, -6)) return null;
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  const dx = (p.x - cx) / (r.w / 2);
+  const dy = (p.y - cy) / (r.h / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+  return dy < 0 ? 'top' : 'bottom';
+}
+
+const EDGE_WORD: Readonly<Record<Edge, string>> = {
+  left: 'west',
+  right: 'east',
+  top: 'north',
+  bottom: 'south',
+};
+
+const CHEVRON = {
+  left: 'chevLeft',
+  right: 'chevRight',
+  top: 'chevUp',
+  bottom: 'chevDown',
+} as const;
+
+function edgeArrows(
+  c: GameController,
+  v: PlayerView,
+  scene: MapScene,
+  hooks: MapLayerHooks,
+): Item[] {
+  const free = scene.free;
+  const cx = free.x + free.w / 2;
+  const cy = free.y + free.h / 2;
+  const groups = new Map<Edge, { e: EnemyView; p: Point; d: number }[]>();
+  for (const e of v.enemies) {
+    const p = scene.enemies.get(e.id);
+    if (!p) continue;
+    const side = edgeOf(free, p);
+    if (side === null) continue;
+    const list = groups.get(side) ?? [];
+    list.push({ e, p, d: Math.hypot(p.x - cx, p.y - cy) });
+    groups.set(side, list);
+  }
+  const out: Item[] = [];
+  for (const [side, list] of groups) {
+    list.sort((a, b) => a.d - b.d);
+    const near = list[0];
+    if (!near) continue;
+    const pos = edgePoint(free, side, near.p);
+    const n = list.length;
+    const letter = enemyLetter(near.e.kind, v.rules);
+    const label = `${n === 1 ? '1 enemy unit' : `${n} enemy units`} off screen to the ${EDGE_WORD[side]}: show ${n === 1 ? 'it' : 'the nearest'}`;
+    out.push({
+      key: `edge:${side}`,
+      x: pos.x,
+      y: pos.y,
+      make: () =>
+        h('button', {
+          class: `edgebtn ${side}`,
+          attrs: { type: 'button', 'data-testid': 'edge-arrow' },
+        }),
+      update: (el) => {
+        el.setAttribute('aria-label', label);
+        el.onclick = () => {
+          hooks.reveal(near.e.hex);
+          c.select({ kind: 'enemy', id: near.e.id });
+        };
+        const sig = `${letter}|${n}`;
+        if (el.dataset['sig'] === sig) return;
+        el.dataset['sig'] = sig;
+        const chev = icon(CHEVRON[side], 14);
+        chev.classList.add('chev');
+        const parts: (Node | string)[] = [miniDiamond(letter, 18)];
+        if (n > 1) parts.push(h('span', { class: 'count' }, `×${n}`));
+        if (side === 'right' || side === 'bottom') parts.push(chev);
+        else parts.unshift(chev);
+        el.replaceChildren(...parts);
+      },
+    });
+  }
+  // The warehouse, when it is off screen.
+  const wSide = edgeOf(free, scene.warehouse);
+  if (wSide !== null && !groups.has(wSide)) {
+    const pos = edgePoint(free, wSide, scene.warehouse);
+    out.push({
+      key: `edge:warehouse`,
+      x: pos.x,
+      y: pos.y,
+      make: () =>
+        h(
+          'button',
+          {
+            class: `edgebtn home ${wSide}`,
+            attrs: {
+              type: 'button',
+              'aria-label': `Warehouse off screen to the ${EDGE_WORD[wSide]}: show it`,
+              'data-testid': 'edge-warehouse',
+            },
+            onClick: () => {
+              hooks.reveal(v.warehouse);
+            },
+          },
+          icon('house', 16),
+        ),
+    });
+  }
+  return out;
+}
+
+/** Where along an edge of `r` the arrow towards `p` sits. */
+function edgePoint(r: Rect, side: Edge, p: Point): Point {
+  const m = 34;
+  const clampY = Math.max(r.y + m, Math.min(r.y + r.h - m, p.y));
+  const clampX = Math.max(r.x + 40, Math.min(r.x + r.w - 40, p.x));
+  switch (side) {
+    case 'left':
+      return { x: r.x + 26, y: clampY };
+    case 'right':
+      return { x: r.x + r.w - 26, y: clampY };
+    case 'top':
+      return { x: clampX, y: r.y + 24 };
+    case 'bottom':
+      return { x: clampX, y: r.y + r.h - 24 };
+  }
+}
+
+function inside(r: Rect, p: Point, pad = 0): boolean {
+  return p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad;
+}
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}

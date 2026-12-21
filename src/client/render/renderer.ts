@@ -1,78 +1,113 @@
 /**
- * The map renderer: owns the canvas, fits the hex grid to its container
- * (ResizeObserver), respects `devicePixelRatio`, caches the static terrain
- * layer offscreen and draws the dynamic layers every frame they change.
+ * The map renderer: a full-bleed canvas the size of the screen, a camera
+ * that pans and zooms over a map of any size (DESIGN.md 6.7), the painted
+ * terrain from a tile cache, and the dynamic layers drawn every frame they
+ * change.
  *
- * Layer order (bottom to top): terrain (cached) -> spawn sectors / intel ->
- * enemy memory -> fog of war -> sapper risk -> build / aim targets -> ranges
- * and threat rings -> UAV loiter areas -> planned UAV areas (pending orders)
- * -> truck routes -> deployment routes -> the selected FPV spot's targets
- * -> strike lines -> warehouse -> units (faded while not ready) -> trucks
- * -> last-seen markers -> ground enemies -> revealed mines -> airborne
- * enemies -> orbiting UAVs -> the selected FPV spot's hit chances ->
- * selection and hover -> deployment tags -> effects.
+ * Layer order (bottom to top): terrain (cached tiles) -> spawn sectors /
+ * intel -> enemy memory -> fog of war -> sapper risk -> build / move / aim
+ * targets -> the selected game unit's reach -> contextual threat rings ->
+ * UAV areas (current, then next turn) -> truck routes -> deployment routes
+ * -> faint lines from the FPV spots that can reach a selected target ->
+ * no-route rims -> warehouse -> game units -> trucks -> last-seen markers ->
+ * ground enemy units -> revealed mines -> airborne enemy units -> orbiting
+ * UAVs -> the action line and target brackets -> selection and hover ->
+ * effects -> the approach glow at the screen edges.
+ *
+ * Chips (hit chances, badges) and the off-screen arrows are DOM elements
+ * (`ui/map-layer.ts`) so they are real buttons with 40 x 40 px targets; the
+ * renderer reports where everything was drawn through `onScene` after each
+ * frame.
  *
  * The renderer reads a {@link RenderFrame} (the player's view plus UI state)
  * through a callback; it never sees the engine state. It redraws only when
- * marked dirty, while effects run, or while a UAV is orbiting (unless reduced
- * motion is on).
+ * marked dirty, while effects or a camera move run, while terrain tiles are
+ * still being painted, or while something pulses (unless reduced motion is
+ * on).
  *
  * @module
  */
-import type { HexIndex, PlayerView } from '../../core/index.ts';
-import { unitMapHex, type Selection, type UiMode } from '../controller.ts';
+import { getGrid, hexesWithin, type HexIndex, type PlayerView } from '../../core/index.ts';
+import { unitMapHex, type ChosenTarget, type Selection, type UiMode } from '../controller.ts';
 import { enemyKey, truckKey, type EffectQueue } from '../effects.ts';
-import { strikeTargets } from '../targets.ts';
-import { deployStatusText, enemyLetter, pct } from '../text.ts';
+import type { Labels } from '../labels.ts';
+import { strikeTargets, type StrikeTarget } from '../targets.ts';
+import { enemyLetter, sectorName } from '../text.ts';
 import { MAP } from '../theme.ts';
-import { offscreenCanvas, type AnyCanvas } from './draw.ts';
+import {
+  cameraLayout,
+  centredOn,
+  clampCamera,
+  fieldBox,
+  fitCamera,
+  freeRect,
+  hexesInRange,
+  hexWorld,
+  NO_INSETS,
+  openingCamera,
+  revealHex,
+  sameCamera,
+  toWorld,
+  viewCentre,
+  visibleRange,
+  zoomAt,
+  zoomLimits,
+  type Camera,
+  type Insets,
+  type Rect,
+  type Viewport,
+} from './camera.ts';
+import { diamondPath, roundRectPath } from './draw.ts';
 import { drawEffects } from './fx.ts';
+import { alongPath, hexCenter, pixelToHex, SQRT3, type HexLayout, type Point } from './layout.ts';
 import {
-  alongPath,
-  fitLayout,
-  hexCenter,
-  pixelToHex,
-  type HexLayout,
-  type Point,
-} from './layout.ts';
-import {
+  drawActionLine,
+  drawApproach,
   drawDeployRoutes,
-  drawDeployTags,
   drawFog,
   drawHexOutline,
+  drawHexSelection,
   drawMemory,
+  drawNoRouteRim,
   drawPlannedUavAreas,
-  drawRange,
+  drawReach,
   drawRoutes,
   drawSapperRisk,
   drawSectors,
   drawStrikeLines,
-  drawStrikeOdds,
-  drawStrikeTargets,
   drawTargets,
   drawThreats,
   drawUavAreas,
   drawUavs,
   makeHatchPattern,
-  type StrikeTargetMark,
+  type ApproachSide,
 } from './overlays.ts';
 import {
   AIR_LIFT,
+  brackets,
   drawEnemy,
   drawLastSeen,
   drawMine,
+  drawTile,
   drawTruck,
   drawUnit,
   drawWarehouse,
   minePoint,
+  tokenHalf,
+  tokenScale,
+  type EnemyLook,
 } from './symbols.ts';
-import { drawTerrain } from './terrain.ts';
+import { TerrainCache } from './terrain-cache.ts';
 
 /** Everything the renderer draws in one frame. */
 export interface RenderFrame {
   readonly view: PlayerView;
   readonly mode: UiMode;
   readonly selection: Selection | null;
+  /** The target chosen for the selected FPV spot, or `null`. */
+  readonly target?: ChosenTarget | null;
+  /** Per-kind unit numbers (`FPV 4`); optional for tests. */
+  readonly labels?: Labels;
   readonly showMemory: boolean;
   /** The "Sapper risk" overlay is on (optional; default off). */
   readonly showSapperRisk?: boolean;
@@ -82,44 +117,98 @@ export interface RenderFrame {
   readonly hover: HexIndex | null;
 }
 
+/** Where things were drawn in the last frame, in CSS px of the stage. */
+export interface MapScene {
+  readonly camera: Camera;
+  readonly viewport: Viewport;
+  /** The part of the screen the chrome leaves free. */
+  readonly free: Rect;
+  readonly layout: HexLayout;
+  /** Token scale and half tile height (chips sit outside the token). */
+  readonly k: number;
+  readonly half: number;
+  /** Drawn centre of each game unit, enemy unit (lifted if airborne), mine and truck. */
+  readonly units: ReadonlyMap<number, Point>;
+  readonly enemies: ReadonlyMap<number, Point>;
+  readonly mines: ReadonlyMap<HexIndex, Point>;
+  readonly trucks: ReadonlyMap<number, Point>;
+  readonly warehouse: Point;
+}
+
 /** Options of {@link MapRenderer}. */
 export interface RendererOptions {
   readonly canvas: HTMLCanvasElement;
-  /** Element whose width the map fills (observed for resizes). */
+  /** The stage the canvas fills (observed for resizes). */
   readonly container: HTMLElement;
   readonly frame: () => RenderFrame;
   readonly effects: EffectQueue;
   readonly reducedMotion: () => boolean;
-  /** Largest map height in CSS px for the current viewport. */
-  readonly maxHeight: () => number;
+  /** Screen space covered by the chrome now (default none). */
+  readonly insets?: () => Insets;
+  /** Called after every drawn frame with where things are. */
+  readonly onScene?: (scene: MapScene) => void;
   /** Clock (default `performance.now`). */
   readonly now?: () => number;
+}
+
+/** A camera move in progress. */
+interface CameraTween {
+  readonly from: Camera;
+  readonly to: Camera;
+  readonly start: number;
+  readonly ms: number;
 }
 
 /** Draws the map; see the module comment. */
 export class MapRenderer {
   readonly #o: RendererOptions;
   readonly #ctx: CanvasRenderingContext2D | null;
-  #layout: HexLayout | null = null;
+  #cam: Camera | null = null;
+  #vp: Viewport = { width: 1, height: 1, insets: NO_INSETS };
+  #mapKey = '';
   #dpr = 1;
-  #terrain: AnyCanvas | null = null;
-  #terrainKey = '';
+  #terrain: TerrainCache | null = null;
   #hatch: CanvasPattern | null = null;
   #dirty = true;
+  #tween: CameraTween | null = null;
   #raf = 0;
   #observer: ResizeObserver | null = null;
+  #scene: MapScene | null = null;
 
   constructor(options: RendererOptions) {
     this.#o = options;
     this.#ctx = options.canvas.getContext('2d');
   }
 
-  /** Current layout (CSS px), or `null` before the first resize. */
-  get layout(): HexLayout | null {
-    return this.#layout;
+  /** The camera (CSS px), or `null` before the first resize. */
+  get camera(): Camera | null {
+    return this.#cam;
   }
 
-  /** Starts observing the container and the animation loop. */
+  /** The screen and the chrome over it, as of the last frame. */
+  get viewport(): Viewport {
+    return this.#vp;
+  }
+
+  /** The layout of the camera (screen coordinates), or `null` before the first resize. */
+  get layout(): HexLayout | null {
+    const cam = this.#cam;
+    if (!cam) return null;
+    const v = this.#o.frame().view;
+    return cameraLayout(v.width, v.height, cam, this.#vp.width, this.#vp.height);
+  }
+
+  /** Where things were drawn in the last frame. */
+  get scene(): MapScene | null {
+    return this.#scene;
+  }
+
+  /** The terrain cache (the minimap draws its overview). */
+  get terrain(): TerrainCache | null {
+    return this.#terrain;
+  }
+
+  /** Starts observing the stage and the animation loop. */
   start(): void {
     if (typeof ResizeObserver !== 'undefined') {
       this.#observer = new ResizeObserver(() => {
@@ -141,194 +230,277 @@ export class MapRenderer {
     this.#observer?.disconnect();
   }
 
-  /** Requests a redraw on the next frame. */
+  /** Requests a redraw on the next frame (the chrome may have moved, too). */
   invalidate(): void {
     this.#dirty = true;
   }
 
-  /** Re-fits the map to its container and viewport. */
+  /** Sizes the canvas to the stage and keeps the map where it was. */
   resize(): void {
-    const v = this.#o.frame().view;
-    const style = getComputedStyle(this.#o.container);
-    const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-    const availW = Math.max(120, this.#o.container.clientWidth - (padX || 0));
-    const layout = fitLayout(v.width, v.height, availW, this.#o.maxHeight(), { pad: 8 });
+    const el = this.#o.container;
+    const width = Math.max(1, el.clientWidth || window.innerWidth);
+    const height = Math.max(1, el.clientHeight || window.innerHeight);
     const dpr = Math.max(1, Math.min(3, globalThis.devicePixelRatio || 1));
     const canvas = this.#o.canvas;
-    const w = Math.round(layout.width * dpr);
-    const h = Math.round(layout.height * dpr);
+    const w = Math.round(width * dpr);
+    const h = Math.round(height * dpr);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
-    canvas.style.width = `${layout.width}px`;
-    canvas.style.height = `${layout.height}px`;
-    if (dpr !== this.#dpr && this.#ctx) {
-      this.#hatch = null;
-    }
-    this.#layout = layout;
+    if (dpr !== this.#dpr) this.#hatch = null;
     this.#dpr = dpr;
+    const before = this.#vp;
+    const cam = this.#cam;
+    this.#vp = { width, height, insets: this.#insets() };
+    if (cam) {
+      // Keep the world point at the centre of the free area where it was.
+      const centre = viewCentre(cam, before);
+      this.#cam = this.#clamp(centredOn(centre, cam.size, this.#vp));
+    }
     this.#dirty = true;
   }
 
-  /** The hex under a client (viewport) point, or `null`. */
-  hexAtClient(clientX: number, clientY: number): HexIndex | null {
-    const layout = this.#layout;
-    if (!layout) return null;
-    const r = this.#o.canvas.getBoundingClientRect();
-    const sx = r.width > 0 ? layout.width / r.width : 1;
-    const sy = r.height > 0 ? layout.height / r.height : 1;
-    return pixelToHex(layout, (clientX - r.left) * sx, (clientY - r.top) * sy);
+  // ---- camera --------------------------------------------------------------
+
+  /** Shows the whole map in the free area. */
+  fit(): void {
+    const v = this.#o.frame().view;
+    this.#refreshViewport();
+    this.#moveTo(fitCamera(v.width, v.height, this.#vp));
   }
 
-  /** Client (viewport) coordinates of a hex centre (used by tests and scrolling). */
+  /** Zooms by `factor` around a stage point (default: the centre of the free area). */
+  zoomBy(factor: number, at?: Point, animate = true): void {
+    const cam = this.#cam;
+    if (!cam) return;
+    const v = this.#o.frame().view;
+    const r = freeRect(this.#vp);
+    const p = at ?? { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+    const base = this.#tween?.to ?? cam;
+    const next = this.#clamp(zoomAt(base, factor, p, zoomLimits(v.width, v.height, this.#vp)));
+    if (animate) this.#moveTo(next);
+    else this.#set(next);
+  }
+
+  /** Pans by a screen offset (drag). */
+  panBy(dx: number, dy: number): void {
+    const cam = this.#cam;
+    if (!cam) return;
+    this.#tween = null;
+    this.#set(this.#clamp({ size: cam.size, x: cam.x + dx, y: cam.y + dy }));
+  }
+
+  /** Pans as little as needed so that a hex is clear of the chrome. */
+  reveal(hex: HexIndex): void {
+    const cam = this.#tween?.to ?? this.#cam;
+    if (!cam) return;
+    const v = this.#o.frame().view;
+    this.#refreshViewport();
+    const pad = Math.max(44, tokenHalf(cam.size) + 34);
+    const next = this.#clamp(revealHex(cam, v.width, hex, this.#vp, pad));
+    if (!sameCamera(next, cam)) this.#moveTo(next);
+  }
+
+  /** Centres the free area on a world point (hex radii), e.g. from the minimap. */
+  centreOn(world: Point, animate = false): void {
+    const cam = this.#cam;
+    if (!cam) return;
+    const next = this.#clamp(centredOn(world, cam.size, this.#vp));
+    if (animate) this.#moveTo(next);
+    else {
+      this.#tween = null;
+      this.#set(next);
+    }
+  }
+
+  #set(cam: Camera): void {
+    if (this.#cam && sameCamera(this.#cam, cam)) return;
+    this.#cam = cam;
+    this.#dirty = true;
+  }
+
+  #moveTo(cam: Camera): void {
+    const from = this.#cam;
+    if (!from || this.#o.reducedMotion()) {
+      this.#tween = null;
+      this.#set(cam);
+      return;
+    }
+    this.#tween = { from, to: cam, start: this.#now(), ms: 220 };
+    this.#dirty = true;
+  }
+
+  #clamp(cam: Camera): Camera {
+    const v = this.#o.frame().view;
+    return clampCamera(cam, v.width, v.height, this.#vp);
+  }
+
+  #insets(): Insets {
+    return this.#o.insets?.() ?? NO_INSETS;
+  }
+
+  #refreshViewport(): void {
+    const i = this.#insets();
+    const o = this.#vp.insets;
+    if (i.top !== o.top || i.right !== o.right || i.bottom !== o.bottom || i.left !== o.left) {
+      this.#vp = { ...this.#vp, insets: i };
+    }
+  }
+
+  #now(): number {
+    return (this.#o.now ?? (() => performance.now()))();
+  }
+
+  // ---- hit testing ---------------------------------------------------------
+
+  /** The hex under a client (viewport) point, or `null`. */
+  hexAtClient(clientX: number, clientY: number): HexIndex | null {
+    const layout = this.layout;
+    if (!layout) return null;
+    const r = this.#o.canvas.getBoundingClientRect();
+    return pixelToHex(layout, clientX - r.left, clientY - r.top);
+  }
+
+  /** A client point as a stage point. */
+  stagePoint(clientX: number, clientY: number): Point {
+    const r = this.#o.canvas.getBoundingClientRect();
+    return { x: clientX - r.left, y: clientY - r.top };
+  }
+
+  /** Client (viewport) coordinates of a hex centre (used by tests). */
   clientPointOf(hex: HexIndex): Point | null {
-    const layout = this.#layout;
+    const layout = this.layout;
     if (!layout) return null;
     const r = this.#o.canvas.getBoundingClientRect();
     const c = hexCenter(layout, hex);
-    return {
-      x: r.left + (c.x * r.width) / layout.width,
-      y: r.top + (c.y * r.height) / layout.height,
-    };
+    return { x: r.left + c.x, y: r.top + c.y };
   }
 
+  // ---- frame ---------------------------------------------------------------
+
   #tick(): void {
-    const now = (this.#o.now ?? (() => performance.now()))();
+    const now = this.#now();
     const frame = this.#o.frame();
+    const reduced = this.#o.reducedMotion();
+    const tw = this.#tween;
+    if (tw) {
+      const t = Math.min(1, (now - tw.start) / tw.ms);
+      const e = 1 - (1 - t) ** 3;
+      this.#cam = {
+        size: tw.from.size + (tw.to.size - tw.from.size) * e,
+        x: tw.from.x + (tw.to.x - tw.from.x) * e,
+        y: tw.from.y + (tw.to.y - tw.from.y) * e,
+      };
+      if (t >= 1) {
+        this.#cam = tw.to;
+        this.#tween = null;
+      }
+      this.#dirty = true;
+    }
+    const v = frame.view;
     const animating =
       this.#o.effects.busy(now) ||
-      (!this.#o.reducedMotion() &&
-        frame.view.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying'));
+      (!reduced &&
+        v.units.some(
+          (u) =>
+            (u.kind === 'recon' && u.uav.status === 'flying') ||
+            (!u.reachable && u.deploy === 'ready'),
+        ));
     if (!this.#dirty && !animating) return;
     this.#dirty = false;
+    this.#refreshViewport();
     this.draw(frame, now);
   }
 
   /** Draws one frame. */
   draw(frame: RenderFrame, now: number): void {
     const ctx = this.#ctx;
-    const layout = this.#layout;
-    if (!ctx || !layout) return;
+    if (!ctx) return;
     const v = frame.view;
-    if (v.width !== layout.cols || v.height !== layout.rows) {
-      this.resize();
-      return;
+    const key = `${String(v.seed)}|${v.width}x${v.height}`;
+    if (key !== this.#mapKey || !this.#cam) {
+      // A new map: paint its terrain and open on the warehouse.
+      this.#mapKey = key;
+      this.#terrain = new TerrainCache({
+        cols: v.width,
+        rows: v.height,
+        terrain: v.terrain,
+        seed: String(v.seed),
+      });
+      this.#vp = { ...this.#vp, insets: this.#insets() };
+      this.#tween = null;
+      this.#cam = openingCamera(v.width, v.height, this.#vp, hexWorld(v.width, v.warehouse));
     }
+    const cam = this.#cam;
+    const { width, height } = this.#vp;
     const dpr = this.#dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, layout.width, layout.height);
-    ctx.drawImage(this.#terrainLayer(v, layout, dpr), 0, 0, layout.width, layout.height);
-    this.#hatch ??= makeHatchPattern(ctx, dpr);
-
+    const layout = cameraLayout(v.width, v.height, cam, width, height);
+    const s = cam.size;
+    const k = tokenScale(s);
     const reduced = this.#o.reducedMotion();
-    const effects = this.#o.effects;
-    const s = layout.size;
     const sel = frame.selection;
+    const free = freeRect(this.#vp);
+
+    // Terrain, in device px.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = MAP.backdrop;
+    ctx.fillRect(0, 0, this.#o.canvas.width, this.#o.canvas.height);
+    const terrainDone = this.#terrain?.draw(ctx, cam, width, height, dpr) ?? true;
+    if (!terrainDone) this.#dirty = true;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.#hatch ??= makeHatchPattern(ctx, dpr);
+    const visibleList = hexesInRange(
+      visibleRange(cam, v.width, v.height, width, height, 1),
+      v.width,
+    );
+    const visible = new Set(visibleList);
 
     drawSectors(ctx, layout, v);
-    if (frame.showMemory) drawMemory(ctx, layout, v);
-    drawFog(ctx, layout, v, this.#hatch);
+    if (frame.showMemory) drawMemory(ctx, layout, v, visibleList);
+    drawFog(ctx, layout, v, this.#hatch, visibleList);
     if (frame.showSapperRisk === true) drawSapperRisk(ctx, layout, v.recentTruckHexes);
-    if (frame.mode.kind !== 'none') drawTargets(ctx, layout, frame.targets, frame.mode.kind);
+    if (frame.mode.kind !== 'none') {
+      drawTargets(ctx, layout, frame.targets, frame.mode.kind, visible);
+    }
 
-    // Range of the selected unit.
+    // The selected game unit's reach.
     const selUnit = sel?.kind === 'unit' ? v.units.find((u) => u.id === sel.id) : undefined;
     const selHex = selUnit ? unitMapHex(selUnit) : null;
     if (selUnit && selHex !== null && frame.mode.kind === 'none') {
       const r = v.rules;
-      switch (selUnit.kind) {
-        case 'fpv':
-          drawRange(ctx, layout, selHex, r.units.fpv.range, MAP.range, 'rgba(91, 156, 255, 0.07)');
-          break;
-        case 'recon':
-          drawRange(
-            ctx,
-            layout,
-            selHex,
-            r.units.recon.uavRange,
-            'rgba(140, 185, 255, 0.6)',
-            null,
-            true,
-          );
-          break;
-        case 'outpost':
-          drawRange(
-            ctx,
-            layout,
-            selHex,
-            r.sensors.groundRange,
-            'rgba(160, 220, 150, 0.8)',
-            null,
-            true,
-          );
-          break;
-        default:
-          break;
+      if (selUnit.kind === 'fpv') drawReach(ctx, layout, selHex, r.units.fpv.range, MAP.ink);
+      else if (selUnit.kind === 'recon') {
+        drawReach(ctx, layout, selHex, r.units.recon.uavRange, MAP.uavRing, true);
+      } else {
+        drawReach(ctx, layout, selHex, r.sensors.groundRange, 'rgba(92, 184, 116, 0.85)', true);
       }
     }
-    drawThreats(ctx, layout, v);
+    const aiming = frame.mode.kind === 'aim';
+    const selEnemy = sel?.kind === 'enemy' ? v.enemies.find((e) => e.id === sel.id) : undefined;
+    drawThreats(ctx, layout, v, {
+      aa: selUnit?.kind === 'recon' || aiming,
+      ew: selUnit?.kind === 'fpv',
+      enemyId: selEnemy?.id ?? null,
+    });
     drawUavAreas(ctx, layout, v);
-    drawPlannedUavAreas(ctx, layout, v);
+    drawPlannedUavAreas(ctx, layout, v, aaWarnings(v));
 
     // Entity positions (tweens and stacking).
     const truckPos = this.#truckPositions(v, layout, now);
-    const enemyPos = this.#enemyPositions(v, layout, now);
+    const enemyGround = this.#enemyPositions(v, layout, now);
+    const enemyAt = new Map<number, Point>();
+    for (const e of v.enemies) {
+      const g = enemyGround.get(e.id);
+      if (g) enemyAt.set(e.id, flies(v, e.kind) ? { x: g.x, y: g.y - s * AIR_LIFT } : g);
+    }
+    const mineAt = new Map<HexIndex, Point>();
+    for (const m of v.mines) mineAt.set(m.hex, minePoint(hexCenter(layout, m.hex), s));
     drawRoutes(ctx, layout, v.trucks, new Map([...truckPos].map(([id, t]) => [id, t.p])));
     drawDeployRoutes(ctx, layout, v.units);
 
-    // Unit-first striking (DESIGN.md 6.2): the selected FPV spot's targets.
-    const fpvTargets: StrikeTargetMark[] = [];
-    if (selUnit?.kind === 'fpv' && frame.mode.kind === 'none') {
-      for (const t of strikeTargets(v, selUnit.id)) {
-        let pos = hexCenter(layout, t.hex);
-        if (t.kind === 'enemy') {
-          const p = enemyPos.get(t.id) ?? pos;
-          const kind = v.enemies.find((e) => e.id === t.id)?.kind ?? '';
-          pos = flies(v, kind) ? { x: p.x, y: p.y - s * AIR_LIFT } : p;
-        } else {
-          pos = minePoint(pos, s);
-        }
-        fpvTargets.push({ hex: t.hex, pos, chance: t.chance });
-      }
-      drawStrikeTargets(ctx, layout, selUnit.hex, fpvTargets);
-    }
-    // Gold brackets: strikable by the selected spot, or by any spot when no spot is selected.
-    const fpvId = selUnit?.kind === 'fpv' ? selUnit.id : null;
-    if (sel?.kind === 'enemy') {
-      const p = enemyPos.get(sel.id);
-      const enemy = v.enemies.find((e) => e.id === sel.id);
-      if (p && enemy) {
-        const air = flies(v, enemy.kind);
-        const target = air ? { x: p.x, y: p.y - s * AIR_LIFT } : p;
-        drawStrikeLines(ctx, layout, v, enemy.strikers, target);
-      }
-    } else if (sel?.kind === 'mine') {
-      const mine = v.mines.find((m) => m.hex === sel.hex);
-      if (mine) {
-        const target = minePoint(hexCenter(layout, mine.hex), s);
-        drawStrikeLines(ctx, layout, v, mine.strikers, target);
-      }
-    }
-
-    drawWarehouse(
-      ctx,
-      hexCenter(layout, v.warehouse),
-      s,
-      v.warehouseHits,
-      v.warehouseMaxHits,
-      v.fleet.idle,
-    );
-    const pc = {
-      size: s,
-      phase: v.phase,
-      fpvMax: v.rules.units.fpv.maxStock,
-      fpvLaunches: v.rules.units.fpv.launchesPerTurn,
-      outpostMaxHp: v.rules.units.outpost.maxHp,
-    };
-    // A unit that is not ready (planned, packing, on the way, digging in)
-    // is drawn faded and tagged with its state (DESIGN.md 6.6); units on
-    // the way can share a hex, so later ones are drawn shifted.
+    // Units (positions first: lines below need them).
     const unitPos = new Map<number, Point>();
     const perHex = new Map<HexIndex, number>();
     for (const u of v.units) {
@@ -336,31 +508,86 @@ export class MapRenderer {
       const n = perHex.get(hex) ?? 0;
       perHex.set(hex, n + 1);
       const c = hexCenter(layout, hex);
-      const p = n === 0 ? c : { x: c.x + s * 0.4 * n, y: c.y - s * 0.3 * n };
-      unitPos.set(u.id, p);
-      ctx.globalAlpha = u.deploy === 'ready' ? 1 : 0.55;
-      drawUnit(ctx, u, p, pc);
+      unitPos.set(u.id, n === 0 ? c : { x: c.x + 12 * k * n, y: c.y - 9 * k * n });
     }
-    ctx.globalAlpha = 1;
-    const capacity = v.rules.logistics.truckCapacity;
+
+    // Unit-first striking (DESIGN.md 6.2): the selected spot's targets and the chosen one.
+    const fpvId = selUnit?.kind === 'fpv' ? selUnit.id : null;
+    const inReach: StrikeTarget[] =
+      fpvId !== null && frame.mode.kind === 'none' ? strikeTargets(v, fpvId) : [];
+    const choosing = inReach.length > 0;
+    const chosen = frame.target ?? null;
+    const isChosenEnemy = (id: number): boolean => chosen?.kind === 'enemy' && chosen.id === id;
+    if (selEnemy && fpvId === null) {
+      const p = enemyAt.get(selEnemy.id);
+      if (p) drawStrikeLines(ctx, strikerPoints(selEnemy.strikers, unitPos), p, k);
+    } else if (sel?.kind === 'mine') {
+      const m = v.mines.find((x) => x.hex === sel.hex);
+      const p = mineAt.get(sel.hex);
+      if (m && p) drawStrikeLines(ctx, strikerPoints(m.strikers, unitPos), p, k);
+    }
+
+    // Selection: a white rim under the tokens.
+    let selected: HexIndex | null = null;
+    if (sel?.kind === 'unit') selected = selHex;
+    else if (sel?.kind === 'warehouse') selected = v.warehouse;
+    else if (sel?.kind === 'hex' || sel?.kind === 'mine') selected = sel.hex;
+    else if (sel?.kind === 'enemy') selected = selEnemy?.hex ?? null;
+    if (selected !== null) drawHexSelection(ctx, layout, selected);
+
+    // No truck route: pulsing orange rim on the unit's hex.
+    const pulse = reduced ? 0.5 : (Math.sin(now / 320) + 1) / 2;
+    for (const u of v.units) {
+      if (u.reachable || u.deploy !== 'ready') continue;
+      drawNoRouteRim(ctx, hexCenter(layout, u.hex), s, pulse);
+    }
+
+    const warehouse = hexCenter(layout, v.warehouse);
+    drawWarehouse(ctx, warehouse, s, v.warehouseHits, v.warehouseMaxHits, v.fleet.idle);
+    const num = (id: number): number | null => frame.labels?.get(id)?.n ?? null;
+    const pc = {
+      size: s,
+      phase: v.phase,
+      fpvMax: v.rules.units.fpv.maxStock,
+      fpvLaunches: v.rules.units.fpv.launchesPerTurn,
+      outpostMaxHp: v.rules.units.outpost.maxHp,
+    };
+    for (const u of v.units) {
+      const p = unitPos.get(u.id);
+      if (!p) continue;
+      drawUnit(ctx, u, p, { ...pc, num: num(u.id) });
+      // A ready unit with a move order (planning): a ghost on its destination.
+      if (u.deploy === 'ready' && u.destination !== null && u.destination !== v.warehouse) {
+        drawTile(ctx, hexCenter(layout, u.destination), k, {
+          glyph: u.kind,
+          look: 'ghost',
+          num: num(u.id),
+          compact: s < 15,
+        });
+      }
+    }
     for (const t of v.trucks) {
       const pos = truckPos.get(t.id);
-      if (pos) drawTruck(ctx, t, pos.p, s, pos.angle, capacity);
+      if (pos) drawTruck(ctx, t, pos.p, s, num(t.id), sel?.kind === 'truck' && sel.id === t.id);
     }
     for (const m of v.lastSeen) {
+      if (!visible.has(m.hex)) continue;
       drawLastSeen(ctx, m, hexCenter(layout, m.hex), s, enemyLetter(m.enemyKind, v.rules));
     }
-    // Ground enemies, then revealed mines (on top, so an enemy standing on
-    // a mine does not hide it), then airborne enemies above everything.
+    // Ground enemy units, then revealed mines (on top, so a unit standing on
+    // a mine does not hide it), then airborne enemy units above everything.
+    const lookOf = (id: number): EnemyLook => {
+      if (isChosenEnemy(id)) return 'target';
+      if (choosing && !inReach.some((t) => t.kind === 'enemy' && t.id === id)) return 'dim';
+      return 'muted';
+    };
     const paintEnemy = (e: (typeof v.enemies)[number], airborne: boolean): void => {
-      const p = enemyPos.get(e.id);
+      const p = enemyGround.get(e.id);
       if (!p) return;
       drawEnemy(ctx, e, p, {
         size: s,
         letter: enemyLetter(e.kind, v.rules),
-        selected: sel?.kind === 'enemy' && sel.id === e.id,
-        strikable:
-          fpvId !== null ? e.strikers.includes(fpvId) : v.phase === 'wave' && e.strikers.length > 0,
+        look: lookOf(e.id),
         airborne,
         minelayer: v.rules.enemies[e.kind].minelayer !== null,
       });
@@ -369,72 +596,125 @@ export class MapRenderer {
     for (const m of v.mines) {
       drawMine(ctx, hexCenter(layout, m.hex), {
         size: s,
-        selected: sel?.kind === 'mine' && sel.hex === m.hex,
-        strikable:
-          fpvId !== null ? m.strikers.includes(fpvId) : v.phase === 'wave' && m.strikers.length > 0,
-        // With a spot selected, its own odds are drawn by drawStrikeOdds instead.
-        odds: v.phase === 'wave' && fpvId === null ? pct(m.strikeChance) : null,
+        dim: choosing && !inReach.some((t) => t.kind === 'mine' && t.hex === m.hex),
       });
     }
     for (const e of v.enemies) if (flies(v, e.kind)) paintEnemy(e, true);
     drawUavs(ctx, layout, v, now, reduced);
-    drawStrikeOdds(ctx, layout, fpvTargets);
 
-    // Selection and hover.
-    if (frame.hover !== null && frame.mode.kind === 'none') {
-      drawHexOutline(ctx, layout, frame.hover, MAP.hover, Math.max(1.5, s * 0.07));
-    }
-    if (frame.hover !== null && frame.mode.kind !== 'none' && frame.targets.has(frame.hover)) {
-      drawHexOutline(ctx, layout, frame.hover, MAP.select, Math.max(2, s * 0.12));
-    }
-    if (sel) {
-      let hex: HexIndex | null = null;
-      if (sel.kind === 'unit') hex = selHex;
-      else if (sel.kind === 'warehouse') hex = v.warehouse;
-      else if (sel.kind === 'hex') hex = sel.hex;
-      if (hex !== null) drawHexOutline(ctx, layout, hex, MAP.select, Math.max(2, s * 0.13));
-      if (sel.kind === 'truck') {
-        const p = truckPos.get(sel.id)?.p;
-        if (p) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, s * 0.62, 0, Math.PI * 2);
-          ctx.strokeStyle = MAP.select;
-          ctx.lineWidth = Math.max(2, s * 0.1);
-          ctx.stroke();
-        }
+    // The action line and brackets of the chosen target.
+    if (fpvId !== null && chosen) {
+      const from = unitPos.get(fpvId);
+      const to = chosen.kind === 'enemy' ? enemyAt.get(chosen.id) : mineAt.get(chosen.hex);
+      if (from && to) {
+        drawActionLine(ctx, from, to, k);
+        brackets(ctx, to, (chosen.kind === 'enemy' ? 21 : 15) * k, k);
       }
     }
 
-    drawDeployTags(ctx, layout, v.units, (u) => deployStatusText(u, v.warehouse), unitPos);
-    drawEffects(ctx, layout, effects.active(now), now, reduced);
+    // Hover.
+    if (frame.hover !== null && frame.mode.kind === 'none') {
+      drawHexOutline(ctx, layout, frame.hover, MAP.hover, Math.max(1.2, s * 0.05));
+    }
+    if (frame.hover !== null && frame.mode.kind !== 'none' && frame.targets.has(frame.hover)) {
+      drawHexOutline(ctx, layout, frame.hover, MAP.brass, Math.max(2, s * 0.1));
+    }
+    drawEffects(ctx, layout, this.#o.effects.active(now), now, reduced);
+    if (v.phase !== 'over') drawApproach(ctx, free, approachSides(v, layout, free));
+
+    const scene: MapScene = {
+      camera: cam,
+      viewport: this.#vp,
+      free,
+      layout,
+      k,
+      half: tokenHalf(s),
+      units: unitPos,
+      enemies: enemyAt,
+      mines: mineAt,
+      trucks: new Map([...truckPos].map(([id, t]) => [id, t.p])),
+      warehouse,
+    };
+    this.#scene = scene;
+    this.#o.onScene?.(scene);
   }
 
-  /** The cached terrain layer, redrawn when the map, size or pixel ratio changes. */
-  #terrainLayer(v: PlayerView, layout: HexLayout, dpr: number): AnyCanvas {
-    const key = `${String(v.seed)}|${v.width}x${v.height}|${layout.size.toFixed(3)}|${dpr}|${v.terrain.join('')}`;
-    if (this.#terrain && key === this.#terrainKey) {
-      return this.#terrain;
+  // ---- minimap -------------------------------------------------------------
+
+  /**
+   * Draws the minimap into `canvas`: the terrain overview, the player's game
+   * units and warehouse, detected enemy units, and the free area as a frame.
+   */
+  drawMinimap(canvas: HTMLCanvasElement): void {
+    const cam = this.#cam;
+    const ov = this.#terrain?.overview();
+    if (!cam || !ov) return;
+    const v = this.#o.frame().view;
+    const cssW = canvas.clientWidth || 140;
+    const box = fieldBox(v.width, v.height, 1);
+    const cssH = Math.round((cssW * box.h) / box.w);
+    const dpr = this.#dpr;
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+      canvas.style.height = `${cssH}px`;
     }
-    const w = Math.round(layout.width * dpr);
-    const h = Math.round(layout.height * dpr);
-    const { canvas, ctx } = offscreenCanvas(w, h);
-    if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawTerrain(ctx, layout, { terrain: v.terrain, seed: String(v.seed) });
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+    ctx.drawImage(ov.canvas, 0, 0, cssW, cssH);
+    const unit = cssW / box.w;
+    const at = (hex: HexIndex): Point => {
+      const w = hexWorld(v.width, hex);
+      return { x: (w.x - box.x) * unit, y: (w.y - box.y) * unit };
+    };
+    const dot = Math.max(1.6, Math.min(4, unit * 0.45));
+    for (const u of v.units) {
+      const p = at(unitMapHex(u));
+      roundRectPath(ctx, p.x - dot, p.y - dot, dot * 2, dot * 2, 1);
+      ctx.fillStyle = u.deploy === 'ready' ? MAP.tileLight : MAP.tileIdle;
+      ctx.fill();
     }
-    this.#terrain = canvas;
-    this.#terrainKey = key;
-    return canvas;
+    const w = at(v.warehouse);
+    roundRectPath(ctx, w.x - dot * 1.3, w.y - dot * 1.3, dot * 2.6, dot * 2.6, 1.5);
+    ctx.fillStyle = MAP.ink;
+    ctx.fill();
+    for (const e of v.enemies) {
+      const p = at(e.hex);
+      diamondPath(ctx, p.x, p.y, dot * 1.3);
+      ctx.fillStyle = MAP.threat;
+      ctx.fill();
+    }
+    // The free area as a frame.
+    const r = freeRect(this.#vp);
+    const tl = toWorld(cam, { x: r.x, y: r.y });
+    const br = toWorld(cam, { x: r.x + r.w, y: r.y + r.h });
+    const x0 = Math.max(0, (tl.x - box.x) * unit);
+    const y0 = Math.max(0, (tl.y - box.y) * unit);
+    const x1 = Math.min(cssW, (br.x - box.x) * unit);
+    const y1 = Math.min(cssH, (br.y - box.y) * unit);
+    ctx.fillStyle = 'rgba(244, 241, 232, 0.12)';
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = MAP.ink;
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
   }
 
-  /** Where each truck in transit is drawn and which way it faces. */
-  #truckPositions(
-    v: PlayerView,
-    layout: HexLayout,
-    now: number,
-  ): Map<number, { p: Point; angle: number }> {
-    const out = new Map<number, { p: Point; angle: number }>();
-    const s = layout.size;
+  /** The world point (hex radii) under a minimap point given in its CSS px. */
+  minimapToWorld(canvas: HTMLCanvasElement, x: number, y: number): Point {
+    const v = this.#o.frame().view;
+    const box = fieldBox(v.width, v.height, 1);
+    const unit = (canvas.clientWidth || 140) / box.w;
+    return { x: box.x + x / unit, y: box.y + y / unit };
+  }
+
+  // ---- positions -----------------------------------------------------------
+
+  /** Where each truck in transit is drawn. */
+  #truckPositions(v: PlayerView, layout: HexLayout, now: number): Map<number, { p: Point }> {
+    const out = new Map<number, { p: Point }>();
+    const k = tokenScale(layout.size);
     const occupied = new Set<HexIndex>(v.units.map(unitMapHex));
     occupied.add(v.warehouse);
     const perHex = new Map<HexIndex, number>();
@@ -442,41 +722,31 @@ export class MapRenderer {
       const move = this.#o.effects.movement(truckKey(t.id), now);
       if (t.status === 'idle' && !move) continue;
       if (move) {
-        const p = alongPath(layout, move.path, move.t) ?? hexCenter(layout, t.hex);
-        out.set(t.id, { p, angle: pathAngle(layout, move.path, move.t) });
+        out.set(t.id, { p: alongPath(layout, move.path, move.t) ?? hexCenter(layout, t.hex) });
         continue;
       }
       const n = perHex.get(t.hex) ?? 0;
       perHex.set(t.hex, n + 1);
       const c = hexCenter(layout, t.hex);
       const shift = occupied.has(t.hex) ? 1 : n > 0 ? 0.6 : 0;
-      const p = {
-        x: c.x + s * 0.5 * shift + n * s * 0.3,
-        y: c.y + s * 0.48 * shift - n * s * 0.25,
-      };
-      const next = t.route?.[0];
-      let angle = 0;
-      if (next !== undefined) {
-        const q = hexCenter(layout, next);
-        angle = Math.atan2(q.y - c.y, q.x - c.x);
-      }
-      out.set(t.id, { p, angle });
+      out.set(t.id, {
+        p: { x: c.x + 14 * k * shift + n * 10 * k, y: c.y + 18 * k * shift - n * 8 * k },
+      });
     }
     return out;
   }
 
   /**
-   * The ground point of each detected enemy. Two ground enemies on a hex sit
-   * side by side; airborne ones (not limited by stacking) fan out sideways
-   * from the centre and are lifted when drawn.
+   * The ground point of each detected enemy unit. Two ground units on a hex
+   * sit side by side; airborne ones fan out sideways and are lifted when drawn.
    */
   #enemyPositions(v: PlayerView, layout: HexLayout, now: number): Map<number, Point> {
     const out = new Map<number, Point>();
     const key = (hex: HexIndex, air: boolean): string => `${hex}${air ? 'a' : 'g'}`;
     const counts = new Map<string, number>();
     for (const e of v.enemies) {
-      const k = key(e.hex, flies(v, e.kind));
-      counts.set(k, (counts.get(k) ?? 0) + 1);
+      const kk = key(e.hex, flies(v, e.kind));
+      counts.set(kk, (counts.get(kk) ?? 0) + 1);
     }
     const seen = new Map<string, number>();
     for (const e of v.enemies) {
@@ -486,10 +756,10 @@ export class MapRenderer {
         continue;
       }
       const c = hexCenter(layout, e.hex);
-      const k = key(e.hex, flies(v, e.kind));
-      const total = counts.get(k) ?? 1;
-      const i = seen.get(k) ?? 0;
-      seen.set(k, i + 1);
+      const kk = key(e.hex, flies(v, e.kind));
+      const total = counts.get(kk) ?? 1;
+      const i = seen.get(kk) ?? 0;
+      seen.set(kk, i + 1);
       const dx = total > 1 ? (i - (total - 1) / 2) * layout.size * 0.68 : 0;
       out.set(e.id, { x: c.x + dx, y: c.y });
     }
@@ -497,18 +767,90 @@ export class MapRenderer {
   }
 }
 
-/** True if enemies of this kind fly (scout drones; DESIGN.md 5.27). */
+/** True if enemy units of this kind fly (scout drones; DESIGN.md 5.27). */
 function flies(v: PlayerView, kind: string): boolean {
   const defs = v.rules.enemies as Readonly<Partial<Record<string, { movement: string }>>>;
   return defs[kind]?.movement === 'air';
 }
 
-/** Direction of travel at fraction `t` of a hex path (radians, 0 = east). */
-function pathAngle(layout: HexLayout, path: readonly HexIndex[], t: number): number {
-  if (path.length < 2) return 0;
-  const f = Math.max(0, Math.min(1, t)) * (path.length - 1);
-  const i = Math.min(path.length - 2, Math.floor(f));
-  const a = hexCenter(layout, path[i] ?? 0);
-  const b = hexCenter(layout, path[i + 1] ?? 0);
-  return Math.atan2(b.y - a.y, b.x - a.x);
+/** Drawn positions of the given FPV spots. */
+function strikerPoints(ids: readonly number[], pos: ReadonlyMap<number, Point>): Point[] {
+  const out: Point[] = [];
+  for (const id of ids) {
+    const p = pos.get(id);
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Recon wings whose planned area lies inside a known AA range (docs/UI.md
+ * section 3: the planned area is drawn as a warning).
+ */
+export function aaWarnings(v: PlayerView): Set<number> {
+  const out = new Set<number>();
+  const grid = getGrid(v.width, v.height);
+  const aa: { hex: HexIndex; range: number }[] = [];
+  for (const e of v.enemies) {
+    const def = v.rules.enemies[e.kind] as (typeof v.rules.enemies)[typeof e.kind] | undefined;
+    if (def?.antiAir) aa.push({ hex: e.hex, range: def.antiAir.range });
+  }
+  if (aa.length === 0) return out;
+  for (const u of v.units) {
+    if (u.kind !== 'recon') continue;
+    const target = u.order?.hex ?? null;
+    if (target === null) continue;
+    if (aa.some((a) => hexesWithin(grid, a.hex, a.range).includes(target))) out.add(u.id);
+  }
+  return out;
+}
+
+/**
+ * Screen edges where intel says enemy units enter (the approach glow): north
+ * sectors on the top edge, west and east on the side edges, placed along the
+ * edge where the sector is (clamped to the free area).
+ */
+export function approachSides(v: PlayerView, layout: HexLayout, free: Rect): ApproachSide[] {
+  const out: ApproachSide[] = [];
+  const s = layout.size;
+  for (const id of v.intel.sectors) {
+    const hexes = v.sectors[id];
+    if (hexes.length === 0) continue;
+    const pts = hexes.map((h) => hexCenter(layout, h));
+    const label = sectorName(id).toUpperCase();
+    if (id === 'W' || id === 'E') {
+      const ys = pts.map((p) => p.y);
+      const span = clampSpan(Math.min(...ys) - s, Math.max(...ys) + s, free.y, free.y + free.h, 90);
+      out.push({ side: id === 'W' ? 'left' : 'right', ...span, label });
+    } else {
+      const xs = pts.map((p) => p.x);
+      const span = clampSpan(
+        Math.min(...xs) - s * SQRT3 * 0.5,
+        Math.max(...xs) + s * SQRT3 * 0.5,
+        free.x,
+        free.x + free.w,
+        90,
+      );
+      out.push({ side: 'top', ...span, label });
+    }
+  }
+  return out;
+}
+
+/** A span clamped into [lo, hi], at least `min` long (pushed to the nearer end if outside). */
+function clampSpan(
+  a: number,
+  b: number,
+  lo: number,
+  hi: number,
+  min: number,
+): { from: number; to: number } {
+  let from = Math.max(lo, Math.min(hi, a));
+  let to = Math.max(lo, Math.min(hi, b));
+  if (to - from < min) {
+    const mid = Math.max(lo + min / 2, Math.min(hi - min / 2, (a + b) / 2));
+    from = Math.max(lo, mid - min / 2);
+    to = Math.min(hi, mid + min / 2);
+  }
+  return { from, to };
 }

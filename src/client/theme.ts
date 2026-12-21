@@ -129,36 +129,12 @@ export const MAP = {
   airShadow: 'rgba(0, 0, 0, 0.42)',
   textShadow: 'rgba(12, 16, 13, 0.85)',
 
-  // Keys of the previous map art, mapped onto the new palette until the
-  // renderer restyle lands.
-  friendly: UI.blue,
-  friendlyLight: UI.blueLight,
-  friendlyInk: '#0F1712',
-  symbol: '#FFFFFF',
-  outpost: UI.blue,
-  hostile: UI.brick,
-  hostileInk: '#2A0F0B',
-  hostileLight: UI.threat,
-  spawnTick: 'rgba(200, 70, 64, 0.55)',
-  range: 'rgba(156, 192, 226, 0.85)',
-  uavPlanned: 'rgba(244, 241, 232, 0.9)',
-  strikeTarget: 'rgba(212, 160, 57, 0.18)',
-  aaThreat: UI.threat,
-  ewThreat: UI.ew,
-  select: UI.brass,
-  pipGood: UI.green,
-  pipWarn: UI.orange,
-  pipEnemy: '#EBB5AB',
-  revealed: UI.threat,
-  hold: UI.brass,
-  priority: UI.brass,
-  truck: UI.blue,
-  truckReturn: '#6B777F',
-  truckInk: '#0F1712',
-  crate: UI.brass,
-  routeOut: UI.blue,
+  /** Approach glow and its chevrons (Crimson). */
+  glow: 'rgba(200, 70, 64, 0.36)',
+  chevron: '#E8918A',
+  /** Truck routes: Cartography Blue outbound, quiet grey returning. */
+  routeTruck: UI.blue,
   routeBack: 'rgba(199, 207, 200, 0.75)',
-  mineRim: UI.threat,
 } as const;
 
 /** Effect (floating result) colours by tone. */
