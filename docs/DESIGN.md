@@ -74,7 +74,7 @@ that supply reaches the units: **trucks**.
   enemies.
 - **Delivery:** entering the target unit's hex delivers the cargo at once
   (drones up to the unit's maximum; for a UAV order the wing goes to
-  "recharging" for 2 turns). Surplus crates stay on the truck. The truck then
+  "recharging" for 2 turns; superseded by 6.9: ready at once). Surplus crates stay on the truck. The truck then
   drives back to the warehouse; on arrival any surplus is refunded to the pool
   and the truck becomes idle (it can be dispatched again on the next
   logistics step).
@@ -549,6 +549,7 @@ These supersede the sections above where they conflict.
    targets it can reach (each shows its hit chance); when several FPV
    spots could reach a target, the player chooses which one by selecting
    it. Selecting an enemy on its own only shows its information.
+   *Amended by 6.9 (one target panel).*
 3. **UAV orders execute next turn.** Launching, re-tasking and recalling a
    recon wing's UAV are *orders*: the player plans the destination (shown as
    a planned area) and can change or cancel it until End turn. The order is
@@ -630,15 +631,42 @@ These supersede the sections above where they conflict.
    sides), and kinds the player meets for the first time are marked NEW
    with one line on what they do.
 
+9. **One target panel and recon conveniences** (after Build 6 playtest).
+   - **One target panel.** Selecting a target, whether by tapping an FPV
+     spot first or the enemy unit first, opens the same panel: the target's
+     info, one chip per FPV spot that can reach it (hit chance, drones
+     left) and the STRIKE button. One tap on a chip previews that spot (its
+     line and odds), one tap on STRIKE confirms. Tapping the enemy first
+     preselects the spot with the best hit chance (then most drones, then
+     nearest); tapping a spot first preselects that spot. If the target
+     survives, the panel stays open, the spot that struck is marked used,
+     and the next best spot is preselected.
+   - **New UAVs are ready on delivery.** A replacement UAV can be ordered
+     to launch on the turn it arrives (no recharge after delivery;
+     supersedes the 2 turns in section 2.4).
+   - **Auto-order UAV** (per recon wing, on by default). When the wing's
+     UAV is lost, the replacement request is placed at once, as if the
+     player had pressed Order new UAV. If the pool cannot pay for the
+     crates when a truck would load, the request waits in the queue as
+     usual and the player is told so with a notice. Turned off, the
+     player orders by hand.
+   - **Loss notices.** A notice tells the player when a UAV is shot down or
+     a game unit or truck is destroyed. When a hidden outpost is discovered
+     and attacked, the notice comes *before* the fight is shown; the fight
+     plays out after the player closes it (only the first discovery).
+     Destroyed units leave a mark on their hex until the wave ends.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:
 
 1. **Unit experience** (automatic, no manual upgrades). Units gain
-   experience that improves their detection and success chances: FPV spots
-   and recon wings by number of flights; outposts (the player's infantry)
-   with time in the field and the number of enemies they spotted and
-   destroyed. Levels apply automatically; every bonus is shown in the odds.
+   experience that improves their detection and success chances. FPV spots
+   gain it per strike; recon wings per turn their UAV spends in the air;
+   outposts (the player's infantry) slowly with time deployed and quickly
+   with each encounter with enemy units. Recon wings also get a chance of
+   losing their UAV on a flight (a dice roll) that drops quickly with
+   experience. Levels apply automatically; every bonus is shown in the odds.
 2. **Upgrade picks**: pick 1 of 3 global upgrades after waves 3, 6 and 9
    (list in section 3).
 3. **Decoy unit** (section 3).
