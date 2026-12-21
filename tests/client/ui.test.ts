@@ -107,7 +107,8 @@ describe('shell', () => {
     expect(text('.wavepill')).toBe('W1/10 · PLAN');
     expect(text('.supply')).toBe('30/30+5');
     expect(root.querySelectorAll('.wpip.full')).toHaveLength(3);
-    expect(text('.feedlines')).toContain('New game. Seed ui-test.');
+    // The welcome lines are routine: the feed shows important events only.
+    expect(root.querySelector('.feedlines')).toBeNull();
     expect(sheetKind()).toBe('planning');
     expect(sheet()).toMatch(/Wave 1~\d+ enemy units/);
     for (const label of ['FPV spot', 'Recon wing', 'Outpost']) {
@@ -150,15 +151,26 @@ describe('shell', () => {
     buttonNamed('Events').click();
     expect(c.feedHidden).toBe(true);
     expect(root.querySelector('.feedlines')).toBeNull();
+    // A routine order confirmation is not counted; the wave start is.
     buttonNamed('FPV spot').click();
     c.tapHex(c.view.buildable[0] ?? 0);
+    expect(text('.feedtgl')).toBe('Events');
+    c.dispatch({ type: 'startWave' });
     expect(text('.feedtgl')).toBe('Events · 1 new');
     buttonNamed('Events').click();
-    expect(text('.feedlines')).toContain('FPV spot placed (−8 supply).');
+    expect(text('.feedlines')).toContain('Wave 1 begins.');
+    expect(text('.feedlines')).not.toContain('FPV spot placed');
+    expect(root.querySelectorAll('.feedlines .fl').length).toBeLessThanOrEqual(2);
     root.querySelector<HTMLButtonElement>('.feedlines')?.click();
     expect(sheetKind()).toBe('log');
     expect(text('.lgroup h3')).toBe('Wave 1 · Planning');
+    // Important lines by default; "Show all" adds the routine ones.
+    expect(text('.loglist')).toContain('Wave 1 begins.');
+    expect(text('.loglist')).not.toContain('New game. Seed ui-test.');
+    root.querySelector<HTMLInputElement>('.chk input')?.click();
+    expect(c.logShowAll).toBe(true);
     expect(text('.loglist')).toContain('New game. Seed ui-test.');
+    expect(root.querySelector<HTMLInputElement>('.chk input')?.checked).toBe(true);
   });
 
   it('explains disabled buttons when pressed, then the notice fades', () => {

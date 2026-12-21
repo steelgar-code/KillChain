@@ -90,6 +90,8 @@ export type Selection =
  */
 export interface LogEntry extends LogLine {
   readonly id: number;
+  /** Shown in the event feed and the default field log (else routine). */
+  readonly important: boolean;
   readonly wave: number;
   readonly turn: number;
   readonly side: LogSide;
@@ -245,8 +247,10 @@ export class GameController {
   #newKinds: { readonly view: PlayerView; readonly kinds: readonly EnemyKind[] } | null = null;
   #undo: UndoStep[] = [];
   #feedHidden = false;
-  /** Id of the newest log entry when the feed was hidden. */
+  /** Id of the newest log entry when the player last looked at the feed or the field log. */
   #feedSeen = 0;
+  /** The field log lists routine lines too ("Show all"; a saved preference). */
+  #logShowAll = false;
   readonly #slot: SaveSlot;
   readonly #makeSeed: () => string;
   readonly #maxLog: number;
@@ -272,17 +276,20 @@ export class GameController {
       this.#setView(view(this.#state));
       this.#showMemory = loaded.data.prefs.showMemory;
       this.#feedHidden = loaded.data.prefs.feedHidden === true;
+      this.#logShowAll = loaded.data.prefs.logShowAll === true;
       for (const l of loaded.data.log) {
         this.#log.push({
           id: this.#nextId++,
           text: l.text,
           tone: l.tone,
+          // Older saves did not mark lines: keep them visible.
+          important: l.important ?? true,
           wave: l.wave ?? this.#view.wave,
           turn: l.turn ?? this.#view.turn,
           side: l.side ?? 'plan',
         });
       }
-      this.#feedSeen = this.#feedHidden ? this.#nextId - 1 : 0;
+      this.#feedSeen = this.#nextId - 1;
       this.#pushLog([{ text: 'Game resumed.', tone: 'neutral' }]);
       return;
     }
@@ -292,7 +299,9 @@ export class GameController {
     // The intel brief opens at the start of every planning phase (DESIGN.md 6.8).
     this.#panel = 'wave';
     if (loaded.kind === 'error') {
-      this.#pushLog([{ text: 'The saved game could not be loaded.', tone: 'bad' }]);
+      this.#pushLog([
+        { text: 'The saved game could not be loaded.', tone: 'bad', important: true },
+      ]);
     }
     this.#pushLog(this.#welcome());
     this.#save();
@@ -399,14 +408,22 @@ export class GameController {
     return this.#feedHidden;
   }
 
-  /** Log entries added since the feed was hidden (0 while it is shown). */
+  /**
+   * Important log entries added since the player last looked at the feed or
+   * the field log (the hidden feed's `NEW` counter; 0 while the feed is shown).
+   */
   get feedUnseen(): number {
     if (!this.#feedHidden) return 0;
     let n = 0;
     for (const e of this.#log) {
-      if (e.id > this.#feedSeen && e.tone !== 'turn') n++;
+      if (e.id > this.#feedSeen && e.important && e.tone !== 'turn') n++;
     }
     return n;
+  }
+
+  /** The field log lists routine lines too ("Show all"). */
+  get logShowAll(): boolean {
+    return this.#logShowAll;
   }
 
   /** The engine's verdict on an action: `null` if legal, else why not. */
@@ -664,6 +681,7 @@ export class GameController {
       return;
     }
     this.#panel = panel;
+    if (panel === 'log') this.#feedSeen = this.#nextId - 1;
     this.#mode = NO_MODE;
     this.#selection = null;
     this.#target = null;
@@ -682,6 +700,13 @@ export class GameController {
   toggleFeed(): void {
     this.#feedHidden = !this.#feedHidden;
     this.#feedSeen = this.#nextId - 1;
+    this.#save();
+    this.#emitChange();
+  }
+
+  /** Shows or hides routine lines in the field log (saved with the game). */
+  toggleLogShowAll(): void {
+    this.#logShowAll = !this.#logShowAll;
     this.#save();
     this.#emitChange();
   }
@@ -953,7 +978,13 @@ export class GameController {
     group: Pick<LogEntry, 'wave' | 'turn' | 'side'> = logGroup(this.#view, null),
   ): void {
     for (const l of lines) {
-      this.#log.push({ id: this.#nextId++, text: l.text, tone: l.tone, ...group });
+      this.#log.push({
+        id: this.#nextId++,
+        text: l.text,
+        tone: l.tone,
+        important: l.important === true,
+        ...group,
+      });
     }
     if (this.#log.length > this.#maxLog) {
       this.#log.splice(0, this.#log.length - this.#maxLog);
@@ -968,7 +999,7 @@ export class GameController {
     this.#slot.save(
       this.#state,
       this.#log,
-      { showMemory: this.#showMemory, feedHidden: this.#feedHidden },
+      { showMemory: this.#showMemory, feedHidden: this.#feedHidden, logShowAll: this.#logShowAll },
       this.#labels.toSaved(),
     );
   }

@@ -58,7 +58,7 @@ describe('SaveSlot', () => {
       { text: 'Turn 1', tone: 'turn' },
       { text: 'FPV 1 hit the Infantry (75%).', tone: 'good', wave: 1, turn: 3, side: 'you' },
     ]);
-    expect(loaded.data.prefs).toEqual({ showMemory: true, feedHidden: true });
+    expect(loaded.data.prefs).toEqual({ showMemory: true, feedHidden: true, logShowAll: false });
     expect(loaded.data.labels).toEqual([[4, 'fpv', 1]]);
   });
 
@@ -76,7 +76,7 @@ describe('SaveSlot', () => {
     const loaded = new SaveSlot(store).load();
     if (loaded.kind !== 'ok') throw new Error(`not loaded: ${loaded.kind}`);
     expect(loaded.data.log).toEqual([{ text: 'ok', tone: 'good' }]);
-    expect(loaded.data.prefs).toEqual({ showMemory: true, feedHidden: false });
+    expect(loaded.data.prefs).toEqual({ showMemory: true, feedHidden: false, logShowAll: false });
     expect(loaded.data.labels).toBeNull();
   });
 
@@ -104,6 +104,7 @@ describe('SaveSlot', () => {
     expect(loaded.kind === 'ok' && loaded.data.prefs).toEqual({
       showMemory: false,
       feedHidden: false,
+      logShowAll: false,
     });
   });
 

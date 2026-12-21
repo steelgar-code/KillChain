@@ -36,6 +36,8 @@ export interface SavedLogEntry {
   /** Wave turn, 0 in planning. */
   readonly turn?: number;
   readonly side?: LogSide;
+  /** Important line (optional; older saves have none). */
+  readonly important?: boolean;
 }
 
 /** Client preferences saved with the game. */
@@ -44,6 +46,8 @@ export interface SavedPrefs {
   readonly showMemory: boolean;
   /** The event feed is hidden (optional; default shown). */
   readonly feedHidden?: boolean;
+  /** The field log lists routine lines too (optional; default important only). */
+  readonly logShowAll?: boolean;
 }
 
 /** Everything restored on load. */
@@ -82,12 +86,14 @@ function cleanLogEntry(r: SavedLogEntry): SavedLogEntry {
   const wave = raw['wave'];
   const turn = raw['turn'];
   const side = raw['side'];
+  const important = raw['important'];
   return {
     text: r.text,
     tone: r.tone,
     ...(typeof wave === 'number' ? { wave } : {}),
     ...(typeof turn === 'number' ? { turn } : {}),
     ...(typeof side === 'string' && SIDES.includes(side) ? { side: side as LogSide } : {}),
+    ...(typeof important === 'boolean' ? { important } : {}),
   };
 }
 
@@ -151,6 +157,7 @@ export class SaveSlot {
           prefs: {
             showMemory: prefs['showMemory'] === true,
             feedHidden: prefs['feedHidden'] === true,
+            logShowAll: prefs['logShowAll'] === true,
           },
           labels,
         },

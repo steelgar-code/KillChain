@@ -80,8 +80,8 @@ export const NOTICE_MS = 3500;
 /** Width from which the sheet docks as a right-side panel (matches `styles.css`). */
 export const WIDE = 900;
 
-/** Lines the event feed shows. */
-export const FEED_LINES = 3;
+/** Lines the event feed shows (important ones only). */
+export const FEED_LINES = 2;
 
 const NO_MAP: MapHooks = {
   fit: () => undefined,
@@ -268,7 +268,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     );
     if (hidden) return [toggleBtn];
     const lines = c.log
-      .filter((e) => e.tone !== 'turn')
+      .filter((e) => e.important && e.tone !== 'turn')
       .slice(-FEED_LINES)
       .reverse();
     return [

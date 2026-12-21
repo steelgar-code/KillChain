@@ -1338,6 +1338,26 @@ svg.mini.target .mini-letter {
 }
 
 /* Field log. */
+.chk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font: 600 14px/1.2 var(--font);
+  cursor: pointer;
+}
+
+.chk input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brass);
+}
+
+.chk small {
+  font: 500 12px var(--font);
+}
+
 .loglist {
   display: flex;
   flex-direction: column;

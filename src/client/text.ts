@@ -38,6 +38,12 @@ export type Tone = 'good' | 'bad' | 'neutral' | 'turn';
 export interface LogLine {
   readonly text: string;
   readonly tone: Tone;
+  /**
+   * Shown in the event feed and in the field log by default; routine lines
+   * (deliveries, moves, order confirmations) only with the log's "Show all"
+   * (docs/UI.md section 3). Missing means routine.
+   */
+  readonly important?: boolean;
 }
 
 /** Names the formatters need; build one with {@link textContext}. */
@@ -358,6 +364,88 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
       : bad('The warehouse has fallen.'),
 };
 
+/** Classifies one event of type `K`: `true` is important, `false` routine. */
+export type EventImportance<K extends GameEventType> = boolean | ((ev: EventOfType<K>) => boolean);
+
+/**
+ * Which logged events are important (event feed and the default field log)
+ * and which are routine (field log with "Show all" only). Important: losses
+ * of UAVs, game units and trucks, strike results, enemy units destroyed,
+ * warehouse and outpost hits, mines, and the wave starting and ending.
+ * Routine: orders, toggles, truck trips, deployment steps, UAV launches and
+ * timers, restocks and sightings. Exhaustive like {@link EVENT_TEXT}.
+ */
+export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K> } = {
+  unitPlaced: false,
+  placementCancelled: false,
+  unitOrdered: false,
+  unitOrderCancelled: false,
+  deploymentBegun: false,
+  unitMoved: false,
+  unitArrived: false,
+  unitReady: false,
+  unitReturned: false,
+  unitBlocked: false,
+  unitAmbushed: true,
+  unitMined: true,
+  waveStarted: true,
+  strike: true,
+  uavOrderPlaced: false,
+  uavOrderCancelled: false,
+  uavLaunched: false,
+  uavRetasked: false,
+  uavRecalled: false,
+  uavOrdered: false,
+  holdFireToggled: false,
+  priorityToggled: false,
+  holdConvoyToggled: false,
+  truckBought: false,
+  truckRecalled: false,
+  turnStarted: false,
+  uavDown: true,
+  uavLanded: false,
+  uavReady: false,
+  enemySpawned: false,
+  enemyMoved: false,
+  enemySpotted: false,
+  enemyKilled: true,
+  outpostBumped: true,
+  outpostRevealed: (e) => e.cause === 'scouted',
+  outpostFired: false,
+  outpostDamaged: true,
+  outpostDestroyed: true,
+  unitOverrun: true,
+  warehouseHit: true,
+  income: false,
+  truckJoined: false,
+  truckDispatched: false,
+  truckMoved: false,
+  truckDelivered: false,
+  truckTurnedBack: false,
+  truckReturned: false,
+  truckBlocked: false,
+  truckAmbushed: true,
+  truckOverrun: true,
+  enemyLeft: false,
+  minePlanted: true,
+  mineRevealed: true,
+  mineStrike: true,
+  truckMined: true,
+  minesSwept: false,
+  waveCleared: true,
+  lullRestock: false,
+  gameOver: true,
+};
+
+/** True if an event's log line is important (see {@link EVENT_IMPORTANT}). */
+export function isImportant(ev: GameEvent): boolean {
+  const table = EVENT_IMPORTANT as Readonly<
+    Partial<Record<string, boolean | ((e: GameEvent) => boolean)>>
+  >;
+  const rule = table[ev.type];
+  return typeof rule === 'function' ? rule(ev) : rule === true;
+}
+
 /** "a raider", "an AA team", "an infantry squad"-style article. */
 function article(noun: string): string {
   return /^[aeiou]/i.test(noun) ? `an ${noun}` : `a ${noun}`;
@@ -369,12 +457,14 @@ export function eventLine(ev: GameEvent, ctx: TextContext): LogLine | null {
     Partial<Record<string, (e: GameEvent, c: TextContext) => LogLine | null>>
   >;
   const fmt = table[ev.type];
-  return fmt ? fmt(ev, ctx) : neutral(`Unrecognised report (${ev.type}).`);
+  const line = fmt ? fmt(ev, ctx) : neutral(`Unrecognised report (${ev.type}).`);
+  return line && isImportant(ev) ? { ...line, important: true } : line;
 }
 
 /**
- * Log lines for the visible events of one action, in order. Consecutive
- * sightings are merged into one line ("Spotted: Infantry ×2, Raider.").
+ * Log lines for the visible events of one action, in order, each marked
+ * important or routine ({@link EVENT_IMPORTANT}). Consecutive sightings are
+ * merged into one routine line ("Spotted: Infantry ×2, Raider.").
  */
 export function logLines(events: readonly GameEvent[], ctx: TextContext): LogLine[] {
   const out: LogLine[] = [];

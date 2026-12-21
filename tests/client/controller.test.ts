@@ -702,15 +702,42 @@ describe('unit numbers, panels and the field log groups', () => {
     expect(c.log.at(-1)).toMatchObject({ wave: 1, turn: 1, side: 'enemy' });
   });
 
-  it('counts the lines added while the feed is hidden', () => {
-    const c = controllerFor({ units: [{ kind: 'fpv', at: [5, 9] }] });
+  it('counts only important lines added while the feed is hidden', () => {
+    const c = controllerFor({
+      units: [{ kind: 'fpv', at: [5, 9] }],
+      enemies: [
+        { kind: 'infantry', at: [5, 6], detected: true },
+        { kind: 'infantry', at: [1, 1] },
+      ],
+    });
     c.toggleFeed();
     expect(c.feedHidden).toBe(true);
     expect(c.feedUnseen).toBe(0);
+    // A toggle confirmation is routine: no count.
     c.dispatch({ type: 'togglePriority', unitId: 1 });
+    expect(c.log.at(-1)?.important).toBe(false);
+    expect(c.feedUnseen).toBe(0);
+    // A strike result is important.
+    c.strike(1, c.view.enemies[0]?.id ?? 0);
+    expect(c.log.at(-1)?.text).toMatch(/^FPV 1 hit/);
+    expect(c.log.at(-1)?.important).toBe(true);
     expect(c.feedUnseen).toBe(1);
+    // Viewing the field log counts as seeing them.
+    c.togglePanel('log');
+    expect(c.feedUnseen).toBe(0);
     c.toggleFeed();
     expect(c.feedUnseen).toBe(0);
+  });
+
+  it('remembers the field log "Show all" choice', () => {
+    const { c, store } = freshGame();
+    expect(c.logShowAll).toBe(false);
+    c.toggleLogShowAll();
+    expect(c.logShowAll).toBe(true);
+    const resumed = new GameController({ store, makeSeed: () => 'other' });
+    expect(resumed.logShowAll).toBe(true);
+    // "Game resumed" is routine: the feed does not show it.
+    expect(resumed.log.at(-1)).toMatchObject({ text: 'Game resumed.', important: false });
   });
 
   it('previews an action without taking it', () => {

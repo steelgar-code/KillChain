@@ -250,12 +250,18 @@ export function groupTitle(e: Pick<LogEntry, 'wave' | 'turn' | 'side'>): string 
   return `Wave ${e.wave} · Turn ${e.turn} · ${e.side === 'enemy' ? 'Enemy turn' : 'Your turn'}`;
 }
 
-/** Field-log entries grouped by wave, turn and side, newest group first. */
-export function logGroups(log: readonly LogEntry[]): { title: string; entries: LogEntry[] }[] {
+/**
+ * Field-log entries grouped by wave, turn and side, newest group first;
+ * routine entries only with `showAll`.
+ */
+export function logGroups(
+  log: readonly LogEntry[],
+  showAll = true,
+): { title: string; entries: LogEntry[] }[] {
   const out: { title: string; entries: LogEntry[] }[] = [];
   for (let i = log.length - 1; i >= 0; i--) {
     const e = log[i];
-    if (!e || e.tone === 'turn') continue;
+    if (!e || e.tone === 'turn' || (!showAll && !e.important)) continue;
     const title = groupTitle(e);
     const last = out[out.length - 1];
     if (last?.title === title) last.entries.push(e);
@@ -266,7 +272,7 @@ export function logGroups(log: readonly LogEntry[]): { title: string; entries: L
 
 function logSheet(c: GameController): SheetContent {
   const v = c.view;
-  const groups = logGroups(c.log);
+  const groups = logGroups(c.log, c.logShowAll);
   return {
     kind: 'log',
     head: sheetHead({
@@ -276,6 +282,19 @@ function logSheet(c: GameController): SheetContent {
       close: closePanel(c),
     }),
     body: [
+      h(
+        'label',
+        { class: 'chk', key: 'log-all' },
+        h('input', {
+          attrs: { type: 'checkbox', checked: c.logShowAll },
+          onClick: () => {
+            c.toggleLogShowAll();
+          },
+        }),
+        h('span', null, 'Show all'),
+        h('small', { class: 'mute' }, 'adds trucks, moves and orders'),
+      ),
+      groups.length === 0 ? note('Nothing important yet. Tick Show all for every line.') : null,
       h(
         'div',
         { class: 'loglist', attrs: { role: 'log', 'aria-label': 'Field log' } },

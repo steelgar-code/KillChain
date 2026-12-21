@@ -17,8 +17,10 @@ import {
   type UnitView,
 } from '../../src/core/index.ts';
 import {
+  EVENT_IMPORTANT,
   EVENT_TEXT,
   REJECT_TEXT,
+  isImportant,
   enemyDescription,
   enemyKindName,
   enemyLetter,
@@ -369,6 +371,7 @@ describe('field log', () => {
     expect(hit && eventLine(hit, CTX)).toEqual({
       text: 'FPV 1 hit the AA team (75%).',
       tone: 'good',
+      important: true,
     });
     expect(kill && eventLine(kill, CTX)?.text).toBe('FPV 1 hit the AA team: destroyed (75%).');
     expect(dud && eventLine(dud, CTX)?.tone).toBe('neutral');
@@ -385,6 +388,7 @@ describe('field log', () => {
     expect(eventLine(sample(SAMPLES.warehouseHit, 0), CTX)).toEqual({
       text: 'Raider reached the warehouse! 1 hit left.',
       tone: 'bad',
+      important: true,
     });
     expect(eventLine(sample(SAMPLES.turnStarted, 0), CTX)).toEqual({
       text: 'Turn 3',
@@ -441,6 +445,75 @@ describe('field log', () => {
       'Truck 1 ambushed by a hidden infantry! 2 crates lost.',
       'Spotted: Raider.',
     ]);
+  });
+
+  it('classifies every event type as important or routine (event feed filter)', () => {
+    expect(Object.keys(EVENT_IMPORTANT).sort()).toEqual(Object.keys(SAMPLES).sort());
+    const important = new Set(
+      ALL_SAMPLES.filter((e) => eventLine(e, CTX) !== null && isImportant(e)).map((e) => e.type),
+    );
+    expect([...important].sort()).toEqual(
+      [
+        // Losses of UAVs, game units and trucks.
+        'uavDown',
+        'unitAmbushed',
+        'unitMined',
+        'unitOverrun',
+        'outpostDestroyed',
+        'truckAmbushed',
+        'truckOverrun',
+        'truckMined',
+        // Strike results and enemy units destroyed.
+        'strike',
+        'mineStrike',
+        'enemyKilled',
+        // Warehouse and outposts under attack, mines.
+        'warehouseHit',
+        'outpostDamaged',
+        'outpostBumped',
+        'outpostRevealed',
+        'minePlanted',
+        'mineRevealed',
+        // The wave starting and ending.
+        'waveStarted',
+        'waveCleared',
+        'gameOver',
+      ].sort(),
+    );
+    // Every strike result is important: hit, kill, miss and jammed.
+    for (const e of SAMPLES.strike) expect(eventLine(e, CTX)?.important).toBe(true);
+    // Only a scout's reveal is important; opening fire is routine.
+    const [fired, , scouted] = SAMPLES.outpostRevealed;
+    expect(fired && eventLine(fired, CTX)?.important).toBeUndefined();
+    expect(scouted && eventLine(scouted, CTX)?.important).toBe(true);
+    // Routine: trucks, deployment steps, orders, toggles, restocks.
+    for (const type of [
+      'truckDispatched',
+      'truckDelivered',
+      'truckReturned',
+      'unitReturned',
+      'deploymentBegun',
+      'unitArrived',
+      'unitReady',
+      'unitPlaced',
+      'uavOrderPlaced',
+      'priorityToggled',
+      'lullRestock',
+    ] as const) {
+      for (const e of SAMPLES[type]) expect(isImportant(e), type).toBe(false);
+    }
+  });
+
+  it('marks merged sightings as routine and keeps the importance of other lines', () => {
+    const lines = logLines(
+      [
+        { type: 'enemySpotted', enemyId: 1, enemyKind: 'infantry', hex: 1, cause: 'sensor' },
+        sample(SAMPLES.uavDown, 0),
+        sample(SAMPLES.truckDelivered, 0),
+      ],
+      CTX,
+    );
+    expect(lines.map((l) => l.important === true)).toEqual([false, true, false]);
   });
 
   it('formats every event of real games', () => {
