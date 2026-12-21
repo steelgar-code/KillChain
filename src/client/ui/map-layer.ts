@@ -323,7 +323,8 @@ function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] 
   if (hex === null) return [];
   const watchers = c.observersAt(hex);
   const p = hexCenter(scene.layout, hex);
-  const lift = 24 * scene.k + 22 + (watchers.length > 0 ? 22 : 0);
+  // Two observer chips per row, each row 40 px with its gap: keep the hex clear.
+  const lift = 24 * scene.k + 22 + Math.ceil(watchers.length / 2) * 20;
   const at =
     p.y - lift - 40 >= scene.free.y ? { x: p.x, y: p.y - lift } : { x: p.x, y: p.y + lift };
   if (!inside(scene.free, at, 40)) return [];

@@ -141,6 +141,7 @@ button {
   left: 0;
   top: 0;
   transform: translate(-50%, -50%);
+  width: max-content;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -153,7 +154,7 @@ button {
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
-  max-width: 260px;
+  max-width: 300px;
 }
 
 .tpchip {
@@ -161,9 +162,9 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
+  min-height: 36px;
   padding: 0 10px;
-  border-radius: 16px;
+  border-radius: 18px;
   border: 1px solid var(--blue-light);
   background: var(--surface-solid);
   box-shadow: 0 0 0 1px rgba(12, 16, 13, 0.88);
