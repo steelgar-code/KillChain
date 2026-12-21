@@ -323,8 +323,9 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 4 (timed deployment: every unit of an older save is
-  ready, with no order).
+  current version is 5 (version 4 added timed deployment: every unit of an
+  older save is ready, with no order; version 5 added auto-order UAV, on for
+  old wings).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an

@@ -19,7 +19,7 @@ Everything not mentioned here follows the original spec. Numbers marked
 | Turn-based or real-time with pause | **Strictly turn-based.** Planning phase + discrete wave turns, deterministic resolution order. |
 | Supply: instant delivery or trucks | **Trucks.** Supply is carried by a limited fleet of truck units (section 2). Supply hubs and abstract supply lines are removed. |
 | Art direction | **Polished tactical map.** Everything drawn procedurally on Canvas 2D (terrain, unit symbols, drones, effects). No bitmap assets. Fonts are bundled with the app (no third-party font CDN). |
-| Publishing | **GitHub Pages**, deployed by a GitHub Actions workflow on pushes to `main`. |
+| Publishing | **GitHub Pages**, deployed by a GitHub Actions workflow on pushes to `main` and the work branch. |
 | License | Not decided by the owner yet — do not add a license file. |
 | Wave 1 difficulty, outpost cap | Decided with simulator data in the balance milestone. |
 
@@ -392,7 +392,7 @@ Each is covered by tests; the balance milestone may revisit any of them.
 
 **Campaign (Slice 1)**
 
-31. **Waves 6 to 10** (spec "(v1) Campaign") *(Slice 1)*. Waves 1 to 5 are
+31. *Superseded by 6.8 (wave table).* **Waves 6 to 10** (spec "(v1) Campaign") *(Slice 1)*. Waves 1 to 5 are
     unchanged; each later wave adds 2 enemies (16, 18, 20, 22, 24):
 
     | Wave | Inf | Rdr | Arm | AA | EW | Scout | Sapper | Total | Note |

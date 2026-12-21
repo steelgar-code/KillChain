@@ -6,8 +6,8 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: milestone M2a, a complete playable browser client on top of the
-deterministic rules engine.
+Status: playable one-screen game (Build 7) on top of the deterministic
+rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
 | --- | --- |
@@ -55,12 +55,12 @@ Enemy units (red diamonds with a map letter):
 | Letter | Enemy | From wave | What it does |
 | --- | --- | ---: | --- |
 | I | Infantry | 1 | Slow, prefers forest and ruins, heads for the warehouse. |
-| R | Raider | 2 | Fast; hunts FPV spots, recon wings and trucks within 6 hexes. |
-| T | Armor | 3 | 3 HP; hunts revealed outposts. |
-| A | AA team | 3 | Escorts infantry; shoots down UAVs within 3 hexes. |
-| E | EW truck | 4 | Escorts infantry; jams FPV strikes within 3 hexes. |
-| S | Scout drone | 6 | Flies (drawn lifted, with a quadcopter and a ground shadow); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
-| P | Sapper | 7 | Mines hexes your trucks used in the last 5 turns. Hidden mines destroy trucks; revealed mines (spiked discs with clearing odds) can be cleared with an FPV strike (select the spot, then tap the mine). |
+| R | Raider | 3 | Fast; hunts FPV spots, recon wings and trucks within 6 hexes. |
+| T | Armor | 6 | 3 HP; hunts revealed outposts. |
+| A | AA team | 5 | Escorts infantry; shoots down UAVs within 3 hexes. |
+| E | EW truck | 7 | Escorts infantry; jams FPV strikes within 3 hexes. |
+| S | Scout drone | 8 | Flies (drawn lifted, with a quadcopter and a ground shadow); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
+| P | Sapper | 9 | Mines hexes your trucks used in the last 5 turns. Hidden mines destroy trucks; revealed mines (spiked discs with clearing odds) can be cleared with an FPV strike (select the spot, then tap the mine). |
 
 Wave 10 attacks from three sectors at once. An FPV spot that duds twice in a
 row gets +15% hit chance until it hits; the Strike button shows the bonus.
