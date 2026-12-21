@@ -3,7 +3,8 @@
  * (1440 x 900) sizes:
  * - `phone.png`, `desktop.png`: mid-wave, an FPV spot selected with a
  *   target chosen (hit-chance chips, action line, STRIKE);
- * - `planning-*.png`: planning with deployment orders and timing tags;
+ * - `planning-*.png`: planning with deployment orders and the Orders rail
+ *   confirming the last one;
  * - `brief-phone.png`: the wave intel brief with NEW enemy kinds;
  * - `trucks-phone.png`: the trucks overview;
  * - `log-phone.png`: the field log;
@@ -35,7 +36,7 @@ import {
 
 const OUT = process.env['UPDATE_SCREENSHOTS'] ? 'docs/screenshots' : 'e2e/artifacts';
 const SEED = 'ridge-42';
-const LATE_SEED = 'scene-7';
+const LATE_SEED = 'scene-5';
 
 /**
  * Plays `seed` with the balanced bot until `stop` holds, and returns the
@@ -134,7 +135,8 @@ for (const [name, size] of [
     const row = Math.floor(v.warehouse / v.width);
     await place(page, 'outpost', col + 2, row - 4);
     await place(page, 'fpv', col - 1, row - 5);
-    await expect(page.getByTestId('map-badge')).toBeVisible();
+    // The Orders rail confirms the last order with its timing.
+    await expect(page.getByTestId('rail-status')).toContainText(/ordered · travel \d+ · dig in 1/);
     await settle(page);
     await page.screenshot({ path: `${OUT}/planning-${name}.png` });
     expect(errors).toEqual([]);

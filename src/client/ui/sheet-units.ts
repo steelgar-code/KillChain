@@ -535,7 +535,7 @@ function reconOrders(c: GameController, u: UnitOf<'recon'>): Child[] {
         },
       }),
     );
-  } else {
+  } else if (uav.status === 'lost') {
     const l = v.rules.logistics;
     const crates = v.rules.units.recon.replacementCrates;
     btns.push(

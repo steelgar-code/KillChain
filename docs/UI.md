@@ -20,9 +20,9 @@ implements. Rules are in DESIGN.md; this file only covers presentation.
 | Zone | Place | Contents |
 | --- | --- | --- |
 | A. Top bar | Top safe area, about 44 px, one row | `W3/10 · T16` (tap: wave info, composition and approach sides), supply `26/30 +5`, warehouse integrity as 3 pips, Map button (minimap with Fit inside), Menu. |
-| B. Event feed | Top-left, over the map | The latest 2 to 3 events over a soft left-edge dark gradient scrim, older lines fading. A small toggle hides and shows it (hidden state: `Events · 8 new`). Tapping it opens the field log as the bottom sheet. |
+| B. Event feed | Top-left, over the map | The latest 2 important events over a soft left-edge dark gradient scrim, the older line fading. A small toggle hides and shows it (hidden state: `Events · 3 new`, counting only important events since the player last viewed the feed or the field log). Tapping it opens the field log as the bottom sheet. |
 | C. Map | Full bleed, behind everything | Pan, pinch-zoom, tap to select. Approach glow and chevrons on the entry sides; small arrows at the screen edge point to detected enemy units outside the view. |
-| D. Bottom sheet | Above the dock, one at a time | See section 3. Nothing selected: no sheet. |
+| D. Bottom sheet | Above the dock, one at a time | See section 3. Nothing selected: the Orders rail in planning, no sheet during a wave. |
 | E. Dock | Bottom safe area, about 54 px | Trucks button showing idle/total (`1/2`) with a warning dot when a unit has no truck route; Undo; the primary END TURN (START WAVE in planning). |
 
 ## 3. Bottom sheet states
@@ -44,17 +44,55 @@ explanations sit behind an (i) popover.
 - **Trucks overview (Trucks button):** each truck's state and cargo, the
   request queue in dispatch order with tap-to-prioritise stars, units with
   no truck route, `+ Truck 6`, Hold convoy.
-- **Planning, nothing selected:** build bar `FPV spot 8 · Recon wing 10 ·
-  Outpost 6` (costs from the rules data); choosing one highlights valid
-  hexes; placing gives an order (DESIGN.md 6.6).
+- **Planning, nothing selected: the Orders rail.** Chips `+ FPV spot 8`,
+  `+ Recon wing 10`, `+ Outpost 6`, `+ Truck 6` (costs from the rules data;
+  two columns on a phone, four on wider screens) and one status line.
+  Tapping a unit chip arms that type and highlights valid hexes; tapping a
+  hex places the order (DESIGN.md 6.6) and the status line confirms it with
+  its timing (`Outpost 1 ordered · travel 1 · dig in 1`, in Field Green).
+  The type stays armed for the next tap; tapping the chip again or Escape
+  disarms it, and it disarms on its own when no more can be placed. Tapping
+  a game unit while armed disarms and selects it. `+ Truck` buys a truck at
+  once. No sheet has to be closed by hand between orders.
 - **Planning, unit or order selected:** Move, Cancel order (free), Return to
-  base (`pack 1 · travel 2 · +8 on arrival`), each with its timing tag.
+  base (`pack 1 · travel 2 · +8 on arrival`), each with its timing tag. Once
+  the chosen action is complete (the new hex picked for Move, an order
+  cancelled, Return to base or a UAV order given) the sheet returns to the
+  Orders rail on its own, which confirms the order.
+- **Terrain tap:** with nothing armed, tapping plain terrain shows a
+  one-line pill at the hex (`Forest · UAV spot 40%`) with a Details chevron
+  that opens the full terrain sheet; no sheet opens for a plain terrain tap.
+  Any chip or other tap (or Escape, or the same hex again) closes the pill.
+- **FPV spot after a strike:** when it cannot act again that turn, its
+  sheet closes on its own.
 - **Field log:** newest first, grouped by turn (Your turn / Enemy turn).
-- **Wave intel brief (DESIGN.md 6.8):** opens on its own at the start of
-  every planning phase, and from the `W3/10` pill. The estimated count, the
-  enemy kinds and the likely approach sides; kinds met for the first time
-  are marked NEW with one line on what they do. It closes like any other
-  sheet when the player selects something.
+  It lists important events by default; a `Show all` checkbox (saved with
+  the client's settings) adds the routine ones.
+  - *Important* (also in the event feed): UAV shot down, a UAV's last turn
+    of flight, strike results (hit, miss, jammed), enemy units destroyed,
+    any game unit or truck lost (overrun, ambush, mines), warehouse hits,
+    outpost hits and losses, mines planted and revealed, the wave starting
+    and ending.
+  - *Routine*: truck dispatches, deliveries and returns, refunds, deployment
+    steps (set off, arrival, ready), unit moves, UAV launches and timers,
+    restocks, sightings, order and toggle confirmations, `Game resumed`.
+- **Wave intel brief (DESIGN.md 6.8):** from the `W3/10` pill, the regular
+  intel sheet: the estimated count, the enemy kinds and the likely approach
+  sides; kinds met for the first time are marked NEW with one line on what
+  they do.
+- **Area cleared card:** when a wave is cleared, a centred card opens above
+  the dimmed map, styled unlike the regular sheets so it stands out: a warm
+  parchment-tinted header band in a brass double hairline frame with the
+  title `AREA CLEARED · WAVE 1`; reward pills from the wave-clear events
+  (`+5 supply`, drones restocked, outposts healed, trucks back, UAVs ready)
+  in Field Green; one stats line (`Enemy units stopped: 3 · Your losses:
+  0`; left out when the wave began before a reload). Below a divider, the
+  next wave's intel: the estimated count, approach chips (Crimson outline),
+  NEW kinds with their one-line role, and known kinds listed compactly.
+  Buttons: `Field log` (secondary) and `Plan wave 2` (primary brass; also
+  Enter, Escape or a tap on the dimmed map), which closes the card and shows
+  the Orders rail. No sheet shows under the card. A new game opens the same
+  card titled `WAVE 1 BRIEF` (no rewards).
 
 ## 4. Map tokens and overlays
 
@@ -82,6 +120,16 @@ explanations sit behind an (i) popover.
   AA team is selected; EW cover when an FPV spot is selected or acting.
 - **Results** (HIT, MISS, UAV down) float briefly at the hex where they
   happen, as well as in the event feed.
+- **UAV last turn of flight** (it returns to recharge after this turn): an
+  important feed line `Wing 2: UAV returns to recharge after this turn`; its
+  area ring turns dashed Alert Orange with a `LAST TURN` tag, and the wing's
+  tile gets a small battery-low glyph (Alert Orange) at its upper left. The
+  sheet shows a `Last turn` tag.
+- **UAV recharging:** the wing's tile is desaturated (grey, no hourglass)
+  with a circular Field Green progress arc and a turns-left pip (`2t`). Its
+  sheet shows a progress bar `Recharging · 1 of 3 · ready T19` instead of a
+  disabled Launch button. Timers come from the player's view; the arc's
+  whole is the rules' recharge turns (or more, for a longer recharge).
 
 ## 5. Color tokens
 
@@ -156,9 +204,12 @@ The client follows this document, with these differences:
   a target of the selected FPV spot, Space for STRIKE, Z or Ctrl+Z for Undo,
   T for Trucks, L for the field log, M for the map popover, F for Fit, + and
   - to zoom.
-- **Intel brief:** NEW tags in Signal Brass (not Crimson, which is kept for
-  commit and threat); a "Plan the wave" button closes it. It does not open
-  on its own when a saved game is resumed, since which panel was open is not
-  saved.
+- **Intel brief and Area cleared card:** NEW tags in Signal Brass (not
+  Crimson, which is kept for commit and threat). The regular intel sheet has
+  a "Plan the wave" button. The card does not open on its own when a saved
+  game is resumed, since which panel was open is not saved.
+- **Terrain pill and Orders rail labels:** fords read `Ford (river
+  crossing)`; the terrain sheet says `Buildable` / `Not buildable` in
+  planning.
 - **Desktop panel:** 380 px wide, under the top bar, with the dock below it;
   the map fits and centres in the area to its left.

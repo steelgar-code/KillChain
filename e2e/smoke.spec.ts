@@ -162,6 +162,8 @@ test('the map pans, zooms and fits', async ({ page }) => {
   const errors = trackErrors(page);
   await page.setViewportSize(PHONE);
   await freshGame(page, 'e2e-camera');
+  // The WAVE 1 BRIEF card covers the map until it is closed.
+  await keyed(page, 'plan-wave').click();
   const start = await camera(page);
   if (!start) throw new Error('no camera');
   // Drag pans (and does not select anything).

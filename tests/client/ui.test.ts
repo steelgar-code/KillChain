@@ -534,6 +534,7 @@ describe('UAV states (docs/UI.md section 4)', () => {
     expect(text('.recharge')).toBe('Recharging · 2 of 3 · ready T18');
     expect(root.querySelector('.recharge')?.getAttribute('aria-valuenow')).toBe('2');
     expect(() => buttonNamed('Launch')).toThrow();
+    expect(() => buttonNamed('Order new UAV')).toThrow();
   });
 
   it('marks a UAV on its last turn and feeds the warning once', () => {
