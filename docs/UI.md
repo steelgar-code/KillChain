@@ -91,6 +91,21 @@ explanations sit behind an (i) popover.
   - *Routine*: truck dispatches, deliveries and returns, refunds, deployment
     steps (set off, arrival, ready), unit moves, UAV launches and timers,
     restocks, sightings, order and toggle confirmations, `Game resumed`.
+- **Notice popups (DESIGN.md 6.9):** a small centred card over a light
+  scrim, above every other panel: a title in condensed capitals with a
+  warning glyph, one or two lines, and an OK button (primary). Enter, OK or
+  a tap anywhere closes it; while it is open it takes Enter, Space and
+  Escape and blocks the other shortcuts and map taps. At most one is open;
+  the rest queue (`1 more notice` beside OK). Used after an action resolves
+  for losses, merged per turn into one card (`LOSSES THIS TURN` · `UAV of
+  Wing 2 (AA fire), Truck 1 (overrun).` and, when Auto-order UAV reordered,
+  `New UAV ordered for Wing 2.`; Threat Brick accent), and for a new UAV
+  that starts waiting for supply (`NEW UAV WAITS FOR SUPPLY`; Alert Orange
+  accent). The menu's `Pause on alerts` toggle (on by default, saved with
+  the client's settings) turns them off.
+- **Recon wing sheet:** besides the orders above, an `Auto-order UAV`
+  toggle (on by default; DESIGN.md 6.9) whose sub-line says what it does or
+  that the new UAV waits for supply.
 - **Wave intel brief (DESIGN.md 6.8):** from the `W3/10` pill, the regular
   intel sheet: the estimated count, the enemy kinds and the likely approach
   sides; kinds met for the first time are marked NEW with one line on what

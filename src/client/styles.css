@@ -1929,3 +1929,76 @@ svg.mini.target .mini-letter {
     transition: none;
   }
 }
+
+/* Notice popups (docs/UI.md section 3): losses and supply waits, one at a
+   time, above everything; Enter, OK or a tap closes them. */
+.alertover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 13, 11, 0.4);
+  z-index: 6;
+}
+
+.alertover[hidden] {
+  display: none;
+}
+
+.alertcard {
+  width: min(340px, 100%);
+  padding: 14px 16px 12px;
+  border-radius: 14px;
+  background: var(--surface-solid);
+  border: 1px solid var(--hairline-btn);
+  border-left: 4px solid var(--threat);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  color: var(--ink);
+}
+
+.alertcard.supply {
+  border-left-color: var(--orange);
+}
+
+.alertcard h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font: 700 19px/1.15 var(--cond);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--threat);
+}
+
+.alertcard.supply h2 {
+  color: var(--orange);
+}
+
+.alertcard h2 svg {
+  flex: none;
+}
+
+.alertcard p {
+  margin: 0 0 4px;
+  font: 500 15px/1.35 var(--font);
+}
+
+.alertfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.alertfoot small {
+  font: 600 12px/1.2 var(--font);
+  color: var(--quiet);
+}
+
+.alertfoot .btn {
+  min-width: 96px;
+  justify-content: center;
+}

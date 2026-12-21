@@ -63,10 +63,12 @@ import {
   type TargetRef,
 } from './targets.ts';
 import {
+  alertTexts,
   lastFlightLines,
   logLines,
   rejectText,
   textContext,
+  type AlertText,
   type LogLine,
   type Tone,
 } from './text.ts';
@@ -273,6 +275,14 @@ export interface Notice {
   readonly tone: Tone;
 }
 
+/**
+ * A notice popup (docs/UI.md section 3): title, one or two lines and OK. At
+ * most one is shown at a time; the rest wait in a queue.
+ */
+export interface Alert extends AlertText {
+  readonly id: number;
+}
+
 /** Called after anything the UI shows has changed. */
 export type ChangeListener = () => void;
 
@@ -387,6 +397,10 @@ export class GameController {
   #feedSeen = 0;
   /** The field log lists routine lines too ("Show all"; a saved preference). */
   #logShowAll = false;
+  /** Notice popups waiting to be shown, the open one first. */
+  #alerts: Alert[] = [];
+  /** "Pause on alerts": losses and supply waits open notice popups (a saved preference). */
+  #pauseOnAlerts = true;
   readonly #slot: SaveSlot;
   readonly #makeSeed: () => string;
   readonly #maxLog: number;
@@ -413,6 +427,7 @@ export class GameController {
       this.#showMemory = loaded.data.prefs.showMemory;
       this.#feedHidden = loaded.data.prefs.feedHidden === true;
       this.#logShowAll = loaded.data.prefs.logShowAll === true;
+      this.#pauseOnAlerts = loaded.data.prefs.pauseOnAlerts !== false;
       for (const l of loaded.data.log) {
         this.#log.push({
           id: this.#nextId++,
@@ -583,6 +598,21 @@ export class GameController {
     return this.#logShowAll;
   }
 
+  /** The open notice popup, or `null` (the rest wait in a queue). */
+  get alert(): Alert | null {
+    return this.#alerts[0] ?? null;
+  }
+
+  /** Notice popups still waiting behind the open one. */
+  get alertsQueued(): number {
+    return Math.max(0, this.#alerts.length - 1);
+  }
+
+  /** "Pause on alerts" is on: losses and supply waits open notice popups. */
+  get pauseOnAlerts(): boolean {
+    return this.#pauseOnAlerts;
+  }
+
   /** The engine's verdict on an action: `null` if legal, else why not. */
   check(action: Action): RejectReason | null {
     return checkAction(this.#state, action);
@@ -720,6 +750,9 @@ export class GameController {
       turn: this.#view.turn,
       side: 'you',
     });
+    if (this.#pauseOnAlerts) {
+      for (const a of alertTexts(events, ctx)) this.#alerts.push({ id: this.#nextId++, ...a });
+    }
     this.#notice = null;
     this.#pill = null;
     if (before.phase === 'planning' && RAIL_ACTIONS.has(action.type)) {
@@ -966,6 +999,22 @@ export class GameController {
     this.#emitChange();
   }
 
+  /** Closes the open notice popup; the next one in the queue opens. */
+  dismissAlert(): boolean {
+    if (this.#alerts.length === 0) return false;
+    this.#alerts.shift();
+    this.#emitChange();
+    return true;
+  }
+
+  /** Turns "Pause on alerts" on or off (saved); off also drops the queued popups. */
+  togglePauseOnAlerts(): void {
+    this.#pauseOnAlerts = !this.#pauseOnAlerts;
+    if (!this.#pauseOnAlerts) this.#alerts = [];
+    this.#save();
+    this.#emitChange();
+  }
+
   /** Shows or hides routine lines in the field log (saved with the game). */
   toggleLogShowAll(): void {
     this.#logShowAll = !this.#logShowAll;
@@ -1154,6 +1203,7 @@ export class GameController {
     this.#waveStart = null;
     this.#panel = 'brief';
     this.#undo = [];
+    this.#alerts = [];
     this.#notice = null;
     this.#log = [];
     this.#pushLog(this.#welcome());
@@ -1296,7 +1346,12 @@ export class GameController {
     this.#slot.save(
       this.#state,
       this.#log,
-      { showMemory: this.#showMemory, feedHidden: this.#feedHidden, logShowAll: this.#logShowAll },
+      {
+        showMemory: this.#showMemory,
+        feedHidden: this.#feedHidden,
+        logShowAll: this.#logShowAll,
+        pauseOnAlerts: this.#pauseOnAlerts,
+      },
       this.#labels.toSaved(),
     );
   }

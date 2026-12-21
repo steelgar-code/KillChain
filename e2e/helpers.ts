@@ -188,16 +188,26 @@ export async function selectUnit(page: Page, id: number): Promise<void> {
   await selectOn(page, unitHex(u), { kind: 'unit', id });
 }
 
-/** Starts the wave (the dock's START WAVE). */
+/** Closes every open notice popup (losses, supply waits) with Enter. */
+export async function dismissAlerts(page: Page): Promise<void> {
+  const card = page.getByTestId('alert');
+  for (let i = 0; i < 10 && (await card.count()) > 0; i++) {
+    await page.keyboard.press('Enter');
+  }
+}
+
+/** Starts the wave (the dock's START WAVE), then closes any notice popup. */
 export async function startWave(page: Page): Promise<void> {
   await expect(mainButton(page)).toContainText('START WAVE');
   await mainButton(page).click();
+  await dismissAlerts(page);
 }
 
-/** Ends the turn (the dock's END TURN). */
+/** Ends the turn (the dock's END TURN), then closes any notice popup. */
 export async function endTurn(page: Page): Promise<void> {
   await expect(mainButton(page)).toContainText('END TURN');
   await mainButton(page).click();
+  await dismissAlerts(page);
 }
 
 /**

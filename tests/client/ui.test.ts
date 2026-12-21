@@ -355,6 +355,32 @@ describe('planning orders (DESIGN.md 6.6)', () => {
   });
 });
 
+describe('notice popups', () => {
+  it('a loss opens a notice above everything; Enter closes it before any shortcut', () => {
+    const c = fromScenario({
+      units: [{ kind: 'fpv', at: [1, 8], stock: 0 }],
+      trucks: [{ at: [5, 12], target: [1, 8], cargo: 2 }],
+      enemies: [{ kind: 'infantry', at: [5, 11] }],
+      supply: 0,
+    });
+    const ui = mount(c);
+    expect(root.querySelector('[data-testid="alert"]')).toBeNull();
+    c.dispatch({ type: 'endTurn' });
+    expect(text('[data-testid="alert"] h2')).toBe('Losses this turn');
+    expect(text('[data-testid="alert"]')).toContain('Truck 1 (overrun).');
+    const turn = c.view.turn;
+    press(ui, 'Enter');
+    expect(c.alert).toBeNull();
+    expect(root.querySelector('[data-testid="alert"]')).toBeNull();
+    // Enter closed the notice only: no turn was ended.
+    expect(c.view.turn).toBe(turn);
+    // The menu turns notices off.
+    c.togglePanel('menu');
+    buttonNamed('Pause on alerts').click();
+    expect(c.pauseOnAlerts).toBe(false);
+  });
+});
+
 describe('wave', () => {
   const spec: ScenarioSpec = {
     units: [

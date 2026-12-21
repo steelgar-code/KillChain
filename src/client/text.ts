@@ -476,6 +476,77 @@ export function eventLine(ev: GameEvent, ctx: TextContext): LogLine | null {
   return line && isImportant(ev) ? { ...line, important: true } : line;
 }
 
+/** The text of a notice popup: a title and one or two lines (docs/UI.md section 3). */
+export interface AlertText {
+  readonly title: string;
+  readonly lines: readonly string[];
+  /** `loss`: UAVs, game units or trucks lost; `supply`: a new UAV waits for supply. */
+  readonly tone: 'loss' | 'supply';
+}
+
+/** What a loss event lost, for the merged losses notice, or `null` for other events. */
+function lossText(ev: GameEvent, ctx: TextContext): string | null {
+  switch (ev.type) {
+    case 'uavDown':
+      return `UAV of ${ctx.unit(ev.unitId)} (AA fire)`;
+    case 'outpostDestroyed':
+      return `${ctx.unit(ev.unitId)} (destroyed)`;
+    case 'unitOverrun':
+      return `${ctx.unit(ev.unitId)} (overrun)`;
+    case 'unitAmbushed':
+      return `${ctx.unit(ev.unitId)} (ambushed)`;
+    case 'unitMined':
+      return `${ctx.unit(ev.unitId)} (mine)`;
+    case 'truckOverrun':
+      return `${ctx.truck(ev.truckId)} (overrun)`;
+    case 'truckAmbushed':
+      return `${ctx.truck(ev.truckId)} (ambushed)`;
+    case 'truckMined':
+      return `${ctx.truck(ev.truckId)} (mine)`;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Notice popups for the visible events of one action (DESIGN.md 6.9): every
+ * UAV shot down and every game unit or truck destroyed, merged into one
+ * `Losses this turn` notice (with the new UAVs Auto-order UAV placed), then
+ * one notice per new UAV that starts waiting for supply.
+ */
+export function alertTexts(events: readonly GameEvent[], ctx: TextContext): AlertText[] {
+  const losses: string[] = [];
+  const reordered: string[] = [];
+  const out: AlertText[] = [];
+  for (const ev of events) {
+    const loss = lossText(ev, ctx);
+    if (loss !== null) losses.push(loss);
+    else if (ev.type === 'uavOrdered' && ev.auto) reordered.push(ctx.unit(ev.unitId));
+  }
+  if (losses.length > 0) {
+    out.push({
+      title: 'Losses this turn',
+      lines: [
+        `${losses.join(', ')}.`,
+        ...(reordered.length > 0 ? [`New UAV ordered for ${reordered.join(', ')}.`] : []),
+      ],
+      tone: 'loss',
+    });
+  }
+  for (const ev of events) {
+    if (ev.type !== 'uavOrderWaiting') continue;
+    out.push({
+      title: 'New UAV waits for supply',
+      lines: [
+        `${ctx.unit(ev.unitId)}: the pool cannot pay ${ev.cost} supply for it yet.`,
+        'A truck loads it as soon as supply allows.',
+      ],
+      tone: 'supply',
+    });
+  }
+  return out;
+}
+
 /**
  * Log lines for the visible events of one action, in order, each marked
  * important or routine ({@link EVENT_IMPORTANT}). Consecutive sightings are

@@ -528,6 +528,37 @@ describe('UAV aiming', () => {
   });
 });
 
+describe('notice popups (DESIGN.md 6.9)', () => {
+  /** An outbound truck next to the warehouse, in the way of an infantry unit. */
+  const doomed: ScenarioSpec = {
+    units: [{ kind: 'fpv', at: [1, 8], stock: 0 }],
+    trucks: [{ at: [5, 12], target: [1, 8], cargo: 2 }],
+    enemies: [{ kind: 'infantry', at: [5, 11] }],
+    supply: 0,
+  };
+
+  it('a lost truck opens one notice after the turn; OK closes it', () => {
+    const c = controllerFor(doomed);
+    expect(c.alert).toBeNull();
+    c.dispatch({ type: 'endTurn' });
+    expect(c.alert).toMatchObject({ title: 'Losses this turn', tone: 'loss' });
+    expect(c.alert?.lines).toEqual(['Truck 1 (overrun).']);
+    expect(c.dismissAlert()).toBe(true);
+    expect(c.alert).toBeNull();
+    expect(c.dismissAlert()).toBe(false);
+  });
+
+  it('"Pause on alerts" off: no notices (a saved preference)', () => {
+    const store = new MemoryStore();
+    const c = controllerFor(doomed, store);
+    expect(c.pauseOnAlerts).toBe(true);
+    c.togglePauseOnAlerts();
+    c.dispatch({ type: 'endTurn' });
+    expect(c.alert).toBeNull();
+    expect(new GameController({ store }).pauseOnAlerts).toBe(false);
+  });
+});
+
 describe('strikes and dispatch', () => {
   /** Two FPV spots in range of one armor, plus a revealed mine in range of spot 2 only. */
   const twoSpots: ScenarioSpec = {

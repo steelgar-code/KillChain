@@ -48,6 +48,8 @@ export interface SavedPrefs {
   readonly feedHidden?: boolean;
   /** The field log lists routine lines too (optional; default important only). */
   readonly logShowAll?: boolean;
+  /** Notice popups for losses and supply waits ("Pause on alerts"; default on). */
+  readonly pauseOnAlerts?: boolean;
 }
 
 /** Everything restored on load. */
@@ -158,6 +160,7 @@ export class SaveSlot {
             showMemory: prefs['showMemory'] === true,
             feedHidden: prefs['feedHidden'] === true,
             logShowAll: prefs['logShowAll'] === true,
+            pauseOnAlerts: prefs['pauseOnAlerts'] !== false,
           },
           labels,
         },

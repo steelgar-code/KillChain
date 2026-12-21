@@ -446,6 +446,13 @@ function menuSheet(c: GameController, menu: MenuState, onConfirm: () => void): S
             c.toggleSapperRisk();
           },
         }),
+        toggle('Pause on alerts', c.pauseOnAlerts, {
+          key: 'pause-alerts',
+          sub: 'a notice for losses and for a new UAV waiting for supply',
+          onClick: () => {
+            c.togglePauseOnAlerts();
+          },
+        }),
         toggle('Event feed', !c.feedHidden, {
           key: 'feed',
           sub: 'latest events at the top left',

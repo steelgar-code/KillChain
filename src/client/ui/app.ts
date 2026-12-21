@@ -116,11 +116,16 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const dock = h('nav', { class: 'dock', attrs: { 'aria-label': 'Turn controls' } });
   const col = h('div', { class: 'col' }, toast, pop, sheet, dock);
   const over = h('div', { class: 'over' });
+  // Notice popups (losses, supply waits) sit above everything; a tap closes them.
+  const alertLayer = h('div', { class: 'alertover', attrs: { hidden: true } });
+  alertLayer.addEventListener('click', (ev) => {
+    if (ev.target === alertLayer) c.dismissAlert();
+  });
   // A tap on the dimmed map around the brief card closes it.
   over.addEventListener('click', (ev) => {
     if (ev.target === over && c.panel === 'brief') c.closePanel();
   });
-  renderInto(root, stage, top, feed, mapPop, col, over);
+  renderInto(root, stage, top, feed, mapPop, col, over, alertLayer);
   root.classList.add('kc');
 
   let mapOpen = false;
@@ -472,6 +477,41 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     ];
   }
 
+  function renderAlert(): Child[] {
+    const a = c.alert;
+    if (!a) return [];
+    const more = c.alertsQueued;
+    return [
+      h(
+        'div',
+        {
+          class: `alertcard ${a.tone}`,
+          key: `alert-${a.id}`,
+          attrs: {
+            role: 'alertdialog',
+            'aria-labelledby': 'alert-title',
+            'data-testid': 'alert',
+          },
+        },
+        h('h2', { attrs: { id: 'alert-title' } }, icon('warn', 18), h('span', null, a.title)),
+        a.lines.map((l) => h('p', null, l)),
+        h(
+          'div',
+          { class: 'alertfoot' },
+          more > 0 ? h('small', null, plural(more, 'more notice')) : h('span'),
+          button('OK', {
+            key: 'alert-ok',
+            tier: 'primary',
+            shortcut: 'Enter',
+            onClick: () => {
+              c.dismissAlert();
+            },
+          }),
+        ),
+      ),
+    ];
+  }
+
   // ---- render ------------------------------------------------------------
 
   function render(): void {
@@ -506,6 +546,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     renderInto(over, showOver ? renderOverlay(c) : card);
     over.classList.toggle('show', showOver || card.length > 0);
     over.classList.toggle('brief', card.length > 0);
+    renderInto(alertLayer, renderAlert());
+    alertLayer.hidden = c.alert === null;
     root.classList.toggle('aiming', c.mode.kind !== 'none');
     root.dataset['phase'] = v.phase;
   }
@@ -538,6 +580,12 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
   ): boolean {
     const k = ev.key;
+    // An open notice popup takes Enter, Space and Escape (it closes) and
+    // blocks the other shortcuts until it is closed.
+    if (c.alert !== null) {
+      if (k === 'Enter' || k === ' ' || k === 'Escape') c.dismissAlert();
+      return true;
+    }
     const onButton =
       typeof document !== 'undefined' &&
       document.activeElement instanceof HTMLElement &&

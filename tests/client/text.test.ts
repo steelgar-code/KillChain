@@ -19,6 +19,7 @@ import {
 import {
   EVENT_IMPORTANT,
   EVENT_TEXT,
+  alertTexts,
   REJECT_TEXT,
   isImportant,
   enemyDescription,
@@ -552,6 +553,55 @@ describe('field log', () => {
     check('text-random', randomPolicy(5, { strikeBias: 0.6, buildBias: 0.5 }));
     // The games exercise most of the event vocabulary.
     expect(seen.size).toBeGreaterThan(20);
+  });
+});
+
+describe('notice popups (DESIGN.md 6.9)', () => {
+  it('merges the losses of one turn into one notice, with the new UAVs ordered', () => {
+    const events: GameEvent[] = [
+      { type: 'uavDown', unitId: 2, center: 40, enemyId: null },
+      { type: 'uavOrdered', unitId: 2, auto: true },
+      {
+        type: 'truckOverrun',
+        truckId: 5,
+        hex: 50,
+        enemyId: null,
+        enemyKind: 'raider',
+        cargoLost: 1,
+      },
+      {
+        type: 'unitAmbushed',
+        unitId: 1,
+        unitKind: 'fpv',
+        hex: 60,
+        enemyId: 9,
+        enemyKind: 'infantry',
+      },
+    ];
+    expect(alertTexts(events, CTX)).toEqual([
+      {
+        title: 'Losses this turn',
+        lines: [
+          `UAV of ${CTX.unit(2)} (AA fire), ${CTX.truck(5)} (overrun), ${CTX.unit(1)} (ambushed).`,
+          `New UAV ordered for ${CTX.unit(2)}.`,
+        ],
+        tone: 'loss',
+      },
+    ]);
+  });
+
+  it('tells when a new UAV waits for supply, and stays quiet otherwise', () => {
+    expect(alertTexts([{ type: 'uavOrderWaiting', unitId: 2, cost: 4 }], CTX)).toEqual([
+      {
+        title: 'New UAV waits for supply',
+        lines: [
+          `${CTX.unit(2)}: the pool cannot pay 4 supply for it yet.`,
+          'A truck loads it as soon as supply allows.',
+        ],
+        tone: 'supply',
+      },
+    ]);
+    expect(alertTexts([{ type: 'uavOrdered', unitId: 2, auto: false }], CTX)).toEqual([]);
   });
 });
 
