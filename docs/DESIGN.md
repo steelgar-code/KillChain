@@ -603,6 +603,33 @@ These supersede the sections above where they conflict.
    maps of any size pan and pinch-zoom, with a Fit control and a minimap.
    Map size becomes a menu option later.
 
+8. **Gradual wave progression.** The campaign teaches one threat at a
+   time so the player can build up their defence:
+   - waves 1 and 2 are infantry only (few, then more);
+   - raiders (bikes) join from wave 3;
+   - at most one new enemy kind per wave, first met in small numbers, and
+     followed by a wave without a new kind where the pace allows;
+   - wave 10 is the finale from three sectors.
+
+   | Wave | Composition | New |
+   | --- | --- | --- |
+   | 1 | infantry 3 | infantry |
+   | 2 | infantry 5 | |
+   | 3 | infantry 4, raider 1 | raider |
+   | 4 | infantry 5, raider 2 | |
+   | 5 | infantry 5, raider 2, AA 1 | AA team |
+   | 6 | infantry 5, raider 2, AA 1, armor 1 | armor |
+   | 7 | infantry 6, raider 2, AA 1, armor 1, EW 1 | EW team |
+   | 8 | infantry 6, raider 3, AA 1, armor 2, EW 1, scout 1 | scout |
+   | 9 | infantry 7, raider 3, AA 2, armor 2, EW 1, scout 1, sapper 1 | sapper |
+   | 10 | infantry 8, raider 4, AA 2, armor 3, EW 2, scout 2, sapper 2, 3 sectors | |
+
+   Counts are *(tunable)* in the balance pass; the order of introduction is
+   the decision. **Intel brief:** at the start of every planning phase the
+   wave intel opens on its own (estimated count, kinds, likely approach
+   sides), and kinds the player meets for the first time are marked NEW
+   with one line on what they do.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:
