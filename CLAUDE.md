@@ -10,6 +10,7 @@ trucks restocks the player's units.
 - `docs/DESIGN.md`: game rules and decisions. Section 6 (owner decisions)
   supersedes earlier sections where they conflict.
 - `docs/ARCHITECTURE.md`: code structure. `docs/ROADMAP.md`: plan and slices.
+- `docs/UI.md`: the game screen specification (layout, panels, tokens, colors).
 - `src/core`, `src/data`: pure deterministic rules engine (no DOM, no
   `Math.random`, no `Date`). `src/sim`: bots and simulator. `src/client`:
   browser client; only `controller.ts` holds the game state, the UI reads

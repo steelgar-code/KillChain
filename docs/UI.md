@@ -1,0 +1,121 @@
+# KillChain: game screen UI specification
+
+The agreed direction for the one-screen client ("draft D" on the design
+canvas, restyled with the owner's v2 visual spec). This document is the
+reference for implementing the UI; DESIGN.md section 6.5 is the decision it
+implements. Rules are in DESIGN.md; this file only covers presentation.
+
+## 1. Principles
+
+- One game screen, no page scrolling. Only the map pans and pinch-zooms.
+- Phone portrait first (360 to 430 px wide, `100dvh`); desktop uses the same
+  components, with the bottom sheet docked as a right-side panel.
+- Maps can be larger than the screen (DESIGN.md 6.7).
+- The map is the interface: the player selects their own game unit first,
+  then what it does (DESIGN.md 6.2).
+- At most one panel open at a time. Little chrome; the map stays visible.
+
+## 2. Screen zones
+
+| Zone | Place | Contents |
+| --- | --- | --- |
+| A. Top bar | Top safe area, about 44 px, one row | `W3/10 · T16` (tap: wave info, composition and approach sides), supply `26/30 +5`, warehouse integrity as 3 pips, Map button (minimap with Fit inside), Menu. |
+| B. Event feed | Top-left, over the map | The latest 2 to 3 events over a soft left-edge dark gradient scrim, older lines fading. A small toggle hides and shows it (hidden state: `Events · 8 new`). Tapping it opens the field log as the bottom sheet. |
+| C. Map | Full bleed, behind everything | Pan, pinch-zoom, tap to select. Approach glow and chevrons on the entry sides; small arrows at the screen edge point to detected enemy units outside the view. |
+| D. Bottom sheet | Above the dock, one at a time | See section 3. Nothing selected: no sheet. |
+| E. Dock | Bottom safe area, about 54 px | Trucks button showing idle/total (`1/2`) with a warning dot when a unit has no truck route; Undo; the primary END TURN (START WAVE in planning). |
+
+## 3. Bottom sheet states
+
+Text is a one-line stat fragment (`AA team · 1/1 · Forest`); rule
+explanations sit behind an (i) popover.
+
+- **FPV spot selected (wave):** its reach is outlined and every reachable
+  detected target shows its hit chance on the map. Choosing a target draws
+  brackets and a dashed line from the unit; the sheet shows
+  `FPV 4 > AA team · 75%`, the STRIKE 75% button and `Also in reach: FPV 5 · 90%`
+  chips that switch the acting unit.
+- **Enemy unit selected on its own:** info only, plus `Can be reached by`
+  chips that select that player unit. No action button.
+- **Recon wing selected:** current area, the planned area for next turn
+  (dashed, tagged `Next turn`), a warning when it lies inside a known AA
+  range, and Change area / Cancel order / Recall (DESIGN.md 6.3).
+- **Truck selected (tap on the map):** route, cargo, ETA, Recall.
+- **Trucks overview (Trucks button):** each truck's state and cargo, the
+  request queue in dispatch order with tap-to-prioritise stars, units with
+  no truck route, `+ Truck 6`, Hold convoy.
+- **Planning, nothing selected:** build bar `FPV spot 8 · Recon wing 10 ·
+  Outpost 6` (costs from the rules data); choosing one highlights valid
+  hexes; placing gives an order (DESIGN.md 6.6).
+- **Planning, unit or order selected:** Move, Cancel order (free), Return to
+  base (`pack 1 · travel 2 · +8 on arrival`), each with its timing tag.
+- **Field log:** newest first, grouped by turn (Your turn / Enemy turn).
+
+## 4. Map tokens and overlays
+
+- **Player units:** rounded-square tiles in Cartography Blue with one glyph
+  per kind (FPV spot, recon wing, outpost, warehouse, truck) and stock pips
+  below. Pips are filled green when a truck can reach the unit and hollow
+  orange with a slash when not (shape and color both differ). Units are
+  numbered per kind: `FPV 4`, `Wing 1`, `Truck 1`.
+- **Enemy units:** diamond tokens with a letter. Muted brick by default;
+  bright crimson only for the selected target; non-target diamonds dim while
+  the player chooses a target.
+- **Planned orders:** translucent tile with a dashed white rim and a dashed
+  route.
+- **Not ready** (packing, travelling, digging in): desaturated tile with an
+  hourglass glyph. Text badges (`ready T18`, `digging in`) show only when
+  the unit is selected or the map is zoomed in.
+- **No truck route:** a pulsing Alert Orange rim on the unit's hex, matched
+  by the dot on the Trucks button.
+- **Chips** (hit chance, badges): 24 to 26 px tall, centred above or below
+  their hex with a 1 px dark halo, never across a token's border, each with
+  a 40 x 40 px touch target.
+- **Lines:** the action line from the acting unit to its target is dashed
+  Signal Brass; truck routes are dashed Cartography Blue.
+- **Threat rings** appear only in context: AA ranges when a recon wing or an
+  AA team is selected; EW cover when an FPV spot is selected or acting.
+- **Results** (HIT, MISS, UAV down) float briefly at the hex where they
+  happen, as well as in the event feed.
+
+## 5. Color tokens
+
+| Token | Value | Use |
+| --- | --- | --- |
+| Smoked Slate surface | `rgba(20,26,21,0.88)` | Top bar pills, sheet, dock, event scrim base. |
+| Brass hairline | `rgba(212,198,165,0.22)` | 1 px borders on panels and secondary buttons. |
+| Signal Brass (primary) | `#D4A039` | END TURN / START WAVE, selection brackets, action line, crate accents. |
+| Crimson (commit/threat) | `#C84640` | STRIKE button, the selected target, approach glow. Nothing else. |
+| Cartography Blue | `#4F86B8` | Player unit tiles, truck routes. |
+| Field Green (ready) | `#5CB874` | Warehouse pips, reachable stock pips, `+5` income. |
+| Alert Orange | `#E2793B` | No-route warnings and unreachable pips; kept clearly apart from Signal Brass. |
+| Text | `#F4F1E8` (quiet: `#C7CFC8`) | Labels. |
+
+App background `#141A15`.
+
+## 6. Buttons, type and surfaces
+
+- **Three button tiers.** Primary: solid fill, at most one per context
+  (END TURN in Signal Brass with dark label; STRIKE in Crimson with white
+  label). Secondary: Smoked Slate with a brass hairline (Trucks, Move,
+  Change area, chips). Quiet: transparent with a faint hairline (Undo,
+  Recall, Cancel order).
+- **Type:** Barlow and Barlow Condensed; `font-variant-numeric: tabular-nums`
+  for counters, supply, hit chances and timing tags; nothing below 12 px.
+- **Surfaces:** crisp hairlines and translucent scrims, `backdrop-filter:
+  blur(8px)`, no heavy drop shadows over the map; an opaque fallback where
+  blur is unsupported or slow.
+- **Undo** reverts planning orders and other actions with no dice roll; a
+  strike cannot be undone.
+
+## 7. Map art
+
+Drawn procedurally (no bitmaps): terrain textures for fields, forest clumps,
+river and fords, ruins and plain village hexes, with soft elevation shading
+and hex bevels. Units are flat tiles with a light bevel, a procedural
+stand-in for "miniatures".
+
+Not adopted from the owner's reference specs:
+- **Roads** would change movement rules, so they are not drawn.
+- **Sculpted or isometric miniatures** would need painted art; the owner
+  chose procedural art.
