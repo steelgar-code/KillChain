@@ -108,7 +108,7 @@ describe('waves, spawning and intel', () => {
   it('builds the queue from the wave table, shuffled, from 1 or 2 sectors', () => {
     for (let seed = 0; seed < 40; seed++) {
       const s = newGame(seed);
-      expect(s.queue).toHaveLength(5);
+      expect(s.queue).toHaveLength(3);
       expect(s.queue.every((q) => q.kind === 'infantry')).toBe(true);
       const sectors = new Set(s.queue.map((q) => q.sector));
       expect(sectors.size).toBeLessThanOrEqual(2);
@@ -126,7 +126,7 @@ describe('waves, spawning and intel', () => {
       const order = s.intel.sectors.map((id) => SECTOR_IDS.indexOf(id));
       expect(order).toEqual([...order].sort((a, b) => a - b));
     }
-    expect([...counts].sort()).toEqual([4, 5, 6]);
+    expect([...counts].sort()).toEqual([2, 3, 4]);
   });
 
   it('with one real sector, adds a false second sector 60% of the time', () => {
@@ -146,9 +146,9 @@ describe('waves, spawning and intel', () => {
     const ctx = createCtx(scenario({ wave: 5 }), scripted([0.1, 0, 0], 0.5));
     prepareWave(ctx);
     expect(ctx.s.intel.sectors).toHaveLength(2);
-    expect(ctx.s.queue).toHaveLength(14);
-    // Wave 5 brings every prototype kind (the v1 kinds come later).
-    expect(ctx.s.intel.kinds).toEqual(['infantry', 'raider', 'armor', 'aa', 'ew']);
+    expect(ctx.s.queue).toHaveLength(8);
+    // Wave 5 brings the AA team (DESIGN.md 6.8).
+    expect(ctx.s.intel.kinds).toEqual(['infantry', 'raider', 'aa']);
   });
 
   it('never estimates fewer than 2', () => {
@@ -221,7 +221,7 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
     expect(r.state.phase).toBe('wave');
     expect(r.state.turn).toBe(1);
     expect(r.state.enemies.length).toBe(2);
-    expect(r.state.queue.length).toBe(3);
+    expect(r.state.queue.length).toBe(1);
     expect(r.events.slice(0, 2)).toEqual([
       { type: 'waveStarted', wave: 1 },
       { type: 'turnStarted', wave: 1, turn: 1 },
@@ -375,8 +375,8 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
     ]);
     expect(st.danger[hexOf(st, 4, 4)]).toBeCloseTo(1.7);
     expect(st.intel.wave).toBe(2);
-    expect(st.intel.kinds).toEqual(['infantry', 'raider']);
-    expect(st.queue).toHaveLength(6);
+    expect(st.intel.kinds).toEqual(['infantry']);
+    expect(st.queue).toHaveLength(5);
   });
 
   it('defeat when the warehouse takes its third hit', () => {

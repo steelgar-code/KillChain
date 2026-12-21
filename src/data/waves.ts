@@ -2,9 +2,9 @@
  * The 10-wave campaign, spawning and intel (original spec, "Waves, intel and
  * progression" incl. "(v1) Campaign").
  *
- * Waves 1-5 are the prototype's. Waves 6-10 add about 2 enemies each (14 ->
- * 24): scout drones from wave 6, sappers from wave 7, and wave 10 attacks
- * from 3 sectors (DESIGN.md 5.31, Slice 1).
+ * Gradual progression (DESIGN.md 6.8): waves 1 and 2 are infantry only,
+ * raiders join in wave 3, then at most one new enemy kind per wave (AA team,
+ * armor, EW team, scout, sapper), and wave 10 attacks from 3 sectors.
  *
  * @module
  */
@@ -12,29 +12,23 @@ import type { IntelRules, SpawnRules, WaveDef } from './types.ts';
 
 /** Campaign waves; each adds one new threat or more pressure. */
 export const WAVES: readonly WaveDef[] = [
-  { composition: { infantry: 5 }, note: 'Basics' },
-  { composition: { infantry: 4, raider: 2 }, note: 'Raiders hunt support units' },
-  { composition: { infantry: 4, raider: 2, armor: 1, aa: 1 }, note: 'Armor, anti-air' },
-  { composition: { infantry: 5, raider: 2, armor: 1, aa: 1, ew: 1 }, note: 'Jamming' },
-  { composition: { infantry: 6, raider: 3, armor: 2, aa: 2, ew: 1 }, note: 'Everything at once' },
+  { composition: { infantry: 3 }, note: 'Basics' },
+  { composition: { infantry: 5 }, note: 'More infantry' },
+  { composition: { infantry: 4, raider: 1 }, note: 'Raiders hunt support units' },
+  { composition: { infantry: 5, raider: 2 }, note: 'More raiders' },
+  { composition: { infantry: 5, raider: 2, aa: 1 }, note: 'Anti-air' },
+  { composition: { infantry: 5, raider: 2, aa: 1, armor: 1 }, note: 'Armor' },
+  { composition: { infantry: 6, raider: 2, aa: 1, armor: 1, ew: 1 }, note: 'Jamming' },
   {
-    composition: { infantry: 6, raider: 3, armor: 2, aa: 2, ew: 1, scout: 2 },
+    composition: { infantry: 6, raider: 3, aa: 1, armor: 2, ew: 1, scout: 1 },
     note: 'Scout drones reveal outposts',
   },
   {
-    composition: { infantry: 7, raider: 3, armor: 2, aa: 2, ew: 1, scout: 1, sapper: 2 },
+    composition: { infantry: 7, raider: 3, aa: 2, armor: 2, ew: 1, scout: 1, sapper: 1 },
     note: 'Sappers mine truck routes',
   },
   {
-    composition: { infantry: 7, raider: 4, armor: 2, aa: 2, ew: 1, scout: 2, sapper: 2 },
-    note: 'More raiders',
-  },
-  {
-    composition: { infantry: 8, raider: 4, armor: 3, aa: 2, ew: 2, scout: 1, sapper: 2 },
-    note: 'Heavy armor, double jamming',
-  },
-  {
-    composition: { infantry: 8, raider: 4, armor: 3, aa: 3, ew: 2, scout: 2, sapper: 2 },
+    composition: { infantry: 8, raider: 4, aa: 2, armor: 3, ew: 2, scout: 2, sapper: 2 },
     note: 'Three-sector assault',
     sectors: 3,
   },

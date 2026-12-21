@@ -25,27 +25,38 @@ function prepared(wave: number, seed: number) {
 }
 
 describe('campaign wave table', () => {
-  it('has 10 waves and keeps the prototype waves 1-5', () => {
+  it('has 10 waves and follows the gradual table (DESIGN.md 6.8)', () => {
     expect(WAVES).toHaveLength(10);
     expect(BASE_RULES.waves).toBe(WAVES);
     expect(WAVES.slice(0, 5).map((w) => w.composition)).toEqual([
+      { infantry: 3 },
       { infantry: 5 },
-      { infantry: 4, raider: 2 },
-      { infantry: 4, raider: 2, armor: 1, aa: 1 },
-      { infantry: 5, raider: 2, armor: 1, aa: 1, ew: 1 },
-      { infantry: 6, raider: 3, armor: 2, aa: 2, ew: 1 },
+      { infantry: 4, raider: 1 },
+      { infantry: 5, raider: 2 },
+      { infantry: 5, raider: 2, aa: 1 },
     ]);
   });
 
-  it('escalates by 2 enemies per wave after wave 5, to 24 in wave 10', () => {
-    expect(WAVES.map((_, i) => total(i))).toEqual([5, 6, 8, 10, 14, 16, 18, 20, 22, 24]);
+  it('grows from 3 enemies in wave 1 to 23 in wave 10', () => {
+    expect(WAVES.map((_, i) => total(i))).toEqual([3, 5, 5, 7, 8, 9, 11, 14, 17, 23]);
   });
 
-  it('brings scout drones from wave 6 and sappers from wave 7', () => {
-    const scouts = WAVES.map((_, i) => has(i, 'scout'));
-    const sappers = WAVES.map((_, i) => has(i, 'sapper'));
-    expect(scouts).toEqual([false, false, false, false, false, true, true, true, true, true]);
-    expect(sappers).toEqual([false, false, false, false, false, false, true, true, true, true]);
+  it('introduces at most one new kind per wave, in the decided order', () => {
+    const firsts = WAVES.map((_, w) =>
+      ENEMY_KINDS.filter((k) => has(w, k) && !WAVES.slice(0, w).some((_, e) => has(e, k))),
+    );
+    expect(firsts).toEqual([
+      ['infantry'],
+      [],
+      ['raider'],
+      [],
+      ['aa'],
+      ['armor'],
+      ['ew'],
+      ['scout'],
+      ['sapper'],
+      [],
+    ]);
   });
 
   it('never drops a kind once introduced, and only uses known kinds', () => {
@@ -99,9 +110,9 @@ describe('preparing campaign waves', () => {
       const real = [...new Set(s.queue.map((q) => q.sector))];
       expect(s.intel.sectors).toHaveLength(3);
       for (const sector of real) expect(s.intel.sectors).toContain(sector);
-      // 24 enemies over 3 sectors: every shown sector really attacks here.
+      // 23 enemies over 3 sectors: every shown sector really attacks here.
       expect(real).toHaveLength(3);
-      expect(s.queue).toHaveLength(24);
+      expect(s.queue).toHaveLength(23);
       const order = s.intel.sectors.map((id) => SECTOR_IDS.indexOf(id));
       expect(order).toEqual([...order].sort((a, b) => a - b));
       for (const id of s.intel.sectors) seen.add(id);
@@ -109,7 +120,7 @@ describe('preparing campaign waves', () => {
     expect(seen.size).toBe(SECTOR_IDS.length);
   });
 
-  it('wave 10 intel lists every kind and estimates 24 +- 1', () => {
+  it('wave 10 intel lists every kind and estimates 23 +- 1', () => {
     const counts = new Set<number>();
     for (let seed = 0; seed < 30; seed++) {
       const { s } = prepared(10, seed);
@@ -117,7 +128,7 @@ describe('preparing campaign waves', () => {
       expect(s.intel.kinds).toEqual(['infantry', 'raider', 'armor', 'aa', 'ew', 'scout', 'sapper']);
       counts.add(s.intel.estimatedCount);
     }
-    expect([...counts].sort()).toEqual([23, 24, 25]);
+    expect([...counts].sort()).toEqual([22, 23, 24]);
   });
 
   it('a fixed sector count draws no "two sectors?" roll and is capped at the sector count', () => {
