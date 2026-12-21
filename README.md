@@ -96,6 +96,7 @@ docs         design, architecture, roadmap, original spec and prototype
 
 ## Documentation
 
+- [`docs/SPEC.md`](docs/SPEC.md): the complete current game specification.
 - [`docs/DESIGN.md`](docs/DESIGN.md): design decisions (wins over the spec),
   including clarifications made during implementation.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): module map, engine API,

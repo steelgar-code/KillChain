@@ -7,6 +7,7 @@ trucks restocks the player's units.
 
 ## Where things are
 
+- `docs/SPEC.md`: the complete current game specification.
 - `docs/DESIGN.md`: game rules and decisions. Section 6 (owner decisions)
   supersedes earlier sections where they conflict.
 - `docs/ARCHITECTURE.md`: code structure. `docs/ROADMAP.md`: plan and slices.

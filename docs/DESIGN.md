@@ -1,5 +1,9 @@
 # Kill Chain — design decisions for v1
 
+> **This is the decision log.** It records each decision and why it was
+> taken, including rules that later decisions replaced. The consolidated
+> description of the game as it works today is [`SPEC.md`](SPEC.md).
+
 This document records the decisions taken on top of the original spec
 ([`docs/spec/original-spec.md`](spec/original-spec.md)) and the prototype
 ([`docs/prototype/index.html`](prototype/index.html)).
