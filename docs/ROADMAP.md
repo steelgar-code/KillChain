@@ -32,7 +32,7 @@ deploys every push to the work branch).
 | 4 | Implement the game screen per docs/UI.md, including the deployment orders from 2b | After 2b |
 | 5 | Wave progression (DESIGN 6.8), feed and log filter, Orders rail, UAV last-turn and recharge states, area cleared card | Done (Build 6) |
 | 6 | Pick a recon wing by tapping a hex it observes (observer chips in the terrain pill) | This week, small |
-| 7 | DESIGN 6.10: auto-order at End turn, hidden and revealed outpost looks, surprise attack bonus; notice before a discovered outpost's fight, wreck marks | After the weekly usage reset |
+| 7 | DESIGN 6.10: auto-order at End turn, hidden and revealed outpost looks, surprise attack from the target panel, infantry attacking nearby units, AA and EW escorting armor; notice before a discovered outpost's fight, wreck marks | After the weekly usage reset |
 | 8 | Balance pass (the new waves made the early game much easier; balanced bot won 28 of 30 quick games), full e2e run | After the weekly usage reset |
 | Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, animations and sound, tutorial, menus (difficulty, map size, seeds); backlog in DESIGN.md section 7 | Planned |
 

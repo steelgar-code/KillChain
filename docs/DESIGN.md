@@ -685,8 +685,21 @@ These supersede the sections above where they conflict.
       until it fires or is found.
     - **Surprise attack.** When a hidden outpost attacks an adjacent enemy
       unit, that first attack gets a surprise bonus to its hit chance
-      *(tunable, e.g. +20 points)*. How the player triggers it is open
-      (switching Hold fire off, or a direct attack from the target panel).
+      *(tunable, e.g. +20 points)*. The owner chose a direct attack in
+      the player's turn: a hidden outpost next to a detected enemy unit
+      appears as a chip in the target panel. The attack reveals the
+      outpost and turns Hold fire off; an outpost that attacked this way
+      does not fire again in that turn's outpost combat, but adjacent
+      enemy units still hit it there.
+    - **Infantry attacks nearby units.** Infantry still heads for the
+      warehouse, but goes for an FPV spot or recon wing that is close and
+      roughly on its way: it locks on when the unit is within 2 hexes of
+      walking distance and the detour adds at most 3 hexes *(tunable)*,
+      and keeps that target until it is destroyed, moves away beyond 4
+      hexes, or can no longer be reached. The gap between locking on (2)
+      and letting go (4) stops it from switching back and forth.
+    - **AA and EW teams escort armor too**, not only infantry (nearest
+      leader of either kind).
 
 ## 7. Future ideas (backlog, not scheduled)
 
@@ -713,3 +726,12 @@ In priority order:
      period a new main base appears, extending coverage to the flanks. Each
      base deploys and supplies only its own units and has its own supply
      pool and truck fleet.
+5. **Enemy knowledge and air units.** The enemy starts out knowing only
+   where the warehouse is. To find FPV spots, recon wings and truck routes
+   it needs scouts and recon flights; the player counters with their own
+   anti-air units (for example FPV spots with an interceptor
+   specialization). Sappers become air units that drop mines on truck
+   roads, countered by interceptors, and mines can be detected by UAVs.
+6. **UAV mission planning.** The player sets several waypoints for a recon
+   wing's UAV; each turn it moves on to the next one by itself instead of
+   being re-tasked by hand.
