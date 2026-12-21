@@ -699,7 +699,10 @@ These supersede the sections above where they conflict.
       hexes, or can no longer be reached. The gap between locking on (2)
       and letting go (4) stops it from switching back and forth.
     - **AA and EW teams escort armor too**, not only infantry (nearest
-      leader of either kind).
+      leader of either kind). A leader takes at most one AA team and one
+      EW team: an AA or EW team whose nearest leader already has an
+      escort of its kind looks for the nearest free leader, and heads for
+      the warehouse when there is none.
 
 ## 7. Future ideas (backlog, not scheduled)
 
@@ -735,3 +738,8 @@ In priority order:
 6. **UAV mission planning.** The player sets several waypoints for a recon
    wing's UAV; each turn it moves on to the next one by itself instead of
    being re-tasked by hand.
+7. **Terrain for the player's units.** Terrain affects the player's game
+   units as well as enemy units, with balanced trade-offs: forest makes a
+   unit harder to spot but shortens its own sight and lowers its chance to
+   spot enemy units; ruins and villages give protection (fewer hits taken)
+   but are easier to find; open fields give the best sight and no cover.
