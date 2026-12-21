@@ -673,6 +673,21 @@ These supersede the sections above where they conflict.
      plays out after the player closes it (only the first discovery).
      Destroyed units leave a mark on their hex until the wave ends.
 
+10. **Next changes noted after Build 7** (not built yet).
+    - **Auto-order timing.** An automatic UAV order is placed when the
+      player ends the turn (End turn, or Start wave in planning), not when
+      the switch is turned on and not at the start of planning. Until then
+      the switch can be changed freely. (Changes 5.36.)
+    - **Hidden and revealed outposts look different.** Two looks: hidden
+      (Hold fire on and not revealed) and not hidden (firing, or revealed).
+      An outpost that moves to a new hex arrives hidden again: enemy units
+      lose track of it, and with Hold fire on it keeps the hidden look
+      until it fires or is found.
+    - **Surprise attack.** When a hidden outpost attacks an adjacent enemy
+      unit, that first attack gets a surprise bonus to its hit chance
+      *(tunable, e.g. +20 points)*. How the player triggers it is open
+      (switching Hold fire off, or a direct attack from the target panel).
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:
