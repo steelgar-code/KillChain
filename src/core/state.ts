@@ -26,8 +26,10 @@ import type { Seed } from './rng.ts';
  * per-enemy sapper / scout state. Version 3 (Slice 2) removed village raids
  * and added standing UAV orders on recon wings. Version 4 (Slice 2b) added
  * the deployment status and destination of every unit (DESIGN.md 6.6).
+ * Version 5 added the auto-order setting and the supply wait flag of recon
+ * wings (DESIGN.md 6.9).
  */
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -143,6 +145,17 @@ export interface ReconWing extends UnitBase {
   order: UavOrder | null;
   /** Served first by trucks (DESIGN.md 2.3). */
   priority: boolean;
+  /**
+   * Auto-order UAV (DESIGN.md 6.9): when the UAV is lost, the replacement
+   * request is placed at once. On by default.
+   */
+  autoOrder: boolean;
+  /**
+   * The wing's replacement request is waiting because the pool could not pay
+   * for its crates when a truck would load; cleared when a truck loads for
+   * it. The `uavOrderWaiting` event marks each time the wait starts.
+   */
+  supplyWait: boolean;
 }
 
 /** Hidden outpost. */

@@ -11,6 +11,7 @@ import { emit, type Ctx } from './context.ts';
 import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
 import { isAirborne, isJammed } from './queries.ts';
 import type { Enemy, FpvSpot, GameState, Outpost } from './state.ts';
+import { orderReplacementUav } from './uav.ts';
 
 /**
  * Adds danger memory around a killed enemy: +3 on its hex, +1.5 at 1 hex,
@@ -187,6 +188,8 @@ export function aaFire(ctx: Ctx): void {
       if (ctx.rng.chance(aa.chance)) {
         u.uav = { status: 'lost', ordered: false };
         emit(ctx, { type: 'uavDown', unitId: u.id, center, enemyId: e.id });
+        // Auto-order UAV places the replacement request at once (DESIGN.md 6.9).
+        if (u.autoOrder) orderReplacementUav(ctx, u, true);
         break;
       }
     }

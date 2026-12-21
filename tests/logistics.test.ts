@@ -131,7 +131,7 @@ describe('2.2 cargo and 2.3 requests', () => {
     });
     expect(view(lost).requests).toEqual([]);
     const ordered = act(lost, { type: 'orderUav', unitId: 1 });
-    expect(ordered.events).toEqual([{ type: 'uavOrdered', unitId: 1 }]);
+    expect(ordered.events).toEqual([{ type: 'uavOrdered', unitId: 1, auto: false }]);
     expect(view(ordered.state).requests[0]).toMatchObject({
       cargo: 'uav',
       crates: 2,
@@ -233,12 +233,18 @@ describe('2.3 dispatch and loading', () => {
     };
     const ctx = createCtx(scenario(spec));
     dispatchTrucks(ctx);
-    expect(ctx.events).toEqual([]);
-    const rich = createCtx(scenario({ ...spec, supply: 4 }));
+    // The wait starts with one event (DESIGN.md 6.9), not repeated while it lasts.
+    expect(ctx.events).toEqual([{ type: 'uavOrderWaiting', unitId: 1, cost: 4 }]);
+    expect(unitAt(ctx.s, 5, 10)).toMatchObject({ supplyWait: true });
+    const again = createCtx(ctx.s);
+    dispatchTrucks(again);
+    expect(again.events).toEqual([]);
+    const rich = createCtx({ ...ctx.s, supply: 4 });
     dispatchTrucks(rich);
     expect(rich.events).toEqual([
       { type: 'truckDispatched', truckId: 3, unitId: 1, crates: 2, cost: 4 },
     ]);
+    expect(unitAt(rich.s, 5, 10)).toMatchObject({ supplyWait: false });
   });
 
   it('one truck serves one unit per trip: units are supplied one by one', () => {

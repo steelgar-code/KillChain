@@ -404,6 +404,23 @@ describe('AA fire (turn step 2)', () => {
     expect(safe.s.units[0]).toMatchObject({ uav: { status: 'flying' } });
   });
 
+  it('with Auto-order UAV on, the replacement request is placed at once (DESIGN.md 6.9)', () => {
+    const base = scenario();
+    const ctx = createCtx(
+      scenario({
+        units: [{ kind: 'recon', at: [5, 10], uav: flying(base, 5, 5), autoOrder: true }],
+        enemies: [{ kind: 'aa', at: [5, 2] }],
+      }),
+      scripted([justUnder(0.3)]),
+    );
+    aaFire(ctx);
+    expect(ctx.s.units[0]).toMatchObject({ uav: { status: 'lost', ordered: true } });
+    expect(ctx.events).toEqual([
+      { type: 'uavDown', unitId: 1, center: hexOf(base, 5, 5), enemyId: 3 },
+      { type: 'uavOrdered', unitId: 1, auto: true },
+    ]);
+  });
+
   it('rolls once per AA team in range; the first success downs it', () => {
     const base = scenario();
     const ctx = createCtx(

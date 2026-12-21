@@ -97,6 +97,7 @@ function candidateActions(s: GameState): Action[] {
       { type: 'recallUav', unitId },
       { type: 'cancelUavOrder', unitId },
       { type: 'orderUav', unitId },
+      { type: 'toggleAutoOrder', unitId },
       { type: 'toggleHold', unitId },
       { type: 'togglePriority', unitId },
     );
@@ -493,7 +494,54 @@ describe('recon UAV actions (DESIGN 2.4)', () => {
     expect(reason(s, { type: 'orderUav', unitId: 40 })).toBe('unknownUnit');
     const r = act(s, { type: 'orderUav', unitId: 2 }, () => 0.999999);
     expect(r.state.units[1]).toMatchObject({ uav: { status: 'lost', ordered: true } });
-    expect(eventsOf(r.events, 'uavOrdered')).toEqual([{ type: 'uavOrdered', unitId: 2 }]);
+    expect(eventsOf(r.events, 'uavOrdered')).toEqual([
+      { type: 'uavOrdered', unitId: 2, auto: false },
+    ]);
+  });
+});
+
+describe('Auto-order UAV (DESIGN.md 6.9)', () => {
+  it('is on for a newly placed recon wing', () => {
+    const s = scenario({ phase: 'planning', supply: 30 });
+    const r = act(s, { type: 'place', unit: 'recon', hex: hexOf(s, 3, 12) });
+    expect(r.state.units.find((u) => u.kind === 'recon')).toMatchObject({
+      autoOrder: true,
+      supplyWait: false,
+    });
+  });
+
+  it('toggles in planning and during a wave; recon wings only', () => {
+    const s = scenario({
+      units: [
+        { kind: 'recon', at: [5, 12], autoOrder: true },
+        { kind: 'fpv', at: [8, 12] },
+      ],
+    });
+    const off = act(s, { type: 'toggleAutoOrder', unitId: 1 });
+    expect(unitAt(off.state, 5, 12)).toMatchObject({ autoOrder: false });
+    expect(off.events).toEqual([{ type: 'autoOrderToggled', unitId: 1, autoOrder: false }]);
+    const on = act({ ...off.state, phase: 'planning', turn: 0 }, {
+      type: 'toggleAutoOrder',
+      unitId: 1,
+    });
+    expect(unitAt(on.state, 5, 12)).toMatchObject({ autoOrder: true });
+    expect(reason(s, { type: 'toggleAutoOrder', unitId: 2 })).toBe('wrongUnitKind');
+    expect(reason(s, { type: 'toggleAutoOrder', unitId: 40 })).toBe('unknownUnit');
+  });
+
+  it('turned on while the UAV is lost and not ordered, it orders the replacement now', () => {
+    const s = scenario({
+      units: [{ kind: 'recon', at: [5, 12], uav: { status: 'lost', ordered: false } }],
+    });
+    const r = act(s, { type: 'toggleAutoOrder', unitId: 1 });
+    expect(unitAt(r.state, 5, 12)).toMatchObject({
+      autoOrder: true,
+      uav: { status: 'lost', ordered: true },
+    });
+    expect(r.events).toEqual([
+      { type: 'autoOrderToggled', unitId: 1, autoOrder: true },
+      { type: 'uavOrdered', unitId: 1, auto: true },
+    ]);
   });
 });
 

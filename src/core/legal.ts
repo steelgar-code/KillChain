@@ -103,6 +103,7 @@ export function legalActions(state: GameState): Action[] {
         out.push({ type: 'cancelUavOrder', unitId: u.id });
       }
       out.push({ type: 'togglePriority', unitId: u.id });
+      out.push({ type: 'toggleAutoOrder', unitId: u.id });
     } else if (u.kind === 'fpv') {
       out.push({ type: 'togglePriority', unitId: u.id });
     } else {

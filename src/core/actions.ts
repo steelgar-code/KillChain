@@ -30,7 +30,7 @@ import type { RandomFn } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState, PlayerUnit } from './state.ts';
 import { endCheck, endTurn, startWave } from './turn.ts';
-import { cancelUavOrder, placeUavOrder } from './uav.ts';
+import { cancelUavOrder, orderReplacementUav, placeUavOrder } from './uav.ts';
 
 /** Every player action (JSON-serializable; a replay is a list of these). */
 export type Action =
@@ -74,6 +74,8 @@ export type Action =
   | { readonly type: 'cancelUavOrder'; readonly unitId: number }
   /** Order a replacement for a lost UAV (creates a truck request). */
   | { readonly type: 'orderUav'; readonly unitId: number }
+  /** Toggle a recon wing's Auto-order UAV (DESIGN.md 6.9). */
+  | { readonly type: 'toggleAutoOrder'; readonly unitId: number }
   /** Toggle an outpost's hold fire. */
   | { readonly type: 'toggleHold'; readonly unitId: number }
   /** Toggle truck priority of an FPV spot or recon wing. */
@@ -161,6 +163,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   recallUav: ['unitId'],
   cancelUavOrder: ['unitId'],
   orderUav: ['unitId'],
+  toggleAutoOrder: ['unitId'],
   toggleHold: ['unitId'],
   togglePriority: ['unitId'],
   buyTruck: [],
@@ -302,6 +305,11 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       if (u.uav.status !== 'lost') return 'uavNotLost';
       return u.uav.ordered ? 'uavAlreadyOrdered' : null;
     }
+    case 'toggleAutoOrder': {
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      return u.kind === 'recon' ? null : 'wrongUnitKind';
+    }
     case 'toggleHold': {
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
@@ -393,8 +401,18 @@ function perform(ctx: Ctx, action: Action): void {
     case 'orderUav': {
       const u = findUnit(s, action.unitId);
       if (u?.kind !== 'recon') return;
-      u.uav = { status: 'lost', ordered: true };
-      emit(ctx, { type: 'uavOrdered', unitId: u.id });
+      orderReplacementUav(ctx, u, false);
+      return;
+    }
+    case 'toggleAutoOrder': {
+      const u = findUnit(s, action.unitId);
+      if (u?.kind !== 'recon') return;
+      u.autoOrder = !u.autoOrder;
+      emit(ctx, { type: 'autoOrderToggled', unitId: u.id, autoOrder: u.autoOrder });
+      // Turned on with a lost UAV not yet ordered: order it now (DESIGN.md 6.9).
+      if (u.autoOrder && u.uav.status === 'lost' && !u.uav.ordered) {
+        orderReplacementUav(ctx, u, true);
+      }
       return;
     }
     case 'toggleHold': {

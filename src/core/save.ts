@@ -101,6 +101,20 @@ export function migrateV3ToV4(raw: Record<string, unknown>): Record<string, unkn
 }
 
 /**
+ * Version 4 (Slice 2b) to version 5 (DESIGN.md 6.9): every recon wing gets
+ * Auto-order UAV on (the new default) and no supply wait.
+ */
+export function migrateV4ToV5(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 5,
+    units: mapRecords(raw['units'], (u) =>
+      u['kind'] === 'recon' ? { ...u, autoOrder: true, supplyWait: false } : u,
+    ),
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -108,6 +122,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
   3: migrateV3ToV4,
+  4: migrateV4ToV5,
 };
 
 /**

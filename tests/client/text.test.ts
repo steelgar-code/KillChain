@@ -169,7 +169,15 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
     { type: 'uavRecalled', unitId: 2, rechargeTurns: 2 },
     { type: 'uavRecalled', unitId: 2, rechargeTurns: 0 },
   ],
-  uavOrdered: [{ type: 'uavOrdered', unitId: 2 }],
+  uavOrdered: [
+    { type: 'uavOrdered', unitId: 2, auto: false },
+    { type: 'uavOrdered', unitId: 2, auto: true },
+  ],
+  autoOrderToggled: [
+    { type: 'autoOrderToggled', unitId: 2, autoOrder: true },
+    { type: 'autoOrderToggled', unitId: 2, autoOrder: false },
+  ],
+  uavOrderWaiting: [{ type: 'uavOrderWaiting', unitId: 2, cost: 4 }],
   holdFireToggled: [
     { type: 'holdFireToggled', unitId: 3, holdFire: true },
     { type: 'holdFireToggled', unitId: 3, holdFire: false },
@@ -478,6 +486,8 @@ describe('field log', () => {
         'outpostRevealed',
         'minePlanted',
         'mineRevealed',
+        // A new UAV waits for supply.
+        'uavOrderWaiting',
         // The wave starting and ending.
         'waveStarted',
         'waveCleared',

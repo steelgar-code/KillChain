@@ -581,6 +581,7 @@ function reconSheet(c: GameController, u: UnitOf<'recon'>): SheetContent {
     ? [note('Not ready: it can fly once it has arrived and dug in.')]
     : reconOrders(c, u);
   if (u.uav.status === 'lost') body.push(priorityToggle(c, u));
+  body.push(autoOrderToggle(c, u));
   return {
     kind: 'recon',
     head: sheetHead({
@@ -592,6 +593,22 @@ function reconSheet(c: GameController, u: UnitOf<'recon'>): SheetContent {
     }),
     body,
   };
+}
+
+/** Auto-order UAV (DESIGN.md 6.9): a lost UAV is reordered at once. */
+function autoOrderToggle(c: GameController, u: UnitOf<'recon'>): HTMLButtonElement {
+  const rules = c.view.rules;
+  const cost = rules.units.recon.replacementCrates * rules.logistics.crateCost;
+  return toggle('Auto-order UAV', u.autoOrder, {
+    key: 'auto-order',
+    sub: u.supplyWait
+      ? `new UAV waits for supply (${cost})`
+      : u.autoOrder
+        ? `a lost UAV is reordered at once · ${cost} supply`
+        : 'order a lost UAV by hand',
+    disabledReason: c.reasonText({ type: 'toggleAutoOrder', unitId: u.id }),
+    onClick: () => c.dispatch({ type: 'toggleAutoOrder', unitId: u.id }),
+  });
 }
 
 function holdToggle(c: GameController, u: UnitOf<'outpost'>): HTMLButtonElement {

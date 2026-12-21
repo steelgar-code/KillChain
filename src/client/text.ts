@@ -263,7 +263,13 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
         : `UAV of ${c.unit(e.unitId)} recalled.`,
     ),
   uavOrdered: (e, c) =>
-    neutral(`Replacement UAV ordered for ${c.unit(e.unitId)}: a truck will bring it.`),
+    neutral(
+      e.auto
+        ? `New UAV ordered automatically for ${c.unit(e.unitId)}: a truck will bring it.`
+        : `Replacement UAV ordered for ${c.unit(e.unitId)}: a truck will bring it.`,
+    ),
+  autoOrderToggled: (e, c) =>
+    neutral(`Auto-order UAV ${e.autoOrder ? 'on' : 'off'} for ${c.unit(e.unitId)}.`),
   holdFireToggled: (e, c) =>
     neutral(`${c.unit(e.unitId)} ${e.holdFire ? 'holds fire' : 'is cleared to fire'}.`),
   priorityToggled: (e, c) =>
@@ -279,6 +285,8 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
       ? good(`Truck bought (−${e.cost} supply): it joins the fleet next turn.`)
       : good(`${c.truck(e.truckId)} bought (−${e.cost} supply) and ready.`),
   truckRecalled: (e, c) => neutral(`${c.truck(e.truckId)} recalled.`),
+  uavOrderWaiting: (e, c) =>
+    bad(`New UAV for ${c.unit(e.unitId)} waits for supply: a truck loads it at ${e.cost}.`),
   turnStarted: (e) => ({ text: `Turn ${e.turn}`, tone: 'turn' }),
   uavDown: (e, c) => bad(`AA fire shot down the UAV of ${c.unit(e.unitId)}.`),
   uavLanded: (e, c) =>
@@ -401,11 +409,13 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   uavRetasked: false,
   uavRecalled: false,
   uavOrdered: false,
+  autoOrderToggled: false,
   holdFireToggled: false,
   priorityToggled: false,
   holdConvoyToggled: false,
   truckBought: false,
   truckRecalled: false,
+  uavOrderWaiting: true,
   turnStarted: false,
   uavDown: true,
   uavLanded: false,

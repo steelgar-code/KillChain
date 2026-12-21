@@ -55,7 +55,16 @@ export type UnitSpec = DeploySpec &
         priority?: boolean;
         dudStreak?: number;
       }
-    | { kind: 'recon'; at: At; uav?: UavState; order?: UavOrder | null; priority?: boolean }
+    | {
+        kind: 'recon';
+        at: At;
+        uav?: UavState;
+        order?: UavOrder | null;
+        priority?: boolean;
+        /** Auto-order UAV; off by default in scenarios (the game default is on). */
+        autoOrder?: boolean;
+        supplyWait?: boolean;
+      }
     | { kind: 'outpost'; at: At; hp?: number; holdFire?: boolean; revealed?: boolean }
   );
 
@@ -181,6 +190,8 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
           uav: u.uav ?? { status: 'ready' },
           order: u.order ?? null,
           priority: u.priority ?? false,
+          autoOrder: u.autoOrder ?? false,
+          supplyWait: u.supplyWait ?? false,
         };
       case 'outpost':
         return {

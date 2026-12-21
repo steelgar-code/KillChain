@@ -533,6 +533,23 @@ Each is covered by tests; the balance milestone may revisit any of them.
       may target now. A unit in reserve is `reachable` if its planned hex is.
     - **Saves.** Version 4: every unit of an older save is ready, with no
       order.
+36. **Recon conveniences** (6.9).
+    - **Delivery.** A delivered UAV is `ready` at once (no `uavReady`
+      event); a launch ordered that turn is carried out at the next End turn.
+    - **Auto-order UAV.** `toggleAutoOrder` (recon wings, planning or wave,
+      undoable like the other toggles). When AA fire downs the UAV of a wing
+      with the setting on, `uavDown` is followed by `uavOrdered` with
+      `auto: true`. Turning the setting on while the UAV is lost and not yet
+      ordered orders it at once. Turning it off keeps a request already
+      placed.
+    - **Supply wait.** When dispatch stops because the pool cannot pay for
+      the best request while an idle truck is free, every UAV request still
+      queued cannot be paid for either: each wing not already waiting gets
+      `supplyWait` and one `uavOrderWaiting` event. The flag clears when a
+      truck loads for the wing, so the next wait is told again. This applies
+      to any replacement request, also one ordered by hand.
+    - **Saves.** Version 5: every recon wing of an older save gets
+      Auto-order UAV on and no supply wait.
 
 ## 6. Owner decisions after the first playtest (builds 1–2)
 

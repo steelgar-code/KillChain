@@ -125,7 +125,12 @@ export type GameEvent =
   | { type: 'uavLaunched'; unitId: number; center: HexIndex }
   | { type: 'uavRetasked'; unitId: number; center: HexIndex }
   | { type: 'uavRecalled'; unitId: number; rechargeTurns: number }
-  | { type: 'uavOrdered'; unitId: number }
+  /**
+   * A replacement UAV was ordered: by the player, or at once when the UAV was
+   * lost or the setting was turned on, by Auto-order UAV (`auto`; DESIGN.md 6.9).
+   */
+  | { type: 'uavOrdered'; unitId: number; auto: boolean }
+  | { type: 'autoOrderToggled'; unitId: number; autoOrder: boolean }
   | { type: 'holdFireToggled'; unitId: number; holdFire: boolean }
   | { type: 'priorityToggled'; unitId: number; priority: boolean }
   | { type: 'holdConvoyToggled'; holdConvoy: boolean }
@@ -137,6 +142,12 @@ export type GameEvent =
     }
   | { type: 'truckRecalled'; truckId: number; hex: HexIndex }
   // ---- turn resolution ----
+  /**
+   * A replacement UAV request starts waiting: an idle truck could not load it
+   * because the pool cannot pay for its crates (`cost` supply). Emitted once
+   * each time the wait starts (DESIGN.md 6.9).
+   */
+  | { type: 'uavOrderWaiting'; unitId: number; cost: number }
   | { type: 'turnStarted'; wave: number; turn: number }
   | {
       type: 'uavDown';

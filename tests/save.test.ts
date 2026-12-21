@@ -15,6 +15,7 @@ import {
   migrateV1ToV2,
   migrateV2ToV3,
   migrateV3ToV4,
+  migrateV4ToV5,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -111,11 +112,14 @@ describe('rejecting bad saves', () => {
 
 /**
  * Fields version 2 (M3a), version 3 (Slice 2: `order`) and version 4 (Slice
- * 2b: `deploy`, `destination`) added, and the ones version 3 removed
+ * 2b: `deploy`, `destination`) and version 5 (`autoOrder`, `supplyWait`)
+ * added, and the ones version 3 removed
  * (`raided`, `taskedTurn`); everything else must survive the migrations as
  * is.
  */
 const MIGRATED_FIELDS = [
+  'autoOrder',
+  'supplyWait',
   'deploy',
   'destination',
   'dudStreak',
@@ -132,19 +136,20 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 4 with migrations from versions 1, 2 and 3', () => {
-    expect(STATE_VERSION).toBe(4);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3']);
+  it('is at version 5 with migrations from versions 1 to 4', () => {
+    expect(STATE_VERSION).toBe(5);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
+    expect(MIGRATIONS[4]).toBe(migrateV4ToV5);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -167,7 +172,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(4);
+    expect(next.version).toBe(5);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -246,6 +251,22 @@ describe('migrations', () => {
     expect(r.state.units.map((u) => u.hex)).toEqual(hexes);
     expect(r.state.units.every((u) => u.deploy === 'ready')).toBe(true);
     expect(r.events.some((e) => e.type === 'deploymentBegun')).toBe(false);
+  });
+
+  it('version 4 to 5: every recon wing gets Auto-order UAV on (DESIGN.md 6.9)', () => {
+    const v4 = migrateV3ToV4(
+      migrateV2ToV3(migrateV1ToV2(JSON.parse(V1_SAVE) as Record<string, unknown>)),
+    );
+    const v5 = migrateV4ToV5(v4);
+    expect(v5['version']).toBe(5);
+    const units = v5['units'] as Record<string, unknown>[];
+    const wings = units.filter((u) => u['kind'] === 'recon');
+    expect(wings.length).toBeGreaterThan(0);
+    for (const u of wings) expect(u).toMatchObject({ autoOrder: true, supplyWait: false });
+    for (const u of units.filter((x) => x['kind'] !== 'recon')) {
+      expect('autoOrder' in u).toBe(false);
+    }
+    expect(migrateV4ToV5({ version: 4, units: 'nope' })['units']).toBe('nope');
   });
 
   it('runs one migration per version step, in order', () => {

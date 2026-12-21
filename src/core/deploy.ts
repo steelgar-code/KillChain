@@ -146,7 +146,15 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
         dudStreak: 0,
       };
     case 'recon':
-      return { ...base, kind: 'recon', uav: { status: 'ready' }, order: null, priority: false };
+      return {
+        ...base,
+        kind: 'recon',
+        uav: { status: 'ready' },
+        order: null,
+        priority: false,
+        autoOrder: true,
+        supplyWait: false,
+      };
     case 'outpost':
       return {
         ...base,

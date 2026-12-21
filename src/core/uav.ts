@@ -37,6 +37,16 @@ export function cancelUavOrder(ctx: Ctx, wing: ReconWing): void {
   emit(ctx, { type: 'uavOrderCancelled', unitId: wing.id, order });
 }
 
+/**
+ * Orders a replacement for a wing's lost UAV: a truck request now exists
+ * (DESIGN.md 2.3). `auto` marks an order placed by Auto-order UAV
+ * (DESIGN.md 6.9).
+ */
+export function orderReplacementUav(ctx: Ctx, wing: ReconWing, auto: boolean): void {
+  wing.uav = { status: 'lost', ordered: true };
+  emit(ctx, { type: 'uavOrdered', unitId: wing.id, auto });
+}
+
 /** Recharge turns after a recall with `turnsLeft` of battery (original spec, "Recon wing"). */
 export function recallRechargeTurns(ctx: Ctx, turnsLeft: number): number {
   const r = ctx.rules.units.recon.recallRecharge;

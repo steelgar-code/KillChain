@@ -170,15 +170,39 @@ export function dispatchTrucks(ctx: Ctx): void {
     const affordable = Math.floor(s.supply / crateCost);
     const crates = Math.min(truckCapacity, req.crates, affordable);
     if (crates < req.minCrates || crates <= 0) {
+      startSupplyWaits(ctx, queue);
       return;
     }
     queue.shift();
+    const target = findUnit(s, req.unitId);
+    if (target?.kind === 'recon') target.supplyWait = false;
     const cost = crates * crateCost;
     spendSupply(ctx, cost);
     truck.status = 'outbound';
     truck.targetUnitId = req.unitId;
     truck.cargo = crates;
     emit(ctx, { type: 'truckDispatched', truckId: truck.id, unitId: req.unitId, crates, cost });
+  }
+}
+
+/**
+ * Dispatch stopped because the pool cannot pay for the best request: every
+ * UAV request still queued cannot be paid for either (it needs more crates
+ * than an unpaid drone request, or as many as an unpaid UAV request). Each
+ * wing whose request was not already waiting starts waiting, with an event
+ * (DESIGN.md 6.9).
+ */
+function startSupplyWaits(ctx: Ctx, queue: readonly RankedRequest[]): void {
+  for (const req of queue) {
+    if (req.cargo !== 'uav') continue;
+    const wing = findUnit(ctx.s, req.unitId);
+    if (wing?.kind !== 'recon' || wing.supplyWait) continue;
+    wing.supplyWait = true;
+    emit(ctx, {
+      type: 'uavOrderWaiting',
+      unitId: wing.id,
+      cost: req.crates * ctx.rules.logistics.crateCost,
+    });
   }
 }
 
