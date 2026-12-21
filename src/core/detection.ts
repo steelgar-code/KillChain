@@ -23,16 +23,19 @@
 import type { TerrainDef } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, type HexIndex } from './hex.ts';
-import { isAirborne, isJammed } from './queries.ts';
+import { isAirborne, isJammed, isReady } from './queries.ts';
 import type { SpotCause } from './events.ts';
 import { revealMine } from './mines.ts';
 import type { Enemy } from './state.ts';
 
-/** Ground sensors (outposts in unit order, then the warehouse). */
+/**
+ * Ground sensors: ready outposts in unit order (idle ones do not detect,
+ * DESIGN.md 6.6), then the warehouse.
+ */
 function groundSensors(ctx: Ctx): HexIndex[] {
   const out: HexIndex[] = [];
   for (const u of ctx.s.units) {
-    if (u.kind === 'outpost') {
+    if (u.kind === 'outpost' && isReady(u)) {
       out.push(u.hex);
     }
   }

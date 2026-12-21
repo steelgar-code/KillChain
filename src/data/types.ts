@@ -51,8 +51,14 @@ export interface UnitDefBase {
   /**
    * True for support units that die to the first enemy entering their hex
    * (the enemy keeps moving). False for units that block the hex (outposts).
+   * Every unit is overrunnable while it travels (DESIGN.md 6.6).
    */
   readonly overrunnable: boolean;
+  /**
+   * Move points per turn while the unit travels to its destination (no
+   * bank; vehicle terrain costs and truck routing; DESIGN.md 6.6).
+   */
+  readonly travelMovePoints: number;
 }
 
 /** FPV drone launch spot (original spec, "FPV spot"). */
@@ -255,8 +261,6 @@ export interface EconomyRules {
   readonly incomePerTurn: number;
   /** Supply added when a wave is cleared. */
   readonly waveBonus: number;
-  /** Share of the cost refunded when a unit is removed during planning. */
-  readonly removeRefundRatio: number;
   /** Hits the warehouse can take. */
   readonly warehouseHits: number;
 }

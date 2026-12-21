@@ -69,22 +69,24 @@ describe('economy (original spec, "Supply and economy"; DESIGN.md 6.1)', () => {
     expect(Object.keys(s)).not.toContain('raided');
   });
 
-  it('removing a unit during planning refunds half its cost (rounded down)', () => {
+  it('cancelling a placement in planning refunds the full price (DESIGN.md 6.6)', () => {
     const s = scenario({
       phase: 'planning',
       supply: 0,
       units: [
-        { kind: 'fpv', at: [5, 5] },
-        { kind: 'recon', at: [6, 5] },
-        { kind: 'outpost', at: [7, 5] },
+        { kind: 'fpv', at: [5, 5], deploy: 'reserve', to: [5, 5] },
+        { kind: 'recon', at: [6, 5], deploy: 'reserve', to: [6, 5] },
+        { kind: 'outpost', at: [7, 5], deploy: 'reserve', to: [7, 5] },
       ],
     });
     const refunds = [1, 2, 3].map(
-      (id) => eventsOf(act(s, { type: 'remove', unitId: id }).events, 'unitRemoved')[0]?.refund,
+      (id) =>
+        eventsOf(act(s, { type: 'cancelUnitOrder', unitId: id }).events, 'placementCancelled')[0]
+          ?.refund,
     );
-    expect(refunds).toEqual([4, 5, 3]);
+    expect(refunds).toEqual([8, 10, 6]);
     expect(
-      tryAct(scenario({ units: [{ kind: 'fpv', at: [5, 5] }] }), { type: 'remove', unitId: 1 }),
+      tryAct(scenario({ units: [{ kind: 'fpv', at: [5, 5] }] }), { type: 'returnUnit', unitId: 1 }),
     ).toMatchObject({ reason: 'notPlanning' });
   });
 

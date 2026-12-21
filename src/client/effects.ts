@@ -89,6 +89,8 @@ const CONTACT_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']
   'truckOverrun',
   'truckAmbushed',
   'truckMined',
+  'unitAmbushed',
+  'unitMined',
   'minePlanted',
   'truckDelivered',
   'truckReturned',
@@ -249,6 +251,7 @@ export function scheduleEffects(
         text(at, ev.hex, 'WAREHOUSE HIT', 'bad');
         break;
       case 'truckAmbushed':
+      case 'unitAmbushed':
         text(at, ev.hex, 'AMBUSH', 'bad');
         break;
       case 'mineStrike':
@@ -261,6 +264,7 @@ export function scheduleEffects(
         );
         break;
       case 'truckMined':
+      case 'unitMined':
         text(at, ev.hex, 'MINED', 'bad');
         break;
       case 'minePlanted':

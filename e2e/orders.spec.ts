@@ -1,5 +1,8 @@
 /**
- * The Slice 2 flows through the real UI (DESIGN.md 6.2 and 6.3):
+ * The Slice 2 flows through the real UI (DESIGN.md 6.2, 6.3 and 6.6):
+ * - deployment orders: a placement is shown on its hex with its route, its
+ *   hex can be changed for free and it can be cancelled for a full refund;
+ *   a new unit drives out when the wave starts and gets ready;
  * - UAV orders: a launch is planned (shown as planned, the UAV stays on the
  *   ground), can be changed and cancelled, and is carried out at End turn;
  * - unit-first strikes: selecting an enemy only shows it and names the FPV
@@ -17,6 +20,8 @@ import {
   targets,
   tapHex,
   trackErrors,
+  unitHex,
+  untilReady,
   view,
 } from './helpers.ts';
 
@@ -40,18 +45,63 @@ const endTurn = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'End turn', exact: true }).click();
 };
 
+test('a placement is an order: moved, cancelled, then driven out when the wave starts', async ({
+  page,
+}) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await freshGame(page, 'e2e-deploy');
+  const first = await place(page, /Outpost/, 5, 7);
+  let v = await view(page);
+  const unit = v.units[0];
+  if (!unit) throw new Error('no unit');
+  expect(unit).toMatchObject({ deploy: 'reserve', destination: first });
+  expect(unit.route?.at(-1)).toBe(first);
+  expect(v.supply).toBe(30 - 6);
+  const card = page.getByLabel('Selection');
+  await expect(card).toContainText('Planned: drives out when the wave starts');
+
+  // Change the hex for free.
+  await card.getByRole('button', { name: /Change hex/ }).click();
+  const other = nearest(await targets(page), v.width, 3, 8);
+  await tapHex(page, other);
+  v = await view(page);
+  expect(v.units[0]?.destination).toBe(other);
+  expect(v.supply).toBe(30 - 6);
+
+  // Cancel it for a full refund, then place it again.
+  await selectAt(page, other, 'Hidden outpost');
+  await card.getByRole('button', { name: /Cancel \(\+6\)/ }).click();
+  v = await view(page);
+  expect(v.units).toHaveLength(0);
+  expect(v.supply).toBe(30);
+  const hex = await place(page, /Outpost/, 5, 10);
+
+  // The wave starts: it drives out, digs in, then is ready on its hex.
+  await page.getByRole('button', { name: /Start wave/ }).click();
+  v = await view(page);
+  expect(v.units[0]?.deploy).not.toBe('reserve');
+  await untilReady(page);
+  v = await view(page);
+  expect(v.units[0]).toMatchObject({ deploy: 'ready', hex, destination: null });
+  expect(errors).toEqual([]);
+});
+
 test('UAV orders are planned, changed, cancelled and carried out at End turn', async ({ page }) => {
   const errors = trackErrors(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await freshGame(page, 'e2e-orders');
   await place(page, /Recon wing/, 5, 11);
+  // A new wing cannot fly before it has driven out and dug in (DESIGN.md 6.6).
+  await page.getByRole('button', { name: /Start wave/ }).click();
+  await untilReady(page);
 
-  // Planning: the launch is an order for wave start.
+  // The launch is an order: the UAV stays on the ground until End turn.
   await launchUav(page, 5, 5);
   let v = await view(page);
-  expect(v.phase).toBe('planning');
+  expect(v.phase).toBe('wave');
   const card = page.getByLabel('Selection');
-  await expect(card).toContainText('Launch: flies when the wave starts');
+  await expect(card).toContainText('Launch: moves at End turn');
   expect(wingOf(v)).toMatchObject({ uav: { status: 'ready' }, order: { kind: 'launch' } });
 
   // Change it: aiming again offers every hex in range but the planned one.
@@ -70,15 +120,15 @@ test('UAV orders are planned, changed, cancelled and carried out at End turn', a
   expect(wingOf(v).order).toBeNull();
   await expect(card).not.toContainText('Planned');
 
-  // Plan again, start the wave: the UAV takes off when the wave starts.
+  // Plan again and end the turn: the UAV takes off.
   await launchUav(page, 5, 5);
   const target = wingOf(await view(page)).order?.hex;
-  await page.getByRole('button', { name: /Start wave/ }).click();
+  await endTurn(page);
   v = await view(page);
   expect(wingOf(v)).toMatchObject({ uav: { status: 'flying', center: target }, order: null });
 
   // During the wave a re-task is an order too: carried out at End turn.
-  await selectAt(page, wingOf(v).hex, 'Recon wing');
+  await selectAt(page, unitHex(wingOf(v)), 'Recon wing');
   await page.getByRole('button', { name: /Re-task UAV/ }).click();
   const retask = nearest(await targets(page), v.width, 7, 5);
   await tapHex(page, retask);
@@ -105,8 +155,9 @@ test('unit-first strikes: an enemy only shows its strikers, the selected spot st
   await place(page, /FPV spot/, 5, 9);
   await place(page, /Outpost/, 5, 7);
   await place(page, /Recon wing/, 5, 11);
-  await launchUav(page, 5, 5);
   await page.getByRole('button', { name: /Start wave/ }).click();
+  await untilReady(page);
+  await launchUav(page, 5, 5);
 
   // End turns until a spotted enemy is in reach of the FPV spot.
   let v = await view(page);

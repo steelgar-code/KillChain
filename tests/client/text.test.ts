@@ -69,7 +69,45 @@ const CTX = textContext([UNITS_VIEW]);
  */
 const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   unitPlaced: [{ type: 'unitPlaced', unitId: 1, unitKind: 'fpv', hex: 3, cost: 8 }],
-  unitRemoved: [{ type: 'unitRemoved', unitId: 1, unitKind: 'outpost', hex: 3, refund: 3 }],
+  placementCancelled: [
+    { type: 'placementCancelled', unitId: 1, unitKind: 'outpost', hex: 3, refund: 6 },
+  ],
+  unitOrdered: (['place', 'move', 'return'] as const).map((order) => ({
+    type: 'unitOrdered' as const,
+    unitId: 1,
+    unitKind: 'fpv' as const,
+    order,
+    from: 3,
+    hex: 4,
+    replaced: order === 'move' ? 5 : null,
+  })),
+  unitOrderCancelled: [
+    { type: 'unitOrderCancelled', unitId: 3, unitKind: 'outpost', hex: 3, destination: 4 },
+  ],
+  deploymentBegun: [true, false].map((packing) => ({
+    type: 'deploymentBegun' as const,
+    unitId: 1,
+    unitKind: 'fpv' as const,
+    hex: 3,
+    destination: 4,
+    packing,
+  })),
+  unitMoved: [{ type: 'unitMoved', unitId: 1, unitKind: 'fpv', from: 3, to: 4 }],
+  unitArrived: [{ type: 'unitArrived', unitId: 1, unitKind: 'fpv', hex: 4 }],
+  unitReady: [{ type: 'unitReady', unitId: 3, unitKind: 'outpost', hex: 4 }],
+  unitReturned: [{ type: 'unitReturned', unitId: 2, unitKind: 'recon', refund: 10 }],
+  unitBlocked: [{ type: 'unitBlocked', unitId: 1, unitKind: 'fpv', hex: 4 }],
+  unitAmbushed: [
+    {
+      type: 'unitAmbushed',
+      unitId: 3,
+      unitKind: 'outpost',
+      hex: 4,
+      enemyId: 9,
+      enemyKind: 'infantry',
+    },
+  ],
+  unitMined: [{ type: 'unitMined', unitId: 1, unitKind: 'fpv', hex: 4 }],
   waveStarted: [{ type: 'waveStarted', wave: 2 }],
   strike: [
     ...(['hit', 'kill', 'dud'] as const).map((outcome) => ({
@@ -261,6 +299,7 @@ const SILENT: ReadonlySet<GameEventType> = new Set([
   'outpostFired',
   'income',
   'truckMoved',
+  'unitMoved',
 ]);
 
 /** Sample `i` of a list (throws if missing). */
@@ -431,7 +470,7 @@ describe('reject reasons', () => {
 
   it('covers every reason the engine can return', () => {
     // Compile-time list: adding a reason to the engine breaks REJECT_TEXT's type.
-    expect(reasons).toHaveLength(25);
+    expect(reasons).toHaveLength(29);
     expect(new Set(Object.values(REJECT_TEXT)).size).toBe(reasons.length);
   });
 

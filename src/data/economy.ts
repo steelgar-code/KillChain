@@ -13,6 +13,5 @@ export const ECONOMY: EconomyRules = {
   supplyCap: 30,
   incomePerTurn: 5,
   waveBonus: 5,
-  removeRefundRatio: 0.5,
   warehouseHits: 3,
 };

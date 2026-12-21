@@ -27,6 +27,7 @@ export type {
   RevealCause,
   SpotCause,
   TurnBackReason,
+  UnitOrderKind,
 } from './events.ts';
 export { DEFAULT_OPTIONS, newGame } from './game.ts';
 export {
@@ -58,11 +59,13 @@ export {
   migrate,
   migrateV1ToV2,
   migrateV2ToV3,
+  migrateV3ToV4,
   serialize,
 } from './save.ts';
 export type { Migration } from './save.ts';
 export { STATE_VERSION } from './state.ts';
 export type {
+  DeployStatus,
   Enemy,
   FpvSpot,
   GameMap,
@@ -81,6 +84,7 @@ export type {
   UavOrder,
   UavOrderKind,
   UavState,
+  UnitBase,
   WaveIntel,
 } from './state.ts';
 export { view } from './view.ts';
@@ -93,6 +97,7 @@ export type {
   PlayerView,
   StrikeOdds,
   TruckView,
+  UnitDeployment,
   UnitLogistics,
   UnitView,
 } from './view.ts';

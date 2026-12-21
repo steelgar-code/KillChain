@@ -1,11 +1,21 @@
 /**
  * Smoke test: plays a real game through the UI. Places an FPV spot, an
- * outpost and a recon wing, starts the wave, plans a UAV launch (it flies at End turn), then strikes
- * what it can (unit first) and ends turns until the game is over or 40 turns have passed.
- * No console or page errors are allowed.
+ * outpost and a recon wing, starts the wave, waits until the new units have
+ * driven out and dug in (DESIGN.md 6.6), plans a UAV launch (it flies at End
+ * turn), then strikes what it can (unit first) and ends turns until the game
+ * is over or 40 turns have passed. No console or page errors are allowed.
  */
 import { expect, test } from '@playwright/test';
-import { freshGame, launchUav, place, strikeAll, tapHex, trackErrors, view } from './helpers.ts';
+import {
+  freshGame,
+  launchUav,
+  place,
+  strikeAll,
+  tapHex,
+  trackErrors,
+  untilReady,
+  view,
+} from './helpers.ts';
 
 test('plays a game through the UI without errors', async ({ page }) => {
   const errors = trackErrors(page);
@@ -18,8 +28,15 @@ test('plays a game through the UI without errors', async ({ page }) => {
   let v = await view(page);
   expect(v.units.map((u) => u.kind).sort()).toEqual(['fpv', 'outpost', 'recon']);
   expect(v.supply).toBe(30 - 8 - 6 - 10);
+  // Placements are orders: the units wait at the warehouse until the wave starts.
+  expect(v.units.every((u) => u.deploy === 'reserve')).toBe(true);
 
   await page.getByRole('button', { name: /Start wave/ }).click();
+  v = await view(page);
+  expect(v.units.some((u) => u.deploy !== 'ready')).toBe(true);
+  await untilReady(page);
+  v = await view(page);
+  expect(v.units.every((u) => u.deploy === 'ready')).toBe(true);
   await launchUav(page, 5, 5);
   v = await view(page);
   expect(v.phase).toBe('wave');

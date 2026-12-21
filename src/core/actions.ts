@@ -13,13 +13,19 @@ import type { UnitKind } from '../data/index.ts';
 import { UNIT_KINDS } from '../data/index.ts';
 import { resolveStrike } from './combat.ts';
 import { createCtx, emit, type Ctx } from './context.ts';
-import { addSupply, spendSupply } from './economy.ts';
+import {
+  cancelUnitOrder,
+  destinationProblem,
+  isReturning,
+  orderMove,
+  orderReturn,
+  placeUnit,
+} from './deploy.ts';
 import type { GameEvent } from './events.ts';
 import { getGrid, hexDistance, isHexIndex, type HexIndex } from './hex.ts';
 import { buyTruck, fleetSize, recallTruck } from './logistics.ts';
 import { resolveMineStrike, revealedMineAt } from './mines.ts';
-import { isBuildableHex } from './map-gen.ts';
-import { findEnemy, findUnit, unitAt } from './queries.ts';
+import { canFly, findEnemy, findUnit, isReady } from './queries.ts';
 import type { RandomFn } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState, PlayerUnit } from './state.ts';
@@ -28,10 +34,26 @@ import { cancelUavOrder, placeUavOrder } from './uav.ts';
 
 /** Every player action (JSON-serializable; a replay is a list of these). */
 export type Action =
-  /** Planning: place a unit on a hex. */
+  /**
+   * Planning: placement order for a new unit on a hex, paid now; the unit
+   * sets off from the warehouse when the wave starts (DESIGN.md 6.6).
+   */
   | { readonly type: 'place'; readonly unit: UnitKind; readonly hex: HexIndex }
-  /** Planning: remove a unit for a 50% refund. */
-  | { readonly type: 'remove'; readonly unitId: number }
+  /**
+   * Planning: move order to a hex (free to change or cancel). For a unit
+   * still in reserve it changes its placement hex (DESIGN.md 6.6).
+   */
+  | { readonly type: 'moveUnit'; readonly unitId: number; readonly hex: HexIndex }
+  /**
+   * Planning: order a deployed unit back to base; its full price is refunded
+   * when it reaches the warehouse (DESIGN.md 6.6).
+   */
+  | { readonly type: 'returnUnit'; readonly unitId: number }
+  /**
+   * Planning: cancel a unit's order. A unit in reserve is dropped with a full
+   * refund; a move or return order is removed (DESIGN.md 6.6).
+   */
+  | { readonly type: 'cancelUnitOrder'; readonly unitId: number }
   /** Planning: start the next wave. */
   | { readonly type: 'startWave' }
   /** Wave: strike a detected enemy from an FPV spot. */
@@ -80,6 +102,17 @@ export type RejectReason =
   | 'unknownUnit'
   /** The unit exists but this action does not apply to its kind. */
   | 'wrongUnitKind'
+  /**
+   * The unit is not ready (in reserve, packing, travelling or digging in), or
+   * it has a move or return order (DESIGN.md 6.6).
+   */
+  | 'unitNotReady'
+  /** Another unit's order already leads to that hex (DESIGN.md 6.6). */
+  | 'destinationTaken'
+  /** The unit is still in reserve: cancel its placement instead (DESIGN.md 6.6). */
+  | 'notDeployed'
+  /** The unit has no move, return or placement order to cancel. */
+  | 'noUnitOrder'
   /** No detected enemy with that id (hidden and missing enemies look the same). */
   | 'enemyNotVisible'
   /** No revealed mine on that hex (hidden mines and empty hexes look the same). */
@@ -94,7 +127,7 @@ export type RejectReason =
   | 'alreadyLaunched'
   | 'uavNotReady'
   | 'uavNotFlying'
-  /** The wing's pending UAV order is already exactly this one. */
+  /** The pending order (UAV or deployment) is already exactly this one. */
   | 'orderUnchanged'
   /** The wing has no pending UAV order to cancel. */
   | 'noUavOrder'
@@ -117,7 +150,9 @@ export type ApplyResult =
 
 const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   place: ['hex'],
-  remove: ['unitId'],
+  moveUnit: ['unitId', 'hex'],
+  returnUnit: ['unitId'],
+  cancelUnitOrder: ['unitId'],
   startWave: [],
   strike: ['unitId', 'enemyId'],
   strikeMine: ['unitId', 'hex'],
@@ -174,15 +209,31 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
     case 'place': {
       if (!planning) return 'notPlanning';
       if (!isHexIndex(grid, action.hex)) return 'invalidHex';
-      if (!isBuildableHex(state.map, rules, action.hex)) return 'notBuildable';
-      if (unitAt(state, action.hex)) return 'hexOccupied';
+      const problem = destinationProblem(state, rules, action.hex);
+      if (problem !== null) return problem;
       if (state.supply < rules.units[action.unit].cost) return 'notEnoughSupply';
       return null;
     }
-    case 'remove': {
+    case 'moveUnit': {
       if (!planning) return 'notPlanning';
       const u = needUnit(state, action.unitId);
-      return typeof u === 'string' ? u : null;
+      if (typeof u === 'string') return u;
+      if (!isHexIndex(grid, action.hex)) return 'invalidHex';
+      if (u.destination === action.hex) return 'orderUnchanged';
+      return destinationProblem(state, rules, action.hex);
+    }
+    case 'returnUnit': {
+      if (!planning) return 'notPlanning';
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.deploy === 'reserve') return 'notDeployed';
+      return isReturning(state, u) ? 'orderUnchanged' : null;
+    }
+    case 'cancelUnitOrder': {
+      if (!planning) return 'notPlanning';
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      return u.destination === null ? 'noUnitOrder' : null;
     }
     case 'startWave':
       return planning ? null : 'notPlanning';
@@ -192,6 +243,8 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
       if (u.kind !== 'fpv') return 'wrongUnitKind';
+      // Not ready means idle (DESIGN.md 6.6).
+      if (!isReady(u)) return 'unitNotReady';
       let target: HexIndex;
       if (action.type === 'strike') {
         const e = findEnemy(state, action.enemyId);
@@ -214,6 +267,7 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
       if (u.kind !== 'recon') return 'wrongUnitKind';
+      if (!canFly(u)) return 'unitNotReady';
       if (!isHexIndex(grid, action.hex)) return 'invalidHex';
       // One standing order per wing; a new one replaces it (DESIGN.md 6.3, 5.33).
       const kind = action.type === 'launchUav' ? 'launch' : 'retask';
@@ -231,6 +285,7 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
       if (u.kind !== 'recon') return 'wrongUnitKind';
+      if (!canFly(u)) return 'unitNotReady';
       if (u.uav.status !== 'flying') return 'uavNotFlying';
       return u.order?.kind === 'recall' ? 'orderUnchanged' : null;
     }
@@ -275,57 +330,24 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
 
 /** Applies a legal action to the working context. */
 function perform(ctx: Ctx, action: Action): void {
-  const { s, rules } = ctx;
+  const { s } = ctx;
   switch (action.type) {
-    case 'place': {
-      const def = rules.units[action.unit];
-      spendSupply(ctx, def.cost);
-      const id = s.nextId++;
-      const unit: PlayerUnit =
-        action.unit === 'fpv'
-          ? {
-              id,
-              kind: 'fpv',
-              hex: action.hex,
-              stock: rules.units.fpv.startStock,
-              launches: 0,
-              priority: false,
-              dudStreak: 0,
-            }
-          : action.unit === 'recon'
-            ? {
-                id,
-                kind: 'recon',
-                hex: action.hex,
-                uav: { status: 'ready' },
-                order: null,
-                priority: false,
-              }
-            : {
-                id,
-                kind: 'outpost',
-                hex: action.hex,
-                hp: rules.units.outpost.maxHp,
-                holdFire: false,
-                revealed: false,
-              };
-      s.units.push(unit);
-      emit(ctx, {
-        type: 'unitPlaced',
-        unitId: id,
-        unitKind: unit.kind,
-        hex: unit.hex,
-        cost: def.cost,
-      });
+    case 'place':
+      placeUnit(ctx, action.unit, action.hex);
+      return;
+    case 'moveUnit': {
+      const u = findUnit(s, action.unitId);
+      if (u) orderMove(ctx, u, action.hex);
       return;
     }
-    case 'remove': {
+    case 'returnUnit': {
       const u = findUnit(s, action.unitId);
-      if (!u) return;
-      const refund = Math.floor(rules.units[u.kind].cost * rules.economy.removeRefundRatio);
-      s.units = s.units.filter((x) => x.id !== u.id);
-      addSupply(ctx, refund);
-      emit(ctx, { type: 'unitRemoved', unitId: u.id, unitKind: u.kind, hex: u.hex, refund });
+      if (u) orderReturn(ctx, u);
+      return;
+    }
+    case 'cancelUnitOrder': {
+      const u = findUnit(s, action.unitId);
+      if (u) cancelUnitOrder(ctx, u);
       return;
     }
     case 'startWave':

@@ -183,7 +183,32 @@ export type EventFormatter<K extends GameEventType> = (
  */
 export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = {
   unitPlaced: (e, c) => neutral(`${c.unitKind(e.unitKind)} placed (−${e.cost} supply).`),
-  unitRemoved: (e, c) => neutral(`${c.unitKind(e.unitKind)} removed (+${e.refund} supply).`),
+  placementCancelled: (e, c) =>
+    neutral(`${c.unitKind(e.unitKind)} placement cancelled (+${e.refund} supply).`),
+  unitOrdered: (e, c) =>
+    neutral(
+      e.order === 'place'
+        ? `${c.unit(e.unitId)} will deploy to its new hex when the wave starts.`
+        : e.order === 'move'
+          ? `${c.unit(e.unitId)} will move when the wave starts (planned).`
+          : `${c.unit(e.unitId)} will return to base when the wave starts (planned).`,
+    ),
+  unitOrderCancelled: (e, c) => neutral(`Order of ${c.unit(e.unitId)} cancelled.`),
+  deploymentBegun: (e, c) =>
+    neutral(
+      e.packing
+        ? `${c.unit(e.unitId)} packing up.`
+        : `${c.unit(e.unitId)} sets off from the warehouse.`,
+    ),
+  unitMoved: () => null,
+  unitArrived: (e, c) => neutral(`${c.unit(e.unitId)} arrived and is digging in.`),
+  unitReady: (e, c) => good(`${c.unit(e.unitId)} ready.`),
+  unitReturned: (e, c) =>
+    good(`${c.unit(e.unitId)} back at the warehouse (+${e.refund} supply refunded).`),
+  unitBlocked: (e, c) => neutral(`${c.unit(e.unitId)} has no safe route and waits.`),
+  unitAmbushed: (e, c) =>
+    bad(`${c.unit(e.unitId)} ambushed on the way by a hidden ${inSentence(c.enemy(e.enemyKind))}!`),
+  unitMined: (e, c) => bad(`${c.unit(e.unitId)} hit a hidden mine on the way!`),
   waveStarted: (e) => neutral(`Wave ${e.wave} begins.`),
   strike: (e, c) => {
     const name = inSentence(c.enemy(e.enemyKind));
@@ -375,6 +400,10 @@ export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
   notInWave: 'Only possible during a wave.',
   unknownUnit: 'That unit no longer exists.',
   wrongUnitKind: 'That unit cannot do this.',
+  unitNotReady: 'Not ready: the unit is packing up, on the way, digging in or has a move order.',
+  destinationTaken: 'Another unit is already heading to that hex.',
+  notDeployed: 'This unit is not deployed yet: cancel its placement instead.',
+  noUnitOrder: 'This unit has no order to cancel.',
   enemyNotVisible: 'That enemy is not in sight.',
   mineNotVisible: 'No known mine there.',
   unknownTruck: 'That truck no longer exists.',
@@ -387,7 +416,7 @@ export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
   alreadyLaunched: 'This FPV spot already launched this turn.',
   uavNotReady: 'The UAV is not ready to launch.',
   uavNotFlying: 'The UAV is not in the air.',
-  orderUnchanged: 'That UAV order is already planned.',
+  orderUnchanged: 'That order is already planned.',
   noUavOrder: 'No UAV order to cancel.',
   sameLoiterCenter: 'The UAV is already circling there.',
   uavNotLost: 'The UAV is not lost.',
@@ -574,6 +603,62 @@ export function supplyStatusText(unit: UnitView): string {
   return unit.reachable ? 'Trucks can reach it' : 'Cut off: no truck route';
 }
 
+/** True if a unit's order sends it back to the warehouse (DESIGN.md 6.6). */
+function returning(unit: UnitView, warehouse: number): boolean {
+  return unit.destination === warehouse;
+}
+
+/**
+ * Deployment status of a unit for its card (DESIGN.md 6.6), or `null` for a
+ * ready unit without an order.
+ */
+export function deployStatusText(unit: UnitView, warehouse: number): string | null {
+  const home = returning(unit, warehouse);
+  switch (unit.deploy) {
+    case 'reserve':
+      return 'Planned: drives out when the wave starts';
+    case 'ready':
+      if (unit.destination === null) return null;
+      return home
+        ? 'Ordered back to base: packs up when the wave starts'
+        : 'Ordered to move: packs up when the wave starts';
+    case 'packing':
+      return home ? 'Packing up to return to base' : 'Packing up to move';
+    case 'travelling': {
+      const where = home ? 'Returning to base' : 'On the way';
+      if (unit.route === null) return `${where}: no safe route, waiting`;
+      return `${where}, ${plural(unit.route.length, 'hex', 'hexes')} to go`;
+    }
+    case 'diggingIn':
+      return 'Digging in: ready next turn';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Short map tag of a unit that is not ready or has an order (DESIGN.md 6.6),
+ * or `null`.
+ */
+export function deployTag(unit: UnitView, warehouse: number): string | null {
+  const home = returning(unit, warehouse);
+  switch (unit.deploy) {
+    case 'reserve':
+      return 'PLANNED';
+    case 'ready':
+      if (unit.destination === null) return null;
+      return home ? 'TO BASE' : 'MOVE';
+    case 'packing':
+      return 'PACKING';
+    case 'travelling':
+      return home ? 'TO BASE' : 'EN ROUTE';
+    case 'diggingIn':
+      return 'DIG IN';
+    default:
+      return null;
+  }
+}
+
 /** Header label of the turn: "Plan", a turn number or "Over". */
 export function turnLabel(view: PlayerView): string {
   if (view.phase === 'planning') return 'Plan';
@@ -638,7 +723,11 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
     },
     {
       term: 'Planning',
-      text: 'Pick a unit, then tap a highlighted hex to place it. Red edge hexes show where intel expects the next wave. Press Start wave when ready.',
+      text: `Pick a unit, then tap a highlighted hex to order it there: you pay now, and can change the hex or cancel for a full refund until the wave starts. Select a placed unit to Move it or send it back to base (full refund when it arrives). Red edge hexes show where intel expects the next wave. Press Start wave when ready.`,
+    },
+    {
+      term: 'Deployment',
+      text: `New units drive out from the warehouse when the wave starts, ${plural(fpv.travelMovePoints, 'move point')} a turn like trucks, then spend a turn digging in. Units that move or return pack up for a turn first. Until it is ready a unit does nothing: no spotting, strikes, UAV or fire. On the road it is as exposed as a truck: hidden enemies and mines destroy it. Units still on the way when the wave ends arrive at once.`,
     },
     {
       term: 'Fog of war',

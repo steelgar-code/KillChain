@@ -27,7 +27,7 @@ deploys every push to the work branch).
 | --- | --- | --- |
 | 1 | 10-wave campaign, scouts, sappers and mines in the client | Done |
 | 2 | Playtest changes: fixed income (no villages), unit-first strikes, UAV orders next turn | Done |
-| 2b | Timed deployment: orders in planning, units travel, pack up and dig in (DESIGN 6.6) | Next |
+| 2b | Timed deployment: orders in planning, units travel, pack up and dig in (DESIGN 6.6, 5.35); engine, bots and minimal client support | Done |
 | 3 | UI redesign: draft D agreed, restyled per the owner's v2 visual spec; spec in docs/UI.md | Mockup restyle next |
 | 4 | Implement the game screen per docs/UI.md, including the deployment orders from 2b | After 2b |
 | Later | Balance pass, animations and sound, tutorial, menus (difficulty, map size, seeds); backlog in DESIGN.md section 7 | Planned |

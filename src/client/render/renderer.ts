@@ -6,10 +6,11 @@
  * Layer order (bottom to top): terrain (cached) -> spawn sectors / intel ->
  * enemy memory -> fog of war -> sapper risk -> build / aim targets -> ranges
  * and threat rings -> UAV loiter areas -> planned UAV areas (pending orders)
- * -> truck routes -> the selected FPV spot's targets -> strike lines ->
- * warehouse -> units -> trucks -> last-seen markers -> ground enemies ->
- * revealed mines -> airborne enemies -> orbiting UAVs -> the selected FPV
- * spot's hit chances -> selection and hover -> effects.
+ * -> truck routes -> deployment routes -> the selected FPV spot's targets
+ * -> strike lines -> warehouse -> units (faded while not ready) -> trucks
+ * -> last-seen markers -> ground enemies -> revealed mines -> airborne
+ * enemies -> orbiting UAVs -> the selected FPV spot's hit chances ->
+ * selection and hover -> deployment tags -> effects.
  *
  * The renderer reads a {@link RenderFrame} (the player's view plus UI state)
  * through a callback; it never sees the engine state. It redraws only when
@@ -19,10 +20,10 @@
  * @module
  */
 import type { HexIndex, PlayerView } from '../../core/index.ts';
-import type { Selection, UiMode } from '../controller.ts';
+import { unitMapHex, type Selection, type UiMode } from '../controller.ts';
 import { enemyKey, truckKey, type EffectQueue } from '../effects.ts';
 import { strikeTargets } from '../targets.ts';
-import { enemyLetter, pct } from '../text.ts';
+import { deployTag, enemyLetter, pct } from '../text.ts';
 import { MAP } from '../theme.ts';
 import { offscreenCanvas, type AnyCanvas } from './draw.ts';
 import { drawEffects } from './fx.ts';
@@ -35,6 +36,8 @@ import {
   type Point,
 } from './layout.ts';
 import {
+  drawDeployRoutes,
+  drawDeployTags,
   drawFog,
   drawHexOutline,
   drawMemory,
@@ -231,24 +234,18 @@ export class MapRenderer {
 
     // Range of the selected unit.
     const selUnit = sel?.kind === 'unit' ? v.units.find((u) => u.id === sel.id) : undefined;
-    if (selUnit && frame.mode.kind === 'none') {
+    const selHex = selUnit ? unitMapHex(selUnit) : null;
+    if (selUnit && selHex !== null && frame.mode.kind === 'none') {
       const r = v.rules;
       switch (selUnit.kind) {
         case 'fpv':
-          drawRange(
-            ctx,
-            layout,
-            selUnit.hex,
-            r.units.fpv.range,
-            MAP.range,
-            'rgba(91, 156, 255, 0.07)',
-          );
+          drawRange(ctx, layout, selHex, r.units.fpv.range, MAP.range, 'rgba(91, 156, 255, 0.07)');
           break;
         case 'recon':
           drawRange(
             ctx,
             layout,
-            selUnit.hex,
+            selHex,
             r.units.recon.uavRange,
             'rgba(140, 185, 255, 0.6)',
             null,
@@ -259,7 +256,7 @@ export class MapRenderer {
           drawRange(
             ctx,
             layout,
-            selUnit.hex,
+            selHex,
             r.sensors.groundRange,
             'rgba(160, 220, 150, 0.8)',
             null,
@@ -278,6 +275,7 @@ export class MapRenderer {
     const truckPos = this.#truckPositions(v, layout, now);
     const enemyPos = this.#enemyPositions(v, layout, now);
     drawRoutes(ctx, layout, v.trucks, new Map([...truckPos].map(([id, t]) => [id, t.p])));
+    drawDeployRoutes(ctx, layout, v.units);
 
     // Unit-first striking (DESIGN.md 6.2): the selected FPV spot's targets.
     const fpvTargets: StrikeTargetMark[] = [];
@@ -328,9 +326,22 @@ export class MapRenderer {
       fpvLaunches: v.rules.units.fpv.launchesPerTurn,
       outpostMaxHp: v.rules.units.outpost.maxHp,
     };
+    // A unit that is not ready (planned, packing, on the way, digging in)
+    // is drawn faded and tagged with its state (DESIGN.md 6.6); units on
+    // the way can share a hex, so later ones are drawn shifted.
+    const unitPos = new Map<number, Point>();
+    const perHex = new Map<HexIndex, number>();
     for (const u of v.units) {
-      drawUnit(ctx, u, hexCenter(layout, u.hex), pc);
+      const hex = unitMapHex(u);
+      const n = perHex.get(hex) ?? 0;
+      perHex.set(hex, n + 1);
+      const c = hexCenter(layout, hex);
+      const p = n === 0 ? c : { x: c.x + s * 0.4 * n, y: c.y - s * 0.3 * n };
+      unitPos.set(u.id, p);
+      ctx.globalAlpha = u.deploy === 'ready' ? 1 : 0.55;
+      drawUnit(ctx, u, p, pc);
     }
+    ctx.globalAlpha = 1;
     const capacity = v.rules.logistics.truckCapacity;
     for (const t of v.trucks) {
       const pos = truckPos.get(t.id);
@@ -378,7 +389,7 @@ export class MapRenderer {
     }
     if (sel) {
       let hex: HexIndex | null = null;
-      if (sel.kind === 'unit') hex = selUnit?.hex ?? null;
+      if (sel.kind === 'unit') hex = selHex;
       else if (sel.kind === 'warehouse') hex = v.warehouse;
       else if (sel.kind === 'hex') hex = sel.hex;
       if (hex !== null) drawHexOutline(ctx, layout, hex, MAP.select, Math.max(2, s * 0.13));
@@ -394,6 +405,7 @@ export class MapRenderer {
       }
     }
 
+    drawDeployTags(ctx, layout, v.units, (u) => deployTag(u, v.warehouse), unitPos);
     drawEffects(ctx, layout, effects.active(now), now, reduced);
   }
 
@@ -423,7 +435,7 @@ export class MapRenderer {
   ): Map<number, { p: Point; angle: number }> {
     const out = new Map<number, { p: Point; angle: number }>();
     const s = layout.size;
-    const occupied = new Set<HexIndex>(v.units.map((u) => u.hex));
+    const occupied = new Set<HexIndex>(v.units.map(unitMapHex));
     occupied.add(v.warehouse);
     const perHex = new Map<HexIndex, number>();
     for (const t of v.trucks) {

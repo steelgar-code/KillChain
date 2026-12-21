@@ -20,7 +20,14 @@ import { withinWalk, type CostField } from './pathfinding.ts';
 import { overrunTrucksAt } from './logistics.ts';
 import { mineTargetHex, tryPlantMine } from './mines.ts';
 import { MovePlanner, type RouteTarget } from './planner.ts';
-import { groundEnemiesAt, isAirborne, isInTransit, nearest } from './queries.ts';
+import {
+  groundEnemiesAt,
+  isAirborne,
+  isExposedTraveller,
+  isInTransit,
+  isStanding,
+  nearest,
+} from './queries.ts';
 import { moveCost } from './rules.ts';
 import { exitHex, markSwept, revealAround, sweepTargetHex, tryLeaveMap } from './scout.ts';
 import type { Enemy, GameState } from './state.ts';
@@ -34,17 +41,24 @@ export function isPinned(state: GameState, rules: Rules, grid: Grid, enemy: Enem
   return !isAirborne(rules, enemy.kind) && firingOutpostNear(state, grid, enemy.hex) !== undefined;
 }
 
-/** Positions (with ids for tie-breaks) of everything of one hunt-target type. */
+/**
+ * Positions (with ids for tie-breaks) of everything of one hunt-target type.
+ * Units count where they stand (ready, packing or digging in); a travelling
+ * unit is hunted like a truck in transit (DESIGN.md 6.6).
+ */
 function huntCandidates(state: GameState, target: HuntTarget): { id: number; hex: HexIndex }[] {
   switch (target) {
     case 'fpv':
     case 'recon':
-      return state.units.filter((u) => u.kind === target);
+      return state.units.filter((u) => u.kind === target && isStanding(u));
     case 'revealedOutpost':
-      return state.units.filter((u) => u.kind === 'outpost' && u.revealed);
+      return state.units.filter((u) => u.kind === 'outpost' && u.revealed && isStanding(u));
     case 'truck':
       // DESIGN.md 2.7: trucks in transit; idle trucks at the warehouse are safe.
-      return state.trucks.filter((t) => isInTransit(state, t));
+      return [
+        ...state.trucks.filter((t) => isInTransit(state, t)),
+        ...state.units.filter((u) => isExposedTraveller(state, u)),
+      ];
   }
 }
 
@@ -167,12 +181,19 @@ function enterHex(ctx: Ctx, enemy: Enemy): EnterResult {
 }
 
 /**
- * Destroys every overrunnable player unit (FPV spot, recon wing) and every
- * truck on a hex an enemy entered or spawned on; the enemy keeps moving.
+ * Destroys every overrunnable game unit (FPV spot, recon wing), every
+ * travelling unit of any kind (DESIGN.md 6.6) and every truck on a hex an
+ * enemy entered or spawned on; the enemy keeps moving. Nothing is destroyed
+ * on the warehouse hex.
  */
 export function overrunSupportAt(ctx: Ctx, hex: HexIndex, enemy: Enemy): void {
+  if (hex === ctx.s.map.warehouse) {
+    return;
+  }
   for (const u of ctx.s.units.filter((x) => x.hex === hex)) {
-    if (!ctx.rules.units[u.kind].overrunnable) {
+    const exposed =
+      u.deploy === 'travelling' || (isStanding(u) && ctx.rules.units[u.kind].overrunnable);
+    if (!exposed) {
       continue;
     }
     ctx.s.units = ctx.s.units.filter((x) => x.id !== u.id);
@@ -307,7 +328,11 @@ function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
     if (enemy.bank < cost) {
       return;
     }
-    const outpost = flies ? undefined : s.units.find((u) => u.kind === 'outpost' && u.hex === next);
+    // A standing outpost blocks its hex (also while packing or digging in);
+    // a travelling one is overrun instead (DESIGN.md 6.6).
+    const outpost = flies
+      ? undefined
+      : s.units.find((u) => u.kind === 'outpost' && u.hex === next && isStanding(u));
     if (outpost) {
       const wasRevealed = outpost.kind === 'outpost' && outpost.revealed;
       bump(ctx, enemy, outpost.id);

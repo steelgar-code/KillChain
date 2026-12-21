@@ -14,6 +14,7 @@ import {
   migrate,
   migrateV1ToV2,
   migrateV2ToV3,
+  migrateV3ToV4,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -109,11 +110,14 @@ describe('rejecting bad saves', () => {
 });
 
 /**
- * Fields version 2 (M3a) and version 3 (Slice 2: `order`) added, and the ones
- * version 3 removed (`raided`, `taskedTurn`); everything else must survive the
- * migrations as is.
+ * Fields version 2 (M3a), version 3 (Slice 2: `order`) and version 4 (Slice
+ * 2b: `deploy`, `destination`) added, and the ones version 3 removed
+ * (`raided`, `taskedTurn`); everything else must survive the migrations as
+ * is.
  */
 const MIGRATED_FIELDS = [
+  'deploy',
+  'destination',
   'dudStreak',
   'swept',
   'mines',
@@ -128,18 +132,19 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 3 with migrations from versions 1 and 2', () => {
-    expect(STATE_VERSION).toBe(3);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2']);
+  it('is at version 4 with migrations from versions 1, 2 and 3', () => {
+    expect(STATE_VERSION).toBe(4);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
+    expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -162,7 +167,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(3);
+    expect(next.version).toBe(4);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -215,6 +220,32 @@ describe('migrations', () => {
     const r = apply(s, { type: 'startWave' });
     if (!r.ok) throw new Error(r.reason);
     expect(r.events).toContainEqual({ type: 'uavLaunched', unitId: wing?.id, center: 71 });
+  });
+
+  it('version 3 to 4: every unit is ready with no deployment order (DESIGN.md 6.6)', () => {
+    const v3 = migrateV2ToV3(migrateV1ToV2(JSON.parse(V1_SAVE) as Record<string, unknown>));
+    const v4 = migrateV3ToV4(v3);
+    expect(v4['version']).toBe(4);
+    const units = v4['units'] as Record<string, unknown>[];
+    expect(units.length).toBeGreaterThan(0);
+    for (const u of units) expect(u).toMatchObject({ deploy: 'ready', destination: null });
+    // Everything else is kept.
+    const strip = (list: Record<string, unknown>[]): unknown =>
+      list.map(({ deploy: _d, destination: _t, ...rest }) => rest);
+    expect(strip(units)).toEqual(v3['units']);
+    expect(migrateV3ToV4({ version: 3, units: 'nope' })['units']).toBe('nope');
+  });
+
+  it('version 3 to 4: an old planning save plays on with its units in place', () => {
+    const v3 = migrateV2ToV3(migrateV1ToV2(JSON.parse(V1_SAVE) as Record<string, unknown>));
+    const planning = { ...v3, phase: 'planning', turn: 0, enemies: [], queue: [] };
+    const s = deserialize(JSON.stringify(planning));
+    const hexes = s.units.map((u) => u.hex);
+    const r = apply(s, { type: 'startWave' });
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.state.units.map((u) => u.hex)).toEqual(hexes);
+    expect(r.state.units.every((u) => u.deploy === 'ready')).toBe(true);
+    expect(r.events.some((e) => e.type === 'deploymentBegun')).toBe(false);
   });
 
   it('runs one migration per version step, in order', () => {

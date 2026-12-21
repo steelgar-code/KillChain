@@ -19,12 +19,13 @@ import { SECTOR_IDS } from '../data/index.ts';
 import type { Rules } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexCol, hexDistance, hexRow, type Grid, type HexIndex } from './hex.ts';
-import { nearest } from './queries.ts';
+import { isStanding, nearest } from './queries.ts';
 import type { Enemy, GameState } from './state.ts';
 
 /**
- * The next hex a sweeping enemy wants to fly over: the nearest player unit of
- * its sweep kinds it has not swept yet (ties: lowest id), else the warehouse
+ * The next hex a sweeping enemy wants to fly over: the nearest standing game
+ * unit of its sweep kinds (not travelling or in reserve; DESIGN.md 5.35) it
+ * has not swept yet (ties: lowest id), else the warehouse
  * if not swept yet, else `null` (the sweep is done). `null` too for enemies
  * that do not sweep.
  */
@@ -39,7 +40,10 @@ export function sweepTargetHex(
     return null;
   }
   const open = state.units.filter(
-    (u) => (goal.targets as readonly string[]).includes(u.kind) && !enemy.swept.includes(u.hex),
+    (u) =>
+      (goal.targets as readonly string[]).includes(u.kind) &&
+      isStanding(u) &&
+      !enemy.swept.includes(u.hex),
   );
   const unit = nearest(grid, enemy.hex, open, Infinity);
   if (unit) {
@@ -92,7 +96,10 @@ export function markSwept(state: GameState, rules: Rules, enemy: Enemy): void {
   const isTarget =
     enemy.hex === state.map.warehouse ||
     state.units.some(
-      (u) => u.hex === enemy.hex && (goal.targets as readonly string[]).includes(u.kind),
+      (u) =>
+        u.hex === enemy.hex &&
+        isStanding(u) &&
+        (goal.targets as readonly string[]).includes(u.kind),
     );
   if (isTarget) {
     enemy.swept.push(enemy.hex);
@@ -100,8 +107,9 @@ export function markSwept(state: GameState, rules: Rules, enemy: Enemy): void {
 }
 
 /**
- * Reveals every hidden outpost within the enemy's reveal radius of its hex
- * (in unit order), emitting `outpostRevealed` with cause `scouted`.
+ * Reveals every hidden standing outpost (not travelling; DESIGN.md 5.35)
+ * within the enemy's reveal radius of its hex (in unit order), emitting
+ * `outpostRevealed` with cause `scouted`.
  *
  * @returns true if any outpost was newly revealed (enemy path costs change).
  */
@@ -115,6 +123,7 @@ export function revealAround(ctx: Ctx, enemy: Enemy): boolean {
     if (
       u.kind === 'outpost' &&
       !u.revealed &&
+      isStanding(u) &&
       hexDistance(ctx.grid, u.hex, enemy.hex) <= revealer.radius
     ) {
       u.revealed = true;

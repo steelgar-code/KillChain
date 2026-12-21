@@ -193,14 +193,23 @@ export function aaFire(ctx: Ctx): void {
   }
 }
 
-/** The first firing (not holding) outpost adjacent to a hex, in unit order. */
+/**
+ * True if an outpost fires (and so pins and is shot at): ready and not
+ * holding fire. An outpost that is packing, travelling or digging in is idle
+ * (DESIGN.md 6.6, 5.35).
+ */
+export function isFiring(outpost: Outpost): boolean {
+  return !outpost.holdFire && outpost.deploy === 'ready';
+}
+
+/** The first firing outpost (see {@link isFiring}) adjacent to a hex, in unit order. */
 export function firingOutpostNear(
   state: GameState,
   grid: Grid,
   hex: HexIndex,
 ): Outpost | undefined {
   for (const u of state.units) {
-    if (u.kind === 'outpost' && !u.holdFire && hexDistance(grid, u.hex, hex) === 1) {
+    if (u.kind === 'outpost' && isFiring(u) && hexDistance(grid, u.hex, hex) === 1) {
       return u;
     }
   }
@@ -215,14 +224,16 @@ function destroyOutpost(ctx: Ctx, outpost: Outpost): void {
 }
 
 /**
- * Turn step 4, outpost combat: each firing outpost with an adjacent ground
- * enemy reveals itself and shoots the lowest-HP neighbour (ties: spawn order)
- * at 55%, or 30% against armor. Then each ground enemy next to a firing
- * outpost hits the first such outpost for its damage value. Outposts do not
- * engage flying enemies (scout drones; DESIGN.md 5.27).
+ * Turn step 4, outpost combat: each firing outpost (ready, not holding
+ * fire) with an adjacent ground enemy reveals itself and shoots the lowest-HP
+ * neighbour (ties: spawn order) at 55%, or 30% against armor. Then each
+ * ground enemy next to a firing outpost hits the first such outpost for its
+ * damage value. Outposts do not engage flying enemies (scout drones;
+ * DESIGN.md 5.27), and idle outposts neither fire nor draw fire
+ * (DESIGN.md 5.35).
  */
 export function outpostCombat(ctx: Ctx): void {
-  const outposts = ctx.s.units.filter((u): u is Outpost => u.kind === 'outpost' && !u.holdFire);
+  const outposts = ctx.s.units.filter((u): u is Outpost => u.kind === 'outpost' && isFiring(u));
   for (const o of outposts) {
     const adjacent = ctx.s.enemies.filter(
       (e) => !isAirborne(ctx.rules, e.kind) && hexDistance(ctx.grid, e.hex, o.hex) === 1,

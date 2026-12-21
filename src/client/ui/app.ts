@@ -136,6 +136,13 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
           ?.cost;
         const price = cost !== undefined ? ` (${cost} supply)` : '';
         text = `Tap a marked hex to place the ${shortUnitName(mode.unit, v.rules)}${price}.`;
+      } else if (mode.kind === 'move') {
+        const unit = v.units.find((u) => u.id === mode.unitId);
+        const name = unit ? unitName(unit, v.rules) : 'the unit';
+        text =
+          unit?.deploy === 'reserve'
+            ? `Tap a marked hex to place ${name} there instead (free).`
+            : `Tap a marked hex to send ${name} there. It packs up when the wave starts.`;
       } else {
         const unit = v.units.find((u) => u.id === mode.unitId);
         const when = v.phase === 'planning' ? 'when the wave starts' : 'at End turn';

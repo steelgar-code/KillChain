@@ -3,7 +3,8 @@
  * sectors and intel, the enemy memory heat map, fog of war, the "Sapper
  * risk" hexes, build / aim targets, the selected FPV spot's range and strike
  * targets, AA / EW threat rings of detected enemies, UAV loiter areas and
- * planned UAV areas (pending orders), truck routes and strike lines.
+ * planned UAV areas (pending orders), truck routes, deployment routes and
+ * tags of game units on the move (DESIGN.md 6.6) and strike lines.
  *
  * Every overlay reads only the {@link PlayerView} (plus UI state), so nothing
  * hidden can be drawn. Range rings use the player-visible rules; legal target
@@ -17,6 +18,7 @@ import {
   type HexIndex,
   type PlayerView,
   type TruckView,
+  type UnitView,
 } from '../../core/index.ts';
 import { MAP } from '../theme.ts';
 import { hexPath, hexSetOutline, offscreenCanvas, type Ctx2D } from './draw.ts';
@@ -168,12 +170,12 @@ export function drawSapperRisk(ctx: Ctx2D, layout: HexLayout, hexes: readonly He
   ctx.restore();
 }
 
-/** Marks the hexes a tap would act on (build placements or UAV targets). */
+/** Marks the hexes a tap would act on (placements, move orders or UAV targets). */
 export function drawTargets(
   ctx: Ctx2D,
   layout: HexLayout,
   targets: ReadonlySet<HexIndex>,
-  kind: 'build' | 'aim',
+  kind: 'build' | 'aim' | 'move',
 ): void {
   if (targets.size === 0) return;
   const s = layout.size;
@@ -464,6 +466,62 @@ export function drawRoutes(
     ctx.lineWidth = 1;
     ctx.strokeStyle = 'rgba(10, 14, 8, 0.8)';
     ctx.stroke();
+  }
+}
+
+/**
+ * Deployment routes (DESIGN.md 6.6): for every unit with a destination, a
+ * dotted friendly line from where it is now (the warehouse for a planned
+ * unit) along the route it would drive, ending in a hex outline on its
+ * destination. Units without a route (cut off) get no line.
+ */
+export function drawDeployRoutes(ctx: Ctx2D, layout: HexLayout, units: readonly UnitView[]): void {
+  const s = layout.size;
+  for (const u of units) {
+    if (u.destination === null || !u.route || u.route.length === 0) continue;
+    const start = hexCenter(layout, u.hex);
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    for (const h of u.route) {
+      const p = hexCenter(layout, h);
+      ctx.lineTo(p.x, p.y);
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3, s * 0.18);
+    ctx.strokeStyle = 'rgba(10, 14, 8, 0.4)';
+    ctx.stroke();
+    ctx.setLineDash([s * 0.08, s * 0.18]);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.5, s * 0.1);
+    ctx.strokeStyle = MAP.friendlyLight;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineCap = 'butt';
+    hexPath(ctx, hexCenter(layout, u.destination), s * 0.82);
+    ctx.lineWidth = Math.max(1.5, s * 0.08);
+    ctx.strokeStyle = MAP.friendlyLight;
+    ctx.stroke();
+  }
+}
+
+/**
+ * Tags under game units that are not ready or have an order (DESIGN.md
+ * 6.6), e.g. "PLANNED" or "EN ROUTE". `tagOf` gives the text (or `null`) and
+ * `positions` where each unit is drawn.
+ */
+export function drawDeployTags(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  units: readonly UnitView[],
+  tagOf: (u: UnitView) => string | null,
+  positions: ReadonlyMap<number, Point>,
+): void {
+  const s = layout.size;
+  for (const u of units) {
+    const text = tagOf(u);
+    const p = positions.get(u.id);
+    if (text === null || !p) continue;
+    tag(ctx, p.x, p.y + s * 0.72, text, MAP.friendlyLight, s);
   }
 }
 

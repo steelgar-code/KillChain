@@ -182,7 +182,8 @@ Each is covered by tests; the balance milestone may revisit any of them.
    because no turn has passed.
 2. **Wave clear order** (2.6). On the final wave a clear is an immediate
    victory (no bonus). Otherwise: trucks in transit return and their cargo is
-   refunded → +5 bonus → outposts heal → UAVs flying or recharging are ready
+   refunded → units still packing, travelling or digging in finish at once
+   (5.35) → +5 bonus → outposts heal → UAVs flying or recharging are ready
    (prototype behaviour; the spec says "land and recharge", but no turns pass
    in planning, so the UAV would start the next wave grounded) and pending
    UAV orders are dropped (5.33) → FPV launch flags reset → danger memory
@@ -200,10 +201,12 @@ Each is covered by tests; the balance milestone may revisit any of them.
 **Economy**
 
 6. **The supply cap applies to every addition**: income, wave bonus, truck
-   refunds and unit-removal refunds (the prototype did not cap removal
-   refunds). Supply above the cap is lost and counted in `stats.supplyWasted`.
-7. **Removing an FPV spot** refunds half its price; its drone stock is not
-   refunded.
+   refunds and unit refunds (cancelled placements and units back at base,
+   5.35; the prototype did not cap removal refunds). Supply above the cap is
+   lost and counted in `stats.supplyWasted`.
+7. *Superseded by 6.6 and 5.35 (a unit is removed by a return order and
+   refunded in full when it reaches the warehouse).* **Removing an FPV
+   spot** refunded half its price; its drone stock was not refunded.
 
 **Trucks (section 2)**
 
@@ -456,6 +459,80 @@ Each is covered by tests; the balance milestone may revisit any of them.
     usual. Selecting an enemy or a mine shows its information and the FPV
     spots in reach with their odds (each button selects that spot), or why
     no spot can strike it; it never strikes.
+35. **Timed deployment** (6.6) *(Slice 2b)*.
+    - **Orders.** `place` is a placement order: it pays the price at once
+      and puts the new unit *in reserve*, waiting at the warehouse (its hex
+      is the warehouse, its `destination` the planned hex; the client draws
+      it on the planned hex). `moveUnit` gives a deployed unit a move order
+      or, for a unit in reserve, changes its planned hex for free.
+      `returnUnit` orders a deployed unit back to base (its destination is
+      the warehouse). `cancelUnitOrder` drops a unit in reserve with a full
+      refund (`placementCancelled`; the supply cap applies) or removes a
+      move or return order (`unitOrderCancelled`). All four are planning
+      only (`notPlanning`). New reasons: `destinationTaken` (another order
+      already leads there), `notDeployed` (a return order for a unit in
+      reserve: cancel it instead) and `noUnitOrder` (nothing to cancel);
+      `orderUnchanged` also covers giving the same destination or a second
+      return order. A destination must be buildable (`notBuildable`), with
+      no unit standing on it (`hexOccupied`) and no other order leading
+      there. A unit with a move order still stands on its hex during
+      planning, so two units cannot swap hexes in one planning phase.
+    - **Unit states.** `ready`, `reserve`, `packing`, `travelling`,
+      `diggingIn`. A unit *stands* on its hex while ready, packing or
+      digging in; it holds that hex for placement and blocking.
+    - **Turn counting.** At wave start, before the planned UAV orders,
+      units in reserve start travelling and units with an order start
+      packing (`deploymentBegun`). Turn 1's logistics step already moves
+      the new units. Packing units start travelling at the next upkeep
+      (turn 2) and first move in turn 2's logistics step. A unit that
+      reaches its destination in a logistics step stops (its remaining move
+      points are lost) and digs in for the rest of that turn
+      (`unitArrived`); at the next upkeep it is ready (`unitReady`), so it
+      already detects in that turn's detection step. Example: a new outpost
+      3 field hexes from the warehouse arrives in turn 1 and is ready from
+      turn 2; an existing unit moved 3 field hexes packs in turn 1, arrives
+      in turn 2 and is ready from turn 3.
+    - **Travel** is truck travel (2.4): `travelMovePoints` of vehicle
+      terrain cost per turn (*tunable* per unit kind, 3 for every kind like
+      the truck), over the truck cost field (what the player knows),
+      re-routed before every step; with no route the unit waits
+      (`unitBlocked`). Travelling units move after the trucks, in id order
+      (`unitMoved` per step). Entering a hex with a hidden mine destroys the
+      unit and uses the mine up (`unitMined`); otherwise entering a hex with
+      undetected ground enemies destroys it and spots them all
+      (`unitAmbushed`, spot cause `ambush`). Travelling units leave no truck
+      traffic (sappers do not target their routes) and do not stop a sapper
+      planting on their hex. The warehouse hex is safe.
+    - **Return to base.** A returning unit is removed when it reaches the
+      warehouse and its full price is refunded (`unitReturned`; the supply
+      cap applies; drone stock is not refunded). Destroyed on the way, it
+      gives nothing.
+    - **Idle units.** A unit that is not ready does not detect and gives no
+      coverage, cannot strike (`unitNotReady`), gets no UAV orders
+      (`unitNotReady`; also a ready wing with a move or return order, and
+      giving a wing such an order cancels its pending UAV order), asks for
+      no supply and no truck is sent to it. An outpost that is not ready
+      neither fires nor pins, and adjacent enemies do not shoot it (as on
+      hold fire); while it stands on its hex it still blocks it (an enemy
+      stepping in bumps and reveals it). Hold fire and truck priority can
+      still be toggled, and UAV timers tick as usual.
+    - **Exposure.** An enemy entering or spawning on the hex of a
+      travelling unit destroys it (`unitOverrun`), outposts included.
+      Hunters that target trucks (raiders) also hunt travelling units;
+      hunting FPV spots, recon wings or revealed outposts only counts units
+      standing on their hex. Scout drones sweep and reveal standing units
+      only, and enemy routing around revealed outposts counts standing ones
+      only. A packing or digging-in unit is attacked as usual.
+    - **Wave clear** (5.2): right after the trucks return, every unit still
+      packing, travelling or digging in finishes at once. Returning units
+      arrive and are refunded; the others stand ready on their destination
+      (`unitReady`).
+    - **Player view.** Every own unit shows `deploy`, `destination` and
+      `route` (the hexes it would drive now; `null` without a destination
+      or a route). `buildable` lists the hexes a placement or move order
+      may target now. A unit in reserve is `reachable` if its planned hex is.
+    - **Saves.** Version 4: every unit of an older save is ready, with no
+      order.
 
 ## 6. Owner decisions after the first playtest (builds 1–2)
 
@@ -513,7 +590,7 @@ These supersede the sections above where they conflict.
    - **Rules kept.** Orders are given only in planning; during a wave units
      cannot be moved or removed. A destination must be a buildable, empty
      hex that is no other order's destination. The exact turn counting is
-     settled in section 5 when implemented.
+     settled in 5.35.
    - **Removing a deployed unit** is also an order (replaces the half
      refund of 5.7): in planning the player orders the unit back to base
      (free to cancel). When the wave starts it spends 1 turn packing up and

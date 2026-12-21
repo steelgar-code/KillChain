@@ -9,6 +9,7 @@ import { getGrid, hexIndex, type HexIndex } from '../../src/core/hex.ts';
 import { buildMap } from '../../src/core/map-gen.ts';
 import type { RandomFn } from '../../src/core/rng.ts';
 import type {
+  DeployStatus,
   Enemy,
   GameState,
   PlayerUnit,
@@ -33,18 +34,30 @@ const TERRAIN_CHARS: Readonly<Record<string, TerrainId>> = {
   V: 'village',
 };
 
+/**
+ * Deployment of a scenario unit (DESIGN.md 6.6); default ready, no order.
+ * `to` is the destination (`'base'` for the warehouse). A unit in reserve
+ * stands at the warehouse, whatever its `at`.
+ */
+export interface DeploySpec {
+  deploy?: DeployStatus;
+  to?: At | 'base' | null;
+}
+
 /** A unit to place in a scenario. */
-export type UnitSpec =
-  | {
-      kind: 'fpv';
-      at: At;
-      stock?: number;
-      launches?: number;
-      priority?: boolean;
-      dudStreak?: number;
-    }
-  | { kind: 'recon'; at: At; uav?: UavState; order?: UavOrder | null; priority?: boolean }
-  | { kind: 'outpost'; at: At; hp?: number; holdFire?: boolean; revealed?: boolean };
+export type UnitSpec = DeploySpec &
+  (
+    | {
+        kind: 'fpv';
+        at: At;
+        stock?: number;
+        launches?: number;
+        priority?: boolean;
+        dudStreak?: number;
+      }
+    | { kind: 'recon'; at: At; uav?: UavState; order?: UavOrder | null; priority?: boolean }
+    | { kind: 'outpost'; at: At; hp?: number; holdFire?: boolean; revealed?: boolean }
+  );
 
 /** An enemy to place in a scenario. */
 export interface EnemySpec {
@@ -143,13 +156,19 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
   s.nextId = 1;
 
   s.units = (spec.units ?? []).map((u): PlayerUnit => {
-    const id = s.nextId++;
+    const deploy = u.deploy ?? 'ready';
+    const base = {
+      id: s.nextId++,
+      hex: deploy === 'reserve' ? map.warehouse : at(u.at),
+      deploy,
+      destination:
+        u.to === undefined || u.to === null ? null : u.to === 'base' ? map.warehouse : at(u.to),
+    };
     switch (u.kind) {
       case 'fpv':
         return {
-          id,
+          ...base,
           kind: 'fpv',
-          hex: at(u.at),
           stock: u.stock ?? 2,
           launches: u.launches ?? 0,
           priority: u.priority ?? false,
@@ -157,18 +176,16 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
         };
       case 'recon':
         return {
-          id,
+          ...base,
           kind: 'recon',
-          hex: at(u.at),
           uav: u.uav ?? { status: 'ready' },
           order: u.order ?? null,
           priority: u.priority ?? false,
         };
       case 'outpost':
         return {
-          id,
+          ...base,
           kind: 'outpost',
-          hex: at(u.at),
           hp: u.hp ?? 3,
           holdFire: u.holdFire ?? false,
           revealed: u.revealed ?? false,
@@ -223,10 +240,11 @@ export function hexOf(state: GameState, col: number, row: number): HexIndex {
   return hexIndex(getGrid(state.map.width, state.map.height), col, row);
 }
 
-/** The unit at (col, row); throws if none. */
+/** The unit at (col, row) (standing units first); throws if none. */
 export function unitAt(state: GameState, col: number, row: number): PlayerUnit {
   const h = hexOf(state, col, row);
-  const u = state.units.find((x) => x.hex === h);
+  const here = state.units.filter((x) => x.hex === h);
+  const u = here.find((x) => x.deploy !== 'travelling' && x.deploy !== 'reserve') ?? here[0];
   if (!u) {
     throw new Error(`no unit at (${col}, ${row})`);
   }

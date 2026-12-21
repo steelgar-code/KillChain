@@ -106,6 +106,9 @@ export class GameRecorder {
         this.spots.push([this.wave, e.hex]);
         break;
       case 'unitOverrun':
+      case 'unitAmbushed':
+      case 'unitMined':
+        // Units lost on their hex or on the way (DESIGN.md 6.6).
         this.losses[e.unitKind]++;
         break;
       case 'outpostDestroyed':

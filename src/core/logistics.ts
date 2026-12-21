@@ -20,7 +20,7 @@ import type { Grid, HexIndex } from './hex.ts';
 import { truckCostField, truckRoutesFromWarehouse } from './knowledge.ts';
 import { stampTruckTraffic, triggerMine } from './mines.ts';
 import { findPath, type ShortestPaths } from './pathfinding.ts';
-import { findUnit, groundEnemiesAt } from './queries.ts';
+import { findUnit, groundEnemiesAt, isReady } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { Enemy, FpvSpot, GameState, PlayerUnit, ReconWing, Truck } from './state.ts';
 
@@ -61,8 +61,14 @@ function fpvCratesNeeded(rules: Rules, spot: FpvSpot): number {
   return Math.max(0, Math.ceil(missing / rules.logistics.dronesPerCrate));
 }
 
-/** The request a unit currently has, ignoring whether a truck serves it. */
+/**
+ * The request a unit currently has, ignoring whether a truck serves it. A
+ * unit that is not ready makes no request (DESIGN.md 6.6).
+ */
 export function requestFor(rules: Rules, unit: PlayerUnit): SupplyRequest | null {
+  if (!isReady(unit)) {
+    return null;
+  }
   if (unit.kind === 'fpv') {
     const crates = fpvCratesNeeded(rules, unit);
     return crates > 0
@@ -176,9 +182,9 @@ export function dispatchTrucks(ctx: Ctx): void {
   }
 }
 
-/** True if a unit is still a valid delivery target for a truck. */
+/** True if a unit is still a valid delivery target for a truck (ready, DESIGN.md 6.6). */
 function isValidTarget(unit: PlayerUnit | undefined): unit is FpvSpot | ReconWing {
-  if (!unit) {
+  if (!unit || !isReady(unit)) {
     return false;
   }
   return unit.kind === 'fpv' || (unit.kind === 'recon' && unit.uav.status === 'lost');

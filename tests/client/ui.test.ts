@@ -110,6 +110,40 @@ describe('planning', () => {
     expect(active?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('offers deployment orders in the unit card (DESIGN.md 6.6)', () => {
+    const c = fromScenario({
+      phase: 'planning',
+      units: [
+        { kind: 'outpost', at: [5, 7] },
+        { kind: 'fpv', at: [5, 9], deploy: 'reserve', to: [5, 9] },
+      ],
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(() => buttonNamed('Cancel order')).toThrow();
+    expect(buttonNamed('Return to base').textContent).toContain('+6 on arrival');
+    buttonNamed('Return to base').click();
+    expect(text('[aria-label="Selection"]')).toContain('Ordered back to base');
+    buttonNamed('Cancel order').click();
+    expect(text('[aria-label="Selection"]')).not.toContain('Deployment');
+    buttonNamed('Move').click();
+    expect(c.mode).toEqual({ kind: 'move', unitId: 1 });
+    expect(text('.hint')).toContain('It packs up when the wave starts.');
+    c.tapHex(4 * c.view.width + 3);
+    expect(text('[aria-label="Selection"]')).toContain('Ordered to move');
+
+    // A planned unit: change its hex for free or cancel it for a full refund.
+    c.select({ kind: 'unit', id: 2 });
+    expect(text('[aria-label="Selection"]')).toContain('Planned: drives out when the wave starts');
+    expect(() => buttonNamed('Return to base')).toThrow();
+    buttonNamed('Change hex').click();
+    expect(text('.hint')).toContain('instead (free)');
+    buttonNamed('Cancel (+8)').click();
+    expect(c.mode.kind).toBe('none');
+    expect(c.view.units).toHaveLength(1);
+    expect(text('.log')).toContain('FPV spot placement cancelled (+8 supply).');
+  });
+
   it('asks before starting over', () => {
     const c = fresh('first');
     mount(c);
@@ -203,7 +237,7 @@ describe('wave', () => {
     expect(text('[aria-label="Selection"]')).toContain('Recall (landing): moves at End turn');
     expect(buttonNamed('Re-task UAV')).toBeDefined();
     buttonNamed('Recall').click();
-    expect(text('[role="status"], .notice')).toContain('That UAV order is already planned.');
+    expect(text('[role="status"], .notice')).toContain('That order is already planned.');
   });
 
   it('shows the fixed income in the header and the warehouse card', () => {

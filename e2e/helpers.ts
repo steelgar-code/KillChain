@@ -88,13 +88,40 @@ export async function place(page: Page, button: RegExp, col: number, row: number
   return hex;
 }
 
+/**
+ * The hex a unit is drawn on: a unit still in reserve at the warehouse is
+ * shown on its planned hex (DESIGN.md 6.6).
+ */
+export function unitHex(u: PlayerView['units'][number]): number {
+  return u.deploy === 'reserve' && u.destination !== null ? u.destination : u.hex;
+}
+
+/**
+ * Ends turns until every game unit is ready (new units drive out and dig in
+ * first; DESIGN.md 6.6), striking what it can on the way. Stops after `max`
+ * turns or when the wave ends.
+ */
+export async function untilReady(page: Page, max = 6): Promise<void> {
+  for (let i = 0; i < max; i++) {
+    const v = await view(page);
+    if (v.phase !== 'wave' || v.units.every((u) => u.deploy === 'ready')) return;
+    await strikeAll(page);
+    if ((await view(page)).phase !== 'wave') return;
+    await page.getByRole('button', { name: 'End turn', exact: true }).click();
+  }
+}
+
 /** Launches the first recon wing's UAV towards (col, row) through the UI. */
 export async function launchUav(page: Page, col: number, row: number): Promise<void> {
   const v = await view(page);
   const wing = v.units.find((u) => u.kind === 'recon');
   if (!wing) throw new Error('no recon wing');
-  await tapHex(page, wing.hex);
-  await page.getByRole('button', { name: /Launch UAV/ }).click();
+  // A tap on a selected unit cycles past it: tap until its card is up.
+  const launch = page.getByRole('button', { name: /Launch UAV/ });
+  for (let i = 0; i < 3 && !(await launch.isVisible()); i++) {
+    await tapHex(page, unitHex(wing));
+  }
+  await launch.click();
   const hex = nearest(await targets(page), v.width, col, row);
   await tapHex(page, hex);
 }

@@ -6,10 +6,13 @@
  * stateless between decisions except for caches of static map facts; it
  * returns one action per call and is called again with the new view.
  *
- * Planning (in order): remove FPV spots no truck can reach, order a lost UAV,
- * buy units by "stride scheduling" (the kind furthest below its share of the
- * build mix), each placed on the best-scoring legal hex, keeping a supply
- * reserve for crates; plan the UAV launches for turn 1; then start.
+ * Planning (in order): cancel or order back to base the FPV spots no truck
+ * can reach, order a lost UAV, buy units by "stride scheduling" (the kind
+ * furthest below its share of the build mix), each ordered to the
+ * best-scoring legal hex, keeping a supply reserve for crates; plan the UAV
+ * launches for turn 1 (wings that are ready only); then start. New units
+ * travel from the warehouse when the wave starts (DESIGN.md 6.6), so the
+ * placement scores count every unit where it will stand.
  *
  * Wave (in order): strike the most dangerous visible enemy worth a drone,
  * plan the UAV flights for the next turn (UAV orders execute at the start of
@@ -150,6 +153,25 @@ function plannedCenter(u: UnitView): HexIndex | null {
   return u.uav.status === 'flying' ? u.uav.center : null;
 }
 
+/**
+ * Where a unit will stand once its order is carried out (DESIGN.md 6.6): its
+ * destination, else its hex; `null` for a unit ordered back to base.
+ */
+function plannedHex(v: PlayerView, u: UnitView): HexIndex | null {
+  if (u.destination === null) return u.hex;
+  return u.destination === v.warehouse ? null : u.destination;
+}
+
+/** Planned hexes (see {@link plannedHex}) of the units matching `pred`. */
+function plannedHexes(v: PlayerView, pred: (u: UnitView) => boolean): HexIndex[] {
+  const out: HexIndex[] = [];
+  for (const u of v.units) {
+    const h = pred(u) ? plannedHex(v, u) : null;
+    if (h !== null) out.push(h);
+  }
+  return out;
+}
+
 function find<T extends Action['type']>(
   legal: readonly Action[],
   type: T,
@@ -201,10 +223,15 @@ class HeuristicBot implements Bot {
   // ---------------------------------------------------------------- planning
 
   private planning(v: PlayerView, legal: readonly Action[], info: MapInfo): Action | undefined {
-    // 1. Drop FPV spots that no truck can reach (half the price comes back).
+    // 1. Drop FPV spots that no truck can reach: a planned one is cancelled
+    // (full refund), a deployed one ordered back to base (refunded when it
+    // arrives; DESIGN.md 6.6).
     for (const u of v.units) {
       if (u.kind === 'fpv' && !u.reachable) {
-        const rm = find(legal, 'remove', (a) => a.unitId === u.id);
+        const rm =
+          u.deploy === 'reserve'
+            ? find(legal, 'cancelUnitOrder', (a) => a.unitId === u.id)
+            : find(legal, 'returnUnit', (a) => a.unitId === u.id);
         if (rm) return rm;
       }
     }
@@ -227,7 +254,7 @@ class HeuristicBot implements Bot {
   /** The unit kind to buy next, or `null` if nothing fits the budget or caps. */
   private nextKind(v: PlayerView): UnitKind | null {
     const owned: Record<UnitKind, number> = { ...ZERO_KINDS };
-    for (const u of v.units) owned[u.kind]++;
+    for (const u of v.units) if (plannedHex(v, u) !== null) owned[u.kind]++;
     const cost = (k: UnitKind): number => v.rules.units[k].cost;
     const kinds = (Object.keys(this.s.shares) as UnitKind[]).filter(
       (k) => this.s.shares[k] > 0 && owned[k] < this.s.maximum[k],
@@ -258,14 +285,16 @@ class HeuristicBot implements Bot {
     kind: UnitKind,
   ): PlaceAction | undefined {
     const heat = approachHeat(info, v);
-    const outposts = v.units.filter((u) => u.kind === 'outpost');
-    const spots = v.units.filter((u) => u.kind === 'fpv');
+    const outposts = plannedHexes(v, (u) => u.kind === 'outpost');
+    const spots = plannedHexes(v, (u) => u.kind === 'fpv');
+    const support = plannedHexes(v, (u) => u.kind !== 'outpost');
     let best: PlaceAction | undefined;
     let bestScore = -Infinity;
     for (const a of legal) {
       if (a.type !== 'place' || a.unit !== kind) continue;
       const score =
-        this.placementScore(kind, a.hex, v, info, heat, outposts, spots) + this.jitter();
+        this.placementScore(kind, a.hex, v, info, heat, { outposts, spots, support }) +
+        this.jitter();
       if (score > bestScore) {
         best = a;
         bestScore = score;
@@ -280,9 +309,13 @@ class HeuristicBot implements Bot {
     v: PlayerView,
     info: MapInfo,
     heat: readonly number[],
-    outposts: readonly UnitView[],
-    spots: readonly UnitView[],
+    planned: {
+      readonly outposts: readonly HexIndex[];
+      readonly spots: readonly HexIndex[];
+      readonly support: readonly HexIndex[];
+    },
   ): number {
+    const { outposts, spots, support } = planned;
     const dw = at(info.dw, hex, 99);
     const truck = at(info.truckCost, hex, Infinity);
     const within = (r: number): readonly HexIndex[] => info.within(hex, r);
@@ -292,13 +325,11 @@ class HeuristicBot implements Bot {
         // A sensor and a blocker on the approach: sure spot at 1 hex, 60% at 2.
         const near = info.within(hex, 1).reduce((acc, n) => acc + at(heat, n, 0), 0);
         const mid = sum(2) - near;
-        const crowd = outposts.filter((o) => hexDistance(info.grid, o.hex, hex) <= 2).length;
+        const crowd = outposts.filter((o) => hexDistance(info.grid, o, hex) <= 2).length;
         const forest = v.terrain[hex] === 'forest' ? 0.3 : 0;
         // Raiders hunt FPV spots and recon wings: shield them with outposts
         // that pin the raider next to them (and make it visible and shootable).
-        const shield = v.units.filter(
-          (u) => u.kind !== 'outpost' && hexDistance(info.grid, u.hex, hex) <= 2,
-        ).length;
+        const shield = support.filter((h) => hexDistance(info.grid, h, hex) <= 2).length;
         return (
           near +
           0.4 * mid -
@@ -314,12 +345,12 @@ class HeuristicBot implements Bot {
         let cover = 0;
         for (const n of within(v.rules.units.fpv.range)) {
           const already = spots.filter(
-            (o) => hexDistance(info.grid, o.hex, n) <= v.rules.units.fpv.range,
+            (o) => hexDistance(info.grid, o, n) <= v.rules.units.fpv.range,
           ).length;
           cover += at(heat, n, 0) / (1 + already);
         }
         const onPath = at(heat, hex, 0);
-        const guarded = outposts.filter((o) => hexDistance(info.grid, o.hex, hex) <= 2).length;
+        const guarded = outposts.filter((o) => hexDistance(info.grid, o, hex) <= 2).length;
         return (
           cover -
           0.8 * onPath -
