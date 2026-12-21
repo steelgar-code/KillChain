@@ -16,6 +16,7 @@
  */
 import type { EnemyKind, MovementClass, Rules, TerrainId } from '../data/index.ts';
 import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
+import { isStanding } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { GameState } from './state.ts';
 
@@ -312,8 +313,8 @@ export function pathCost(path: readonly HexIndex[], cost: CostField): number {
  * - pref: the preference penalty on terrain the type does not prefer
  *   (infantry: +0.6 off forest and ruins);
  * - danger: the danger memory, weighted per type;
- * - avoid: +3 for every revealed outpost within 1 hex, unless the type seeks
- *   outposts (armor).
+ * - avoid: +3 for every revealed outpost standing within 1 hex (not
+ *   travelling; DESIGN.md 5.35), unless the type seeks outposts (armor).
  */
 export function enemyCostField(
   state: GameState,
@@ -339,7 +340,7 @@ export function enemyCostField(
   if (def.avoidsRevealedOutposts) {
     const { revealedOutpostAvoid, revealedOutpostAvoidRange } = rules.ai;
     for (const u of state.units) {
-      if (u.kind === 'outpost' && u.revealed) {
+      if (u.kind === 'outpost' && u.revealed && isStanding(u)) {
         for (const h of hexesWithin(grid, u.hex, revealedOutpostAvoidRange)) {
           field[h] = (field[h] ?? 0) + revealedOutpostAvoid;
         }

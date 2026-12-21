@@ -35,6 +35,7 @@ import {
   type PlayerView,
   type RejectReason,
   type UnitKind,
+  type UnitView,
 } from '../core/index.ts';
 import { SaveSlot, type KeyValueStore } from './save.ts';
 import { randomSeed } from './seed.ts';
@@ -47,7 +48,17 @@ export type UiMode =
   /** Tapping a hex places a unit of this kind. */
   | { readonly kind: 'build'; readonly unit: UnitKind }
   /** Tapping a hex sends this recon wing's UAV there. */
-  | { readonly kind: 'aim'; readonly unitId: number; readonly action: 'launchUav' | 'retaskUav' };
+  | { readonly kind: 'aim'; readonly unitId: number; readonly action: 'launchUav' | 'retaskUav' }
+  /** Planning: tapping a hex orders this unit there (DESIGN.md 6.6). */
+  | { readonly kind: 'move'; readonly unitId: number };
+
+/**
+ * The hex where a unit is shown on the map: a unit still in reserve at the
+ * warehouse is shown on its planned hex (DESIGN.md 6.6).
+ */
+export function unitMapHex(unit: Pick<UnitView, 'hex' | 'deploy' | 'destination'>): HexIndex {
+  return unit.deploy === 'reserve' && unit.destination !== null ? unit.destination : unit.hex;
+}
 
 /** What the selection card shows. */
 export type Selection =
@@ -245,6 +256,8 @@ export class GameController {
         set.add(a.hex);
       } else if (mode.kind === 'aim' && a.type === mode.action && a.unitId === mode.unitId) {
         set.add(a.hex);
+      } else if (mode.kind === 'move' && a.type === 'moveUnit' && a.unitId === mode.unitId) {
+        set.add(a.hex);
       }
     }
     this.#targets = { mode, state: this.#state, set };
@@ -319,7 +332,7 @@ export class GameController {
       this.#mode = NO_MODE;
       this.#selection = { kind: 'unit', id: placed.unitId };
     }
-    if (action.type === 'launchUav' || action.type === 'retaskUav') {
+    if (action.type === 'launchUav' || action.type === 'retaskUav' || action.type === 'moveUnit') {
       this.#mode = NO_MODE;
     }
     this.#reconcile();
@@ -344,6 +357,10 @@ export class GameController {
     }
     if (mode.kind === 'aim') {
       this.dispatch({ type: mode.action, unitId: mode.unitId, hex });
+      return;
+    }
+    if (mode.kind === 'move') {
+      this.dispatch({ type: 'moveUnit', unitId: mode.unitId, hex });
       return;
     }
     const sel = this.#selection;
@@ -417,7 +434,35 @@ export class GameController {
     this.#emitChange();
   }
 
-  /** Leaves build or aim mode. @returns true if a mode was active. */
+  /**
+   * Enters move mode for a unit in planning (DESIGN.md 6.6): the next tap on
+   * a highlighted hex orders it there (for a unit in reserve, a new
+   * placement hex). Pressing Move again leaves it. Explains why if the
+   * engine allows no move order now.
+   */
+  beginMove(unitId: number): void {
+    if (this.#mode.kind === 'move' && this.#mode.unitId === unitId) {
+      this.cancelMode();
+      return;
+    }
+    const legal = this.legalActions().some((a) => a.type === 'moveUnit' && a.unitId === unitId);
+    if (!legal) {
+      const probe: Action = {
+        type: 'moveUnit',
+        unitId,
+        hex: this.#view.buildable[0] ?? this.#view.warehouse,
+      };
+      this.#setNotice(this.reasonText(probe) ?? 'No free hex to move to.', 'bad');
+      this.#emitChange();
+      return;
+    }
+    this.#mode = { kind: 'move', unitId };
+    this.#selection = { kind: 'unit', id: unitId };
+    this.#notice = null;
+    this.#emitChange();
+  }
+
+  /** Leaves build, aim or move mode. @returns true if a mode was active. */
   cancelMode(): boolean {
     if (this.#mode.kind === 'none') return false;
     this.#mode = NO_MODE;
@@ -511,7 +556,7 @@ export class GameController {
     }
     if (v.mines.some((m) => m.hex === hex)) out.push({ kind: 'mine', hex });
     for (const u of v.units) {
-      if (u.hex === hex) out.push({ kind: 'unit', id: u.id });
+      if (unitMapHex(u) === hex) out.push({ kind: 'unit', id: u.id });
     }
     for (const t of v.trucks) {
       if (t.hex === hex && hex !== v.warehouse) out.push({ kind: 'truck', id: t.id });
@@ -530,6 +575,11 @@ export class GameController {
     } else if (mode.kind === 'aim') {
       const legal = this.legalActions().some(
         (a) => a.type === mode.action && a.unitId === mode.unitId,
+      );
+      if (!legal) this.#mode = NO_MODE;
+    } else if (mode.kind === 'move') {
+      const legal = this.legalActions().some(
+        (a) => a.type === 'moveUnit' && a.unitId === mode.unitId,
       );
       if (!legal) this.#mode = NO_MODE;
     }

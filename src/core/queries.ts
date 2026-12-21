@@ -38,9 +38,46 @@ export function findUnit(state: GameState, id: number): PlayerUnit | undefined {
   return state.units.find((u) => u.id === id);
 }
 
-/** The unit standing on a hex, if any (at most one per hex). */
+/**
+ * True if a unit is ready: on its hex and acting (DESIGN.md 6.6). Units that
+ * are in reserve, packing, travelling or digging in are idle: no detection,
+ * strikes, UAV launches, outpost combat or supply requests.
+ */
+export function isReady(unit: Pick<PlayerUnit, 'deploy'>): boolean {
+  return unit.deploy === 'ready';
+}
+
+/**
+ * True if a recon wing may get UAV orders: it is ready and has no move or
+ * return order (a wing that packs up at wave start cannot launch;
+ * DESIGN.md 6.6, 5.35).
+ */
+export function canFly(unit: Pick<PlayerUnit, 'deploy' | 'destination'>): boolean {
+  return isReady(unit) && unit.destination === null;
+}
+
+/**
+ * True if a unit stands on its hex (ready, packing or digging in): it holds
+ * the hex and can be attacked there as usual. Units in reserve are not on the
+ * map, and travelling units are on the road like trucks (DESIGN.md 6.6).
+ */
+export function isStanding(unit: Pick<PlayerUnit, 'deploy'>): boolean {
+  return unit.deploy === 'ready' || unit.deploy === 'packing' || unit.deploy === 'diggingIn';
+}
+
+/**
+ * True if a travelling unit is exposed like a truck in transit: it can be
+ * hunted by enemies that hunt trucks and is overrun by any enemy entering
+ * its hex. On the warehouse hex it is safe, as trucks are (DESIGN.md 6.6,
+ * 5.11).
+ */
+export function isExposedTraveller(state: GameState, unit: PlayerUnit): boolean {
+  return unit.deploy === 'travelling' && unit.hex !== state.map.warehouse;
+}
+
+/** The unit standing on a hex, if any (at most one per hex; see {@link isStanding}). */
 export function unitAt(state: GameState, hex: HexIndex): PlayerUnit | undefined {
-  return state.units.find((u) => u.hex === hex);
+  return state.units.find((u) => u.hex === hex && isStanding(u));
 }
 
 /** The enemy with this id, if it is on the map. */

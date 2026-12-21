@@ -51,6 +51,7 @@ the sources with no build step). The future headless simulator can import
 | `core/mines.ts` | Sappers and mines: truck traffic, minable hexes, sapper targets, planting, mine hits, mine strikes, clearing between waves (DESIGN.md 5.28). |
 | `core/logistics.ts` | Supply requests, dispatch, truck movement (stamps truck traffic), delivery, mines and ambushes, refunds, fleet, lull restock. |
 | `core/economy.ts` | Supply pool (cap, waste), fixed income per wave turn (DESIGN.md 6.1). |
+| `core/deploy.ts` | Timed deployment (DESIGN.md 6.6, 5.35): placement, move and return orders and their checks, packing, travel after the trucks (like a truck: route, mines, ambushes), digging in, return refunds, completion at wave clear. |
 | `core/uav.ts` | Standing UAV orders of recon wings: place, cancel, carry out at the start of the enemy turn or at wave start, drop at wave clear (DESIGN.md 6.3, 5.33). |
 | `core/waves.ts` | Wave queue and intel, spawning. |
 | `core/view.ts` | `view(state)`: the player-visible projection (hidden-information boundary). |
@@ -58,7 +59,7 @@ the sources with no build step). The future headless simulator can import
 | `core/save.ts` | `serialize`, `deserialize`, `migrate`, `MIGRATIONS`. |
 | `core/replay.ts` | `replay`, `stateHash`, `canonicalJson`. |
 | `core/rules.ts` | `rulesFor(state)`: the single source of effective rules. |
-| `core/context.ts`, `clone.ts`, `queries.ts` | Internal: working context, cloning, small read helpers (`nearest`, `isAirborne`, `groundEnemiesAt`, jamming). |
+| `core/context.ts`, `clone.ts`, `queries.ts` | Internal: working context, cloning, small read helpers (`nearest`, `isAirborne`, `groundEnemiesAt`, jamming, unit readiness: `isReady`, `isStanding`, `canFly`, `unitAt`). |
 
 ## 3. State model
 
@@ -74,7 +75,12 @@ holds everything, including hidden information:
 - `supply`, `warehouseHits`, `stats`;
 - `units` (FPV spots, recon wings, outposts: a discriminated union on `kind`;
   FPV spots count their `dudStreak`, recon wings hold their UAV and its
-  pending `order`), `trucks`, `trucksOnOrder`, `holdConvoy`;
+  pending `order`). Every unit has a deployment state `deploy` (`reserve`,
+  `ready`, `packing`, `travelling`, `diggingIn`) and a `destination` (`null`
+  without an order; the warehouse for a return order). A unit in reserve
+  waits at the warehouse (`hex` is the warehouse) until the wave starts
+  (DESIGN.md 6.6, 5.35);
+- `trucks`, `trucksOnOrder`, `holdConvoy`;
 - `enemies` (in spawn order, with `detected` and last-seen data; scouts keep
   the targets they have `swept`, sappers the `mines` they still carry),
   `queue` (enemies still to spawn this wave), `intel`;
@@ -123,7 +129,7 @@ if (target && target.strikers[0] !== undefined) {
 | `checkAction(state, action)` | `null` if legal, else a `RejectReason`. |
 | `isWellFormedAction(value)` | Shape check for untrusted input (e.g. loaded replays). |
 | `legalActions(state)` | All legal actions. Matches `checkAction` exactly (tested both ways). |
-| `view(state)` | `PlayerView`: terrain, sectors, buildable hexes, own units with logistics status (FPV spots with their `streakBonus`), trucks with planned routes, fleet, request queue, detected enemies and revealed `mines` with shown strike odds (`strikeChance`, `jammed`, `strikers`, `strikerChances`), `recentTruckHexes` (sapper targets), last-seen markers, intel, danger overlay, coverage, the fixed `income`, stats and the player-visible rules. Recon wings include their pending UAV `order`. A fresh object every call. |
+| `view(state)` | `PlayerView`: terrain, sectors, buildable hexes (free order destinations), own units with deployment (`deploy`, `destination`, `route`), logistics status (FPV spots with their `streakBonus`), trucks with planned routes, fleet, request queue, detected enemies and revealed `mines` with shown strike odds (`strikeChance`, `jammed`, `strikers`, `strikerChances`), `recentTruckHexes` (sapper targets), last-seen markers, intel, danger overlay, coverage, the fixed `income`, stats and the player-visible rules. Recon wings include their pending UAV `order`. A fresh object every call. |
 | `visibleEvents(events, after)` | Filters one `apply` call's events for display (section 7). |
 | `serialize(state)` / `deserialize(json)` | Saves; `deserialize` migrates and validates, throws `SaveError`. |
 | `replay(seed, options, actions)` | Re-runs a game; throws `ReplayError { index, reason }` on divergence. |
@@ -134,9 +140,11 @@ if (target && target.strikers[0] !== undefined) {
 
 | Action | Phase | Notes |
 | --- | --- | --- |
-| `{ type: 'place', unit, hex }` | planning | Costs the unit's price. |
-| `{ type: 'remove', unitId }` | planning | Refunds half the price (rounded down). |
-| `{ type: 'startWave' }` | planning | Runs turn 1's spawn, detection and logistics. |
+| `{ type: 'place', unit, hex }` | planning | Placement order: costs the unit's price; the unit waits in reserve until the wave starts (DESIGN.md 6.6). |
+| `{ type: 'moveUnit', unitId, hex }` | planning | Move order (free); for a unit in reserve, a new placement hex. |
+| `{ type: 'returnUnit', unitId }` | planning | Return order for a deployed unit: full refund when it reaches the warehouse. |
+| `{ type: 'cancelUnitOrder', unitId }` | planning | Drops a unit in reserve (full refund) or removes a move or return order. |
+| `{ type: 'startWave' }` | planning | Deployments begin, planned UAV orders fly, then turn 1's spawn, detection and logistics. |
 | `{ type: 'strike', unitId, enemyId }` | wave | FPV spot at a detected enemy in range; resolved at once. |
 | `{ type: 'strikeMine', unitId, hex }` | wave | FPV spot at a revealed mine in range; a hit clears it (DESIGN.md 5.28). |
 | `{ type: 'launchUav', unitId, hex }` | any | Order: launch a ready UAV to loiter over `hex`. Every UAV order replaces the wing's pending one and is carried out at the start of the enemy turn (before AA fire) or at wave start; no immediate scan (DESIGN.md 6.3, 5.33). |
@@ -152,7 +160,8 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'endTurn' }` | wave | Resolves the enemy turn. |
 
 `RejectReason` values: `malformedAction`, `gameOver`, `notPlanning`,
-`notInWave`, `unknownUnit`, `wrongUnitKind`, `enemyNotVisible`,
+`notInWave`, `unknownUnit`, `wrongUnitKind`, `unitNotReady`,
+`destinationTaken`, `notDeployed`, `noUnitOrder`, `enemyNotVisible`,
 `mineNotVisible`, `unknownTruck`, `invalidHex`, `notBuildable`, `hexOccupied`,
 `notEnoughSupply`, `outOfRange`, `noDrones`, `alreadyLaunched`,
 `uavNotReady`, `uavNotFlying`, `orderUnchanged`, `noUavOrder`,
@@ -179,15 +188,18 @@ validates the action, runs it, and returns the copy and its events.
 | 5. *(removed)* | |
 | 6. Turn +1 | `turnStarted` event |
 | 7. Spawn | `spawnEnemies` (`waves.ts`) |
-| 8. Upkeep: fixed income (DESIGN.md 6.1), UAV timers (a UAV launched in step 1b keeps its battery), FPV launch flags, trucks join | `upkeep` (`turn.ts`) |
+| 8. Upkeep: fixed income (DESIGN.md 6.1), UAV timers (a UAV launched in step 1b keeps its battery), FPV launch flags, trucks join, packed units start travelling and dug-in units are ready | `upkeep` (`turn.ts`), `advanceDeployments` (`deploy.ts`) |
 | 9. Detection: enemies, then hidden mines | `runDetection` (`detection.ts`) |
-| 10. Logistics: dispatch, then move trucks in id order (stamping truck traffic; hidden mines and enemies destroy trucks) | `runLogistics` (`logistics.ts`) |
+| 10. Logistics: dispatch, then move trucks in id order (stamping truck traffic; hidden mines and enemies destroy trucks), then travelling units in id order | `runLogistics` (`logistics.ts`), `moveTravellers` (`deploy.ts`) |
 | 11. End check | `endCheck` (`turn.ts`) |
 
-Step 1 is the player's actions before `endTurn`. `startWave` carries out the
-UAV orders given in planning, then runs steps 7, 9, 10 and 11 for turn 1. `endCheck` also runs after each strike; when a wave is
-cleared, `clearWave` applies the between-waves rules (DESIGN.md 2.6; mines
-and truck traffic are cleared, 5.28) and prepares the next wave's queue and
+Step 1 is the player's actions before `endTurn`. `startWave` begins the
+deployment orders (`beginDeployments`: units in reserve set off, units with
+an order pack up), carries out the UAV orders given in planning, then runs
+steps 7, 9, 10 and 11 for turn 1. `endCheck` also runs after each strike;
+when a wave is cleared, `clearWave` applies the between-waves rules
+(DESIGN.md 2.6; deployments still under way finish at once, 5.35; mines and
+truck traffic are cleared, 5.28) and prepares the next wave's queue and
 intel. Section 5 of DESIGN.md lists the
 ordering details the documents left open.
 
@@ -240,7 +252,9 @@ Every `apply` returns a list of `GameEvent`s (a discriminated union on `type`,
 in `core/events.ts`) describing what happened, in order, for the log and for
 animation. Groups:
 
-- player actions: `unitPlaced`, `unitRemoved`, `waveStarted`, `strike`
+- player actions: `unitPlaced`, `placementCancelled`, `unitOrdered`
+  (`order: place | move | return`, with the `replaced` destination),
+  `unitOrderCancelled`, `waveStarted`, `strike`
   (`outcome: hit | kill | dud`, the shown `chance` incl. `streakBonus`,
   `possibleJamming`), `mineStrike` (`outcome: cleared | dud`, same odds
   fields), `uavOrderPlaced` (with the `replaced` order), `uavOrderCancelled`,
@@ -254,6 +268,9 @@ animation. Groups:
   `outpostBumped`, `outpostRevealed` (`cause: fired | bumped | scouted`),
   `outpostFired`, `outpostDamaged`, `outpostDestroyed`, `unitOverrun`,
   `warehouseHit`, `income`;
+- deployment (DESIGN.md 6.6): `deploymentBegun` (`packing`), `unitMoved`,
+  `unitArrived`, `unitReady`, `unitReturned` (`refund`), `unitBlocked`,
+  `unitAmbushed`, `unitMined`;
 - mines: `minePlanted`, `mineRevealed` (`cause: sensor`),
   `truckMined`, `minesSwept` (wave cleared);
 - logistics: `truckJoined`, `truckDispatched`, `truckMoved`,
@@ -293,8 +310,9 @@ raises the forest spot chance) without touching rules code.
    if existing replays change on purpose.
 
 **Adding a player unit type** (e.g. the v1 decoy): add it to `UnitKind` and
-`data/units.ts`, add its state variant to `PlayerUnit` in `core/state.ts`,
-create it in the `place` branch of `actions.ts`, then follow the compiler and
+`data/units.ts` (with its `travelMovePoints`), add its state variant to
+`PlayerUnit` in `core/state.ts` (extending `UnitBase`), create it in
+`newUnit` of `deploy.ts`, then follow the compiler and
 the exhaustiveness checks (`legal.ts`, `view.ts`, `ai.ts` hunt targets, ...).
 If the state shape changes, bump `STATE_VERSION` and add a migration.
 
@@ -304,7 +322,9 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   `migrate` (one function per version step in `MIGRATIONS`, keyed by the
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
-  bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`.
+  bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
+  current version is 4 (timed deployment: every unit of an older save is
+  ready, with no order).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an
@@ -320,6 +340,7 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
 | `planner`, `perf` | Lane spread and planner caches; a micro-benchmark of enemy movement (40 enemies on 11 × 15, 80 on 21 × 29) with generous time bounds. |
 | `scout`, `mines` | Scout drone and sapper / mine rules, including their hidden-information cases. |
 | `uav-orders` | UAV orders: execution before AA fire and at wave start, first sight in the next detection step, flight time from arrival, recall recharge, wave clear, view. |
+| `deploy` | Timed deployment: orders and their checks, turn counting, travel like a truck, idle units, ambushes, mines, overruns and hunters, wave clear, view. |
 | `actions` | Every reject reason, action effects, immutability, `legalActions` vs `checkAction` in both directions. |
 | `view` | Hidden-information boundary, view invariance, `visibleEvents`. |
 | `save` | Round trips, continuation after load, damaged saves, migrations. |
@@ -331,7 +352,8 @@ Helpers:
 
 - `tests/helpers/scenario.ts`: `scenario({ map, units, enemies, trucks, ... })`
   builds a state on a hand-drawn map (`.` field, `F` forest, `R` ruins, `~`
-  river, `=` ford, `V` village); `act` / `tryAct` apply actions with a forced
+  river, `=` ford, `V` village; units take `deploy` and `to` for their
+  deployment state and destination); `act` / `tryAct` apply actions with a forced
   random source (`ALWAYS`, `NEVER`, `scripted([...])`, `justUnder(p)`,
   `justOver(p)`) so every roll can be pinned.
 - `tests/helpers/bots.ts`: `randomPolicy`, `greedyPolicy`,
@@ -375,7 +397,7 @@ no framework. It uses only the engine's public API (`src/core/index.ts`).
 | Module | Role |
 | --- | --- |
 | `main.ts` | Entry: fonts, CSS variables, wires controller, panels, renderer, effects and input. |
-| `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection incl. revealed mines, Enemy memory and Sapper risk toggles, log, notice), a selected FPV spot's `strikeTargets` and commands (`dispatch`, `tapHex` (with an FPV spot selected, a tap on one of its targets strikes it: unit-first, DESIGN.md 6.2), `beginBuild`, `beginAim` (UAV orders), `strike` and `strikeMine` from a given spot, `newGame`, ...). Autosaves after every action. |
+| `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection incl. revealed mines, Enemy memory and Sapper risk toggles, log, notice), a selected FPV spot's `strikeTargets` and commands (`dispatch`, `tapHex` (with an FPV spot selected, a tap on one of its targets strikes it: unit-first, DESIGN.md 6.2), `beginBuild`, `beginMove` (deployment move orders in planning, DESIGN.md 6.6), `beginAim` (UAV orders), `strike` and `strikeMine` from a given spot, `newGame`, ...). Autosaves after every action. |
 | `targets.ts` | Unit-first striking: what a selected FPV spot can strike now, with its odds, read from the view (`strikeTargets`, `strikeTargetAt`); shared by the controller, the selection card and the renderer. |
 | `save.ts`, `seed.ts` | Autosave envelope around `serialize`/`deserialize` (corrupt or old saves start a new game); crypto seeds and `?seed=`. |
 | `text.ts` | Every player-facing string: `EVENT_TEXT` (one formatter per event type), `REJECT_TEXT` (one message per reject reason), card and help texts. |

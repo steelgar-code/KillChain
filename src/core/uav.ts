@@ -45,8 +45,10 @@ export function recallRechargeTurns(ctx: Ctx, turnsLeft: number): number {
 
 /**
  * Carries out every pending UAV order, in unit order, and clears it. An order
- * that no longer fits the UAV's status is dropped silently (cannot happen in
- * normal play: nothing changes a UAV between the order and its execution).
+ * that no longer fits the UAV's status, or whose wing is not ready, is
+ * dropped silently (cannot happen in normal play: nothing changes a UAV
+ * between the order and its execution, and UAV orders are refused for wings
+ * that are not ready or have a move order; DESIGN.md 6.6).
  *
  * @returns ids of the wings whose UAV was launched now; their flight time
  *   starts counting at the next upkeep, not this one.
@@ -58,6 +60,9 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
     if (u.kind !== 'recon' || u.order === null) continue;
     const order = u.order;
     u.order = null;
+    // A wing that is not ready does not fly (DESIGN.md 6.6); orders are
+    // refused for it, so this only guards against odd states.
+    if (u.deploy !== 'ready') continue;
     const uav = u.uav;
     switch (order.kind) {
       case 'launch':

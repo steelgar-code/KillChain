@@ -10,9 +10,10 @@
  */
 import { UNIT_KINDS } from '../data/index.ts';
 import type { Action } from './actions.ts';
+import { freeDestinations, isReturning } from './deploy.ts';
 import { getGrid, hexDistance, hexesWithin } from './hex.ts';
 import { fleetSize } from './logistics.ts';
-import { isBuildableHex } from './map-gen.ts';
+import { canFly, isReady } from './queries.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState } from './state.ts';
 
@@ -27,26 +28,34 @@ export function legalActions(state: GameState): Action[] {
   const out: Action[] = [];
 
   if (planning) {
-    const occupied = new Set(state.units.map((u) => u.hex));
+    // Deployment orders (DESIGN.md 6.6): destinations are free hexes, which
+    // excludes every unit's current destination.
+    const free = freeDestinations(state, rules, grid);
     for (const unit of UNIT_KINDS) {
       if (state.supply < rules.units[unit].cost) {
         continue;
       }
-      for (let hex = 0; hex < grid.size; hex++) {
-        if (!occupied.has(hex) && isBuildableHex(state.map, rules, hex)) {
-          out.push({ type: 'place', unit, hex });
-        }
+      for (const hex of free) {
+        out.push({ type: 'place', unit, hex });
       }
     }
     for (const u of state.units) {
-      out.push({ type: 'remove', unitId: u.id });
+      for (const hex of free) {
+        out.push({ type: 'moveUnit', unitId: u.id, hex });
+      }
+      if (u.deploy !== 'reserve' && !isReturning(state, u)) {
+        out.push({ type: 'returnUnit', unitId: u.id });
+      }
+      if (u.destination !== null) {
+        out.push({ type: 'cancelUnitOrder', unitId: u.id });
+      }
     }
     out.push({ type: 'startWave' });
   } else {
     const fpv = rules.units.fpv;
     const visible = state.enemies.filter((e) => e.detected);
     for (const u of state.units) {
-      if (u.kind !== 'fpv' || u.stock <= 0 || u.launches >= fpv.launchesPerTurn) {
+      if (u.kind !== 'fpv' || !isReady(u) || u.stock <= 0 || u.launches >= fpv.launchesPerTurn) {
         continue;
       }
       for (const e of visible) {
@@ -69,13 +78,15 @@ export function legalActions(state: GameState): Action[] {
       // centre and the pending order's own target.
       const uav = u.uav;
       const order = u.order;
-      if (uav.status === 'ready') {
+      // Not ready, or packing up at wave start: no UAV orders (DESIGN.md 6.6).
+      const flies = canFly(u);
+      if (flies && uav.status === 'ready') {
         for (const hex of hexesWithin(grid, u.hex, recon.uavRange)) {
           if (!(order?.kind === 'launch' && order.hex === hex)) {
             out.push({ type: 'launchUav', unitId: u.id, hex });
           }
         }
-      } else if (uav.status === 'flying') {
+      } else if (flies && uav.status === 'flying') {
         for (const hex of hexesWithin(grid, u.hex, recon.uavRange)) {
           if (hex !== uav.center && !(order?.kind === 'retask' && order.hex === hex)) {
             out.push({ type: 'retaskUav', unitId: u.id, hex });
@@ -84,7 +95,8 @@ export function legalActions(state: GameState): Action[] {
         if (order?.kind !== 'recall') {
           out.push({ type: 'recallUav', unitId: u.id });
         }
-      } else if (uav.status === 'lost' && !uav.ordered) {
+      }
+      if (uav.status === 'lost' && !uav.ordered) {
         out.push({ type: 'orderUav', unitId: u.id });
       }
       if (order !== null) {

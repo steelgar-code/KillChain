@@ -8,7 +8,7 @@
 import type { EnemyKind, Rules } from '../data/index.ts';
 import { hexDistance, neighbours, type Grid, type HexIndex } from './hex.ts';
 import { dijkstra, type CostField, type ShortestPaths } from './pathfinding.ts';
-import { isAirborne } from './queries.ts';
+import { isAirborne, isReady } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { GameState } from './state.ts';
 
@@ -102,15 +102,15 @@ export type Coverage = 0 | 1 | 2;
 
 /**
  * Observed coverage per hex (original spec, "Coverage shading"): 2 = within a
- * flying UAV's loiter radius, 1 = within ground-sensor range of an outpost or
- * the warehouse, 0 = unobserved.
+ * flying UAV's loiter radius, 1 = within ground-sensor range of a ready
+ * outpost (DESIGN.md 6.6) or the warehouse, 0 = unobserved.
  */
 export function coverage(state: GameState, rules: Rules, grid: Grid): Coverage[] {
   const out = new Array<Coverage>(grid.size).fill(0);
   const ground: HexIndex[] = [state.map.warehouse];
   const uavs: HexIndex[] = [];
   for (const u of state.units) {
-    if (u.kind === 'outpost') {
+    if (u.kind === 'outpost' && isReady(u)) {
       ground.push(u.hex);
     } else if (u.kind === 'recon' && u.uav.status === 'flying') {
       uavs.push(u.uav.center);

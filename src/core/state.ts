@@ -24,9 +24,10 @@ import type { Seed } from './rng.ts';
  * Version of the state shape; bump it and add a migration in `save.ts` on
  * change. Version 2 (M3a) added FPV dud streaks, mines, truck traffic and
  * per-enemy sapper / scout state. Version 3 (Slice 2) removed village raids
- * and added standing UAV orders on recon wings.
+ * and added standing UAV orders on recon wings. Version 4 (Slice 2b) added
+ * the deployment status and destination of every unit (DESIGN.md 6.6).
  */
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -73,11 +74,42 @@ export type UavState =
       readonly ordered: boolean;
     };
 
-/** FPV drone launch spot. */
-export interface FpvSpot {
+/**
+ * Where a game unit is in its deployment (DESIGN.md 6.6 and 5.35):
+ * - `reserve`: a new unit ordered in planning; it waits at the warehouse and
+ *   sets off when the wave starts (planning only);
+ * - `ready`: on its hex and acting;
+ * - `packing`: ordered to move or back to base; idle on its hex for the
+ *   first turn of the wave, then it travels;
+ * - `travelling`: on the road to its destination, like a truck;
+ * - `diggingIn`: arrived; idle on its new hex until the next turn's upkeep.
+ *
+ * Only a ready unit acts (detection, strikes, UAV launches, outpost combat,
+ * supply requests).
+ */
+export type DeployStatus = 'reserve' | 'ready' | 'packing' | 'travelling' | 'diggingIn';
+
+/** Fields shared by every game unit. */
+export interface UnitBase {
   readonly id: number;
+  /**
+   * Where the unit is: its own hex, the hex it is travelling through, or the
+   * warehouse while it waits in reserve.
+   */
+  hex: HexIndex;
+  /** Deployment status (DESIGN.md 6.6). */
+  deploy: DeployStatus;
+  /**
+   * Where the unit's deployment order sends it: a hex, the warehouse for a
+   * return to base, or `null` without an order. Always set while in reserve,
+   * packing or travelling; `null` while digging in.
+   */
+  destination: HexIndex | null;
+}
+
+/** FPV drone launch spot. */
+export interface FpvSpot extends UnitBase {
   readonly kind: 'fpv';
-  readonly hex: HexIndex;
   /** Drones in stock. */
   stock: number;
   /** Launches made this turn. */
@@ -104,10 +136,8 @@ export type UavOrder =
   | { readonly kind: 'recall'; readonly hex: null };
 
 /** Recon wing with its UAV. */
-export interface ReconWing {
-  readonly id: number;
+export interface ReconWing extends UnitBase {
   readonly kind: 'recon';
-  readonly hex: HexIndex;
   uav: UavState;
   /** The standing UAV order, or `null` (one per wing; DESIGN.md 6.3). */
   order: UavOrder | null;
@@ -116,10 +146,8 @@ export interface ReconWing {
 }
 
 /** Hidden outpost. */
-export interface Outpost {
-  readonly id: number;
+export interface Outpost extends UnitBase {
   readonly kind: 'outpost';
-  readonly hex: HexIndex;
   hp: number;
   /** Hold fire: does not attack or pin, stays hidden. */
   holdFire: boolean;

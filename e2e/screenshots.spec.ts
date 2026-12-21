@@ -17,14 +17,24 @@ import {
   type GameState,
 } from '../src/core/index.ts';
 import { BOTS } from '../src/sim/bots/index.ts';
-import { freshGame, launchUav, place, strikeAll, tapHex, trackErrors, view } from './helpers.ts';
+import {
+  freshGame,
+  launchUav,
+  place,
+  strikeAll,
+  tapHex,
+  trackErrors,
+  untilReady,
+  view,
+} from './helpers.ts';
 
 const OUT = process.env['UPDATE_SCREENSHOTS'] ? 'docs/screenshots' : 'e2e/artifacts';
 const SEED = 'ridge-42';
 
 /**
- * Sets up a game and plays into the middle of wave 1 (planning a UAV launch,
- * striking unit first), leaving an FPV spot with targets selected.
+ * Sets up a game and plays into the middle of wave 1 (waiting for the new
+ * units to get ready, planning a UAV launch, striking unit first), leaving
+ * an FPV spot with targets selected.
  */
 async function midWave(page: Page): Promise<void> {
   await freshGame(page, SEED);
@@ -33,8 +43,10 @@ async function midWave(page: Page): Promise<void> {
   await place(page, /Outpost/, 2, 7);
   await place(page, /Recon wing/, 6, 11);
   await page.getByRole('button', { name: /Start wave/ }).click();
+  // New units drive out and dig in first (DESIGN.md 6.6).
+  await untilReady(page);
   await launchUav(page, 5, 4);
-  for (let turn = 0; turn < 4; turn++) {
+  for (let turn = 0; turn < 3; turn++) {
     await strikeAll(page);
     await page.getByRole('button', { name: 'End turn', exact: true }).click();
   }
@@ -77,7 +89,7 @@ test('phone screenshot', async ({ page }) => {
 });
 
 /** Seed whose balanced-bot game shows a scout, a sapper and revealed mines in wave 9. */
-const LATE_SEED = 'scene-153';
+const LATE_SEED = 'scene-7';
 
 /**
  * Plays `LATE_SEED` with the simulator's balanced bot until a wave-7+ turn

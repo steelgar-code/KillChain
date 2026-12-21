@@ -1,6 +1,7 @@
 /**
  * Player unit table (original spec, "Player units"; DESIGN.md 2.2 for the
- * crate-based UAV replacement and section 3 for the removed supply hub).
+ * crate-based UAV replacement, section 3 for the removed supply hub and 6.6
+ * for the travel move points, which start at the truck's value).
  *
  * @module
  */
@@ -16,6 +17,7 @@ export const UNITS: UnitDefs = {
     name: 'FPV spot',
     cost: 8,
     overrunnable: true,
+    travelMovePoints: 3,
     startStock: 2,
     maxStock: 4,
     range: 4,
@@ -30,6 +32,7 @@ export const UNITS: UnitDefs = {
     name: 'Recon wing',
     cost: 10,
     overrunnable: true,
+    travelMovePoints: 3,
     uavRange: 6,
     loiterRadius: 2,
     flightTurns: 6,
@@ -43,6 +46,7 @@ export const UNITS: UnitDefs = {
     name: 'Hidden outpost',
     cost: 6,
     overrunnable: false,
+    travelMovePoints: 3,
     maxHp: 3,
     hitChance: 0.55,
     armoredHitChance: 0.3,

@@ -5,7 +5,9 @@
  * can reach: striking is unit-first, DESIGN.md 6.2), a recon wing (UAV orders
  * that fly at End turn, with Cancel order; 6.3), an outpost (Hold fire), a
  * truck (Recall), the warehouse or a plain hex (terrain, spot chances, enemy
- * memory, coverage, sapper risk).
+ * memory, coverage, sapper risk). In planning every unit card offers its
+ * deployment orders (Move, Return to base, Cancel; DESIGN.md 6.6) and shows
+ * its deployment status.
  *
  * All enablement comes from the engine (`checkAction` / `legalActions`); the
  * card only reads the player's view.
@@ -24,6 +26,7 @@ import type {
 import type { GameController } from '../controller.ts';
 import type { StrikeTarget } from '../targets.ts';
 import {
+  deployStatusText,
   enemyDescription,
   enemyKindName,
   enemyLetter,
@@ -163,17 +166,58 @@ function mineCard(c: GameController, m: MineView): Child[] {
   ];
 }
 
-function removeButton(c: GameController, u: UnitView): HTMLButtonElement | null {
+/**
+ * Deployment orders of a unit in planning (DESIGN.md 6.6): Move (for a unit
+ * in reserve, a new placement hex), Return to base (deployed units; full
+ * refund on arrival) and Cancel (a planned unit is dropped with a full
+ * refund; a move or return order is removed). Nothing during a wave.
+ */
+function deployButtons(c: GameController, u: UnitView, hooks: ActionCardHooks): Child[] {
   const v = c.view;
-  if (v.phase !== 'planning') return null;
+  if (v.phase !== 'planning') return [];
   const cost = (v.rules.units as unknown as Record<string, { cost: number }>)[u.kind]?.cost ?? 0;
-  const refund = Math.floor(cost * v.rules.economy.removeRefundRatio);
-  return button(`Remove (+${refund})`, {
-    key: 'remove',
-    size: 'sm',
-    disabledReason: c.reasonText({ type: 'remove', unitId: u.id }),
-    onClick: () => c.dispatch({ type: 'remove', unitId: u.id }),
-  });
+  const out: Child[] = [
+    button(u.deploy === 'reserve' ? 'Change hex' : 'Move', {
+      key: 'move-unit',
+      size: 'sm',
+      pressed: c.mode.kind === 'move' && c.mode.unitId === u.id,
+      disabledReason: c.legalActions().some((a) => a.type === 'moveUnit' && a.unitId === u.id)
+        ? null
+        : c.reasonText({ type: 'moveUnit', unitId: u.id, hex: v.buildable[0] ?? v.warehouse }),
+      onClick: () => {
+        c.beginMove(u.id);
+        if (c.mode.kind === 'move') hooks.revealMap();
+      },
+    }),
+  ];
+  if (u.deploy !== 'reserve' && u.destination !== v.warehouse) {
+    out.push(
+      button('Return to base', {
+        key: 'return-unit',
+        size: 'sm',
+        sub: `+${cost} on arrival`,
+        disabledReason: c.reasonText({ type: 'returnUnit', unitId: u.id }),
+        onClick: () => c.dispatch({ type: 'returnUnit', unitId: u.id }),
+      }),
+    );
+  }
+  if (u.destination !== null) {
+    out.push(
+      button(u.deploy === 'reserve' ? `Cancel (+${cost})` : 'Cancel order', {
+        key: 'cancel-unit-order',
+        size: 'sm',
+        disabledReason: c.reasonText({ type: 'cancelUnitOrder', unitId: u.id }),
+        onClick: () => c.dispatch({ type: 'cancelUnitOrder', unitId: u.id }),
+      }),
+    );
+  }
+  return out;
+}
+
+/** Deployment status row of a unit card, if it is not simply ready (DESIGN.md 6.6). */
+function deployRow(c: GameController, u: UnitView): readonly [string, Child] | null {
+  const text = deployStatusText(u, c.view.warehouse);
+  return text === null ? null : ['Deployment', status(text, 'warn')];
 }
 
 function priorityToggle(c: GameController, u: UnitView & { priority: boolean }): HTMLButtonElement {
@@ -196,24 +240,25 @@ type UnitOf<K extends UnitView['kind']> = Extract<UnitView, { kind: K }>;
 function unitCard(c: GameController, u: UnitView, hooks: ActionCardHooks): Child[] {
   switch (u.kind) {
     case 'fpv':
-      return fpvCard(c, u);
+      return fpvCard(c, u, hooks);
     case 'recon':
       return reconCard(c, u, hooks);
     case 'outpost':
-      return outpostCard(c, u);
+      return outpostCard(c, u, hooks);
     default: {
-      // A unit kind this client does not know yet: name, description, Remove.
+      // A unit kind this client does not know yet: name, description, orders.
       const unknown = u as UnitView;
       return [
         title(unitName(unknown, c.view.rules)),
         h('p', { class: 'mute' }, unitDescription(unknown.kind, c.view.rules)),
-        actions(removeButton(c, unknown)),
+        kv([deployRow(c, unknown)]),
+        actions(...deployButtons(c, unknown, hooks)),
       ];
     }
   }
 }
 
-function fpvCard(c: GameController, u: UnitOf<'fpv'>): Child[] {
+function fpvCard(c: GameController, u: UnitOf<'fpv'>, hooks: ActionCardHooks): Child[] {
   const v = c.view;
   const name = unitName(u, v.rules);
   const desc = h('p', { class: 'mute' }, unitDescription(u.kind, v.rules));
@@ -224,6 +269,7 @@ function fpvCard(c: GameController, u: UnitOf<'fpv'>): Child[] {
     title(name),
     desc,
     kv([
+      deployRow(c, u),
       [
         'Drones',
         [
@@ -232,11 +278,13 @@ function fpvCard(c: GameController, u: UnitOf<'fpv'>): Child[] {
         ],
       ],
       supplyRow(u),
-      v.phase === 'wave' ? ['This turn', launched ? 'Launched' : 'Ready to launch'] : null,
+      v.phase === 'wave' && u.deploy === 'ready'
+        ? ['This turn', launched ? 'Launched' : 'Ready to launch']
+        : null,
       streak !== null ? ['Streak', u.streakBonus > 0 ? status(streak, 'good') : streak] : null,
     ]),
     ...(v.phase === 'wave' ? fpvTargets(c, u, launched) : []),
-    actions(priorityToggle(c, u), removeButton(c, u)),
+    actions(priorityToggle(c, u), ...deployButtons(c, u, hooks)),
   ];
 }
 
@@ -256,11 +304,13 @@ function fpvTargets(c: GameController, u: UnitOf<'fpv'>, launched: boolean): Chi
   const targets = c.strikeTargets(u.id);
   if (targets.length === 0) {
     const why =
-      u.stock <= 0
-        ? 'Out of drones: a truck is needed.'
-        : launched
-          ? 'Already launched this turn.'
-          : 'No spotted enemy or revealed mine in range.';
+      u.deploy !== 'ready'
+        ? 'Not ready: it strikes once it has arrived and dug in.'
+        : u.stock <= 0
+          ? 'Out of drones: a truck is needed.'
+          : launched
+            ? 'Already launched this turn.'
+            : 'No spotted enemy or revealed mine in range.';
     return [note(why)];
   }
   return [
@@ -358,6 +408,7 @@ function reconCard(c: GameController, u: UnitOf<'recon'>, hooks: ActionCardHooks
     title(name),
     desc,
     kv([
+      deployRow(c, u),
       ['UAV', uavStatusText(uav)],
       uav.status === 'flying' ? ['Battery', plural(uav.turnsLeft, 'turn')] : null,
       order !== null ? ['Planned', status(orderText(order, v), 'warn')] : null,
@@ -368,11 +419,11 @@ function reconCard(c: GameController, u: UnitOf<'recon'>, hooks: ActionCardHooks
           'The dashed "planned" circle shows where the UAV will circle; it sees that area from the next turn.',
         )
       : null,
-    actions(...orders, priorityToggle(c, u), removeButton(c, u)),
+    actions(...orders, priorityToggle(c, u), ...deployButtons(c, u, hooks)),
   ];
 }
 
-function outpostCard(c: GameController, u: UnitOf<'outpost'>): Child[] {
+function outpostCard(c: GameController, u: UnitOf<'outpost'>, hooks: ActionCardHooks): Child[] {
   const v = c.view;
   const name = unitName(u, v.rules);
   const op = v.rules.units.outpost;
@@ -386,6 +437,7 @@ function outpostCard(c: GameController, u: UnitOf<'outpost'>): Child[] {
         : 'Firing: pins and shoots adjacent enemies, but reveals itself.',
     ),
     kv([
+      deployRow(c, u),
       ['Health', [pipRow(u.hp, op.maxHp, u.hp <= 1 ? 'bad' : 'good'), ` ${u.hp}/${op.maxHp}`]],
       ['Position', u.revealed ? status('Revealed to the enemy', 'bad') : status('Hidden', 'good')],
     ]),
@@ -396,7 +448,7 @@ function outpostCard(c: GameController, u: UnitOf<'outpost'>): Child[] {
         disabledReason: c.reasonText({ type: 'toggleHold', unitId: u.id }),
         onClick: () => c.dispatch({ type: 'toggleHold', unitId: u.id }),
       }),
-      removeButton(c, u),
+      ...deployButtons(c, u, hooks),
     ),
   ];
 }

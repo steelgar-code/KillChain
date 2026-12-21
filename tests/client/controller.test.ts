@@ -5,10 +5,14 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { newGame, view, type GameEvent } from '../../src/core/index.ts';
-import { GameController, sameSelection } from '../../src/client/controller.ts';
+import { GameController, sameSelection, unitMapHex } from '../../src/client/controller.ts';
 import { MemoryStore, SAVE_KEY, SaveSlot } from '../../src/client/save.ts';
 import { noStrikeText } from '../../src/client/text.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
+
+function fail(): never {
+  throw new Error('missing');
+}
 
 /** Hex index of (col, row) on the controller's map. */
 function at(c: GameController, col: number, row: number): number {
@@ -112,8 +116,9 @@ describe('build mode', () => {
 
     const hex = firstTarget(c);
     c.tapHex(hex);
-    const unit = c.view.units.find((u) => u.hex === hex);
-    expect(unit?.kind).toBe('fpv');
+    // A placement order: the unit waits in reserve, bound for the hex (DESIGN.md 6.6).
+    const unit = c.view.units.find((u) => u.destination === hex);
+    expect(unit).toMatchObject({ kind: 'fpv', deploy: 'reserve' });
     expect(c.mode.kind).toBe('none');
     expect(c.selection).toEqual({ kind: 'unit', id: unit?.id });
     expect(c.view.supply).toBe(supply - c.view.rules.units.fpv.cost);
@@ -158,6 +163,54 @@ describe('build mode', () => {
   it('leaves build mode when the wave starts', () => {
     const { c } = freshGame();
     c.beginBuild('outpost');
+    c.dispatch({ type: 'startWave' });
+    expect(c.mode.kind).toBe('none');
+  });
+});
+
+describe('deployment orders (DESIGN.md 6.6)', () => {
+  it('a planned unit is shown and selected on its planned hex', () => {
+    const c = controllerFor({
+      phase: 'planning',
+      units: [{ kind: 'outpost', at: [5, 7], deploy: 'reserve', to: [5, 7] }],
+    });
+    expect(unitMapHex(c.view.units[0] ?? fail())).toBe(at(c, 5, 7));
+    c.tapHex(at(c, 5, 7));
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+  });
+
+  it('move mode highlights the free hexes and orders the unit on tap', () => {
+    const c = controllerFor({ phase: 'planning', units: [{ kind: 'outpost', at: [5, 7] }] });
+    c.beginMove(1);
+    expect(c.mode).toEqual({ kind: 'move', unitId: 1 });
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+    expect(c.targets().size).toBe(c.view.buildable.length);
+    expect(c.targets().has(at(c, 5, 7))).toBe(false);
+    c.tapHex(at(c, 3, 8));
+    expect(c.mode.kind).toBe('none');
+    expect(c.view.units[0]?.destination).toBe(at(c, 3, 8));
+    expect(c.view.units[0]?.route?.at(-1)).toBe(at(c, 3, 8));
+    expect(c.log.at(-1)?.text).toBe('Hidden outpost #1 will move when the wave starts (planned).');
+  });
+
+  it('move mode toggles off and explains why a unit cannot move', () => {
+    const c = controllerFor({ phase: 'planning', units: [{ kind: 'outpost', at: [5, 7] }] });
+    c.beginMove(1);
+    c.beginMove(1);
+    expect(c.mode.kind).toBe('none');
+    const inWave = controllerFor({ units: [{ kind: 'outpost', at: [5, 7] }] });
+    inWave.beginMove(1);
+    expect(inWave.mode.kind).toBe('none');
+    expect(inWave.notice?.text).toBe('Only possible while planning between waves.');
+  });
+
+  it('leaves move mode when the wave starts', () => {
+    const c = controllerFor({
+      phase: 'planning',
+      queue: [{ kind: 'infantry', sector: 'N' }],
+      units: [{ kind: 'outpost', at: [5, 7] }],
+    });
+    c.beginMove(1);
     c.dispatch({ type: 'startWave' });
     expect(c.mode.kind).toBe('none');
   });
@@ -209,9 +262,12 @@ describe('selection', () => {
   });
 
   it('drops the selection when its unit is gone', () => {
-    const c = controllerFor({ phase: 'planning', units: [{ kind: 'outpost', at: [5, 7] }] });
+    const c = controllerFor({
+      phase: 'planning',
+      units: [{ kind: 'outpost', at: [5, 7], deploy: 'reserve', to: [5, 7] }],
+    });
     c.select({ kind: 'unit', id: 1 });
-    expect(c.dispatch({ type: 'remove', unitId: 1 })).toBe(true);
+    expect(c.dispatch({ type: 'cancelUnitOrder', unitId: 1 })).toBe(true);
     expect(c.selection).toBeNull();
   });
 

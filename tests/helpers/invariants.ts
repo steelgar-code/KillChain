@@ -36,13 +36,44 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
   if (new Set(ids).size !== ids.length) fail('duplicate ids');
   if (ids.some((id) => id >= s.nextId)) fail('id >= nextId');
 
-  // Units.
+  // Units and their deployment (DESIGN.md 6.6, 5.35).
   const unitHexes = new Set<number>();
+  const destinations = new Set<number>();
+  const standing = (d: string): boolean => d === 'ready' || d === 'packing' || d === 'diggingIn';
   for (const u of s.units) {
     if (terrainAt(u.hex) === 'river') fail(`unit ${u.id} on river`);
-    if (unitHexes.has(u.hex)) fail('two units on a hex');
-    unitHexes.add(u.hex);
-    if (Math.floor(u.hex / s.map.width) < s.map.buildMinRow) fail('unit north of build zone');
+    if (standing(u.deploy)) {
+      if (unitHexes.has(u.hex)) fail('two units on a hex');
+      unitHexes.add(u.hex);
+      if (Math.floor(u.hex / s.map.width) < s.map.buildMinRow) fail('unit north of build zone');
+    }
+    const dest = u.destination;
+    switch (u.deploy) {
+      case 'reserve':
+        if (s.phase !== 'planning') fail(`unit ${u.id} in reserve outside planning`);
+        if (u.hex !== s.map.warehouse) fail(`reserve unit ${u.id} not at the warehouse`);
+        if (dest === null || dest === s.map.warehouse) fail(`reserve unit ${u.id} destination`);
+        break;
+      case 'ready':
+        if (s.phase === 'wave' && dest !== null) fail(`ready unit ${u.id} with an order in a wave`);
+        if (dest === u.hex) fail(`unit ${u.id} ordered to its own hex`);
+        break;
+      case 'packing':
+      case 'travelling':
+        if (s.phase === 'planning') fail(`unit ${u.id} ${u.deploy} in planning`);
+        if (dest === null) fail(`unit ${u.id} ${u.deploy} without a destination`);
+        break;
+      case 'diggingIn':
+        if (s.phase === 'planning') fail(`unit ${u.id} digging in during planning`);
+        if (dest !== null) fail(`unit ${u.id} digging in with a destination`);
+        break;
+    }
+    if (dest !== null && dest !== s.map.warehouse) {
+      if (destinations.has(dest)) fail('two orders to one hex');
+      destinations.add(dest);
+      if (Math.floor(dest / s.map.width) < s.map.buildMinRow) fail('destination north of zone');
+      if (terrainAt(dest) === 'river') fail('destination on river');
+    }
     if (u.kind === 'fpv') {
       if (u.stock < 0 || u.stock > R.units.fpv.maxStock) fail(`fpv stock ${u.stock}`);
       if (u.launches < 0 || u.launches > R.units.fpv.launchesPerTurn) fail('fpv launches');
@@ -61,7 +92,12 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
         if (!fits) fail(`uav order ${o.kind} with status ${u.uav.status}`);
       }
       if (s.phase === 'planning' && u.uav.status === 'flying') fail('uav flying in planning');
+      if (u.uav.status === 'flying' && u.deploy !== 'ready') fail('uav flying from idle wing');
+      if (o !== null && (u.deploy !== 'ready' || dest !== null)) fail('uav order of idle wing');
     }
+  }
+  for (const u of s.units) {
+    if (standing(u.deploy) && destinations.has(u.hex)) fail(`unit ${u.id} stands on an order hex`);
   }
 
   // Trucks.
@@ -73,6 +109,8 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
     if (t.status === 'outbound' && !s.units.some((u) => u.id === t.targetUnitId)) {
       fail('outbound truck without target');
     }
+    const target = s.units.find((u) => u.id === t.targetUnitId);
+    if (target && target.deploy !== 'ready') fail('truck serving a unit that is not ready');
   }
 
   // Enemies. Flyers may hover over a river and do not count for stacking

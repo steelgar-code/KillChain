@@ -17,10 +17,12 @@
  * 7. Spawn.
  * 8. Upkeep: fixed income (DESIGN.md 6.1), UAV timers (a UAV launched in
  *    step 1b keeps its full battery), FPV launch flags reset, trucks bought
- *    last turn join the fleet.
+ *    last turn join the fleet, units that packed up start travelling and
+ *    units that dug in are ready (DESIGN.md 6.6, 5.35).
  * 9. Detection (enemies, then hidden mines).
  * 10. Logistics: dispatch idle trucks, then move every truck in transit
- *     (stamping truck traffic; hidden mines destroy trucks).
+ *     (stamping truck traffic; hidden mines destroy trucks), then move every
+ *     travelling unit (DESIGN.md 6.6).
  * 11. End check.
  *
  * @module
@@ -28,6 +30,12 @@
 import { moveEnemies } from './ai.ts';
 import { aaFire, outpostCombat } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
+import {
+  advanceDeployments,
+  beginDeployments,
+  completeDeployments,
+  moveTravellers,
+} from './deploy.ts';
 import { runDetection } from './detection.ts';
 import { addSupply, collectIncome } from './economy.ts';
 import { joinOrderedTrucks, lullRestock, returnAllTrucks, runLogistics } from './logistics.ts';
@@ -70,17 +78,32 @@ function tickUnits(ctx: Ctx, justLaunched: ReadonlySet<number>): void {
   }
 }
 
-/** Step 8, upkeep: fixed income (DESIGN.md 6.1), unit timers, trucks join. */
+/**
+ * Step 8, upkeep: fixed income (DESIGN.md 6.1), unit timers, trucks join,
+ * deployments advance (DESIGN.md 6.6, 5.35).
+ */
 function upkeep(ctx: Ctx, justLaunched: ReadonlySet<number>): void {
   collectIncome(ctx);
   tickUnits(ctx, justLaunched);
   joinOrderedTrucks(ctx);
+  advanceDeployments(ctx);
+}
+
+/**
+ * Step 10, logistics: trucks (dispatch, then move; DESIGN.md 2.5), then
+ * travelling units (DESIGN.md 6.6).
+ */
+function logistics(ctx: Ctx): void {
+  runLogistics(ctx);
+  moveTravellers(ctx);
 }
 
 /**
  * Wave cleared (original spec, "Core loop" item 3; DESIGN.md 2.6). On the last
  * wave this is a victory. Otherwise, in this order: trucks in transit return
- * and their cargo is refunded; every mine is cleared and truck traffic is
+ * and their cargo is refunded; units still packing, travelling or digging in
+ * finish at once, and returning ones are refunded (DESIGN.md 6.6); every
+ * mine is cleared and truck traffic is
  * forgotten (DESIGN.md 5.28); +5 wave bonus; outposts heal to full; flying
  * and recharging UAVs are ready again and pending UAV orders are dropped
  * (DESIGN.md 5.33); FPV launch flags reset; danger memory decays to 85%; lull
@@ -99,6 +122,7 @@ function clearWave(ctx: Ctx): void {
     return;
   }
   returnAllTrucks(ctx);
+  completeDeployments(ctx);
   clearMinefields(ctx);
   addSupply(ctx, bonus);
   for (const u of s.units) {
@@ -141,20 +165,23 @@ export function endCheck(ctx: Ctx): void {
 }
 
 /**
- * Starts the wave: UAV orders given in planning are carried out (DESIGN.md
- * 6.3), then turn 1 begins with a spawn, detection and a logistics step (no
- * upkeep: no turn has passed yet; DESIGN.md 5.1).
+ * Starts the wave: deployment orders begin (new units set off, moving and
+ * returning units pack up; DESIGN.md 6.6, 5.35) and UAV orders given in
+ * planning are carried out (DESIGN.md 6.3); then turn 1 begins with a spawn,
+ * detection and a logistics step (no upkeep: no turn has passed yet;
+ * DESIGN.md 5.1).
  */
 export function startWave(ctx: Ctx): void {
   const { s } = ctx;
   s.phase = 'wave';
   s.turn = 1;
   emit(ctx, { type: 'waveStarted', wave: s.wave });
+  beginDeployments(ctx);
   executeUavOrders(ctx);
   emit(ctx, { type: 'turnStarted', wave: s.wave, turn: s.turn });
   spawnEnemies(ctx);
   runDetection(ctx);
-  runLogistics(ctx);
+  logistics(ctx);
   endCheck(ctx);
 }
 
@@ -170,6 +197,6 @@ export function endTurn(ctx: Ctx): void {
   spawnEnemies(ctx); // 7
   upkeep(ctx, justLaunched); // 8
   runDetection(ctx); // 9
-  runLogistics(ctx); // 10
+  logistics(ctx); // 10
   endCheck(ctx); // 11
 }

@@ -92,7 +92,8 @@ function candidateActions(s: GameState): Action[] {
   }
   for (const unitId of unitIds) {
     out.push(
-      { type: 'remove', unitId },
+      { type: 'returnUnit', unitId },
+      { type: 'cancelUnitOrder', unitId },
       { type: 'recallUav', unitId },
       { type: 'cancelUavOrder', unitId },
       { type: 'orderUav', unitId },
@@ -103,7 +104,11 @@ function candidateActions(s: GameState): Action[] {
       out.push({ type: 'strike', unitId, enemyId });
     }
     for (const hex of hexes) {
-      out.push({ type: 'launchUav', unitId, hex }, { type: 'retaskUav', unitId, hex });
+      out.push(
+        { type: 'launchUav', unitId, hex },
+        { type: 'retaskUav', unitId, hex },
+        { type: 'moveUnit', unitId, hex },
+      );
     }
   }
   for (const truckId of truckIds) {
@@ -189,7 +194,9 @@ describe('malformed actions', () => {
   it('accepts well-formed actions of every type', () => {
     const good: Action[] = [
       { type: 'place', unit: 'outpost', hex: 3 },
-      { type: 'remove', unitId: 1 },
+      { type: 'moveUnit', unitId: 1, hex: 3 },
+      { type: 'returnUnit', unitId: 1 },
+      { type: 'cancelUnitOrder', unitId: 1 },
       { type: 'startWave' },
       { type: 'strike', unitId: 1, enemyId: 2 },
       { type: 'launchUav', unitId: 1, hex: 3 },
@@ -223,7 +230,7 @@ describe('game over', () => {
   });
 });
 
-describe('place (DESIGN 2.1)', () => {
+describe('place (DESIGN 2.1, 6.6)', () => {
   const planning = (supply = 30): GameState =>
     scenario({ phase: 'planning', supply, map: [...riverMap()] });
 
@@ -233,13 +240,22 @@ describe('place (DESIGN 2.1)', () => {
     return rows;
   }
 
-  it('places a unit, charges its cost and assigns a fresh id', () => {
+  it('orders a placement, charges its cost and assigns a fresh id', () => {
     const s = planning();
     const hex = hexOf(s, 4, 11);
     const r = act(s, { type: 'place', unit: 'fpv', hex });
     expect(r.state.supply).toBe(30 - BASE_RULES.units.fpv.cost);
-    const u = unitAt(r.state, 4, 11);
-    expect(u).toMatchObject({ kind: 'fpv', stock: BASE_RULES.units.fpv.startStock, launches: 0 });
+    const u = r.state.units[0];
+    if (!u) throw new Error('no unit');
+    // The new unit waits in reserve at the warehouse (DESIGN.md 6.6).
+    expect(u).toMatchObject({
+      kind: 'fpv',
+      stock: BASE_RULES.units.fpv.startStock,
+      launches: 0,
+      deploy: 'reserve',
+      hex: s.map.warehouse,
+      destination: hex,
+    });
     expect(u.id).toBe(s.nextId);
     expect(r.state.nextId).toBe(s.nextId + 1);
     expect(eventsOf(r.events, 'unitPlaced')).toEqual([
@@ -251,8 +267,9 @@ describe('place (DESIGN 2.1)', () => {
     const s = planning();
     let r = act(s, { type: 'place', unit: 'recon', hex: hexOf(s, 3, 12) });
     r = act(r.state, { type: 'place', unit: 'outpost', hex: hexOf(s, 6, 9) });
-    expect(unitAt(r.state, 3, 12)).toMatchObject({ kind: 'recon', uav: { status: 'ready' } });
-    expect(unitAt(r.state, 6, 9)).toMatchObject({
+    const [recon, outpost] = r.state.units;
+    expect(recon).toMatchObject({ kind: 'recon', uav: { status: 'ready' }, order: null });
+    expect(outpost).toMatchObject({
       kind: 'outpost',
       hp: BASE_RULES.units.outpost.maxHp,
       holdFire: false,
@@ -277,9 +294,24 @@ describe('place (DESIGN 2.1)', () => {
     expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 8) })).toBeNull();
   });
 
-  it('rejects an occupied hex and insufficient supply', () => {
-    const s = scenario({ phase: 'planning', supply: 7, units: [{ kind: 'outpost', at: [5, 10] }] });
+  it('rejects an occupied hex, an ordered hex and insufficient supply', () => {
+    const s = scenario({
+      phase: 'planning',
+      supply: 7,
+      units: [
+        { kind: 'outpost', at: [5, 10] },
+        { kind: 'fpv', at: [0, 0], deploy: 'reserve', to: [3, 10] },
+        { kind: 'outpost', at: [7, 10], to: [7, 12] },
+      ],
+    });
     expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 10) })).toBe('hexOccupied');
+    expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 7, 10) })).toBe('hexOccupied');
+    expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 3, 10) })).toBe(
+      'destinationTaken',
+    );
+    expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 7, 12) })).toBe(
+      'destinationTaken',
+    );
     expect(reason(s, { type: 'place', unit: 'fpv', hex: hexOf(s, 5, 11) })).toBe('notEnoughSupply');
     expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 11) })).toBeNull();
   });
@@ -287,43 +319,6 @@ describe('place (DESIGN 2.1)', () => {
   it('is planning-only', () => {
     const s = scenario();
     expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 10) })).toBe('notPlanning');
-  });
-});
-
-describe('remove (DESIGN 2.1)', () => {
-  it('refunds half the cost, rounded down', () => {
-    const s = scenario({
-      phase: 'planning',
-      supply: 10,
-      units: [{ kind: 'outpost', at: [5, 10] }],
-    });
-    const r = act(s, { type: 'remove', unitId: 1 });
-    expect(r.state.units).toEqual([]);
-    expect(r.state.supply).toBe(10 + Math.floor(BASE_RULES.units.outpost.cost * 0.5));
-    expect(eventsOf(r.events, 'unitRemoved')[0]).toMatchObject({ unitId: 1, refund: 3 });
-  });
-
-  it('caps the refund at the supply cap (DESIGN.md 5.6)', () => {
-    const s = scenario({ phase: 'planning', supply: 29, units: [{ kind: 'recon', at: [5, 10] }] });
-    const r = act(s, { type: 'remove', unitId: 1 });
-    expect(r.state.supply).toBe(BASE_RULES.economy.supplyCap);
-    expect(r.state.stats.supplyWasted).toBe(4);
-  });
-
-  it('does not refund an FPV spot drone stock (DESIGN.md 5.7)', () => {
-    const s = scenario({
-      phase: 'planning',
-      supply: 0,
-      units: [{ kind: 'fpv', at: [5, 10], stock: 4 }],
-    });
-    expect(act(s, { type: 'remove', unitId: 1 }).state.supply).toBe(4);
-  });
-
-  it('rejects unknown units and wave-time removal', () => {
-    const planning = scenario({ phase: 'planning', units: [{ kind: 'outpost', at: [5, 10] }] });
-    expect(reason(planning, { type: 'remove', unitId: 77 })).toBe('unknownUnit');
-    const wave = scenario({ units: [{ kind: 'outpost', at: [5, 10] }] });
-    expect(reason(wave, { type: 'remove', unitId: 1 })).toBe('notPlanning');
   });
 });
 

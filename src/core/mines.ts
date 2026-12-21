@@ -27,6 +27,7 @@ import { emit, type Ctx } from './context.ts';
 import type { MineRevealCause } from './events.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
 import { withinWalk, type CostField } from './pathfinding.ts';
+import { unitAt } from './queries.ts';
 import type { Enemy, FpvSpot, GameState, Mine, Truck } from './state.ts';
 
 /** The mine on a hex, if any (at most one per hex). */
@@ -73,14 +74,15 @@ export function recentTruckHexes(state: GameState, rules: Rules): HexIndex[] {
 /**
  * True if a sapper may plant on `hex`: a truck entered it in the last
  * `recentTurns` turns, and it is not the warehouse and holds no mine and no
- * player unit.
+ * game unit standing on it (a travelling unit, like a truck, does not stop
+ * a sapper; DESIGN.md 5.35).
  */
 export function isMinable(state: GameState, hex: HexIndex, recentTurns: number): boolean {
   return (
     hex !== state.map.warehouse &&
     isRecentTruckHex(state, hex, recentTurns) &&
     !mineAt(state, hex) &&
-    !state.units.some((u) => u.hex === hex)
+    unitAt(state, hex) === undefined
   );
 }
 
@@ -152,6 +154,21 @@ export function stampTruckTraffic(ctx: Ctx, hex: HexIndex): void {
 }
 
 /**
+ * Something just drove onto `hex`: a hidden mine there goes off and is used
+ * up. Revealed mines are never entered (routing avoids them).
+ *
+ * @returns true if a hidden mine went off.
+ */
+export function detonateHiddenMine(ctx: Ctx, hex: HexIndex): boolean {
+  const mine = mineAt(ctx.s, hex);
+  if (!mine || mine.revealed) {
+    return false;
+  }
+  ctx.s.mines = ctx.s.mines.filter((m) => m !== mine);
+  return true;
+}
+
+/**
  * A truck that just entered a hex with a hidden mine is destroyed with its
  * cargo; the mine is used up (`truckMined`).
  *
@@ -159,11 +176,9 @@ export function stampTruckTraffic(ctx: Ctx, hex: HexIndex): void {
  */
 export function triggerMine(ctx: Ctx, truck: Truck): boolean {
   const { s } = ctx;
-  const mine = mineAt(s, truck.hex);
-  if (!mine || mine.revealed) {
+  if (!detonateHiddenMine(ctx, truck.hex)) {
     return false;
   }
-  s.mines = s.mines.filter((m) => m !== mine);
   s.trucks = s.trucks.filter((t) => t.id !== truck.id);
   s.stats.trucksLost++;
   emit(ctx, { type: 'truckMined', truckId: truck.id, hex: truck.hex, cargoLost: truck.cargo });

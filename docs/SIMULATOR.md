@@ -89,12 +89,15 @@ The four heuristic strategies share one decision procedure
 warehouse per unit kind), `shield`, `minLaunchScore`, `holdFire`,
 `retaskGain`. Add a strategy by adding an entry to `STRATEGIES`.
 
-**Planning.** (1) Remove FPV spots no truck can reach (the view's `reachable`
-flag). (2) Order a replacement for a lost UAV. (3) Buy the unit kind that is
-furthest below its share of the mix (after the per-kind minimums), place it on
-the best-scoring legal hex, and repeat while supply allows. (4) Plan the UAV
-launches for turn 1 (orders given in planning are carried out when the wave
-starts), then start the wave. Trucks are bought during the wave, from income
+**Planning.** (1) Drop FPV spots no truck can reach (the view's `reachable`
+flag): a planned one is cancelled for a full refund, a deployed one is
+ordered back to base (DESIGN.md 6.6). (2) Order a replacement for a lost UAV.
+(3) Buy the unit kind that is furthest below its share of the mix (after the
+per-kind minimums), order it to the best-scoring legal hex, and repeat while
+supply allows; placement scores count every unit where its order puts it.
+(4) Plan the UAV launches for turn 1 (orders given in planning are carried
+out when the wave starts; only ready wings without a move order can fly),
+then start the wave. New units drive out and dig in during the first turns. Trucks are bought during the wave, from income
 that would otherwise be lost at the supply cap.
 Placement scores: outposts go where predicted enemy paths (foot-cost shortest
 paths from the sectors named by the intel, with a small weight on the other

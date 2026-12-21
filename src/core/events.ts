@@ -31,11 +31,50 @@ export type MineRevealCause = 'sensor';
 /** Why a truck turned back early. */
 export type TurnBackReason = 'recalled' | 'targetLost';
 
+/**
+ * What a deployment order asks (DESIGN.md 6.6): a new placement hex for a
+ * unit in reserve, a move of a deployed unit, or its return to base.
+ */
+export type UnitOrderKind = 'place' | 'move' | 'return';
+
 /** Every event the engine emits; discriminated by `type`. */
 export type GameEvent =
   // ---- planning and player actions ----
+  /**
+   * Placement order (DESIGN.md 6.6): a new unit, paid now, waits in reserve
+   * at the warehouse and sets off for `hex` when the wave starts.
+   */
   | { type: 'unitPlaced'; unitId: number; unitKind: UnitKind; hex: HexIndex; cost: number }
-  | { type: 'unitRemoved'; unitId: number; unitKind: UnitKind; hex: HexIndex; refund: number }
+  /** A placement order cancelled in planning: the unit is dropped, its full price refunded. */
+  | {
+      type: 'placementCancelled';
+      unitId: number;
+      unitKind: UnitKind;
+      /** The planned hex. */
+      hex: HexIndex;
+      refund: number;
+    }
+  /** A move or return order, or a new placement hex (DESIGN.md 6.6). */
+  | {
+      type: 'unitOrdered';
+      unitId: number;
+      unitKind: UnitKind;
+      order: UnitOrderKind;
+      /** Where the unit is now (the warehouse for a unit in reserve). */
+      from: HexIndex;
+      /** The destination (the warehouse for a return). */
+      hex: HexIndex;
+      /** The destination this order replaced, or `null`. */
+      replaced: HexIndex | null;
+    }
+  /** A move or return order cancelled in planning. */
+  | {
+      type: 'unitOrderCancelled';
+      unitId: number;
+      unitKind: UnitKind;
+      hex: HexIndex;
+      destination: HexIndex;
+    }
   | { type: 'waveStarted'; wave: number }
   | {
       type: 'strike';
@@ -238,6 +277,39 @@ export type GameEvent =
       enemyKind: EnemyKind;
       cargoLost: number;
     }
+  // ---- deployment (DESIGN.md 6.6, 5.35) ----
+  | {
+      /**
+       * Wave start: a unit with an order sets off (from the warehouse, for a
+       * new unit) or, with `packing`, starts a turn of packing up.
+       */
+      type: 'deploymentBegun';
+      unitId: number;
+      unitKind: UnitKind;
+      hex: HexIndex;
+      destination: HexIndex;
+      packing: boolean;
+    }
+  | { type: 'unitMoved'; unitId: number; unitKind: UnitKind; from: HexIndex; to: HexIndex }
+  /** A unit reached its hex and digs in (ready at the next upkeep). */
+  | { type: 'unitArrived'; unitId: number; unitKind: UnitKind; hex: HexIndex }
+  /** A unit finished digging in (or its deployment completed when the wave was cleared). */
+  | { type: 'unitReady'; unitId: number; unitKind: UnitKind; hex: HexIndex }
+  /** A unit ordered back to base reached the warehouse: its full price is refunded. */
+  | { type: 'unitReturned'; unitId: number; unitKind: UnitKind; refund: number }
+  /** A travelling unit has no route under current knowledge and waits. */
+  | { type: 'unitBlocked'; unitId: number; unitKind: UnitKind; hex: HexIndex }
+  /** A travelling unit stepped into a hidden enemy and was destroyed (the enemy is spotted). */
+  | {
+      type: 'unitAmbushed';
+      unitId: number;
+      unitKind: UnitKind;
+      hex: HexIndex;
+      enemyId: number;
+      enemyKind: EnemyKind;
+    }
+  /** A travelling unit drove onto a hidden mine: unit lost, mine used up. */
+  | { type: 'unitMined'; unitId: number; unitKind: UnitKind; hex: HexIndex }
   // ---- mines (DESIGN.md 5.28) ----
   | {
       /**

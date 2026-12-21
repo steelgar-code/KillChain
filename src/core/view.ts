@@ -15,10 +15,11 @@
 import type { EnemyKind, Rules, SectorId, TerrainId } from '../data/index.ts';
 import { fpvHitChance, strikeChance, streakBonus } from './combat.ts';
 import { getGrid, hexDistance, type HexIndex } from './hex.ts';
+import { deployRoute, freeDestinations } from './deploy.ts';
 import {
   coverage,
   lastSeenMarkers,
-  truckRoutesFromWarehouse,
+  truckCostField,
   type Coverage,
   type LastSeenMarker,
 } from './knowledge.ts';
@@ -29,10 +30,10 @@ import {
   servingTruck,
   type RankedRequest,
 } from './logistics.ts';
-import { isBuildableHex } from './map-gen.ts';
 import { recentTruckHexes } from './mines.ts';
 import { cloneJson } from './clone.ts';
-import { isJammed } from './queries.ts';
+import { dijkstra } from './pathfinding.ts';
+import { isJammed, isReady } from './queries.ts';
 import type { Seed } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type {
@@ -49,10 +50,23 @@ import type {
 
 /** Logistics status shared by every unit view (DESIGN.md 2.7). */
 export interface UnitLogistics {
-  /** A truck can currently reach the unit from the warehouse ("supplied"). */
+  /**
+   * A truck can currently reach the unit from the warehouse ("supplied");
+   * for a unit in reserve, its planned hex.
+   */
   readonly reachable: boolean;
   /** Id of the truck on its way to this unit, or `null`. */
   readonly servedBy: number | null;
+}
+
+/** Deployment fields of every unit view (DESIGN.md 6.6). */
+export interface UnitDeployment {
+  /**
+   * Hexes the unit would travel to its `destination` now (player knowledge,
+   * as for trucks; excluding its own hex), or `null` without a destination
+   * or when no route exists. A unit in reserve starts at the warehouse.
+   */
+  readonly route: readonly HexIndex[] | null;
 }
 
 /** Extra view fields of an FPV spot. */
@@ -65,14 +79,15 @@ export interface FpvExtras {
 }
 
 /**
- * A player unit as the player sees it. A recon wing includes its pending UAV
- * `order` (kind and target hex, `null` hex for a recall; DESIGN.md 6.3), so
- * a client can draw the planned area.
+ * A game unit as the player sees it, with its deployment status, destination
+ * and route (DESIGN.md 6.6). A recon wing includes its pending UAV `order`
+ * (kind and target hex, `null` hex for a recall; DESIGN.md 6.3), so a client
+ * can draw the planned area.
  */
 export type UnitView =
-  | (Readonly<FpvSpot> & UnitLogistics & FpvExtras)
-  | (Readonly<ReconWing> & UnitLogistics)
-  | (Readonly<Outpost> & UnitLogistics);
+  | (Readonly<FpvSpot> & UnitLogistics & UnitDeployment & FpvExtras)
+  | (Readonly<ReconWing> & UnitLogistics & UnitDeployment)
+  | (Readonly<Outpost> & UnitLogistics & UnitDeployment);
 
 /** A truck with the route it would drive now. */
 export interface TruckView extends Readonly<Truck> {
@@ -130,7 +145,11 @@ export interface PlayerView {
   readonly terrain: readonly TerrainId[];
   readonly warehouse: HexIndex;
   readonly sectors: Readonly<Record<SectorId, readonly HexIndex[]>>;
-  /** Hexes where a unit could be placed now (terrain, zone and occupancy; ignores cost). */
+  /**
+   * Hexes a placement or move order could target now: buildable terrain and
+   * zone, no unit standing there and no order leading there (ignores cost;
+   * DESIGN.md 6.6).
+   */
   readonly buildable: readonly HexIndex[];
   readonly phase: Phase;
   readonly outcome: Outcome | null;
@@ -174,14 +193,20 @@ export interface PlayerView {
 export function view(state: GameState): PlayerView {
   const rules = rulesFor(state);
   const grid = getGrid(state.map.width, state.map.height);
-  const routes = truckRoutesFromWarehouse(state, rules, grid);
+  const truckCost = truckCostField(state, rules, grid);
+  const routes = dijkstra(grid, state.map.warehouse, truckCost);
   const reachable = (hex: HexIndex): boolean => (routes.dist[hex] ?? Infinity) !== Infinity;
 
   const units: UnitView[] = state.units.map((u): UnitView => {
-    const logistics = { reachable: reachable(u.hex), servedBy: servingTruck(state, u.id) };
+    const at = u.deploy === 'reserve' && u.destination !== null ? u.destination : u.hex;
+    const extra = {
+      reachable: reachable(at),
+      servedBy: servingTruck(state, u.id),
+      route: deployRoute(state, rules, grid, u, truckCost),
+    };
     return u.kind === 'fpv'
-      ? { ...cloneJson(u), ...logistics, streakBonus: streakBonus(rules, u) }
-      : { ...cloneJson(u), ...logistics };
+      ? { ...cloneJson(u), ...extra, streakBonus: streakBonus(rules, u) }
+      : { ...cloneJson(u), ...extra };
   });
 
   const trucks: TruckView[] = state.trucks.map((t) => ({
@@ -190,7 +215,8 @@ export function view(state: GameState): PlayerView {
   }));
 
   const fpv = rules.units.fpv;
-  const spots = state.units.filter((u): u is FpvSpot => u.kind === 'fpv');
+  // Only ready spots strike (DESIGN.md 6.6).
+  const spots = state.units.filter((u): u is FpvSpot => u.kind === 'fpv' && isReady(u));
   /** FPV spots that can strike `hex` now, nearest first (none during planning). */
   const strikersOf = (hex: HexIndex): FpvSpot[] =>
     state.phase === 'wave'
@@ -227,13 +253,7 @@ export function view(state: GameState): PlayerView {
       ...oddsOn(e.hex),
     }));
 
-  const occupied = new Set(state.units.map((u) => u.hex));
-  const buildable: HexIndex[] = [];
-  for (let h = 0; h < grid.size; h++) {
-    if (!occupied.has(h) && isBuildableHex(state.map, rules, h)) {
-      buildable.push(h);
-    }
-  }
+  const buildable = freeDestinations(state, rules, grid);
 
   const { waves: _waves, spawning: _spawning, ...playerRules } = rules;
   const idle = state.trucks.filter((t) => t.status === 'idle').length;

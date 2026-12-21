@@ -87,12 +87,27 @@ export function migrateV2ToV3(raw: Record<string, unknown>): Record<string, unkn
 }
 
 /**
+ * Version 3 (Slice 2) to version 4 (Slice 2b, timed deployment; DESIGN.md
+ * 6.6): every unit is ready on its hex with no deployment order
+ * (`deploy: 'ready'`, `destination: null`). Older games had no deployment
+ * orders, and units placed in an old planning save stay where they are.
+ */
+export function migrateV3ToV4(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 4,
+    units: mapRecords(raw['units'], (u) => ({ ...u, deploy: 'ready', destination: null })),
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
 export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
+  3: migrateV3ToV4,
 };
 
 /**
