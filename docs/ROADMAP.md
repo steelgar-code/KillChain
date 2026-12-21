@@ -27,8 +27,9 @@ deploys every push to the work branch).
 | --- | --- | --- |
 | 1 | 10-wave campaign, scouts, sappers and mines in the client | Done |
 | 2 | Playtest changes: fixed income (no villages), unit-first strikes, UAV orders next turn | Done |
-| 3 | UI redesign: three one-screen drafts for the owner to choose from | Drafts in progress |
-| 4 | Implement the chosen UI | After the owner picks |
+| 2b | Timed deployment: orders in planning, units travel, pack up and dig in (DESIGN 6.6) | Next |
+| 3 | UI redesign: drafts A-C, then draft D (owner spec + C, large maps) | Draft D in progress |
+| 4 | Implement draft D | After the owner confirms D |
 | Later | Balance pass, animations and sound, tutorial, menus (difficulty, map size, seeds); backlog in DESIGN.md section 7 | Planned |
 
 Status is tracked in the commit history; this table is updated when a
