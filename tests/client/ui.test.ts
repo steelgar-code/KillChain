@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameController } from '../../src/client/controller.ts';
 import { MemoryStore } from '../../src/client/save.ts';
 import { mountUi, NOTICE_MS, type UiShell } from '../../src/client/ui/app.ts';
-import { badgeSpot, edgeOf } from '../../src/client/ui/map-layer.ts';
+import { badgeSpot, edgeOf, pillText } from '../../src/client/ui/map-layer.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
 let root: HTMLElement;
@@ -110,11 +110,14 @@ describe('shell', () => {
     // The welcome lines are routine: the feed shows important events only.
     expect(root.querySelector('.feedlines')).toBeNull();
     expect(sheetKind()).toBe('planning');
-    expect(sheet()).toMatch(/Wave 1~\d+ enemy units/);
-    for (const label of ['FPV spot', 'Recon wing', 'Outpost']) {
+    expect(sheet()).toMatch(/Wave 1 orders~\d+ enemy units/);
+    // The Orders rail: a chip per kind with its cost, and + Truck.
+    for (const label of ['FPV spot', 'Recon wing', 'Outpost', 'Truck']) {
       expect(buttonNamed(label).getAttribute('aria-disabled')).toBeNull();
     }
     expect(text('.bbtn[data-key="build-fpv"] .cost')).toBe('8');
+    expect(text('.bbtn[data-key="build-truck"] .cost')).toBe('6');
+    expect(text('[data-testid="rail-status"]')).toBe('Tap an order, then a marked hex');
     const main = buttonNamed('START WAVE 1');
     expect(main.classList.contains('primary')).toBe(true);
     expect(main.textContent).toContain('no orders yet');
@@ -225,13 +228,15 @@ describe('shell', () => {
 });
 
 describe('planning orders (DESIGN.md 6.6)', () => {
-  it('builds with the build bar and undoes the order for free', () => {
+  it('orders from the Orders rail without closing sheets, and undoes for free', () => {
     const c = fresh();
     const ui = mount(c);
     buttonNamed('Outpost').click();
     expect(c.mode).toEqual({ kind: 'build', unit: 'outpost' });
     expect(buttonNamed('Outpost').getAttribute('aria-pressed')).toBe('true');
-    expect(text('.sheet .hint')).toBe('Tap a marked hex · free to change until the wave starts');
+    expect(text('[data-testid="rail-status"]')).toBe(
+      'Tap a marked hex for outpost · tap the chip again to stop',
+    );
     expect(root.classList.contains('aiming')).toBe(true);
     press(ui, 'Escape');
     expect(c.mode.kind).toBe('none');
@@ -242,10 +247,18 @@ describe('planning orders (DESIGN.md 6.6)', () => {
     c.tapHex(hex);
     expect(c.view.units).toHaveLength(1);
     expect(c.view.supply).toBe(24);
-    expect(sheetKind()).toBe('planning-unit');
-    expect(sheet()).toContain('Outpost 1');
-    expect(sheet()).toContain('placement ordered');
+    // The rail stays, still armed, and confirms the order with its timing.
+    expect(sheetKind()).toBe('planning');
+    expect(c.mode).toEqual({ kind: 'build', unit: 'outpost' });
+    expect(text('[data-testid="rail-status"]')).toMatch(
+      /^Outpost 1 ordered · travel \d+ · dig in 1$/,
+    );
     expect(buttonNamed('START WAVE 1').textContent).toContain('1 order set off');
+    // The truck chip buys a truck at once.
+    buttonNamed('Truck').click();
+    expect(c.view.supply).toBe(18);
+    expect(text('[data-testid="rail-status"]')).toMatch(/^Truck/);
+    c.undo();
 
     const undo = buttonNamed('Undo');
     expect(undo.getAttribute('aria-disabled')).toBeNull();
@@ -256,7 +269,7 @@ describe('planning orders (DESIGN.md 6.6)', () => {
     expect(buttonNamed('Undo').getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('offers Move, Cancel order and Return to base with timing tags', () => {
+  it('offers Move, Cancel order and Return to base with timing tags; each returns to the rail', () => {
     const c = fromScenario({
       phase: 'planning',
       units: [
@@ -270,13 +283,25 @@ describe('planning orders (DESIGN.md 6.6)', () => {
     const back = buttonNamed('Return to base');
     expect(back.textContent).toMatch(/pack 1 · travel \d+ · \+6 on arrival/);
     back.click();
+    expect(sheetKind()).toBe('planning');
+    expect(text('[data-testid="rail-status"]')).toMatch(
+      /^Outpost 1 returns to base · pack 1 · travel \d+ · \+6 on arrival$/,
+    );
+    c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('return ordered');
     buttonNamed('Cancel order').click();
+    expect(sheetKind()).toBe('planning');
+    c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('ready');
     buttonNamed('Move').click();
     expect(c.mode).toEqual({ kind: 'move', unitId: 1 });
     expect(buttonNamed('Move').textContent).toContain('tap a marked hex');
     c.tapHex(4 * c.view.width + 3);
+    expect(sheetKind()).toBe('planning');
+    expect(text('[data-testid="rail-status"]')).toMatch(
+      /^Outpost 1 will move · pack 1 · travel \d+ · dig in 1$/,
+    );
+    c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('move ordered');
     expect(buttonNamed('Change destination').textContent).toMatch(/pack 1 · travel \d+ · dig in 1/);
 
@@ -351,7 +376,10 @@ describe('wave', () => {
     press(ui, ' ');
     expect(c.log.some((l) => /^FPV 1 (hit|missed)/.test(l.text))).toBe(true);
     expect(c.target).toBeNull();
-    expect(sheetKind()).toBe('fpv');
+    // The spot cannot act again this turn: its sheet closes on its own.
+    expect(c.selection).toBeNull();
+    expect(sheetKind()).toBeUndefined();
+    c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('Already launched this turn.');
     // A strike cannot be undone.
     expect(c.canUndo).toBe(false);
@@ -552,6 +580,19 @@ describe('map layer placement', () => {
     // Another badge already under the tile also sends it above.
     const taken = badgeSpot(p, 1, 'ready T9', [], [{ x: 150, y: 330, w: 100, h: 24 }]);
     expect(taken.y).toBeLessThan(p.y);
+  });
+
+  it('writes the terrain pill: terrain name and UAV spot chance', () => {
+    const c = fromScenario({ phase: 'planning' });
+    const v = c.view;
+    const ford = v.terrain.indexOf('ford');
+    const field = v.terrain.indexOf('field');
+    if (ford >= 0) expect(pillText(v, ford)).toMatch(/^Ford \(river crossing\) · UAV spot \d+%$/);
+    expect(pillText(v, field)).toMatch(/^Open field · UAV spot \d+%$/);
+    // The full terrain sheet says "Buildable" in plain words.
+    mount(c);
+    c.select({ kind: 'hex', hex: v.buildable[0] ?? 0 });
+    expect(sheet()).toContain('Buildable');
   });
 
   it('finds the screen edge an off-screen point lies beyond', () => {

@@ -141,6 +141,38 @@ interface UndoStep {
   readonly target: ChosenTarget | null;
 }
 
+/**
+ * The confirmation of the last planning order for the Orders rail's status
+ * line (docs/UI.md section 3): the unit it concerns (the rail reads its
+ * current timing from the view) and the log line as a fallback.
+ */
+export interface RailNote {
+  readonly id: number;
+  readonly action: Action['type'];
+  readonly unitId: number | null;
+  readonly text: string;
+}
+
+/** Planning actions whose confirmation shows in the Orders rail. */
+const RAIL_ACTIONS: ReadonlySet<Action['type']> = new Set<Action['type']>([
+  'place',
+  'moveUnit',
+  'returnUnit',
+  'cancelUnitOrder',
+  'buyTruck',
+  'launchUav',
+  'cancelUavOrder',
+]);
+
+/** Planning actions after which the unit sheet gives way to the Orders rail. */
+const BACK_TO_RAIL: ReadonlySet<Action['type']> = new Set<Action['type']>([
+  'moveUnit',
+  'returnUnit',
+  'cancelUnitOrder',
+  'launchUav',
+  'cancelUavOrder',
+]);
+
 /** A short message for the player (a rejected action, a load problem). */
 export interface Notice {
   readonly id: number;
@@ -181,6 +213,12 @@ export interface ControllerOptions {
 }
 
 const NO_MODE: UiMode = { kind: 'none' };
+
+/** Id of the unit a placement created, if any. */
+function placedId(events: readonly GameEvent[]): number | undefined {
+  for (const e of events) if (e.type === 'unitPlaced') return e.unitId;
+  return undefined;
+}
 
 /** True if two selections point at the same thing. */
 export function sameSelection(a: Selection | null, b: Selection | null): boolean {
@@ -244,6 +282,9 @@ export class GameController {
   #labels = new Labels();
   #panel: Panel = 'none';
   #target: ChosenTarget | null = null;
+  /** Hex of the one-line terrain pill (a plain terrain tap), or `null`. */
+  #pill: HexIndex | null = null;
+  #railNote: RailNote | null = null;
   #newKinds: { readonly view: PlayerView; readonly kinds: readonly EnemyKind[] } | null = null;
   #undo: UndoStep[] = [];
   #feedHidden = false;
@@ -384,6 +425,19 @@ export class GameController {
   /** The target chosen for the selected FPV spot, or `null`. */
   get target(): ChosenTarget | null {
     return this.#target;
+  }
+
+  /**
+   * Hex of the terrain pill: a plain terrain tap shows a one-line pill there
+   * instead of a sheet (docs/UI.md section 3); `null` when none.
+   */
+  get pill(): HexIndex | null {
+    return this.#pill;
+  }
+
+  /** The confirmation of the last planning order (Orders rail), or `null`. */
+  get railNote(): RailNote | null {
+    return this.#railNote;
   }
 
   /**
@@ -560,17 +614,38 @@ export class GameController {
       logGroup(before, action),
     );
     this.#notice = null;
-    const placed = events.find((e) => e.type === 'unitPlaced');
-    if (placed && this.#mode.kind === 'build') {
-      this.#mode = NO_MODE;
-      this.#selection = { kind: 'unit', id: placed.unitId };
+    this.#pill = null;
+    if (before.phase === 'planning' && RAIL_ACTIONS.has(action.type)) {
+      // The Orders rail confirms the order; a placement keeps its type armed.
+      const lines = this.#log.slice(-1);
+      this.#railNote = {
+        id: this.#nextId++,
+        action: action.type,
+        unitId: 'unitId' in action ? action.unitId : (placedId(events) ?? null),
+        text: lines[0]?.text ?? '',
+      };
     }
     if (action.type === 'launchUav' || action.type === 'retaskUav' || action.type === 'moveUnit') {
       this.#mode = NO_MODE;
     }
+    if (before.phase === 'planning' && BACK_TO_RAIL.has(action.type)) {
+      this.#selection = null;
+    }
+    if (
+      before.phase === 'wave' &&
+      (action.type === 'strike' || action.type === 'strikeMine') &&
+      !this.legalActions().some(
+        (a) => (a.type === 'strike' || a.type === 'strikeMine') && a.unitId === action.unitId,
+      )
+    ) {
+      // The spot cannot act again this turn: its sheet closes.
+      this.#selection = null;
+      this.#target = null;
+    }
     if (action.type === 'endTurn' || action.type === 'startWave') {
       this.#target = null;
     }
+    if (action.type === 'startWave') this.#railNote = null;
     if (before.phase === 'wave' && this.#view.phase === 'planning') {
       // A wave ended: the intel brief of the next one opens (DESIGN.md 6.8).
       this.#mode = NO_MODE;
@@ -593,6 +668,14 @@ export class GameController {
   tapHex(hex: HexIndex): void {
     const mode = this.#mode;
     if (mode.kind === 'build') {
+      // A tap on a game unit or another selectable thing that is not a valid
+      // hex leaves build mode and selects it; elsewhere the engine explains.
+      const hit = this.#selectablesAt(hex);
+      if (!this.targets().has(hex) && hit[0]?.kind !== 'hex') {
+        this.#mode = NO_MODE;
+        this.select(hit[0] ?? null);
+        return;
+      }
       this.dispatch({ type: 'place', unit: mode.unit, hex });
       return;
     }
@@ -617,9 +700,32 @@ export class GameController {
       }
     }
     const options = this.#selectablesAt(hex);
+    if (options.length === 1 && options[0]?.kind === 'hex') {
+      // Plain terrain: a one-line pill at the hex, no sheet (tap again to hide it).
+      const again = this.#pill === hex;
+      this.select(null);
+      this.#panel = 'none';
+      this.#pill = again ? null : hex;
+      this.#emitChange();
+      return;
+    }
     const current = options.findIndex((s) => sameSelection(s, this.#selection));
     const next = options[(current + 1) % options.length] ?? { kind: 'hex', hex };
     this.select(next);
+  }
+
+  /** Opens the full terrain sheet of the pill's hex (its Details chevron). */
+  pillDetails(): void {
+    const hex = this.#pill;
+    if (hex !== null) this.select({ kind: 'hex', hex });
+  }
+
+  /** Hides the terrain pill. @returns true if it was shown. */
+  closePill(): boolean {
+    if (this.#pill === null) return false;
+    this.#pill = null;
+    this.#emitChange();
+    return true;
   }
 
   /**
@@ -629,6 +735,7 @@ export class GameController {
   select(selection: Selection | null): void {
     if (!sameSelection(selection, this.#selection)) this.#target = null;
     this.#selection = selection;
+    this.#pill = null;
     if (selection !== null) this.#panel = 'none';
     this.#emitChange();
   }
@@ -682,6 +789,7 @@ export class GameController {
     }
     this.#panel = panel;
     if (panel === 'log') this.#feedSeen = this.#nextId - 1;
+    this.#pill = null;
     this.#mode = NO_MODE;
     this.#selection = null;
     this.#target = null;
@@ -738,6 +846,8 @@ export class GameController {
     this.#target = step.target;
     this.#mode = NO_MODE;
     this.#notice = null;
+    this.#pill = null;
+    this.#railNote = null;
     this.#reconcile();
     this.#save();
     for (const fn of this.#eventListeners) {
@@ -768,6 +878,10 @@ export class GameController {
       return;
     }
     this.#mode = { kind: 'build', unit };
+    this.#selection = null;
+    this.#target = null;
+    this.#pill = null;
+    this.#railNote = null;
     this.#notice = null;
     this.#emitChange();
   }
@@ -793,6 +907,7 @@ export class GameController {
     }
     this.#mode = { kind: 'aim', unitId, action };
     this.#selection = { kind: 'unit', id: unitId };
+    this.#pill = null;
     this.#notice = null;
     this.#emitChange();
   }
@@ -821,6 +936,7 @@ export class GameController {
     }
     this.#mode = { kind: 'move', unitId };
     this.#selection = { kind: 'unit', id: unitId };
+    this.#pill = null;
     this.#notice = null;
     this.#emitChange();
   }
@@ -834,11 +950,11 @@ export class GameController {
   }
 
   /**
-   * Escape key: drop a chosen target, else leave the current mode, else
-   * close the open panel, else clear the selection.
+   * Escape key: hide the terrain pill, else drop a chosen target, else leave
+   * the current mode, else close the open panel, else clear the selection.
    */
   escape(): void {
-    if (this.clearTarget() || this.cancelMode() || this.closePanel()) return;
+    if (this.closePill() || this.clearTarget() || this.cancelMode() || this.closePanel()) return;
     if (this.#selection !== null) this.select(null);
   }
 
@@ -878,6 +994,8 @@ export class GameController {
     this.#mode = NO_MODE;
     this.#selection = null;
     this.#target = null;
+    this.#pill = null;
+    this.#railNote = null;
     this.#panel = 'wave';
     this.#undo = [];
     this.#notice = null;
@@ -939,8 +1057,10 @@ export class GameController {
   #reconcile(): void {
     const v = this.#view;
     const mode = this.#mode;
-    if (mode.kind === 'build' && v.phase !== 'planning') {
-      this.#mode = NO_MODE;
+    if (mode.kind === 'build') {
+      // Out of supply or free hexes: the armed type is disarmed.
+      const legal = this.legalActions().some((a) => a.type === 'place' && a.unit === mode.unit);
+      if (!legal) this.#mode = NO_MODE;
     } else if (mode.kind === 'aim') {
       const legal = this.legalActions().some(
         (a) => a.type === mode.action && a.unitId === mode.unitId,

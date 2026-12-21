@@ -136,6 +136,43 @@ button {
   border: 1px solid var(--ew);
 }
 
+.tpill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  max-width: 240px;
+  margin: 0;
+  padding: 0 6px 0 12px;
+  border-radius: 20px;
+  border: 1px solid var(--hairline-btn);
+  background: var(--surface-solid);
+  box-shadow: 0 0 0 1px rgba(12, 16, 13, 0.88);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tpill .ptxt {
+  font: 700 14px/1 var(--cond);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tpill .pmore {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 8px;
+  border-left: 1px solid var(--hairline);
+  font: 600 12px/1 var(--font);
+  color: var(--brass);
+}
+
 .mtag {
   position: absolute;
   left: 0;
@@ -898,6 +935,7 @@ svg.mini.target .mini-letter {
 .tgl:focus-visible,
 .trow:focus-visible,
 .mchip:focus-visible,
+.tpill:focus-visible,
 .edgebtn:focus-visible,
 .pill:focus-visible,
 .feedlines:focus-visible,
@@ -1184,52 +1222,69 @@ svg.mini.target .mini-letter {
   border-color: var(--brass-ink);
 }
 
-/* Build bar. */
+/* Orders rail (planning, nothing selected). */
 .buildbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
+@media (min-width: 480px) and (max-width: 899px) {
+  .buildbar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .bbtn {
-  flex: 1;
   min-width: 0;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
+  display: flex;
   align-items: center;
-  column-gap: 6px;
-  row-gap: 3px;
-  min-height: 56px;
-  padding: 6px 7px;
-  border-radius: 10px;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 10px 0 8px;
+  border-radius: 20px;
   border: 1px solid var(--hairline-btn);
   background: var(--surface);
   cursor: pointer;
   text-align: left;
 }
 
-.bbtn svg.mini {
-  grid-row: span 2;
+.bbtn > svg {
+  flex: none;
+  color: var(--brass);
 }
 
 .bbtn .lbl {
-  font: 700 14.5px/1.05 var(--cond);
+  flex: 1;
+  min-width: 0;
+  font: 700 15px/1 var(--cond);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .bbtn .cost {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font: 700 14px/1 var(--cond);
+  flex: none;
+  font: 700 15px/1 var(--cond);
   color: var(--brass);
 }
 
 .bbtn.on {
-  background: rgba(212, 160, 57, 0.14);
+  background: rgba(212, 160, 57, 0.16);
   border-color: var(--brass);
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+
+.railstatus {
+  min-height: 18px;
+  color: var(--quiet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.railstatus.done {
+  color: var(--green);
 }
 
 /* Trucks sheet. */

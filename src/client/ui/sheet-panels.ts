@@ -10,7 +10,8 @@
  * - Wave intel brief (opens at the start of every planning phase, and from
  *   `W3/10 · T16`): count, kinds with NEW marks, approach sides (DESIGN.md 6.8).
  * - Menu: How to play, map overlays, the seed and New game.
- * - Planning with nothing selected: the build bar with costs from the rules.
+ * - Planning with nothing selected: the Orders rail (chips with costs from
+ *   the rules and a status line confirming the last order).
  *
  * @module
  */
@@ -21,8 +22,11 @@ import {
   enemyLetter,
   enemyRole,
   howToPlay,
+  inSentence,
   intelLine,
+  moveTimingText,
   plural,
+  returnTimingText,
   ruleText,
   sectorName,
   capitalize,
@@ -31,7 +35,7 @@ import {
 } from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
-import { sheetHead, unitCost, type SheetContent } from './sheet-kit.ts';
+import { sheetHead, unitCost, unitTravelTurns, type SheetContent } from './sheet-kit.ts';
 import { truckEta } from './sheet-units.ts';
 import { button, note, sectionLabel, tag, toggle } from './widgets.ts';
 
@@ -496,64 +500,124 @@ function helpSheet(c: GameController): SheetContent {
 }
 
 // ---------------------------------------------------------------------------
-// Planning build bar
+// Planning: the Orders rail
 // ---------------------------------------------------------------------------
 
-/** The planning sheet with nothing selected: wave intel and the build bar. */
+/**
+ * The status line of the Orders rail: the confirmation of the last order,
+ * with the unit's current timing (`Outpost 1 ordered · travel 1 · dig in 1`),
+ * else a hint for the armed type or the next step.
+ */
+export function railStatus(c: GameController): string {
+  const v = c.view;
+  const mode = c.mode;
+  const note = c.railNote;
+  if (note !== null) {
+    const u = note.unitId !== null ? v.units.find((x) => x.id === note.unitId) : undefined;
+    if (u && note.action !== 'launchUav' && note.action !== 'cancelUavOrder') {
+      const turns = unitTravelTurns(v, u.kind, u.route);
+      const name = c.name(u.id);
+      if (u.deploy === 'reserve') return `${name} ordered · ${moveTimingText(turns, false)}`;
+      if (u.destination === v.warehouse) {
+        return `${name} returns to base · ${returnTimingText(turns, unitCost(v, u.kind))}`;
+      }
+      if (u.destination !== null) return `${name} will move · ${moveTimingText(turns, true)}`;
+    }
+    if (note.text !== '') return note.text;
+  }
+  if (mode.kind === 'build') {
+    return `Tap a marked hex for ${inSentence(shortUnitName(mode.unit, v.rules))} · tap the chip again to stop`;
+  }
+  const orders = v.units.filter((u) => u.destination !== null).length;
+  return orders > 0
+    ? `${plural(orders, 'order')} set · tap a game unit to change it`
+    : 'Tap an order, then a marked hex';
+}
+
+/**
+ * The planning sheet with nothing selected: the Orders rail, chips with
+ * costs from the rules (`+ FPV spot 8`, ..., `+ Truck 6`) and one status
+ * line. A unit chip arms that type (it stays armed after each placement);
+ * the truck chip buys a truck.
+ */
 export function planningSheet(c: GameController): SheetContent {
   const v = c.view;
   const mode = c.mode;
   const kinds = (Object.keys(v.rules.units) as (keyof typeof v.rules.units)[]).filter(
     (k) => unitCost(v, k) > 0,
   );
-  const orders = v.units.filter((u) => u.destination !== null).length;
+  const chip = (o: {
+    key: string;
+    label: string;
+    cost: number;
+    on: boolean;
+    reason: string | null;
+    act: () => void;
+  }): HTMLElement =>
+    h(
+      'button',
+      {
+        class: `bbtn${o.on ? ' on' : ''}${o.reason !== null ? ' off' : ''}`,
+        key: o.key,
+        attrs: {
+          type: 'button',
+          'aria-pressed': String(o.on),
+          'aria-disabled': o.reason !== null ? 'true' : undefined,
+          'aria-label': `${o.label}, ${o.cost} supply`,
+          title: o.reason ?? undefined,
+        },
+        onClick: o.act,
+      },
+      icon('plus', 14),
+      h('span', { class: 'lbl' }, o.label),
+      h('span', { class: 'cost' }, String(o.cost)),
+    );
+  const chips = kinds.map((k) => {
+    const legal = c.legalActions().some((a) => a.type === 'place' && a.unit === k);
+    return chip({
+      key: `build-${k}`,
+      label: shortUnitName(k, v.rules),
+      cost: unitCost(v, k),
+      on: mode.kind === 'build' && mode.unit === k,
+      reason: legal
+        ? null
+        : (c.reasonText({ type: 'place', unit: k, hex: v.buildable[0] ?? v.warehouse }) ??
+          'No free hex to build on.'),
+      act: () => {
+        c.beginBuild(k);
+      },
+    });
+  });
+  const truckReason = c.reasonText({ type: 'buyTruck' });
+  chips.push(
+    chip({
+      key: 'build-truck',
+      label: 'Truck',
+      cost: v.fleet.truckCost,
+      on: false,
+      reason: truckReason,
+      act: () => {
+        if (truckReason === null) c.dispatch({ type: 'buyTruck' });
+        else c.explain(truckReason);
+      },
+    }),
+  );
   return {
     kind: 'planning',
     head: sheetHead({
-      glyph: h('span', { class: 'hglyph' }, icon('wave', 20)),
-      title: `Wave ${v.wave}`,
+      title: `Wave ${v.wave} orders`,
       frag: intelLine(v),
       info: ['Planning', ruleText('planning', v.rules)],
     }),
     body: [
-      h(
-        'div',
-        { class: 'buildbar' },
-        kinds.map((k) => {
-          const legal = c.legalActions().some((a) => a.type === 'place' && a.unit === k);
-          const on = mode.kind === 'build' && mode.unit === k;
-          return h(
-            'button',
-            {
-              class: `bbtn${on ? ' on' : ''}${legal ? '' : ' off'}`,
-              key: `build-${k}`,
-              attrs: {
-                type: 'button',
-                'aria-pressed': String(on),
-                'aria-disabled': legal ? undefined : 'true',
-                title: legal
-                  ? undefined
-                  : (c.reasonText({ type: 'place', unit: k, hex: v.buildable[0] ?? v.warehouse }) ??
-                    undefined),
-              },
-              onClick: () => {
-                c.beginBuild(k);
-              },
-            },
-            miniTile(k, 24),
-            h('span', { class: 'lbl' }, shortUnitName(k, v.rules)),
-            h('span', { class: 'cost' }, icon('crate', 14), String(unitCost(v, k))),
-          );
-        }),
-      ),
+      h('div', { class: 'buildbar', attrs: { role: 'group', 'aria-label': 'Orders' } }, chips),
       h(
         'p',
-        { class: 'hint' },
-        mode.kind === 'build'
-          ? 'Tap a marked hex · free to change until the wave starts'
-          : orders > 0
-            ? `${plural(orders, 'order')} set · tap a game unit to change it`
-            : 'Pick a game unit, then tap a marked hex',
+        {
+          class: `hint railstatus${c.railNote !== null ? ' done' : ''}`,
+          attrs: { role: 'status', 'data-testid': 'rail-status' },
+        },
+        railStatus(c),
       ),
     ],
   };

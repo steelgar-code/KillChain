@@ -10,6 +10,9 @@
  * - **Timing badges:** `ready T18`, `digging in`, or in planning the order's
  *   timing tag (`pack 1 · travel 3 · dig in 1`), under the selected game
  *   unit, and under every unit that is not ready when the map is zoomed in.
+ * - **Terrain pill:** a plain terrain tap shows one line at the hex (terrain
+ *   name and UAV spot chance) with a Details chevron that opens the full
+ *   terrain sheet.
  * - **Off-screen arrows:** detected enemy units outside the free part of
  *   the screen are grouped per screen edge into one button with the nearest
  *   unit's letter and a count; it pans to and selects the nearest. The
@@ -27,10 +30,11 @@ import type { MapScene } from '../render/renderer.ts';
 import type { Point } from '../render/layout.ts';
 import type { Rect } from '../render/camera.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
+import { hexCenter } from '../render/layout.ts';
 import { enemyLetter, moveTimingText, pct, readyBadgeText, returnTimingText } from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond } from './icons.ts';
-import { unitCost, unitTravelTurns } from './sheet-kit.ts';
+import { terrainAt, unitCost, unitTravelTurns } from './sheet-kit.ts';
 
 /** Zoom (hex radius) from which every unit that is not ready shows its badge. */
 export const BADGE_ZOOM = 34;
@@ -100,7 +104,11 @@ export function mountMapLayer(
   return {
     sync(scene) {
       const v = c.view;
-      chipLayer.set([...strikeChips(c, v, scene), ...badges(c, v, scene)]);
+      chipLayer.set([
+        ...strikeChips(c, v, scene),
+        ...badges(c, v, scene),
+        ...terrainPill(c, v, scene),
+      ]);
       edgeLayer.set(edgeArrows(c, v, scene, hooks));
     },
   };
@@ -282,6 +290,58 @@ function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
     });
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Terrain pill
+// ---------------------------------------------------------------------------
+
+/** The terrain pill's text: `Forest · UAV spot 40%`, or `River · impassable`. */
+export function pillText(v: PlayerView, hex: HexIndex): string {
+  const id = v.terrain[hex] ?? 'field';
+  const def = (
+    v.rules.terrain as Readonly<
+      Partial<Record<string, { passable: boolean; uavSpotChance: number }>>
+    >
+  )[id];
+  const name = terrainAt(v, hex);
+  if (!def) return name;
+  return def.passable ? `${name} · UAV spot ${pct(def.uavSpotChance)}` : `${name} · impassable`;
+}
+
+function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] {
+  const hex = c.pill;
+  if (hex === null) return [];
+  const p = hexCenter(scene.layout, hex);
+  const lift = 24 * scene.k + 22;
+  const at =
+    p.y - lift - 20 >= scene.free.y ? { x: p.x, y: p.y - lift } : { x: p.x, y: p.y + lift };
+  if (!inside(scene.free, at, 40)) return [];
+  const text = pillText(v, hex);
+  return [
+    {
+      key: 'pill',
+      x: Math.max(scene.free.x + 120, Math.min(scene.free.x + scene.free.w - 120, at.x)),
+      y: at.y,
+      make: () =>
+        h('button', {
+          class: 'tpill',
+          attrs: { type: 'button', 'data-testid': 'terrain-pill' },
+          onClick: () => {
+            c.pillDetails();
+          },
+        }),
+      update: (el) => {
+        el.setAttribute('aria-label', `${text}: show terrain details`);
+        if (el.dataset['sig'] === text) return;
+        el.dataset['sig'] = text;
+        el.replaceChildren(
+          h('span', { class: 'ptxt' }, text),
+          h('span', { class: 'pmore' }, 'Details', icon('chevRight', 14)),
+        );
+      },
+    },
+  ];
 }
 
 // ---------------------------------------------------------------------------

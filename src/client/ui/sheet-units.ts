@@ -834,9 +834,7 @@ function hexSheet(c: GameController, hex: number): SheetContent {
       h(
         'p',
         { class: 'line' },
-        v.buildable.includes(hex)
-          ? status('You can order a game unit here', 'good')
-          : status('Not buildable', 'bad'),
+        v.buildable.includes(hex) ? status('Buildable', 'good') : status('Not buildable', 'bad'),
       ),
     );
   }

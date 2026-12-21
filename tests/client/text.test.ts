@@ -611,7 +611,8 @@ describe('names and status texts', () => {
     expect(enemyDescription('drone swarm', RULES)).toBe('Unknown enemy type.');
     expect(unitKindName('outpost', RULES)).toBe('Hidden outpost');
     expect(unitKindName('mortar', RULES)).toBe('Mortar');
-    expect(terrainName('ford', RULES)).toBe('Ford');
+    expect(terrainName('ford', RULES)).toBe('Ford (river crossing)');
+    expect(terrainName('forest', RULES)).toBe('Forest');
     for (const kind of ['fpv', 'recon', 'outpost']) {
       expect(unitDescription(kind, RULES)).not.toMatch(BROKEN);
     }

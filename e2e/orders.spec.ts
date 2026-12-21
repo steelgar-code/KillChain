@@ -56,18 +56,26 @@ test('a placement is an order: moved, cancelled, then driven out when the wave s
   expect(unit).toMatchObject({ deploy: 'reserve', destination: first });
   expect(unit.route?.at(-1)).toBe(first);
   expect(v.supply).toBe(30 - 6);
-  // The new order is selected: its sheet and its timing badge on the map.
-  expect(await selection(page)).toEqual({ kind: 'unit', id: unit.id });
+  // No sheet opens: the Orders rail confirms the order and stays armed.
+  expect(await selection(page)).toBeNull();
+  await expect(page.getByTestId('rail-status')).toContainText(
+    /Outpost 1 ordered · travel \d+ · dig in 1/,
+  );
+  expect((await page.evaluate(() => window.__KILLCHAIN__?.mode()))?.kind).toBe('build');
+  // Tapping the order selects it: its sheet and its timing badge on the map.
+  await selectUnit(page, unit.id);
   await expect(sheet(page)).toContainText('placement ordered');
   await expect(page.getByTestId('map-badge')).toContainText(/travel \d+ · dig in 1/);
 
-  // Change the hex for free.
+  // Change the hex for free; the sheet gives way to the Orders rail.
   await keyed(page, 'move-unit').click();
   const other = nearest(await targets(page), v.width, 3, 8);
   await tapHex(page, other);
   v = await view(page);
   expect(v.units[0]?.destination).toBe(other);
   expect(v.supply).toBe(30 - 6);
+  expect(await selection(page)).toBeNull();
+  await expect(page.getByTestId('rail-status')).toContainText('Outpost 1 ordered');
 
   // Cancel it for a full refund, then order it again.
   await selectUnit(page, unit.id);

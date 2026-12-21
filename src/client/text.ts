@@ -153,10 +153,15 @@ export function enemyLetter(kind: string, rules: PlayerRules): string {
   return defs[kind]?.letter ?? (kind.charAt(0).toUpperCase() || '?');
 }
 
-/** Display name of a terrain id, e.g. "Open field". */
+/** Client labels that say more than the rules name (e.g. what a ford is). */
+const TERRAIN_LABELS: Readonly<Partial<Record<string, string>>> = {
+  ford: 'Ford (river crossing)',
+};
+
+/** Display name of a terrain id, e.g. "Open field" or "Ford (river crossing)". */
 export function terrainName(id: string, rules: PlayerRules): string {
   const defs = rules.terrain as Readonly<Partial<Record<string, { name: string }>>>;
-  return defs[id]?.name ?? capitalize(id);
+  return TERRAIN_LABELS[id] ?? defs[id]?.name ?? capitalize(id);
 }
 
 /**

@@ -115,6 +115,7 @@ function boot(): void {
       showSapperRisk: controller.showSapperRisk,
       targets: controller.targets(),
       hover,
+      pill: controller.pill,
     }),
     onScene: (scene) => {
       layer.sync(scene);

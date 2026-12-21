@@ -120,10 +120,38 @@ describe('build mode', () => {
     // A placement order: the unit waits in reserve, bound for the hex (DESIGN.md 6.6).
     const unit = c.view.units.find((u) => u.destination === hex);
     expect(unit).toMatchObject({ kind: 'fpv', deploy: 'reserve' });
-    expect(c.mode.kind).toBe('none');
-    expect(c.selection).toEqual({ kind: 'unit', id: unit?.id });
+    // The type stays armed and no sheet opens: the Orders rail confirms it.
+    expect(c.mode).toEqual({ kind: 'build', unit: 'fpv' });
+    expect(c.selection).toBeNull();
+    expect(c.railNote).toMatchObject({ action: 'place', unitId: unit?.id });
     expect(c.view.supply).toBe(supply - c.view.rules.units.fpv.cost);
     expect(c.log.at(-1)?.text).toBe('FPV spot placed (−8 supply).');
+    // A second tap places another; the chip again (or Escape) disarms.
+    c.tapHex(firstTarget(c));
+    expect(c.view.units.filter((u) => u.kind === 'fpv')).toHaveLength(2);
+    c.beginBuild('fpv');
+    expect(c.mode.kind).toBe('none');
+  });
+
+  it('leaves build mode to select a game unit tapped while armed', () => {
+    const { c } = freshGame();
+    c.beginBuild('outpost');
+    c.tapHex(firstTarget(c));
+    const placed = c.view.units[0];
+    c.beginBuild('fpv');
+    c.tapHex(placed?.destination ?? 0);
+    expect(c.mode.kind).toBe('none');
+    expect(c.selection).toEqual({ kind: 'unit', id: placed?.id });
+  });
+
+  it('disarms the type when nothing more can be placed', () => {
+    const c = controllerFor({ phase: 'planning', supply: 16 });
+    c.beginBuild('fpv');
+    c.tapHex(firstTarget(c));
+    expect(c.mode.kind).toBe('build');
+    c.tapHex(firstTarget(c));
+    // 0 supply left: no third FPV spot.
+    expect(c.mode.kind).toBe('none');
   });
 
   it('explains an illegal tap and stays in build mode', () => {
@@ -245,11 +273,29 @@ describe('selection', () => {
     expect(c.selection).toEqual({ kind: 'unit', id: 1 });
     c.tapHex(c.view.warehouse);
     expect(c.selection).toEqual({ kind: 'warehouse' });
-    // A hidden enemy is never selectable: the hex looks empty.
+    // A hidden enemy is never selectable: the hex looks empty, so a tap shows
+    // the terrain pill instead of a sheet.
     c.tapHex(at(c, 2, 3));
+    expect(c.selection).toBeNull();
+    expect(c.pill).toBe(at(c, 2, 3));
+    // Its Details chevron opens the terrain sheet.
+    c.pillDetails();
     expect(c.selection).toEqual({ kind: 'hex', hex: at(c, 2, 3) });
+    expect(c.pill).toBeNull();
     c.escape();
     expect(c.selection).toBeNull();
+    // Tapping the same terrain twice hides the pill; Escape does too.
+    c.tapHex(at(c, 2, 3));
+    c.tapHex(at(c, 2, 3));
+    expect(c.pill).toBeNull();
+    c.tapHex(at(c, 2, 3));
+    c.escape();
+    expect(c.pill).toBeNull();
+    // Any other tap closes it.
+    c.tapHex(at(c, 2, 3));
+    c.tapHex(at(c, 5, 7));
+    expect(c.pill).toBeNull();
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
   });
 
   it('selects a truck on the road', () => {
@@ -304,7 +350,7 @@ describe('mines (DESIGN.md 5.28)', () => {
     c.tapHex(at(c, 5, 7));
     expect(c.selection).toEqual({ kind: 'enemy', id: sapper?.id });
     c.tapHex(at(c, 2, 3));
-    expect(c.selection).toEqual({ kind: 'hex', hex: at(c, 2, 3) });
+    expect(c.pill).toBe(at(c, 2, 3));
   });
 
   it('strikes a mine from the chosen spot, then explains a second launch', () => {
@@ -479,8 +525,8 @@ describe('strikes and dispatch', () => {
     expect(c.confirmStrike()).toBe(true);
     expect(events[0]?.[0]).toMatchObject({ type: 'strike', unitId: 2, enemyId: enemy.id });
     expect(c.log.at(-1)?.text).toMatch(/^FPV 2 (hit|missed)/);
-    expect(c.selection).toEqual({ kind: 'unit', id: 2 });
-    // Spot 2 has launched: its chosen target is dropped.
+    // Spot 2 has launched and cannot act again this turn: its sheet closes.
+    expect(c.selection).toBeNull();
     expect(c.target).toBeNull();
 
     // Spot 2 has launched: a tap now selects instead of striking.
@@ -665,7 +711,7 @@ describe('unit numbers, panels and the field log groups', () => {
     expect(c.name(c.view.trucks[0]?.id ?? 0)).toBe('Truck 1');
     // A cancelled unit's number is not handed out again.
     c.dispatch({ type: 'cancelUnitOrder', unitId: fpv1?.id ?? 0 });
-    c.beginBuild('fpv');
+    // FPV spots are still armed.
     c.tapHex(firstTarget(c));
     expect(c.name(c.view.units.at(-1)?.id ?? 0)).toBe('FPV 3');
     const again = new GameController({ store });
@@ -757,9 +803,9 @@ describe('undo (docs/UI.md section 6)', () => {
     c.beginBuild('fpv');
     c.tapHex(firstTarget(c));
     expect(c.canUndo).toBe(true);
-    const unitId = c.view.units[0]?.id ?? 0;
-    expect(c.selection).toEqual({ kind: 'unit', id: unitId });
+    expect(c.railNote).not.toBeNull();
     expect(c.undo()).toBe(true);
+    expect(c.railNote).toBeNull();
     expect(c.view.units).toHaveLength(0);
     expect(c.view.supply).toBe(30);
     expect(c.log).toHaveLength(logLength);

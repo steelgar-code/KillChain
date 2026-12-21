@@ -116,6 +116,8 @@ export interface RenderFrame {
   readonly targets: ReadonlySet<HexIndex>;
   /** Hex under the mouse, or `null`. */
   readonly hover: HexIndex | null;
+  /** Hex of the terrain pill (outlined like a selection), or `null`. */
+  readonly pill?: HexIndex | null;
 }
 
 /** Where things were drawn in the last frame, in CSS px of the stage. */
@@ -534,6 +536,7 @@ export class MapRenderer {
     else if (sel?.kind === 'warehouse') selected = v.warehouse;
     else if (sel?.kind === 'hex' || sel?.kind === 'mine') selected = sel.hex;
     else if (sel?.kind === 'enemy') selected = selEnemy?.hex ?? null;
+    else if (sel === null && frame.pill !== undefined && frame.pill !== null) selected = frame.pill;
     if (selected !== null) drawHexSelection(ctx, layout, selected);
 
     // No truck route: pulsing orange rim on the unit's hex.
