@@ -34,6 +34,7 @@ import type { Camera } from './render/camera.ts';
 import { MapRenderer } from './render/renderer.ts';
 import { browserStore } from './save.ts';
 import { seedFromSearch } from './seed.ts';
+import { targetOdds } from './targets.ts';
 import { applyCssVariables } from './theme.ts';
 import { mountUi } from './ui/app.ts';
 import { mountMapLayer } from './ui/map-layer.ts';
@@ -148,10 +149,15 @@ function boot(): void {
   controller.onChange(() => {
     renderer.invalidate();
     const sel = controller.selection;
-    const key = sel ? JSON.stringify(sel) : '';
+    const target = controller.target;
+    const key = sel ? JSON.stringify([sel, target]) : '';
     if (key === lastSel) return;
     lastSel = key;
-    const hex = selectionHex(controller.view, sel);
+    // The target panel keeps its target in view (DESIGN.md 6.9).
+    const hex =
+      target !== null
+        ? (targetOdds(controller.view, target)?.hex ?? null)
+        : selectionHex(controller.view, sel);
     if (hex !== null) {
       requestAnimationFrame(() => {
         renderer.reveal(hex);

@@ -1,11 +1,11 @@
 /**
  * Bottom-sheet states for things selected on the map (docs/UI.md section 3):
  *
- * - FPV spot in a wave: targets in reach with their hit chances; once a
- *   target is chosen, `FPV 4 > AA team · 75%`, the STRIKE button and
- *   "Also in reach" chips that switch the acting spot (DESIGN.md 6.2).
- * - Enemy unit or revealed mine on its own: information and "Can be reached
- *   by" chips that select that FPV spot with the target chosen.
+ * - FPV spot in a wave: targets in reach with their hit chances; choosing
+ *   one opens the target panel with that spot previewed.
+ * - The target panel (DESIGN.md 6.9), for an enemy unit or revealed mine
+ *   however it was reached: its info, one chip per FPV spot in reach and
+ *   the STRIKE button naming the previewed spot.
  * - Recon wing: UAV status, the order for next turn with a warning when its
  *   area lies in a known AA range, and Launch / Change area / Cancel order /
  *   Recall (DESIGN.md 6.3).
@@ -19,9 +19,16 @@
  *
  * @module
  */
-import type { EnemyView, MineView, StrikeOdds, TruckView, UnitView } from '../../core/index.ts';
+import type { EnemyView, TruckView, UnitView } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
-import type { StrikeTarget } from '../targets.ts';
+import {
+  bestSpot,
+  spotOptions,
+  targetOdds,
+  type SpotOption,
+  type StrikeTarget,
+  type TargetRef,
+} from '../targets.ts';
 import {
   deployStatusText,
   lastFlightTurn,
@@ -71,18 +78,21 @@ export function selectionSheet(c: GameController): SheetContent | null {
   const sel = c.selection;
   if (sel === null) return null;
   switch (sel.kind) {
-    case 'enemy': {
-      const e = v.enemies.find((x) => x.id === sel.id);
-      return e ? enemySheet(c, e) : null;
-    }
-    case 'mine': {
-      const m = v.mines.find((x) => x.hex === sel.hex);
-      return m ? mineSheet(c, m) : null;
-    }
+    case 'enemy':
+      return targetSheet(c, { kind: 'enemy', id: sel.id }, null);
+    case 'mine':
+      return targetSheet(c, { kind: 'mine', hex: sel.hex }, null);
     case 'unit': {
       const u = v.units.find((x) => x.id === sel.id);
       if (!u) return null;
-      return v.phase === 'planning' ? planningUnitSheet(c, u) : unitSheet(c, u);
+      if (v.phase === 'planning') return planningUnitSheet(c, u);
+      // An FPV spot with a chosen target: the target panel (DESIGN.md 6.9).
+      const chosen = u.kind === 'fpv' ? c.chosenStrike() : null;
+      if (chosen !== null && c.target !== null) {
+        const panel = targetSheet(c, c.target, u.id);
+        if (panel) return panel;
+      }
+      return unitSheet(c, u);
     }
     case 'truck': {
       const t = v.trucks.find((x) => x.id === sel.id);
@@ -167,79 +177,110 @@ function readinessText(c: GameController, u: UnitView): string | null {
   return badge !== null && badge !== status ? `${status} · ${badge}` : status;
 }
 
+// ---------------------------------------------------------------------------
+// The target panel (DESIGN.md 6.9)
+// ---------------------------------------------------------------------------
+
 /**
- * "Can be reached by" chips: one per FPV spot that can strike the target now,
- * with that spot's hit chance; a chip selects the spot with the target chosen.
+ * The one target panel for an enemy unit or a revealed mine: the target's
+ * info, one chip per FPV spot in reach (`FPV 4 · 75% · 3`, the last number
+ * being drones left; a spot that already launched shows as used) and the
+ * crimson STRIKE button naming the previewed spot (`spotId`). One tap on a
+ * chip previews that spot; STRIKE confirms. With no spot left this turn the
+ * button gives way to a note.
  */
-function reachedBy(
+function targetSheet(
   c: GameController,
-  odds: StrikeOdds,
-  target: { kind: 'enemy'; id: number } | { kind: 'mine'; hex: number },
-  reasons: () => ReturnType<GameController['strikeReasons']>,
-): Child[] {
+  ref: TargetRef,
+  spotId: number | null,
+): SheetContent | null {
   const v = c.view;
-  if (v.phase !== 'wave') return [];
-  if (odds.strikers.length === 0) {
-    return [note(noStrikeText(reasons(), v.rules))];
+  const odds = targetOdds(v, ref);
+  if (odds === null) return null;
+  const enemy = ref.kind === 'enemy' ? v.enemies.find((e) => e.id === ref.id) : undefined;
+  const chosen = spotId !== null ? c.chosenStrike() : null;
+  const head =
+    enemy !== undefined
+      ? sheetHead({
+          glyph: miniDiamond(enemyLetter(enemy.kind, v.rules), 26, chosen !== null),
+          title: enemyKindName(enemy.kind, v.rules),
+          frag: [
+            pipRow(enemy.hp, enemy.maxHp, 'hp'),
+            ` ${enemy.hp}/${enemy.maxHp} · ${terrainAt(v, enemy.hex)}`,
+          ],
+          info: enemyInfo(c, enemy),
+          close: closer(c),
+        })
+      : sheetHead({
+          glyph: miniMine(24),
+          title: 'Mine',
+          frag: `clear chance ${pct(odds.strikeChance)} · ${terrainAt(v, odds.hex)}`,
+          info: ['Mine', ruleText('mine', v.rules)],
+          close: closer(c),
+        });
+  const body: Child[] = [];
+  if (odds.jammed) {
+    body.push(h('p', { class: 'line ew' }, tag('EW'), 'A spotted EW team jams strikes here'));
   }
-  return [
+  if (v.phase !== 'wave') return { kind: 'target', head, body };
+  const options = spotOptions(v, ref);
+  if (options.length === 0) {
+    const reasons = ref.kind === 'enemy' ? c.strikeReasons(ref.id) : c.mineStrikeReasons(ref.hex);
+    body.push(note(noStrikeText(reasons, v.rules)));
+    return { kind: 'target', head, body };
+  }
+  body.push(
     h(
       'div',
-      { class: 'chiprow' },
-      h('span', { class: 'chiplbl' }, 'Can be reached by'),
-      odds.strikers.map((id, i) =>
-        button(`${c.name(id)} · ${pct(odds.strikerChances[i] ?? odds.strikeChance)}`, {
-          key: `reach-${id}`,
-          class: 'chip',
-          icon: 'swap',
+      { class: 'spotchips', attrs: { role: 'group', 'aria-label': 'FPV spots in reach' } },
+      options.map((o) =>
+        button(spotChipText(c.name(o.unitId), o), {
+          key: `spot-${o.unitId}`,
+          class: `spotchip${o.used ? ' used' : ''}`,
+          pressed: o.unitId === spotId,
+          disabledReason: o.used ? `${c.name(o.unitId)} has already launched this turn.` : null,
           onClick: () => {
-            c.chooseStrike(id, target);
+            c.chooseStrike(o.unitId, ref);
           },
         }),
       ),
     ),
-  ];
+  );
+  if (chosen !== null && spotId !== null) {
+    const spot = v.units.find((u) => u.id === spotId);
+    const stock = spot?.kind === 'fpv' ? spot.stock : 0;
+    body.push(
+      button(strikeLabel(chosen.target.chance), {
+        key: 'strike',
+        tier: 'strike',
+        icon: 'target',
+        class: 'strike',
+        sub: `from ${c.name(spotId)} · uses 1 of ${plural(stock, 'drone')}`,
+        shortcut: 'Space',
+        onClick: () => {
+          c.confirmStrike();
+        },
+      }),
+    );
+  } else if (bestSpot(options) === null) {
+    body.push(note('No FPV spot left in reach this turn'));
+  } else {
+    body.push(note('Tap a spot to preview its strike.'));
+  }
+  return { kind: 'target', head, body };
 }
 
-// ---------------------------------------------------------------------------
-// Enemy units and mines
-// ---------------------------------------------------------------------------
+/** Label of a spot chip: `FPV 4 · 75% · 3` (drones left), or `FPV 4 · used`. */
+export function spotChipText(name: string, o: SpotOption): string {
+  return o.used || o.chance === null ? `${name} · used` : `${name} · ${pct(o.chance)} · ${o.stock}`;
+}
 
-function enemySheet(c: GameController, e: EnemyView): SheetContent {
+/** The (i) popover of an enemy unit: its name and what it does. */
+function enemyInfo(c: GameController, e: EnemyView): [string, string] {
   const v = c.view;
   const name = enemyKindName(e.kind, v.rules);
   const tip = enemyTip(e.kind, v.rules);
-  return {
-    kind: 'enemy',
-    head: sheetHead({
-      glyph: miniDiamond(enemyLetter(e.kind, v.rules), 26),
-      title: name,
-      frag: [pipRow(e.hp, e.maxHp, 'hp'), ` ${e.hp}/${e.maxHp} · ${terrainAt(v, e.hex)}`],
-      info: [name, `${enemyDescription(e.kind, v.rules)}${tip ? ` ${tip}` : ''}`],
-      close: closer(c),
-    }),
-    body: [
-      e.jammed
-        ? h('p', { class: 'line ew' }, tag('EW'), 'A spotted EW team jams strikes here')
-        : null,
-      ...reachedBy(c, e, { kind: 'enemy', id: e.id }, () => c.strikeReasons(e.id)),
-    ],
-  };
-}
-
-function mineSheet(c: GameController, m: MineView): SheetContent {
-  const v = c.view;
-  return {
-    kind: 'mine',
-    head: sheetHead({
-      glyph: miniMine(24),
-      title: 'Mine',
-      frag: `clear chance ${pct(m.strikeChance)} · ${terrainAt(v, m.hex)}`,
-      info: ['Mine', ruleText('mine', v.rules)],
-      close: closer(c),
-    }),
-    body: reachedBy(c, m, { kind: 'mine', hex: m.hex }, () => c.mineStrikeReasons(m.hex)),
-  };
+  return [name, `${enemyDescription(e.kind, v.rules)}${tip ? ` ${tip}` : ''}`];
 }
 
 // ---------------------------------------------------------------------------
@@ -275,74 +316,7 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
   const v = c.view;
   const fpv = v.rules.units.fpv;
   const name = c.name(u.id);
-  const chosen = c.chosenStrike();
   const info: [string, string] = ['FPV spot', ruleText('strike', v.rules)];
-  if (chosen?.unitId === u.id) {
-    const t = chosen.target;
-    const odds =
-      t.kind === 'enemy'
-        ? v.enemies.find((e) => e.id === t.id)
-        : v.mines.find((m) => m.hex === t.hex);
-    const others = (odds?.strikers ?? [])
-      .map((id, i) => ({ id, chance: odds?.strikerChances[i] ?? odds?.strikeChance ?? 0 }))
-      .filter((s) => s.id !== u.id);
-    const ref =
-      t.kind === 'enemy'
-        ? ({ kind: 'enemy', id: t.id } as const)
-        : ({ kind: 'mine', hex: t.hex } as const);
-    return {
-      kind: 'strike',
-      head: sheetHead({
-        glyph: miniTile('fpv', 28),
-        title: h(
-          'span',
-          { class: 'pair' },
-          h('span', null, name),
-          icon('chevRight', 16),
-          targetGlyph(c, t, true),
-          h('span', null, `${targetName(c, t)} · ${pct(t.chance)}`),
-          t.jammed ? tag('EW', 'ew') : null,
-        ),
-        info,
-        close: closer(c),
-      }),
-      body: [
-        h(
-          'div',
-          { class: 'strikerow' },
-          button(strikeLabel(t.chance), {
-            key: 'strike',
-            tier: 'strike',
-            icon: 'target',
-            class: 'strike',
-            sub: `uses 1 of ${plural(u.stock, 'drone')}`,
-            shortcut: 'Space',
-            onClick: () => {
-              c.confirmStrike();
-            },
-          }),
-          others.length > 0
-            ? h(
-                'div',
-                { class: 'alsobox' },
-                h('span', { class: 'chiplbl' }, 'Also in reach'),
-                others.map((s) =>
-                  button(`${c.name(s.id)} · ${pct(s.chance)}`, {
-                    key: `also-${s.id}`,
-                    class: 'chip',
-                    icon: 'swap',
-                    onClick: () => {
-                      c.chooseStrike(s.id, ref);
-                    },
-                  }),
-                ),
-              )
-            : null,
-        ),
-      ],
-    };
-  }
-
   const launched = u.launches >= fpv.launchesPerTurn;
   const targets = v.phase === 'wave' ? c.strikeTargets(u.id) : [];
   const streak = streakStatusText(u, v.rules);

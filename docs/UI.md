@@ -31,12 +31,25 @@ Text is a one-line stat fragment (`AA team · 1/1 · Forest`); rule
 explanations sit behind an (i) popover.
 
 - **FPV spot selected (wave):** its reach is outlined and every reachable
-  detected target shows its hit chance on the map. Choosing a target draws
-  brackets and a dashed line from the unit; the sheet shows
-  `FPV 4 > AA team · 75%`, the STRIKE 75% button and `Also in reach: FPV 5 · 90%`
-  chips that switch the acting unit.
-- **Enemy unit selected on its own:** info only, plus `Can be reached by`
-  chips that select that player unit. No action button.
+  detected target shows its hit chance on the map; the sheet lists them.
+  Choosing a target (on the map or in the list) opens the target panel with
+  this spot previewed.
+- **Target panel (DESIGN.md 6.9):** one panel for an enemy unit or a
+  revealed mine, whether the player tapped an FPV spot first or the target
+  first. Header: the target's info (`Armor · 2/3 · Forest`, the EW line when
+  jammed). Below it one tidy row of equal-width chips, one per FPV spot in
+  reach, each `FPV 4 · 75% · 3` (hit chance, drones left); the row scrolls
+  sideways when there are many. Then the crimson STRIKE button with the odds,
+  naming the previewed spot (`STRIKE 75%`, `from FPV 4 · uses 1 of 3
+  drones`). One tap on a chip previews that spot (its reach, its dashed
+  brass line and brackets on the target, its odds); one tap on STRIKE
+  confirms. Tapping the target first previews the spot with the best hit
+  chance, then the most drones, then the nearest; tapping a spot first
+  previews that spot. If the target survives, the panel stays open: the spot
+  that struck shows as used (struck through, not choosable) and the next
+  best spot is previewed; with no spot left, `No FPV spot left in reach this
+  turn` replaces the button. A destroyed target closes the panel. With no
+  spot in reach at all, the panel explains why (`1 spot out of range`).
 - **Recon wing selected:** current area, the planned area for next turn
   (dashed, tagged `Next turn`), a warning when it lies inside a known AA
   range, and Change area / Cancel order / Recall (DESIGN.md 6.3).
@@ -67,8 +80,6 @@ explanations sit behind an (i) popover.
   turn`); one tap on a chip selects that wing, so the player can find which
   wing watches a spot without hunting for its tile. Any chip or other tap
   (or Escape, or the same hex again) closes the pill.
-- **FPV spot after a strike:** when it cannot act again that turn, its
-  sheet closes on its own.
 - **Field log:** newest first, grouped by turn (Your turn / Enemy turn).
   It lists important events by default; a `Show all` checkbox (saved with
   the client's settings) adds the routine ones.
@@ -200,9 +211,11 @@ The client follows this document, with these differences:
 - **Off-screen arrows:** besides arrows to detected enemy units, an arrow
   points to the warehouse when it is off screen, because on a large map it
   is easy to lose.
-- **Enemy unit selected on its own:** marked with the selection rim on its
-  hex, not brackets. Brackets mean "the chosen target" only, so they never
-  appear without the action line.
+- **Target panel with no spot previewed** (none left or none in reach):
+  the target is marked with the selection rim on its hex, not brackets.
+  Brackets mean "the chosen target" only, so they never appear without the
+  action line. Tapping the target's hex again moves on to the next target
+  there (an enemy unit standing on a revealed mine).
 - **Approach glow:** hugs the map's edges where the map is smaller than the
   screen (desktop), and stays on during the wave, so the player still sees
   where enemy units enter.

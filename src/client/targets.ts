@@ -10,7 +10,13 @@
  *
  * @module
  */
-import type { HexIndex, PlayerView, StrikeOdds } from '../core/index.ts';
+import {
+  getGrid,
+  hexDistance,
+  type HexIndex,
+  type PlayerView,
+  type StrikeOdds,
+} from '../core/index.ts';
 
 /** Something an FPV spot can strike now, with that spot's odds. */
 export type StrikeTarget =
@@ -62,4 +68,76 @@ export function strikeTargetAt(
   hex: HexIndex,
 ): StrikeTarget | undefined {
   return strikeTargets(view, unitId).find((t) => t.hex === hex);
+}
+
+/** A strike target by identity: an enemy unit or the revealed mine on a hex. */
+export type TargetRef =
+  | { readonly kind: 'enemy'; readonly id: number }
+  | { readonly kind: 'mine'; readonly hex: HexIndex };
+
+/** One FPV spot in the target panel (DESIGN.md 6.9). */
+export interface SpotOption {
+  readonly unitId: number;
+  /** Shown hit chance from this spot, or `null` when it is used. */
+  readonly chance: number | null;
+  /** Drones left. */
+  readonly stock: number;
+  /** Hexes from the spot to the target. */
+  readonly distance: number;
+  /** In reach but already launched this turn (it struck): shown, not choosable. */
+  readonly used: boolean;
+}
+
+/** The odds and hex of a target, or `null` when it is gone or not in sight. */
+export function targetOdds(
+  view: PlayerView,
+  ref: TargetRef,
+): (StrikeOdds & { readonly hex: HexIndex }) | null {
+  if (ref.kind === 'enemy') return view.enemies.find((e) => e.id === ref.id) ?? null;
+  return view.mines.find((m) => m.hex === ref.hex) ?? null;
+}
+
+/**
+ * The FPV spots of the target panel, in unit order: every spot that can
+ * strike the target now (with its odds), and every ready spot in reach that
+ * has already launched this turn (`used`). Empty outside a wave or when the
+ * target is gone.
+ */
+export function spotOptions(view: PlayerView, ref: TargetRef): SpotOption[] {
+  const odds = targetOdds(view, ref);
+  if (view.phase !== 'wave' || odds === null) return [];
+  const grid = getGrid(view.width, view.height);
+  const fpv = view.rules.units.fpv;
+  const out: SpotOption[] = [];
+  for (const u of view.units) {
+    if (u.kind !== 'fpv' || u.deploy !== 'ready') continue;
+    const distance = hexDistance(grid, u.hex, odds.hex);
+    const chance = chanceFrom(odds, u.id);
+    if (chance !== null) {
+      out.push({ unitId: u.id, chance, stock: u.stock, distance, used: false });
+    } else if (u.launches >= fpv.launchesPerTurn && distance <= fpv.range) {
+      out.push({ unitId: u.id, chance: null, stock: u.stock, distance, used: true });
+    }
+  }
+  return out;
+}
+
+/**
+ * The spot to preselect (DESIGN.md 6.9): the best hit chance, then the most
+ * drones, then the nearest (then the lowest id); `null` when none is left.
+ */
+export function bestSpot(options: readonly SpotOption[]): number | null {
+  let best: SpotOption | null = null;
+  for (const o of options) {
+    if (o.used || o.chance === null) continue;
+    if (
+      best === null ||
+      o.chance > (best.chance ?? 0) ||
+      (o.chance === best.chance &&
+        (o.stock > best.stock || (o.stock === best.stock && o.distance < best.distance)))
+    ) {
+      best = o;
+    }
+  }
+  return best?.unitId ?? null;
 }

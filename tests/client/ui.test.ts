@@ -389,33 +389,32 @@ describe('wave', () => {
     expect(c.view.holdConvoy).toBe(false);
   });
 
-  it('unit-first: enemy info names its strikers; a chip chooses, STRIKE confirms', () => {
+  it('one target panel: tapping the enemy previews the best spot; STRIKE confirms', () => {
     const c = fromScenario(spec);
     const ui = mount(c);
     const enemy = c.view.enemies[0];
     if (!enemy) throw new Error('no visible enemy');
     c.tapHex(enemy.hex);
-    expect(sheetKind()).toBe('enemy');
-    expect(sheet()).toContain('Armor');
-    expect(() => buttonNamed(/^STRIKE/)).toThrow();
-    expect(sheet()).toContain('Can be reached by');
-    buttonNamed('FPV 1 · 75%').click();
+    expect(sheetKind()).toBe('target');
+    expect(text('.sh-title')).toContain('Armor');
     expect(c.selection).toEqual({ kind: 'unit', id: 1 });
     expect(c.target).toEqual({ kind: 'enemy', id: enemy.id });
-    expect(sheetKind()).toBe('strike');
-    expect(text('.sh-title')).toContain('FPV 1');
-    expect(text('.sh-title')).toContain('Armor · 75%');
+    const chip = buttonNamed('FPV 1 · 75% · 2');
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
     const strike = buttonNamed('STRIKE 75%');
     expect(strike.classList.contains('strike')).toBe(true);
-    expect(strike.textContent).toContain('uses 1 of 2 drones');
+    expect(strike.textContent).toContain('from FPV 1 · uses 1 of 2 drones');
     // While STRIKE is shown, END TURN drops to the secondary tier.
     expect(buttonNamed('END TURN').classList.contains('secondary')).toBe(true);
     press(ui, ' ');
     expect(c.log.some((l) => /^FPV 1 (hit|missed)/.test(l.text))).toBe(true);
-    expect(c.target).toBeNull();
-    // The spot cannot act again this turn: its sheet closes on its own.
-    expect(c.selection).toBeNull();
-    expect(sheetKind()).toBeUndefined();
+    // The armor survives: the panel stays open, the spot shows as used and
+    // no spot is left this turn.
+    expect(sheetKind()).toBe('target');
+    expect(c.selection).toEqual({ kind: 'enemy', id: enemy.id });
+    expect(buttonNamed('FPV 1 · used').classList.contains('off')).toBe(true);
+    expect(sheet()).toContain('No FPV spot left in reach this turn');
+    expect(() => buttonNamed(/^STRIKE/)).toThrow();
     c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('Already launched this turn.');
     // A strike cannot be undone.
@@ -436,10 +435,14 @@ describe('wave', () => {
     expect(text('.trow')).toContain('Armor · Open field75%');
     press(ui, '1');
     expect(c.target?.kind).toBe('enemy');
-    expect(text('.alsobox')).toContain('FPV 2 · 75%');
+    expect(sheetKind()).toBe('target');
+    // Spot first: that spot is previewed; one tap on a chip switches it.
+    expect(buttonNamed('FPV 1 · 75%').getAttribute('aria-pressed')).toBe('true');
+    expect(text('.spotchips')).toContain('FPV 2 · 75% · 2');
     buttonNamed('FPV 2 · 75%').click();
     expect(c.selection).toEqual({ kind: 'unit', id: 2 });
     expect(c.target?.kind).toBe('enemy');
+    expect(buttonNamed('STRIKE 75%').textContent).toContain('from FPV 2');
     press(ui, 'Escape');
     expect(c.target).toBeNull();
     expect(c.selection).toEqual({ kind: 'unit', id: 2 });
@@ -582,8 +585,8 @@ describe('scouts, sappers, mines and streaks', () => {
     if (!scout) throw new Error('enemies not visible');
     c.select({ kind: 'enemy', id: scout.id });
     expect(sheet()).toContain('Scout drone');
-    expect(buttonNamed('FPV 1 · 90%')).toBeDefined();
-    c.select({ kind: 'unit', id: 1 });
+    expect(buttonNamed('FPV 1 · 90% · 2')).toBeDefined();
+    c.clearTarget();
     expect(sheet()).toContain('2 misses in a row: +15% until it hits');
   });
 
@@ -593,11 +596,11 @@ describe('scouts, sappers, mines and streaks', () => {
     const mine = c.view.mines[0];
     if (!mine) throw new Error('mine not visible');
     c.tapHex(mine.hex);
-    expect(c.selection).toEqual({ kind: 'mine', hex: mine.hex });
-    expect(sheet()).toContain('clear chance 90%');
-    buttonNamed('FPV 1 · 90%').click();
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
     expect(c.target).toEqual({ kind: 'mine', hex: mine.hex });
-    expect(text('.sh-title')).toContain('Mine · 90%');
+    expect(sheet()).toContain('clear chance 90%');
+    expect(text('.sh-title')).toContain('Mine');
+    expect(buttonNamed('FPV 1 · 90%').getAttribute('aria-pressed')).toBe('true');
     buttonNamed('STRIKE 90%').click();
     expect(c.log.some((l) => /^FPV 1 (cleared the mine|missed the mine)/.test(l.text))).toBe(true);
   });

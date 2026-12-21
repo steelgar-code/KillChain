@@ -7,9 +7,9 @@
  * - UAV orders: a launch is ordered (the UAV stays on the ground), its area
  *   can be changed and the order cancelled, and it is carried out at End
  *   turn; a new area during the wave is an order too;
- * - unit-first strikes: selecting an enemy unit only shows it and names the
- *   FPV spots in reach; selecting a spot shows hit-chance chips, a chip
- *   chooses the target and STRIKE confirms; a strike cannot be undone.
+ * - strikes: tapping an enemy unit opens the target panel with the best FPV
+ *   spot previewed; selecting a spot shows hit-chance chips, a chip chooses
+ *   the target and STRIKE confirms; a strike cannot be undone.
  * Phone viewport for the deployment flow, desktop for the others. No console
  * or page errors are allowed.
  */
@@ -18,13 +18,13 @@ import type { PlayerView } from '../src/core/index.ts';
 import {
   DESKTOP,
   PHONE,
+  clearSelection,
   endTurn,
   freshGame,
   keyed,
   launchUav,
   nearest,
   place,
-  selectOn,
   selectUnit,
   selection,
   sheet,
@@ -178,10 +178,13 @@ test('unit-first strikes: choose with a chip, confirm with STRIKE', async ({ pag
   if (spot?.kind !== 'fpv') throw new Error('no FPV spot in reach');
   const strikesBefore = v.stats.strikes;
 
-  // Selecting the enemy unit alone only shows it: no action button.
-  await selectOn(page, enemy.hex, { kind: 'enemy', id: enemy.id });
-  await expect(sheet(page)).toContainText('Can be reached by');
-  await expect(keyed(page, 'strike')).toHaveCount(0);
+  // Tapping the enemy unit first opens the target panel with the best spot
+  // previewed (DESIGN.md 6.9): spot chips and STRIKE naming that spot.
+  await tapHex(page, enemy.hex);
+  await expect(page.locator('.sheet')).toHaveAttribute('data-sheet', 'target');
+  await expect(keyed(page, `spot-${spot.id}`)).toBeVisible();
+  await expect(keyed(page, 'strike')).toContainText(/from FPV \d+/);
+  await clearSelection(page);
 
   // Select the spot: every target in reach shows its hit chance on the map.
   await selectUnit(page, spot.id);

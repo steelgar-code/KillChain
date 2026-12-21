@@ -13,11 +13,12 @@
  * `checkAction` / `legalActions` decide which buttons and hexes are enabled,
  * and reject reasons become messages via `text.ts`.
  *
- * Striking is unit-first (DESIGN.md 6.2): with an FPV spot selected, tapping
- * a target it can reach *chooses* it (brackets and an action line on the
- * map); the STRIKE button then confirms (`confirmStrike`). Selecting an
- * enemy alone only shows it. UAV buttons place orders that fly at End turn
- * (6.3).
+ * Striking goes through one target panel (DESIGN.md 6.9): with an FPV spot
+ * selected, tapping a target it can reach *chooses* it (brackets and an
+ * action line on the map); selecting an enemy unit or mine first chooses it
+ * for the best spot. The STRIKE button then confirms (`confirmStrike`); a
+ * target that survives stays chosen for the next best spot. UAV buttons
+ * place orders that fly at End turn (6.3).
  *
  * The controller also owns the client-only state around the game: the
  * per-kind unit numbers (`labels.ts`), which single panel is open (trucks,
@@ -53,7 +54,14 @@ import {
 import { Labels } from './labels.ts';
 import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
 import { randomSeed } from './seed.ts';
-import { strikeTargetAt, strikeTargets, type StrikeTarget } from './targets.ts';
+import {
+  bestSpot,
+  spotOptions,
+  strikeTargets,
+  targetOdds,
+  type StrikeTarget,
+  type TargetRef,
+} from './targets.ts';
 import {
   lastFlightLines,
   logLines,
@@ -192,9 +200,7 @@ export function waveReport(
 }
 
 /** The target chosen for the selected FPV spot (confirmed with STRIKE). */
-export type ChosenTarget =
-  | { readonly kind: 'enemy'; readonly id: number }
-  | { readonly kind: 'mine'; readonly hex: HexIndex };
+export type ChosenTarget = TargetRef;
 
 /**
  * Actions that can be undone: orders and toggles with no dice roll that
@@ -732,16 +738,12 @@ export class GameController {
     if (before.phase === 'planning' && BACK_TO_RAIL.has(action.type)) {
       this.#selection = null;
     }
-    if (
-      before.phase === 'wave' &&
-      (action.type === 'strike' || action.type === 'strikeMine') &&
-      !this.legalActions().some(
-        (a) => (a.type === 'strike' || a.type === 'strikeMine') && a.unitId === action.unitId,
-      )
-    ) {
-      // The spot cannot act again this turn: its sheet closes.
-      this.#selection = null;
-      this.#target = null;
+    if (this.#view.phase === 'wave' && (action.type === 'strike' || action.type === 'strikeMine')) {
+      this.#afterStrike(
+        action.type === 'strike'
+          ? { kind: 'enemy', id: action.enemyId }
+          : { kind: 'mine', hex: action.hex },
+      );
     }
     if (action.type === 'endTurn' || action.type === 'startWave') {
       this.#target = null;
@@ -799,14 +801,21 @@ export class GameController {
     }
     const sel = this.#selection;
     if (sel?.kind === 'unit') {
-      const target = strikeTargetAt(this.#view, sel.id, hex);
-      if (target) {
-        this.#target =
-          target.kind === 'enemy' ? { kind: 'enemy', id: target.id } : { kind: 'mine', hex };
-        this.#panel = 'none';
-        this.#notice = null;
-        this.#emitChange();
-        return;
+      // The spot's targets on this hex; tapping the chosen one again moves on
+      // to the next (an enemy unit standing on a revealed mine).
+      const here = strikeTargets(this.#view, sel.id).filter((t) => t.hex === hex);
+      if (here.length > 0) {
+        const chosen = this.#target;
+        const i = chosen === null ? -1 : here.findIndex((t) => sameTarget(t, chosen));
+        const target = here[(i + 1) % here.length] ?? here[0];
+        if (target) {
+          this.#target =
+            target.kind === 'enemy' ? { kind: 'enemy', id: target.id } : { kind: 'mine', hex };
+          this.#panel = 'none';
+          this.#notice = null;
+          this.#emitChange();
+          return;
+        }
       }
     }
     const options = this.#selectablesAt(hex);
@@ -860,8 +869,24 @@ export class GameController {
   /**
    * Selects something (or clears the selection with `null`). Selecting
    * closes an open panel (one sheet at a time) and drops a chosen target.
+   * Selecting an enemy unit or a revealed mine during a wave opens the
+   * target panel with the best FPV spot preselected (DESIGN.md 6.9): the
+   * selection becomes that spot with the target chosen. With no spot able
+   * to strike it, the target alone is selected.
    */
   select(selection: Selection | null): void {
+    const ref: TargetRef | null =
+      selection?.kind === 'enemy'
+        ? { kind: 'enemy', id: selection.id }
+        : selection?.kind === 'mine'
+          ? { kind: 'mine', hex: selection.hex }
+          : null;
+    const spot = ref === null ? null : bestSpot(spotOptions(this.#view, ref));
+    if (ref !== null && spot !== null) {
+      this.#pill = null;
+      this.chooseStrike(spot, ref);
+      return;
+    }
     if (!sameSelection(selection, this.#selection)) this.#target = null;
     this.#selection = selection;
     this.#pill = null;
@@ -870,9 +895,9 @@ export class GameController {
   }
 
   /**
-   * Selects an FPV spot and chooses a target for it in one step (the
-   * "Also in reach" and "Can be reached by" chips). Does nothing if the spot
-   * cannot strike that target now.
+   * Selects an FPV spot and chooses a target for it in one step (a spot chip
+   * of the target panel, or a target in the spot's list). Does nothing if
+   * the spot cannot strike that target now.
    */
   chooseStrike(unitId: number, target: ChosenTarget): void {
     const ok = strikeTargets(this.#view, unitId).some((s) => sameTarget(s, target));
@@ -1182,6 +1207,27 @@ export class GameController {
     if (hex === v.warehouse) out.push({ kind: 'warehouse' });
     if (out.length === 0) out.push({ kind: 'hex', hex });
     return out;
+  }
+
+  /**
+   * The target panel after a strike (DESIGN.md 6.9): a destroyed target
+   * closes it; a target that survives keeps it open with the next best spot
+   * preselected, or with the target alone when no spot is left this turn.
+   */
+  #afterStrike(ref: TargetRef): void {
+    if (targetOdds(this.#view, ref) === null) {
+      this.#selection = null;
+      this.#target = null;
+      return;
+    }
+    const spot = bestSpot(spotOptions(this.#view, ref));
+    if (spot !== null) {
+      this.#selection = { kind: 'unit', id: spot };
+      this.#target = ref;
+    } else {
+      this.#selection = ref.kind === 'enemy' ? { kind: 'enemy', id: ref.id } : ref;
+      this.#target = null;
+    }
   }
 
   /** Drops a mode or selection that no longer makes sense after the state changed. */

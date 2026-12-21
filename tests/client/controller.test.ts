@@ -362,17 +362,24 @@ describe('mines (DESIGN.md 5.28)', () => {
     mines: [{ at: [5, 7], revealed: true }, { at: [2, 3] }],
   };
 
-  it('selects a revealed mine after the enemies on its hex, never a hidden one', () => {
+  it('targets a revealed mine after the enemies on its hex, never a hidden one', () => {
     const c = controllerFor(spec);
     const sapper = c.view.enemies[0];
+    // The target panel opens with the spot in reach previewed; tapping the
+    // hex again moves on to the next target there (DESIGN.md 6.9).
     c.tapHex(at(c, 5, 7));
-    expect(c.selection).toEqual({ kind: 'enemy', id: sapper?.id });
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+    expect(c.target).toEqual({ kind: 'enemy', id: sapper?.id });
     c.tapHex(at(c, 5, 7));
-    expect(c.selection).toEqual({ kind: 'mine', hex: at(c, 5, 7) });
+    expect(c.target).toEqual({ kind: 'mine', hex: at(c, 5, 7) });
     c.tapHex(at(c, 5, 7));
-    expect(c.selection).toEqual({ kind: 'enemy', id: sapper?.id });
+    expect(c.target).toEqual({ kind: 'enemy', id: sapper?.id });
     c.tapHex(at(c, 2, 3));
     expect(c.pill).toBe(at(c, 2, 3));
+    // Out of a wave nothing can strike: the mine alone is selected.
+    const quiet = controllerFor({ ...spec, phase: 'planning' });
+    quiet.select({ kind: 'mine', hex: at(quiet, 5, 7) });
+    expect(quiet.selection).toEqual({ kind: 'mine', hex: at(quiet, 5, 7) });
   });
 
   it('strikes a mine from the chosen spot, then explains a second launch', () => {
@@ -547,27 +554,57 @@ describe('strikes and dispatch', () => {
     expect(c.confirmStrike()).toBe(true);
     expect(events[0]?.[0]).toMatchObject({ type: 'strike', unitId: 2, enemyId: enemy.id });
     expect(c.log.at(-1)?.text).toMatch(/^FPV 2 (hit|missed)/);
-    // Spot 2 has launched and cannot act again this turn: its sheet closes.
-    expect(c.selection).toBeNull();
-    expect(c.target).toBeNull();
-
-    // Spot 2 has launched: a tap now selects instead of striking.
+    // The armor survives one drone: the panel stays open with the next spot.
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+    expect(c.target).toEqual({ kind: 'enemy', id: enemy.id });
+    expect(c.confirmStrike()).toBe(true);
+    expect(events[1]?.[0]).toMatchObject({ type: 'strike', unitId: 1, enemyId: enemy.id });
+    // No spot left this turn: the target stays selected on its own.
     if (c.view.enemies.some((e) => e.id === enemy.id)) {
+      expect(c.selection).toEqual({ kind: 'enemy', id: enemy.id });
+      expect(c.target).toBeNull();
       c.tapHex(enemy.hex);
-      expect(events).toHaveLength(1);
+      expect(events).toHaveLength(2);
       expect(c.selection).toEqual({ kind: 'enemy', id: enemy.id });
     }
   });
 
-  it('selecting an enemy alone only shows it: no striker is picked', () => {
-    const c = controllerFor(twoSpots);
+  it('selecting an enemy previews the best spot (hit chance, then drones), without striking', () => {
+    const c = controllerFor({
+      ...twoSpots,
+      units: [
+        { kind: 'fpv', at: [5, 9], stock: 1 },
+        { kind: 'fpv', at: [6, 9], stock: 3 },
+      ],
+    });
     const events = vi.fn();
     c.onEvents(events);
     const enemy = c.view.enemies[0];
     if (!enemy) throw new Error('enemy not visible');
+    expect(enemy.strikerChances).toEqual([0.75, 0.75]);
     c.tapHex(enemy.hex);
-    expect(c.selection).toEqual({ kind: 'enemy', id: enemy.id });
+    expect(c.selection).toEqual({ kind: 'unit', id: 2 });
+    expect(c.target).toEqual({ kind: 'enemy', id: enemy.id });
     expect(events).not.toHaveBeenCalled();
+  });
+
+  it('a destroyed target closes the panel', () => {
+    const c = controllerFor({
+      units: [
+        { kind: 'fpv', at: [5, 9] },
+        { kind: 'fpv', at: [6, 9] },
+      ],
+      enemies: [{ kind: 'infantry', at: [5, 6], detected: true, hp: 1 }],
+      queue: [{ kind: 'infantry', sector: 'N' }],
+    });
+    const enemy = c.view.enemies[0];
+    if (!enemy) throw new Error('enemy not visible');
+    c.select({ kind: 'enemy', id: enemy.id });
+    for (let i = 0; i < 2 && c.view.enemies.length > 0; i++) c.confirmStrike();
+    if (c.view.enemies.length === 0) {
+      expect(c.selection).toBeNull();
+      expect(c.target).toBeNull();
+    }
   });
 
   it("lists a spot's targets (enemies, then mines) with its own odds", () => {

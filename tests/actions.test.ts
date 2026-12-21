@@ -520,10 +520,13 @@ describe('Auto-order UAV (DESIGN.md 6.9)', () => {
     const off = act(s, { type: 'toggleAutoOrder', unitId: 1 });
     expect(unitAt(off.state, 5, 12)).toMatchObject({ autoOrder: false });
     expect(off.events).toEqual([{ type: 'autoOrderToggled', unitId: 1, autoOrder: false }]);
-    const on = act({ ...off.state, phase: 'planning', turn: 0 }, {
-      type: 'toggleAutoOrder',
-      unitId: 1,
-    });
+    const on = act(
+      { ...off.state, phase: 'planning', turn: 0 },
+      {
+        type: 'toggleAutoOrder',
+        unitId: 1,
+      },
+    );
     expect(unitAt(on.state, 5, 12)).toMatchObject({ autoOrder: true });
     expect(reason(s, { type: 'toggleAutoOrder', unitId: 2 })).toBe('wrongUnitKind');
     expect(reason(s, { type: 'toggleAutoOrder', unitId: 40 })).toBe('unknownUnit');
