@@ -89,6 +89,9 @@ explanations sit behind an (i) popover.
 | Cartography Blue | `#4F86B8` | Player unit tiles, truck routes. |
 | Field Green (ready) | `#5CB874` | Warehouse pips, reachable stock pips, `+5` income. |
 | Alert Orange | `#E2793B` | No-route warnings and unreachable pips; kept clearly apart from Signal Brass. |
+| Enemy Brick | `#9A5043` | Enemy diamonds by default (dimmed while the player chooses a target). |
+| Threat Brick | `#D98A7C` | AA range rings, losses, revealed mines, the "planned area in AA range" warning. |
+| EW Violet | `#B9A8E6` | EW cover ring and the EW tag on hit chances. |
 | Text | `#F4F1E8` (quiet: `#C7CFC8`) | Labels. |
 
 App background `#141A15`.
@@ -97,11 +100,13 @@ App background `#141A15`.
 
 - **Three button tiers.** Primary: solid fill, at most one per context
   (END TURN in Signal Brass with dark label; STRIKE in Crimson with white
-  label). Secondary: Smoked Slate with a brass hairline (Trucks, Move,
+  label); while STRIKE is shown, END TURN drops to the secondary tier.
+  Secondary: Smoked Slate with a brass hairline (Trucks, Move,
   Change area, chips). Quiet: transparent with a faint hairline (Undo,
   Recall, Cancel order).
 - **Type:** Barlow and Barlow Condensed; `font-variant-numeric: tabular-nums`
-  for counters, supply, hit chances and timing tags; nothing below 12 px.
+  for counters, supply, hit chances and timing tags; no interface text below
+  12 px (numbers and letters drawn inside map tokens may be smaller).
 - **Surfaces:** crisp hairlines and translucent scrims, `backdrop-filter:
   blur(8px)`, no heavy drop shadows over the map; an opaque fallback where
   blur is unsupported or slow.
