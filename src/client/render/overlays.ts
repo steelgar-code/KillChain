@@ -344,12 +344,17 @@ export function drawThreats(
   }
 }
 
-/** Current UAV areas: tether from the wing, dashed light blue circle, light fill. */
+/**
+ * Current UAV areas: tether from the wing, dashed light blue circle, light
+ * fill. On a UAV's last turn of flight the circle is dashed Alert Orange
+ * and tagged `LAST TURN`.
+ */
 export function drawUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
   const s = layout.size;
   const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
   for (const u of view.units) {
     if (u.kind !== 'recon' || u.uav.status !== 'flying') continue;
+    const last = view.phase === 'wave' && u.uav.turnsLeft === 1;
     const c = hexCenter(layout, u.uav.center);
     const w = hexCenter(layout, u.hex);
     ctx.beginPath();
@@ -361,13 +366,14 @@ export function drawUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerView): v
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = MAP.uavArea;
+    ctx.fillStyle = last ? 'rgba(226, 121, 59, 0.08)' : MAP.uavArea;
     ctx.fill();
     ctx.setLineDash([Math.max(4, s * 0.25), Math.max(4, s * 0.3)]);
-    ctx.strokeStyle = MAP.uavRing;
-    ctx.lineWidth = Math.max(1.2, s * 0.07);
+    ctx.strokeStyle = last ? MAP.orange : MAP.uavRing;
+    ctx.lineWidth = Math.max(1.2, s * (last ? 0.1 : 0.07));
     ctx.stroke();
     ctx.setLineDash([]);
+    if (last) mapTagCanvas(ctx, c.x, c.y + radius, 'LAST TURN', MAP.orange);
   }
 }
 

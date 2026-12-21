@@ -24,6 +24,9 @@ import type { GameController } from '../controller.ts';
 import type { StrikeTarget } from '../targets.ts';
 import {
   deployStatusText,
+  lastFlightTurn,
+  rechargeProgress,
+  rechargeText,
   enemyDescription,
   enemyKindName,
   enemyLetter,
@@ -469,7 +472,40 @@ function reconOrders(c: GameController, u: UnitOf<'recon'>): Child[] {
   const btns: Child[] = [];
   const canAim = (type: 'launchUav' | 'retaskUav'): boolean =>
     c.legalActions().some((a) => a.type === type && a.unitId === u.id);
-  if (uav.status === 'ready' || uav.status === 'recharging') {
+  if (uav.status === 'recharging') {
+    // Charging: a progress bar instead of a Launch button it cannot use.
+    const r = rechargeProgress(uav.turnsLeft, v.rules.units.recon.rechargeTurns);
+    out.push(
+      h(
+        'div',
+        {
+          class: 'recharge',
+          attrs: {
+            role: 'progressbar',
+            'aria-valuemin': 0,
+            'aria-valuemax': r.total,
+            'aria-valuenow': r.step,
+          },
+        },
+        h(
+          'span',
+          { class: 'rbar' },
+          h('i', { attrs: { style: `width:${(100 * r.step) / r.total}%` } }),
+        ),
+        h('span', { class: 'rtxt' }, rechargeText(r.step, r.total, uav.turnsLeft, v)),
+      ),
+    );
+  } else if (lastFlightTurn(uav, v.phase)) {
+    out.push(
+      h(
+        'p',
+        { class: 'line lastturn' },
+        tag('Last turn', 'warn'),
+        'The UAV returns to recharge after this turn',
+      ),
+    );
+  }
+  if (uav.status === 'ready' || (uav.status === 'recharging' && canAim('launchUav'))) {
     btns.push(
       button(order?.kind === 'launch' ? 'Change area' : 'Launch', {
         key: 'launch',

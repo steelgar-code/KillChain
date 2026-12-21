@@ -52,7 +52,14 @@ import { Labels } from './labels.ts';
 import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
 import { randomSeed } from './seed.ts';
 import { strikeTargetAt, strikeTargets, type StrikeTarget } from './targets.ts';
-import { logLines, rejectText, textContext, type LogLine, type Tone } from './text.ts';
+import {
+  lastFlightLines,
+  logLines,
+  rejectText,
+  textContext,
+  type LogLine,
+  type Tone,
+} from './text.ts';
 
 export type { LogSide } from './save.ts';
 
@@ -609,10 +616,14 @@ export class GameController {
     this.#legal = null;
     this.#setView(view(result.state));
     const events = visibleEvents(result.events, result.state);
-    this.#pushLog(
-      logLines(events, textContext([before, this.#view], this.#labels)),
-      logGroup(before, action),
-    );
+    const ctx = textContext([before, this.#view], this.#labels);
+    this.#pushLog(logLines(events, ctx), logGroup(before, action));
+    // A UAV on its last turn of flight: an important feed line, once.
+    this.#pushLog(lastFlightLines(before, this.#view, ctx), {
+      wave: this.#view.wave,
+      turn: this.#view.turn,
+      side: 'you',
+    });
     this.#notice = null;
     this.#pill = null;
     if (before.phase === 'planning' && RAIL_ACTIONS.has(action.type)) {

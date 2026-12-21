@@ -486,6 +486,36 @@ describe('wave', () => {
   });
 });
 
+describe('UAV states (docs/UI.md section 4)', () => {
+  it('shows a recharging wing with a progress bar instead of Launch', () => {
+    const c = fromScenario({
+      turn: 16,
+      units: [{ kind: 'recon', at: [5, 11], uav: { status: 'recharging', turnsLeft: 2 } }],
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(text('.recharge')).toBe('Recharging · 2 of 3 · ready T18');
+    expect(root.querySelector('.recharge')?.getAttribute('aria-valuenow')).toBe('2');
+    expect(() => buttonNamed('Launch')).toThrow();
+  });
+
+  it('marks a UAV on its last turn and feeds the warning once', () => {
+    const c = fromScenario({
+      units: [{ kind: 'recon', at: [5, 11], uav: { status: 'flying', center: 40, turnsLeft: 2 } }],
+      enemies: [{ kind: 'infantry', at: [1, 1] }],
+    });
+    mount(c);
+    c.dispatch({ type: 'endTurn' });
+    expect(c.view.units[0]).toMatchObject({ uav: { status: 'flying', turnsLeft: 1 } });
+    const warn = c.log.filter((l) => l.text === 'Wing 1: UAV returns to recharge after this turn');
+    expect(warn).toHaveLength(1);
+    expect(warn[0]?.important).toBe(true);
+    expect(text('.feedlines')).toContain('UAV returns to recharge after this turn');
+    c.select({ kind: 'unit', id: 1 });
+    expect(sheet()).toContain('Last turn');
+  });
+});
+
 describe('scouts, sappers, mines and streaks', () => {
   const spec: ScenarioSpec = {
     units: [{ kind: 'fpv', at: [5, 9], dudStreak: 2 }],

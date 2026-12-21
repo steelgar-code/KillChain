@@ -679,6 +679,64 @@ export function uavStatusText(uav: UavState): string {
   }
 }
 
+/**
+ * True on a flying UAV's last turn of flight: it returns to recharge after
+ * this turn (presentation only; the battery count is in the view).
+ */
+export function lastFlightTurn(uav: UavState, phase: PlayerView['phase']): boolean {
+  return phase === 'wave' && uav.status === 'flying' && uav.turnsLeft === 1;
+}
+
+/**
+ * Important feed lines for UAVs that have just entered their last turn of
+ * flight (`Wing 2: UAV returns to recharge after this turn`), comparing the
+ * views before and after an action so each warning is given once.
+ */
+export function lastFlightLines(
+  before: PlayerView,
+  after: PlayerView,
+  ctx: TextContext,
+): LogLine[] {
+  const out: LogLine[] = [];
+  for (const u of after.units) {
+    if (u.kind !== 'recon' || !lastFlightTurn(u.uav, after.phase)) continue;
+    const prev = before.units.find((x) => x.id === u.id);
+    if (prev?.kind === 'recon' && lastFlightTurn(prev.uav, before.phase)) continue;
+    out.push({
+      text: `${ctx.unit(u.id)}: UAV returns to recharge after this turn`,
+      tone: 'neutral',
+      important: true,
+    });
+  }
+  return out;
+}
+
+/**
+ * Where a recharging UAV is: in recharge turn `step` of `total` (1-based, so
+ * the first turn reads `1 of 3`). `total` covers longer recharges too.
+ */
+export function rechargeProgress(
+  turnsLeft: number,
+  rechargeTurns: number,
+): { readonly step: number; readonly total: number } {
+  const total = Math.max(rechargeTurns, turnsLeft, 1);
+  return { step: Math.min(total, total - turnsLeft + 1), total };
+}
+
+/**
+ * The recharge bar of a recon wing's sheet: `Recharging · 1 of 3 · ready
+ * T19` (step 1 is the first recharge turn; `ready` only during a wave).
+ */
+export function rechargeText(
+  step: number,
+  total: number,
+  turnsLeft: number,
+  view: Pick<PlayerView, 'phase' | 'turn'>,
+): string {
+  const ready = view.phase === 'wave' ? ` · ready T${view.turn + turnsLeft}` : '';
+  return `Recharging · ${step} of ${total}${ready}`;
+}
+
 /** Status of a truck, e.g. "To FPV 4, 2 crates". */
 export function truckStatusText(truck: TruckView, ctx: TextContext): string {
   const cargo = truck.cargo > 0 ? `, ${plural(truck.cargo, 'crate')}` : '';

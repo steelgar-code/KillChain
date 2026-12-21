@@ -555,6 +555,7 @@ export class MapRenderer {
       fpvMax: v.rules.units.fpv.maxStock,
       fpvLaunches: v.rules.units.fpv.launchesPerTurn,
       outpostMaxHp: v.rules.units.outpost.maxHp,
+      rechargeTurns: v.rules.units.recon.rechargeTurns,
     };
     for (const u of v.units) {
       const p = unitPos.get(u.id);

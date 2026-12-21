@@ -811,6 +811,40 @@ svg.mini.target .mini-letter {
   border-color: rgba(212, 160, 57, 0.6);
 }
 
+.lastturn .tag {
+  color: var(--orange);
+  border-color: var(--orange);
+}
+
+/* Recharging UAV: a progress bar instead of the Launch button. */
+.recharge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+}
+
+.recharge .rbar {
+  flex: 0 0 96px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(244, 241, 232, 0.14);
+  overflow: hidden;
+}
+
+.recharge .rbar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--green);
+}
+
+.recharge .rtxt {
+  font: 700 14px/1.2 var(--cond);
+  letter-spacing: 0.02em;
+  color: var(--quiet);
+}
+
 .tag.good {
   color: var(--green);
   border-color: rgba(92, 184, 116, 0.6);

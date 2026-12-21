@@ -29,6 +29,7 @@
  * @module
  */
 import type { EnemyView, LastSeenMarker, TruckView, UnitView } from '../../core/index.ts';
+import { rechargeProgress } from '../text.ts';
 import { MAP } from '../theme.ts';
 import { diamondPath, roundRectPath, type Ctx2D } from './draw.ts';
 import type { Point } from './layout.ts';
@@ -285,6 +286,8 @@ export interface TileOptions {
   readonly edge?: number;
   /** Leave out badges (zoomed far out). */
   readonly compact?: boolean;
+  /** Grey tile without the hourglass (a recon wing whose UAV is recharging). */
+  readonly desaturate?: boolean;
 }
 
 /** A rounded-square tile centred on `p` at token scale `k`. */
@@ -316,7 +319,8 @@ export function drawTile(ctx: Ctx2D, p: Point, k: number, o: TileOptions): void 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
   ctx.fill();
   roundRectPath(ctx, -h, -h, e, e, r);
-  ctx.fillStyle = look === 'notReady' ? MAP.tileIdle : MAP.tile;
+  const grey = look === 'notReady' || o.desaturate === true;
+  ctx.fillStyle = grey ? MAP.tileIdle : MAP.tile;
   ctx.fill();
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = MAP.edge;
@@ -329,12 +333,12 @@ export function drawTile(ctx: Ctx2D, p: Point, k: number, o: TileOptions): void 
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  if (look === 'ready') {
+  if (!grey) {
     roundRectPath(ctx, -h + 2, -h + 2, e - 4, e * 0.42, 5.5 * (e / 30));
     ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.fill();
   }
-  glyph(ctx, o.glyph, (look === 'notReady' ? 0.6 : 1) * (o.glyphAlpha ?? 1));
+  glyph(ctx, o.glyph, (grey ? 0.6 : 1) * (o.glyphAlpha ?? 1));
   if (!o.compact) {
     if (look === 'notReady') hourglassBadge(ctx, h - 1, -h + 1);
     else if (o.priority === true) star(ctx, h - 1, -h + 1, 6);
@@ -376,6 +380,8 @@ export interface UnitPaintContext {
   readonly fpvLaunches: number;
   /** Outpost maximum HP (rules). */
   readonly outpostMaxHp: number;
+  /** Recharge turns of a landed UAV (rules; the progress arc's whole). */
+  readonly rechargeTurns?: number;
   /** The per-kind number of the unit (`FPV 4` -> 4), or `null`. */
   readonly num: number | null;
 }
@@ -402,7 +408,9 @@ export function drawUnit(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaintCont
     glyphAlpha = 0.5;
   }
   if (unit.kind === 'recon' && unit.uav.status === 'flying') glyphAlpha = 0.35;
+  const recharging = unit.kind === 'recon' && unit.uav.status === 'recharging';
   drawTile(ctx, p, k, {
+    desaturate: recharging && look === 'ready',
     glyph: unitGlyph(unit),
     look,
     num: pc.num,
@@ -428,10 +436,70 @@ export function drawUnit(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaintCont
       ctx.stroke();
     }
   } else if (unit.uav.status === 'recharging') {
-    // Recharge progress: one bar per turn (up to 3), filled as it charges.
-    const segs = 3;
-    pipsBelow(ctx, p, k, Math.max(0, segs - Math.min(segs, unit.uav.turnsLeft)), segs, 'hp');
+    const r = rechargeProgress(unit.uav.turnsLeft, pc.rechargeTurns ?? 3);
+    rechargeArc(ctx, p, k, r.step / r.total);
+    turnsPip(ctx, p, k, `${unit.uav.turnsLeft}t`);
+  } else if (unit.uav.status === 'flying' && pc.phase === 'wave' && unit.uav.turnsLeft === 1) {
+    batteryLow(ctx, p, k);
   }
+}
+
+/** A circular progress arc around a tile (Field Green over a faint track). */
+function rechargeArc(ctx: Ctx2D, p: Point, k: number, fraction: number): void {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  const r = 22;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = MAP.halo;
+  ctx.stroke();
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = 'rgba(244, 241, 232, 0.25)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.04, fraction));
+  ctx.strokeStyle = MAP.green;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A small dark pip with text at a tile's upper left (`2t`: turns left). */
+function turnsPip(ctx: Ctx2D, p: Point, k: number, text: string): void {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  roundRectPath(ctx, -24, -24, 18, 13, 6.5);
+  ctx.fillStyle = MAP.badge;
+  ctx.fill();
+  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = MAP.green;
+  ctx.stroke();
+  ctx.fillStyle = MAP.ink;
+  ctx.font = `700 9.5px ${MAP_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, -15, -17.2);
+  ctx.restore();
+}
+
+/** A battery with one low bar (Alert Orange) at a tile's upper left: the UAV's last turn. */
+function batteryLow(ctx: Ctx2D, p: Point, k: number): void {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
+  roundRectPath(ctx, -25, -23, 19, 11, 2.5);
+  ctx.fillStyle = MAP.badge;
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = MAP.orange;
+  ctx.stroke();
+  ctx.fillStyle = MAP.orange;
+  ctx.fillRect(-6, -19.5, 2, 4);
+  ctx.fillRect(-23, -21, 4, 7);
+  ctx.restore();
 }
 
 /** The warehouse: a larger tile with the house glyph and its integrity. */

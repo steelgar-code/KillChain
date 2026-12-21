@@ -48,7 +48,11 @@ import {
   unitDescription,
   unitKindName,
   intelLine,
+  lastFlightLines,
+  lastFlightTurn,
   moveTimingText,
+  rechargeProgress,
+  rechargeText,
   readyBadgeText,
   returnTimingText,
   ruleText,
@@ -721,6 +725,37 @@ describe('names and status texts', () => {
     expect(ruleText('strike', RULES)).toContain('After 2 misses in a row a spot gets +15%');
     expect(byTerm.get('Enemy types')).toContain('S scout drone:');
     expect(byTerm.get('Enemy types')).toContain('P sapper:');
+  });
+});
+
+describe('UAV state visibility', () => {
+  const wing = (uav: Parameters<typeof lastFlightTurn>[0], phase: 'wave' | 'planning' = 'wave') =>
+    view(scenario({ phase, turn: 16, units: [{ kind: 'recon', at: [5, 11], uav }] }));
+
+  it('warns once when a UAV enters its last turn of flight', () => {
+    const before = wing({ status: 'flying', center: 40, turnsLeft: 2 });
+    const after = wing({ status: 'flying', center: 40, turnsLeft: 1 });
+    const ctx = textContext([after]);
+    expect(lastFlightTurn({ status: 'flying', center: 40, turnsLeft: 1 }, 'wave')).toBe(true);
+    expect(lastFlightTurn({ status: 'flying', center: 40, turnsLeft: 1 }, 'planning')).toBe(false);
+    expect(lastFlightTurn({ status: 'recharging', turnsLeft: 1 }, 'wave')).toBe(false);
+    expect(lastFlightLines(before, after, ctx)).toEqual([
+      { text: 'Wing 1: UAV returns to recharge after this turn', tone: 'neutral', important: true },
+    ]);
+    // Not again on the same turn (e.g. after a toggle).
+    expect(lastFlightLines(after, after, ctx)).toEqual([]);
+  });
+
+  it('describes recharge progress from the timer in the view', () => {
+    // Just landed: turn 1 of 3, ready 3 turns later.
+    expect(rechargeProgress(3, 3)).toEqual({ step: 1, total: 3 });
+    expect(rechargeProgress(1, 3)).toEqual({ step: 3, total: 3 });
+    // A longer recharge stretches the whole.
+    expect(rechargeProgress(4, 3)).toEqual({ step: 1, total: 4 });
+    expect(rechargeText(2, 3, 2, { phase: 'wave', turn: 17 })).toBe(
+      'Recharging · 2 of 3 · ready T19',
+    );
+    expect(rechargeText(1, 3, 3, { phase: 'planning', turn: 0 })).toBe('Recharging · 1 of 3');
   });
 });
 
