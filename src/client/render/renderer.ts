@@ -487,7 +487,8 @@ export class MapRenderer {
       ew: selUnit?.kind === 'fpv',
       enemyId: selEnemy?.id ?? null,
     });
-    drawUavAreas(ctx, layout, v);
+    const wingId = selUnit?.kind === 'recon' ? selUnit.id : null;
+    drawUavAreas(ctx, layout, v, wingId);
     drawPlannedUavAreas(ctx, layout, v, aaWarnings(v));
 
     // Entity positions (tweens and stacking).
@@ -605,7 +606,7 @@ export class MapRenderer {
       });
     }
     for (const e of v.enemies) if (flies(v, e.kind)) paintEnemy(e, true);
-    drawUavs(ctx, layout, v, now, reduced);
+    drawUavs(ctx, layout, v, now, reduced, { num, selectedWing: wingId, unitPos });
 
     // The action line and brackets of the chosen target.
     if (fpvId !== null && chosen) {

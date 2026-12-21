@@ -345,35 +345,61 @@ export function drawThreats(
 }
 
 /**
- * Current UAV areas: tether from the wing, dashed light blue circle, light
- * fill. On a UAV's last turn of flight the circle is dashed Alert Orange
- * and tagged `LAST TURN`.
+ * Current UAV areas: a faint dotted line from the wing, dashed light blue
+ * circle, light fill. On a UAV's last turn of flight the circle is Alert
+ * Orange and tagged `LAST TURN`. While a recon wing is selected
+ * (`selectedWing`), its ring is solid, brighter and filled, and the other
+ * wings' areas are dimmed (docs/UI.md section 4).
  */
-export function drawUavAreas(ctx: Ctx2D, layout: HexLayout, view: PlayerView): void {
+export function drawUavAreas(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  view: PlayerView,
+  selectedWing: number | null = null,
+): void {
   const s = layout.size;
   const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
   for (const u of view.units) {
     if (u.kind !== 'recon' || u.uav.status !== 'flying') continue;
     const last = view.phase === 'wave' && u.uav.turnsLeft === 1;
+    const picked = selectedWing === u.id;
     const c = hexCenter(layout, u.uav.center);
     const w = hexCenter(layout, u.hex);
-    ctx.beginPath();
-    ctx.moveTo(w.x, w.y);
-    ctx.lineTo(c.x, c.y);
-    ctx.setLineDash([2, 4]);
-    ctx.strokeStyle = 'rgba(156, 192, 226, 0.55)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    ctx.save();
+    if (selectedWing !== null && !picked) ctx.globalAlpha = 0.35;
+    if (!picked) {
+      ctx.beginPath();
+      ctx.moveTo(w.x, w.y);
+      ctx.lineTo(c.x, c.y);
+      ctx.setLineDash([2, 4]);
+      ctx.strokeStyle = 'rgba(156, 192, 226, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
     ctx.beginPath();
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = last ? 'rgba(226, 121, 59, 0.08)' : MAP.uavArea;
+    ctx.fillStyle = last
+      ? `rgba(226, 121, 59, ${picked ? 0.16 : 0.08})`
+      : picked
+        ? MAP.uavAreaPicked
+        : MAP.uavArea;
     ctx.fill();
-    ctx.setLineDash([Math.max(4, s * 0.25), Math.max(4, s * 0.3)]);
-    ctx.strokeStyle = last ? MAP.orange : MAP.uavRing;
-    ctx.lineWidth = Math.max(1.2, s * (last ? 0.1 : 0.07));
+    if (picked) {
+      ctx.setLineDash([]);
+      ctx.lineWidth = Math.max(3, s * 0.16);
+      ctx.strokeStyle = 'rgba(12, 16, 13, 0.55)';
+      ctx.stroke();
+      ctx.lineWidth = Math.max(2, s * 0.11);
+      ctx.strokeStyle = last ? MAP.orange : MAP.uavRingPicked;
+    } else {
+      ctx.setLineDash([Math.max(4, s * 0.25), Math.max(4, s * 0.3)]);
+      ctx.strokeStyle = last ? MAP.orange : MAP.uavRing;
+      ctx.lineWidth = Math.max(1.2, s * (last ? 0.1 : 0.07));
+    }
     ctx.stroke();
     ctx.setLineDash([]);
     if (last) mapTagCanvas(ctx, c.x, c.y + radius, 'LAST TURN', MAP.orange);
+    ctx.restore();
   }
 }
 
@@ -423,13 +449,28 @@ export function drawPlannedUavAreas(
   }
 }
 
-/** Orbiting UAVs (static positions under reduced motion). */
+/** Options of {@link drawUavs}. */
+export interface UavMarkerOptions {
+  /** The wing's number (`Wing 2` is 2), shown next to its UAV; `null` hides it. */
+  readonly num: (unitId: number) => number | null;
+  /** The selected recon wing: a tether runs from its tile to its UAV. */
+  readonly selectedWing: number | null;
+  /** Drawn position of each game unit's tile (stacked tiles are offset). */
+  readonly unitPos: ReadonlyMap<number, Point>;
+}
+
+/**
+ * Orbiting UAVs (static positions under reduced motion), each with its
+ * wing's number; the selected wing's UAV is tethered to the wing's tile and
+ * the others are dimmed (docs/UI.md section 4).
+ */
 export function drawUavs(
   ctx: Ctx2D,
   layout: HexLayout,
   view: PlayerView,
   now: number,
   reducedMotion: boolean,
+  opts: UavMarkerOptions = { num: () => null, selectedWing: null, unitPos: new Map() },
 ): void {
   const s = layout.size;
   const r = SQRT3 * s * 1.1;
@@ -440,9 +481,39 @@ export function drawUavs(
     const a = reducedMotion ? -Math.PI / 4 + u.id : now / 1500 + u.id;
     const x = c.x + Math.cos(a) * r;
     const y = c.y + Math.sin(a) * r;
+    const picked = opts.selectedWing === u.id;
+    ctx.save();
+    if (opts.selectedWing !== null && !picked) ctx.globalAlpha = 0.45;
+    if (picked) {
+      const w = opts.unitPos.get(u.id) ?? hexCenter(layout, u.hex);
+      ctx.beginPath();
+      ctx.moveTo(w.x, w.y);
+      ctx.lineTo(x, y);
+      haloStroke(ctx, MAP.uavRingPicked, 1.4, []);
+    }
     // Heading is tangential (counter-clockwise on screen means +90 degrees).
     uavShape(ctx, x, y, a + Math.PI, len, MAP.ink);
+    const n = opts.num(u.id);
+    if (n !== null) uavNumber(ctx, x + len * 0.55, y - len * 0.55, String(n), picked);
+    ctx.restore();
   }
+}
+
+/** The wing number badge next to a UAV marker: a small dark disc with a light blue numeral. */
+function uavNumber(ctx: Ctx2D, x: number, y: number, text: string, picked: boolean): void {
+  const rad = 7.5;
+  ctx.beginPath();
+  ctx.arc(x, y, rad, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.halo;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = picked ? MAP.uavRingPicked : MAP.uavRing;
+  ctx.stroke();
+  ctx.font = `700 11px ${MAP_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = picked ? MAP.ink : MAP.uavRing;
+  ctx.fillText(text, x, y + 0.5);
 }
 
 /** Truck routes: dashed Cartography Blue outbound, quiet grey returning, with an end dot. */

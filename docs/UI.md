@@ -125,6 +125,11 @@ explanations sit behind an (i) popover.
   area ring turns dashed Alert Orange with a `LAST TURN` tag, and the wing's
   tile gets a small battery-low glyph (Alert Orange) at its upper left. The
   sheet shows a `Last turn` tag.
+- **UAV areas and markers:** every UAV marker carries its wing's number in
+  a small dark disc. While a recon wing is selected, its area ring is solid
+  and brighter with a light fill, a thin tether runs from the wing's tile to
+  its UAV, and the other wings' areas and UAVs are dimmed, so it is clear
+  which UAV belongs to which wing.
 - **UAV recharging:** the wing's tile is desaturated (grey, no hourglass)
   with a circular Field Green progress arc and a turns-left pip (`2t`). Its
   sheet shows a progress bar `Recharging · 1 of 3 · ready T19` instead of a

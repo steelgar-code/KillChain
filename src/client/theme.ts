@@ -120,6 +120,9 @@ export const MAP = {
   aim: 'rgba(79, 134, 184, 0.16)',
   uavArea: 'rgba(79, 134, 184, 0.12)',
   uavRing: UI.blueLight,
+  /** The selected recon wing's area: solid, brighter ring and a light fill. */
+  uavAreaPicked: 'rgba(156, 192, 226, 0.2)',
+  uavRingPicked: '#CFE3F5',
   hover: 'rgba(255, 255, 255, 0.5)',
   /** Revealed mine: dark disc with a light brick rim. */
   mine: 'rgba(20, 26, 21, 0.85)',
