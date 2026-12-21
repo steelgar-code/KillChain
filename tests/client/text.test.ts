@@ -45,8 +45,14 @@ import {
   uavStatusText,
   unitDescription,
   unitKindName,
-  unitName,
+  intelLine,
+  moveTimingText,
+  readyBadgeText,
+  returnTimingText,
+  ruleText,
+  waveLabel,
 } from '../../src/client/text.ts';
+import { Labels } from '../../src/client/labels.ts';
 import { greedyPolicy, playGame, randomPolicy } from '../helpers/bots.ts';
 import { scenario } from '../helpers/scenario.ts';
 
@@ -361,20 +367,20 @@ describe('field log', () => {
   it('names units, enemies and trucks', () => {
     const [hit, kill, dud, jammed] = SAMPLES.strike;
     expect(hit && eventLine(hit, CTX)).toEqual({
-      text: 'FPV hit the AA team (75% shot).',
+      text: 'FPV 1 hit the AA team (75%).',
       tone: 'good',
     });
-    expect(kill && eventLine(kill, CTX)?.text).toBe('FPV strike destroyed the AA team.');
+    expect(kill && eventLine(kill, CTX)?.text).toBe('FPV 1 hit the AA team: destroyed (75%).');
     expect(dud && eventLine(dud, CTX)?.tone).toBe('neutral');
     expect(jammed && eventLine(jammed, CTX)?.text).toMatch(/jamming/);
     expect(eventLine(SAMPLES.unitPlaced[0] ?? sample(SAMPLES.waveStarted, 0), CTX)?.text).toBe(
       'FPV spot placed (−8 supply).',
     );
     expect(eventLine(sample(SAMPLES.truckDispatched, 0), CTX)?.text).toBe(
-      'Truck #4 dispatched to FPV spot #1 with 2 crates (−4 supply).',
+      'Truck 1 left for FPV 1 with 2 crates (−4 supply).',
     );
     expect(eventLine(sample(SAMPLES.outpostBumped, 0), CTX)?.text).toBe(
-      'An AA team stumbled onto Hidden outpost #3!',
+      'An AA team stumbled onto Outpost 1!',
     );
     expect(eventLine(sample(SAMPLES.warehouseHit, 0), CTX)).toEqual({
       text: 'Raider reached the warehouse! 1 hit left.',
@@ -385,14 +391,14 @@ describe('field log', () => {
       tone: 'turn',
     });
     expect(eventLine(sample(SAMPLES.truckDelivered, 0), CTX)?.text).toBe(
-      'Truck #4 delivered 2 drones to FPV spot #1.',
+      'Truck 1 delivered 2 drones to FPV 1.',
     );
   });
 
   it('falls back for units it does not know and for unknown event types', () => {
     const ctx = textContext([]);
     expect(eventLine({ type: 'uavReady', unitId: 42 }, ctx)?.text).toBe(
-      'UAV of Unit #42 ready to launch.',
+      'UAV of Unit 42 ready to launch.',
     );
     const odd = { type: 'mystery' } as unknown as GameEvent;
     expect(eventLine(odd, CTX)?.text).toBe('Unrecognised report (mystery).');
@@ -401,8 +407,11 @@ describe('field log', () => {
   it('remembers units that the action destroyed', () => {
     const after = view(scenario({ units: [{ kind: 'recon', at: [5, 11] }] }));
     const ctx = textContext([UNITS_VIEW, after]);
-    expect(ctx.unit(3)).toBe('Hidden outpost #3');
-    expect(ctx.unit(1)).toBe('Recon wing #1');
+    expect(ctx.unit(3)).toBe('Outpost 1');
+    expect(ctx.unit(1)).toBe('FPV 1');
+    // With the controller's numbers, names stay as first given.
+    const labels = new Labels().with(after);
+    expect(textContext([UNITS_VIEW], labels).unit(1)).toBe('Wing 1');
   });
 
   it('merges consecutive sightings into one line', () => {
@@ -429,7 +438,7 @@ describe('field log', () => {
     expect(lines.map((l) => l.text)).toEqual([
       'Turn 2',
       'Spotted: Infantry ×2, Raider.',
-      'Truck #4 ambushed by a hidden infantry! 2 crates lost.',
+      'Truck 1 ambushed by a hidden infantry! 2 crates lost.',
       'Spotted: Raider.',
     ]);
   });
@@ -529,7 +538,6 @@ describe('names and status texts', () => {
     expect(enemyDescription('drone swarm', RULES)).toBe('Unknown enemy type.');
     expect(unitKindName('outpost', RULES)).toBe('Hidden outpost');
     expect(unitKindName('mortar', RULES)).toBe('Mortar');
-    expect(unitName({ id: 4, kind: 'fpv' }, RULES)).toBe('FPV spot #4');
     expect(terrainName('ford', RULES)).toBe('Ford');
     for (const kind of ['fpv', 'recon', 'outpost']) {
       expect(unitDescription(kind, RULES)).not.toMatch(BROKEN);
@@ -540,27 +548,27 @@ describe('names and status texts', () => {
   it('logs UAV orders as plans with their timing', () => {
     const [launch, retask, recall] = SAMPLES.uavOrderPlaced;
     expect(launch && eventLine(launch, CTX)?.text).toBe(
-      'Recon wing #2 will launch its UAV at End turn (planned).',
+      'Wing 1 will launch its UAV at End turn (planned).',
     );
     expect(retask && eventLine(retask, CTX)?.text).toBe(
-      'Recon wing #2 will move its UAV at End turn (planned).',
+      'Wing 1 will move its UAV at End turn (planned).',
     );
     expect(recall && eventLine(recall, CTX)?.text).toBe(
-      'Recon wing #2 will recall its UAV at End turn (planned).',
+      'Wing 1 will recall its UAV at End turn (planned).',
     );
     const planning = { ...CTX, planning: true };
     expect(launch && eventLine(launch, planning)?.text).toBe(
-      'Recon wing #2 will launch its UAV when the wave starts (planned).',
+      'Wing 1 will launch its UAV when the wave starts (planned).',
     );
   });
 
   it('describes UAV, truck and supply states', () => {
-    expect(uavStatusText({ status: 'ready' })).toBe('Ready to launch');
+    expect(uavStatusText({ status: 'ready' })).toBe('UAV ready');
     expect(uavStatusText({ status: 'flying', center: 3, turnsLeft: 1 })).toBe(
-      'Flying, 1 turn of battery',
+      'UAV up · 1 turn left',
     );
-    expect(uavStatusText({ status: 'recharging', turnsLeft: 2 })).toBe('Recharging, 2 turns');
-    expect(uavStatusText({ status: 'lost', ordered: true })).toBe('Shot down, replacement ordered');
+    expect(uavStatusText({ status: 'recharging', turnsLeft: 2 })).toBe('UAV recharging · 2 turns');
+    expect(uavStatusText({ status: 'lost', ordered: true })).toBe('UAV down · new one ordered');
 
     const truck = (t: Partial<TruckView>): TruckView => ({
       id: 4,
@@ -573,34 +581,39 @@ describe('names and status texts', () => {
     });
     expect(truckStatusText(truck({}), CTX)).toBe('Idle at the warehouse');
     expect(truckStatusText(truck({ status: 'outbound', targetUnitId: 1, cargo: 2 }), CTX)).toBe(
-      'To FPV spot #1, 2 crates',
+      'To FPV 1, 2 crates',
     );
     expect(truckStatusText(truck({ status: 'outbound', targetUnitId: 1, route: null }), CTX)).toBe(
-      'To FPV spot #1 (no safe route, waiting)',
+      'To FPV 1 (no safe route, waiting)',
     );
     expect(truckStatusText(truck({ status: 'returning', cargo: 1 }), CTX)).toBe(
       'Returning, 1 crate',
     );
 
     const fpv: UnitView = sample(UNITS_VIEW.units, 0);
-    expect(supplyStatusText({ ...fpv, servedBy: 4 })).toBe('Truck #4 on the way');
-    expect(supplyStatusText({ ...fpv, servedBy: null, reachable: true })).toBe(
-      'Trucks can reach it',
+    expect(supplyStatusText({ ...fpv, servedBy: 4 }, CTX)).toBe('Truck 1 on the way');
+    expect(supplyStatusText({ ...fpv, servedBy: null, reachable: true }, CTX)).toBe(
+      'a truck can reach it',
     );
-    expect(supplyStatusText({ ...fpv, servedBy: null, reachable: false })).toBe(
-      'Cut off: no truck route',
+    expect(supplyStatusText({ ...fpv, servedBy: null, reachable: false }, CTX)).toBe(
+      'no truck route',
     );
   });
 
   it('labels turns and the end of the game', () => {
     const planning = view(newGame('labels'));
-    expect(turnLabel(planning)).toBe('Plan');
-    expect(turnLabel({ ...planning, phase: 'wave', turn: 4 })).toBe('4');
-    expect(turnLabel({ ...planning, phase: 'over' })).toBe('Over');
+    expect(turnLabel(planning)).toBe('PLAN');
+    expect(turnLabel({ ...planning, phase: 'wave', turn: 4 })).toBe('T4');
+    expect(turnLabel({ ...planning, phase: 'over' })).toBe('OVER');
+    expect(waveLabel({ ...planning, wave: 3 })).toBe(`W3/${planning.totalWaves}`);
+    expect(waveLabel({ ...planning, wave: 99 })).toBe(
+      `W${planning.totalWaves}/${planning.totalWaves}`,
+    );
+    expect(intelLine(planning)).toMatch(/^~\d+ enemy units( · [A-Z][a-z-]+(, [A-Z][a-z-]+)*)?$/);
     expect(outcomeTitle('victory')).toBe('Territory held');
     expect(outcomeTitle('defeat')).toBe('Warehouse lost');
     expect(outcomeSummary({ ...planning, outcome: 'defeat', wave: 3 })).toMatch(
-      /^You held out until wave 3 of \d+\. 0 enemies destroyed\.$/,
+      /^You held out until wave 3 of \d+\. 0 enemy units destroyed\.$/,
     );
     expect(outcomeSummary({ ...planning, outcome: 'victory' })).toMatch(/^All \d+ waves stopped/);
     expect(statLines(planning.stats)).toHaveLength(6);
@@ -622,35 +635,48 @@ describe('names and status texts', () => {
     const byTerm = new Map(items.map((i) => [i.term, i.text]));
     expect(byTerm.get('Goal')).toContain('for 10 waves');
     expect(byTerm.get('Scout drones')).toContain('within 2 hexes');
-    expect(byTerm.get('Scout drones')).toContain('ground shadow');
+    expect(byTerm.get('Scout drones')).toContain('over a shadow');
     expect(byTerm.get('Sappers and mines')).toContain('in the last 5 turns');
-    expect(byTerm.get('Sappers and mines')).toContain('tap the mine to clear it');
+    expect(byTerm.get('Sappers and mines')).toContain('An FPV strike clears a mine');
     expect(byTerm.get('FPV spot')).toContain('Select an FPV spot first');
+    expect(byTerm.get('FPV spot')).toContain('then press STRIKE');
     expect(byTerm.get('Recon wing')).toContain('until End turn');
     expect(byTerm.get('Supply')).toContain('+5 every wave turn');
+    expect(byTerm.get('Keys')).toContain('Enter: End turn');
     expect([...byTerm.values()].join(' ')).not.toMatch(/village|raided|raids/i);
-    expect(byTerm.get('FPV spot')).toContain('After 2 duds in a row');
-    expect(byTerm.get('FPV spot')).toContain('+15% hit chance');
+    expect(ruleText('strike', RULES)).toContain('After 2 misses in a row a spot gets +15%');
     expect(byTerm.get('Enemy types')).toContain('S scout drone:');
     expect(byTerm.get('Enemy types')).toContain('P sapper:');
   });
 });
 
 describe('scouts, sappers, mines and strikes', () => {
-  it('labels Strike buttons with odds, jamming and the streak bonus', () => {
-    expect(strikeLabel(0.75, false, 0)).toBe('Strike · 75% hit');
-    expect(strikeLabel(0.4, true, 0)).toBe('Strike · 40% hit (jammed)');
-    expect(strikeLabel(0.9, false, 0.15)).toBe('Strike · 90% hit (+15% streak)');
-    expect(strikeLabel(0.55, true, 0.15)).toBe('Strike · 55% hit (jammed, +15% streak)');
+  it('labels the STRIKE button with the hit chance', () => {
+    expect(strikeLabel(0.75)).toBe('STRIKE 75%');
+    expect(strikeLabel(0.9)).toBe('STRIKE 90%');
+  });
+
+  it('writes timing tags of deployment orders (DESIGN.md 6.6)', () => {
+    expect(moveTimingText(4, true)).toBe('pack 1 · travel 4 · dig in 1');
+    expect(moveTimingText(2, false)).toBe('travel 2 · dig in 1');
+    expect(moveTimingText(null, true)).toBe('pack 1 · no route · dig in 1');
+    expect(returnTimingText(12, 8)).toBe('pack 1 · travel 12 · +8 on arrival');
+    const unit = { deploy: 'travelling', destination: 30, route: [1, 2] } as const;
+    expect(readyBadgeText(unit, 16, 1, 99)).toBe('ready T18');
+    expect(readyBadgeText({ ...unit, deploy: 'packing' }, 16, 2, 99)).toBe('ready T19');
+    expect(readyBadgeText({ ...unit, destination: 99 }, 16, 2, 99)).toBe('home T18');
+    expect(readyBadgeText({ ...unit, deploy: 'diggingIn' }, 16, 0, 99)).toBe('digging in');
+    expect(readyBadgeText(unit, 16, null, 99)).toBe('no route');
+    expect(readyBadgeText({ ...unit, deploy: 'ready' }, 16, 1, 99)).toBeNull();
   });
 
   it('describes the streak protection status of an FPV spot', () => {
     expect(streakStatusText({ dudStreak: 0, streakBonus: 0 }, RULES)).toBeNull();
     expect(streakStatusText({ dudStreak: 1, streakBonus: 0 }, RULES)).toBe(
-      '1 dud in a row: one more and strikes get +15%',
+      '1 miss in a row: one more for +15%',
     );
     expect(streakStatusText({ dudStreak: 3, streakBonus: 0.15 }, RULES)).toBe(
-      '+15% hit chance until a strike hits (3 duds in a row)',
+      '3 misses in a row: +15% until it hits',
     );
   });
 

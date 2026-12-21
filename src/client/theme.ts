@@ -1,41 +1,58 @@
 /**
- * Colour tokens of the client: the prototype's olive / dark military palette,
- * polished for the tactical map.
+ * Colour tokens of the client (docs/UI.md section 5).
  *
  * One source for both worlds: {@link UI} tokens become CSS custom properties
- * (`--bg`, `--panel`, ...) through {@link cssVariables}, and the canvas
+ * (`--surface`, `--brass`, ...) through {@link cssVariables}, and the canvas
  * renderer reads {@link MAP} directly. Colours never carry information alone:
- * every coloured cue on the map or in the panel also has a letter, symbol,
- * pattern or text.
+ * every coloured cue on the map or in a panel also has a letter, glyph,
+ * shape or text.
+ *
+ * Roles (UI.md): Signal Brass is the primary colour (END TURN, selection
+ * brackets, the action line, crates); Crimson only marks a commit or a
+ * threat (STRIKE, the selected target, the approach glow); Cartography Blue
+ * is the player's tiles and truck routes; Alert Orange only means "no truck
+ * route"; Field Green is ready and income.
  *
  * @module
  */
 
 /** Panel and page colours (exported as CSS variables). */
 export const UI = {
-  bg: '#1d2218',
-  bgDeep: '#151a10',
-  panel: '#283020',
-  panelRaised: '#313a27',
-  line: '#3b4430',
-  ink: '#ecebe0',
-  mute: '#a7ab96',
-  blue: '#5b9cff',
-  blueInk: '#0b1830',
-  red: '#e5533c',
-  redInk: '#1d0904',
-  gold: '#ffd166',
-  green: '#8fd18a',
-  orange: '#e8a33c',
+  /** App background. */
+  bg: '#141A15',
+  /** Smoked Slate: top bar pills, sheet, dock, event scrim base. */
+  surface: 'rgba(20, 26, 21, 0.88)',
+  /** Opaque fallback where `backdrop-filter` is missing. */
+  surfaceSolid: '#18201A',
+  /** Brass hairline: 1 px borders on panels. */
+  hairline: 'rgba(212, 198, 165, 0.22)',
+  /** Hairline of secondary buttons. */
+  hairlineBtn: 'rgba(212, 198, 165, 0.28)',
+  /** Faint hairline of quiet buttons and row separators. */
+  hairlineQuiet: 'rgba(212, 198, 165, 0.16)',
+  brass: '#D4A039',
+  /** Dark label on brass. */
+  brassInk: '#161D17',
+  crimson: '#C84640',
+  blue: '#4F86B8',
+  blueLight: '#9CC0E2',
+  green: '#5CB874',
+  orange: '#E2793B',
+  brick: '#9A5043',
+  threat: '#D98A7C',
+  ew: '#B9A8E6',
+  ink: '#F4F1E8',
+  quiet: '#C7CFC8',
+  dim: '#A3ACA5',
 } as const;
 
 /** Name of a {@link UI} token. */
 export type UiToken = keyof typeof UI;
 
-/** Canvas colours of the tactical map. */
+/** Canvas colours of the map. */
 export const MAP = {
   /** Behind the hex field. */
-  backdrop: '#11150c',
+  backdrop: '#101511',
   /** Base fill per terrain id; unknown ids use `terrainFallback`. */
   terrain: {
     field: '#b9b388',
@@ -62,63 +79,104 @@ export const MAP = {
   roofLight: 'rgba(255, 236, 200, 0.28)',
   wall: '#e2d4b0',
   /** Fog of war over unobserved hexes (planning, wave). */
-  fogPlanning: 'rgba(14, 17, 10, 0.22)',
-  fogWave: 'rgba(14, 17, 10, 0.38)',
+  fogPlanning: 'rgba(14, 17, 10, 0.18)',
+  fogWave: 'rgba(14, 17, 10, 0.34)',
   fogHatch: 'rgba(0, 0, 0, 0.12)',
-  friendly: '#2f6fd6',
-  friendlyLight: '#5b9cff',
-  friendlyInk: '#0b1830',
-  symbol: '#eef4ff',
-  outpost: '#3f6f3a',
-  hostile: '#d8432c',
-  hostileInk: '#3a0f08',
-  hostileLight: '#ff7a63',
-  intel: 'rgba(229, 83, 60, 0.42)',
-  spawnTick: 'rgba(229, 83, 60, 0.55)',
-  memory: 'rgba(200, 40, 20, 1)',
-  build: 'rgba(255, 255, 255, 0.75)',
-  aim: 'rgba(91, 156, 255, 0.22)',
-  range: 'rgba(140, 185, 255, 0.85)',
-  uavArea: 'rgba(91, 156, 255, 0.10)',
-  uavRing: 'rgba(150, 195, 255, 0.95)',
-  /** Planned UAV area of a pending order (DESIGN.md 6.3): warm ghost ring. */
-  uavPlanned: 'rgba(255, 228, 170, 0.95)',
-  /** Strike targets of the selected FPV spot (DESIGN.md 6.2). */
-  strikeTarget: 'rgba(255, 209, 102, 0.18)',
-  aaThreat: 'rgba(255, 122, 99, 0.85)',
-  ewThreat: 'rgba(196, 140, 255, 0.85)',
-  select: '#ffd166',
-  hover: 'rgba(255, 255, 255, 0.55)',
-  pipEmpty: 'rgba(0, 0, 0, 0.45)',
-  pipGood: '#8fd18a',
-  pipWarn: '#e8a33c',
-  pipEnemy: '#ffb3a6',
-  revealed: '#e5533c',
-  hold: '#ffd166',
-  priority: '#ffd166',
-  truck: '#a9c8ff',
-  truckReturn: '#8c9488',
-  truckInk: '#0b1830',
-  crate: '#e3b25a',
-  routeOut: 'rgba(91, 156, 255, 0.95)',
-  routeBack: 'rgba(200, 205, 190, 0.75)',
-  /** Revealed mine: dark disc with an orange warning rim. */
-  mine: '#2b2a22',
-  mineRim: '#e8a33c',
+
+  /** Player tiles (Cartography Blue) and their parts. */
+  tile: UI.blue,
+  tileLight: UI.blueLight,
+  /** Desaturated tile of a unit that is not ready (packing, travelling, digging in). */
+  tileIdle: '#6B777F',
+  /** Dark outline of every token. */
+  edge: '#0F1712',
+  glyph: '#FFFFFF',
+  /** Number badge background. */
+  badge: UI.bg,
+
+  /** Enemy diamonds: muted brick, crimson when targeted. */
+  enemy: UI.brick,
+  enemyTarget: UI.crimson,
+  enemyEdge: '#2A0F0B',
+  threat: UI.threat,
+  ew: UI.ew,
+
+  brass: UI.brass,
+  brassInk: UI.brassInk,
+  crimson: UI.crimson,
+  green: UI.green,
+  orange: UI.orange,
+  ink: UI.ink,
+  quiet: UI.quiet,
+
+  /** Dark halo around chips and lines. */
+  halo: 'rgba(12, 16, 13, 0.88)',
+  /** Chip surface (Smoked Slate). */
+  chip: UI.surface,
+  chipLine: UI.hairlineBtn,
+
+  intel: 'rgba(200, 70, 64, 0.36)',
+  build: 'rgba(244, 241, 232, 0.72)',
+  aim: 'rgba(79, 134, 184, 0.16)',
+  uavArea: 'rgba(79, 134, 184, 0.12)',
+  uavRing: UI.blueLight,
+  hover: 'rgba(255, 255, 255, 0.5)',
+  /** Revealed mine: dark disc with a light brick rim. */
+  mine: 'rgba(20, 26, 21, 0.85)',
   /** "Sapper risk" overlay over recently used truck hexes. */
-  sapperRisk: 'rgba(232, 163, 60, 0.85)',
+  sapperRisk: 'rgba(217, 138, 124, 0.85)',
   /** Ground shadow under airborne enemies (scout drones). */
   airShadow: 'rgba(0, 0, 0, 0.42)',
-  textShadow: 'rgba(0, 0, 0, 0.75)',
+  textShadow: 'rgba(12, 16, 13, 0.85)',
+
+  // Keys of the previous map art, mapped onto the new palette until the
+  // renderer restyle lands.
+  friendly: UI.blue,
+  friendlyLight: UI.blueLight,
+  friendlyInk: '#0F1712',
+  symbol: '#FFFFFF',
+  outpost: UI.blue,
+  hostile: UI.brick,
+  hostileInk: '#2A0F0B',
+  hostileLight: UI.threat,
+  spawnTick: 'rgba(200, 70, 64, 0.55)',
+  range: 'rgba(156, 192, 226, 0.85)',
+  uavPlanned: 'rgba(244, 241, 232, 0.9)',
+  strikeTarget: 'rgba(212, 160, 57, 0.18)',
+  aaThreat: UI.threat,
+  ewThreat: UI.ew,
+  select: UI.brass,
+  pipGood: UI.green,
+  pipWarn: UI.orange,
+  pipEnemy: '#EBB5AB',
+  revealed: UI.threat,
+  hold: UI.brass,
+  priority: UI.brass,
+  truck: UI.blue,
+  truckReturn: '#6B777F',
+  truckInk: '#0F1712',
+  crate: UI.brass,
+  routeOut: UI.blue,
+  routeBack: 'rgba(199, 207, 200, 0.75)',
+  mineRim: UI.threat,
 } as const;
 
-/** Effect text colours by tone. */
+/** Effect (floating result) colours by tone. */
 export const FX_COLORS = {
-  good: '#ffd166',
-  bad: '#ff7a63',
-  neutral: '#ecebe0',
-  info: '#a9c8ff',
-  supply: '#8fd18a',
+  good: UI.green,
+  bad: '#EBB5AB',
+  neutral: UI.quiet,
+  info: UI.blueLight,
+  supply: UI.green,
+} as const;
+
+/** Effect chip border colours by tone. */
+export const FX_BORDERS = {
+  good: 'rgba(92, 184, 116, 0.8)',
+  bad: UI.threat,
+  neutral: UI.hairlineBtn,
+  info: 'rgba(156, 192, 226, 0.7)',
+  supply: 'rgba(92, 184, 116, 0.8)',
 } as const;
 
 /** Tone of an effect text. */
@@ -129,7 +187,7 @@ export function cssVarName(token: string): string {
   return `--${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 }
 
-/** CSS custom properties for every {@link UI} token, e.g. `--panel-raised`. */
+/** CSS custom properties for every {@link UI} token, e.g. `--surface-solid`. */
 export function cssVariables(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(UI)) {

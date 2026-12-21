@@ -39,13 +39,45 @@ describe('SaveSlot', () => {
     const slot = new SaveSlot(store);
     const state = playedState();
     expect(slot.load()).toEqual({ kind: 'empty' });
-    expect(slot.save(state, [{ text: 'Turn 1', tone: 'turn' }], { showMemory: true })).toBe(true);
+    expect(
+      slot.save(
+        state,
+        [
+          { text: 'Turn 1', tone: 'turn' },
+          { text: 'FPV 1 hit the Infantry (75%).', tone: 'good', wave: 1, turn: 3, side: 'you' },
+        ],
+        { showMemory: true, feedHidden: true },
+        [[4, 'fpv', 1]],
+      ),
+    ).toBe(true);
 
     const loaded = slot.load();
     if (loaded.kind !== 'ok') throw new Error(`not loaded: ${loaded.kind}`);
     expect(serialize(loaded.data.state)).toBe(serialize(state));
-    expect(loaded.data.log).toEqual([{ text: 'Turn 1', tone: 'turn' }]);
-    expect(loaded.data.prefs).toEqual({ showMemory: true });
+    expect(loaded.data.log).toEqual([
+      { text: 'Turn 1', tone: 'turn' },
+      { text: 'FPV 1 hit the Infantry (75%).', tone: 'good', wave: 1, turn: 3, side: 'you' },
+    ]);
+    expect(loaded.data.prefs).toEqual({ showMemory: true, feedHidden: true });
+    expect(loaded.data.labels).toEqual([[4, 'fpv', 1]]);
+  });
+
+  it('loads older envelopes without log groups or unit numbers', () => {
+    const store = new MemoryStore();
+    store.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        format: SAVE_FORMAT,
+        game: serialize(playedState()),
+        log: [{ text: 'ok', tone: 'good', side: 'sideways', turn: 'x' }],
+        prefs: { showMemory: true },
+      }),
+    );
+    const loaded = new SaveSlot(store).load();
+    if (loaded.kind !== 'ok') throw new Error(`not loaded: ${loaded.kind}`);
+    expect(loaded.data.log).toEqual([{ text: 'ok', tone: 'good' }]);
+    expect(loaded.data.prefs).toEqual({ showMemory: true, feedHidden: false });
+    expect(loaded.data.labels).toBeNull();
   });
 
   it('stores an envelope around the engine save', () => {
@@ -69,7 +101,10 @@ describe('SaveSlot', () => {
     );
     const loaded = new SaveSlot(store).load();
     expect(loaded.kind === 'ok' && loaded.data.log).toEqual([{ text: 'ok', tone: 'good' }]);
-    expect(loaded.kind === 'ok' && loaded.data.prefs).toEqual({ showMemory: false });
+    expect(loaded.kind === 'ok' && loaded.data.prefs).toEqual({
+      showMemory: false,
+      feedHidden: false,
+    });
   });
 
   it.each([

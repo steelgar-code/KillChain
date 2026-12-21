@@ -1,10 +1,10 @@
 /**
  * Autosave to `localStorage` (original spec, "Saves").
  *
- * One slot holds an envelope `{ format, game, log, prefs }`: `game` is the
- * engine's own `serialize(state)` string, so `deserialize` migrates and
- * validates it; the field log and client preferences ride along so a reload
- * looks the same. Anything unreadable (corrupt JSON, an unknown envelope
+ * One slot holds an envelope `{ format, game, log, prefs, labels }`: `game`
+ * is the engine's own `serialize(state)` string, so `deserialize` migrates
+ * and validates it; the field log (with its turn groups), client preferences
+ * and the per-kind unit numbers ride along so a reload looks the same. Anything unreadable (corrupt JSON, an unknown envelope
  * format, a `SaveError` from the engine) is reported as an error and the
  * caller starts a new game. Storage failures (private mode, quota) never
  * throw: the game simply is not saved.
@@ -15,6 +15,7 @@
  * @module
  */
 import { deserialize, serialize, type GameState } from '../core/index.ts';
+import type { SavedLabels } from './labels.ts';
 import type { Tone } from './text.ts';
 
 /** The subset of the Web Storage API the save slot needs (tests pass a fake). */
@@ -24,16 +25,25 @@ export interface KeyValueStore {
   removeItem(key: string): void;
 }
 
-/** A field-log entry as saved. */
+/** Who acted when a field-log line happened (the field log groups by it). */
+export type LogSide = 'plan' | 'you' | 'enemy';
+
+/** A field-log entry as saved; the group fields are optional (older saves). */
 export interface SavedLogEntry {
   readonly text: string;
   readonly tone: Tone;
+  readonly wave?: number;
+  /** Wave turn, 0 in planning. */
+  readonly turn?: number;
+  readonly side?: LogSide;
 }
 
 /** Client preferences saved with the game. */
 export interface SavedPrefs {
   /** The "Enemy memory" overlay is on. */
   readonly showMemory: boolean;
+  /** The event feed is hidden (optional; default shown). */
+  readonly feedHidden?: boolean;
 }
 
 /** Everything restored on load. */
@@ -41,6 +51,8 @@ export interface SaveData {
   readonly state: GameState;
   readonly log: readonly SavedLogEntry[];
   readonly prefs: SavedPrefs;
+  /** Per-kind unit numbers (`labels.ts`), as saved; `null` in older saves. */
+  readonly labels: SavedLabels | null;
 }
 
 /** Result of {@link SaveSlot.load}. */
@@ -56,11 +68,27 @@ export const SAVE_KEY = 'killchain.save';
 export const SAVE_FORMAT = 1;
 
 const TONES: readonly string[] = ['good', 'bad', 'neutral', 'turn'];
+const SIDES: readonly string[] = ['plan', 'you', 'enemy'];
 
 function isLogEntry(v: unknown): v is SavedLogEntry {
   if (typeof v !== 'object' || v === null) return false;
   const r = v as Record<string, unknown>;
   return typeof r['text'] === 'string' && TONES.includes(r['tone'] as string);
+}
+
+/** A saved log entry with only well-formed group fields kept. */
+function cleanLogEntry(r: SavedLogEntry): SavedLogEntry {
+  const raw = r as unknown as Record<string, unknown>;
+  const wave = raw['wave'];
+  const turn = raw['turn'];
+  const side = raw['side'];
+  return {
+    text: r.text,
+    tone: r.tone,
+    ...(typeof wave === 'number' ? { wave } : {}),
+    ...(typeof turn === 'number' ? { turn } : {}),
+    ...(typeof side === 'string' && SIDES.includes(side) ? { side: side as LogSide } : {}),
+  };
 }
 
 /** The browser's `localStorage`, or `null` where it is unavailable or blocked. */
@@ -108,13 +136,25 @@ export class SaveSlot {
         return { kind: 'error', message: 'Save has an unknown format' };
       }
       const state = deserialize(env['game']);
-      const log = Array.isArray(env['log']) ? env['log'].filter(isLogEntry) : [];
+      const log = Array.isArray(env['log']) ? env['log'].filter(isLogEntry).map(cleanLogEntry) : [];
       const prefsRaw = env['prefs'];
-      const showMemory =
-        typeof prefsRaw === 'object' &&
-        prefsRaw !== null &&
-        (prefsRaw as Record<string, unknown>)['showMemory'] === true;
-      return { kind: 'ok', data: { state, log, prefs: { showMemory } } };
+      const prefs =
+        typeof prefsRaw === 'object' && prefsRaw !== null
+          ? (prefsRaw as Record<string, unknown>)
+          : {};
+      const labels = Array.isArray(env['labels']) ? (env['labels'] as SavedLabels) : null;
+      return {
+        kind: 'ok',
+        data: {
+          state,
+          log,
+          prefs: {
+            showMemory: prefs['showMemory'] === true,
+            feedHidden: prefs['feedHidden'] === true,
+          },
+          labels,
+        },
+      };
     } catch (err) {
       return { kind: 'error', message: err instanceof Error ? err.message : String(err) };
     }
@@ -125,15 +165,21 @@ export class SaveSlot {
    *
    * @returns false if the storage refused the write (or saving is disabled).
    */
-  save(state: GameState, log: readonly SavedLogEntry[], prefs: SavedPrefs): boolean {
+  save(
+    state: GameState,
+    log: readonly SavedLogEntry[],
+    prefs: SavedPrefs,
+    labels: SavedLabels = [],
+  ): boolean {
     if (!this.#store) {
       return false;
     }
     const envelope = {
       format: SAVE_FORMAT,
       game: serialize(state),
-      log: log.map((l) => ({ text: l.text, tone: l.tone })),
+      log: log.map((l) => cleanLogEntry(l)),
       prefs,
+      labels,
     };
     try {
       this.#store.setItem(this.#key, JSON.stringify(envelope));

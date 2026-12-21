@@ -1,27 +1,38 @@
 /**
- * Reusable panel widgets: buttons (with engine-provided disabled reasons),
- * toggles, pip rows and key/value lists. Every widget carries its meaning in
- * text or shape as well as colour.
+ * Reusable widgets of the sheets and the chrome: buttons in the three tiers
+ * of docs/UI.md section 6 (primary, secondary, quiet; STRIKE is the crimson
+ * primary), toggles, pip rows, chips and the (i) rule button. Every widget
+ * carries its meaning in text or shape as well as colour.
  *
  * @module
  */
 import { h, type Child } from './dom.ts';
+import { icon, type IconName } from './icons.ts';
+
+/** Button tiers (docs/UI.md section 6). */
+export type Tier = 'primary' | 'strike' | 'secondary' | 'quiet';
 
 /** Options of {@link button}. */
 export interface ButtonOptions {
   /** Stable key for focus restoration. */
   readonly key: string;
   readonly onClick: () => void;
-  readonly variant?: 'primary' | 'danger' | 'plain';
-  readonly size?: 'sm' | 'md' | 'big';
+  /** Tier; default `secondary`. */
+  readonly tier?: Tier;
+  /** Extra CSS classes. */
+  readonly class?: string;
+  /** Icon before the label. */
+  readonly icon?: IconName | undefined;
   /** When set, the button is disabled and this text explains why (tooltip). */
   readonly disabledReason?: string | null;
   /** Makes the button a toggle (`aria-pressed`). */
   readonly pressed?: boolean;
-  /** Small second line under the label (e.g. a cost). */
-  readonly sub?: string | undefined;
+  /** Small second line under the label (e.g. a cost or timing tag). */
+  readonly sub?: Child;
   /** Accessible label when the visible label is not enough. */
   readonly ariaLabel?: string;
+  /** Keyboard shortcut shown in the tooltip (desktop), e.g. `Enter`. */
+  readonly shortcut?: string;
 }
 
 /**
@@ -32,20 +43,30 @@ export interface ButtonOptions {
 export const BLOCKED_EVENT = 'killchain-blocked';
 
 /**
+ * Name of the bubbling DOM event an (i) button fires; `detail` is an
+ * {@link InfoDetail}. The app shell shows the text in a popover.
+ */
+export const INFO_EVENT = 'killchain-info';
+
+/** What an (i) popover shows. */
+export interface InfoDetail {
+  readonly title: string;
+  readonly text: string;
+}
+
+/**
  * A button. A disabled button stays focusable (`aria-disabled`, the
  * accessible pattern for "disabled with a reason"): pressing it fires
  * {@link BLOCKED_EVENT} with the reason instead of acting, and the reason is
  * also its tooltip.
  */
 export function button(label: Child, o: ButtonOptions): HTMLButtonElement {
-  const classes = ['btn'];
-  if (o.variant === 'primary') classes.push('pri');
-  if (o.variant === 'danger') classes.push('red');
-  if (o.size === 'sm') classes.push('sm');
-  if (o.size === 'big') classes.push('big');
+  const classes = ['btn', o.tier ?? 'secondary'];
+  if (o.class) classes.push(o.class);
   if (o.pressed === true) classes.push('on');
   const reason = o.disabledReason ?? null;
   if (reason !== null) classes.push('off');
+  const title = reason ?? (o.shortcut ? `Key: ${o.shortcut}` : undefined);
   return h(
     'button',
     {
@@ -54,9 +75,10 @@ export function button(label: Child, o: ButtonOptions): HTMLButtonElement {
       attrs: {
         type: 'button',
         'aria-disabled': reason !== null ? 'true' : undefined,
-        title: reason ?? undefined,
+        title,
         'aria-pressed': o.pressed === undefined ? undefined : String(o.pressed),
         'aria-label': o.ariaLabel,
+        'aria-keyshortcuts': o.shortcut,
       },
       onClick: (ev) => {
         if (reason === null) {
@@ -68,42 +90,134 @@ export function button(label: Child, o: ButtonOptions): HTMLButtonElement {
         }
       },
     },
-    h('span', { class: 'lbl' }, label),
-    o.sub !== undefined ? h('small', null, o.sub) : null,
+    o.icon ? icon(o.icon, 18) : null,
+    h(
+      'span',
+      { class: 'txt' },
+      h('span', { class: 'lbl' }, label),
+      o.sub !== undefined && o.sub !== null && o.sub !== false ? h('small', null, o.sub) : null,
+    ),
   );
 }
 
-/** A row of pips (`n` of `max` filled) with a text alternative. */
-export function pipRow(
-  n: number,
-  max: number,
-  tone: 'good' | 'warn' | 'bad' | 'enemy',
-): HTMLElement {
+/** A square icon-only button (close, menu, map): 40 x 40 px touch target. */
+export function iconButton(
+  name: IconName,
+  label: string,
+  o: { key: string; onClick: () => void; pressed?: boolean; class?: string; shortcut?: string },
+): HTMLButtonElement {
+  return h(
+    'button',
+    {
+      class: `ibtn${o.pressed === true ? ' on' : ''}${o.class ? ` ${o.class}` : ''}`,
+      key: o.key,
+      attrs: {
+        type: 'button',
+        'aria-label': label,
+        title: o.shortcut ? `${label} (key: ${o.shortcut})` : label,
+        'aria-pressed': o.pressed === undefined ? undefined : String(o.pressed),
+        'aria-keyshortcuts': o.shortcut,
+      },
+      onClick: () => {
+        o.onClick();
+      },
+    },
+    icon(name, 19),
+  );
+}
+
+/** The (i) button that opens a rule explanation in a popover. */
+export function infoButton(title: string, text: string): HTMLButtonElement {
+  return h(
+    'button',
+    {
+      class: 'ibtn info',
+      key: 'info',
+      attrs: { type: 'button', 'aria-label': `${title}: how it works`, title: 'How it works' },
+      onClick: (ev) => {
+        if (ev.currentTarget instanceof HTMLElement) {
+          ev.currentTarget.dispatchEvent(
+            new CustomEvent<InfoDetail>(INFO_EVENT, { bubbles: true, detail: { title, text } }),
+          );
+        }
+      },
+    },
+    icon('info', 19),
+  );
+}
+
+/** A switch (`role="switch"`) with a label and an optional second line. */
+export function toggle(
+  label: Child,
+  on: boolean,
+  o: { key: string; onClick: () => void; sub?: Child; disabledReason?: string | null },
+): HTMLButtonElement {
+  const reason = o.disabledReason ?? null;
+  return h(
+    'button',
+    {
+      class: `tgl${on ? ' on' : ''}${reason !== null ? ' off' : ''}`,
+      key: o.key,
+      attrs: {
+        type: 'button',
+        role: 'switch',
+        'aria-checked': String(on),
+        'aria-disabled': reason !== null ? 'true' : undefined,
+        title: reason ?? undefined,
+      },
+      onClick: (ev) => {
+        if (reason === null) {
+          o.onClick();
+        } else if (ev.currentTarget instanceof HTMLElement) {
+          ev.currentTarget.dispatchEvent(
+            new CustomEvent<string>(BLOCKED_EVENT, { bubbles: true, detail: reason }),
+          );
+        }
+      },
+    },
+    h(
+      'span',
+      { class: 'txt' },
+      h('span', { class: 'lbl' }, label),
+      o.sub !== undefined ? h('small', null, o.sub) : null,
+    ),
+    h('i', { class: 'knob', attrs: { 'aria-hidden': 'true' } }),
+  );
+}
+
+/**
+ * A row of stock pips (`n` of `max` filled). `ok`: filled green circles (a
+ * truck can reach the unit); `cut`: hollow orange circles with a slash (no
+ * truck route); `hp`: light bars. Shape and colour both differ.
+ */
+export function pipRow(n: number, max: number, kind: 'ok' | 'cut' | 'hp' = 'ok'): HTMLElement {
   const pips: HTMLElement[] = [];
   for (let k = 0; k < max; k++) {
-    pips.push(h('i', { class: `pip ${k < n ? tone : 'x'}` }));
+    pips.push(h('i', { class: `pip ${kind}${k < n ? ' full' : ''}` }));
   }
-  return h('span', { class: 'pips', attrs: { role: 'img', 'aria-label': `${n} of ${max}` } }, pips);
+  return h(
+    'span',
+    { class: `pips ${kind}`, attrs: { role: 'img', 'aria-label': `${n} of ${max}` } },
+    pips,
+  );
 }
 
-/** A key/value list (`<dl>`). */
-export function kv(rows: readonly (readonly [string, Child] | null | false)[]): HTMLElement {
-  const items: Child[] = [];
-  for (const row of rows) {
-    if (!row) continue;
-    items.push(h('dt', null, row[0]), h('dd', null, row[1]));
-  }
-  return h('dl', { class: 'kv' }, items);
+/** A small rounded tag (timing tags, `free`, `+8 on arrival`). */
+export function tag(
+  text: Child,
+  tone: 'plain' | 'good' | 'warn' | 'bad' | 'ew' = 'plain',
+): HTMLElement {
+  return h('span', { class: `tag ${tone}` }, text);
 }
 
-/** A row of action buttons. */
-export function actions(...buttons: Child[]): HTMLElement {
-  return h('div', { class: 'acts' }, buttons);
+/** A section label in small caps (`REQUEST QUEUE`). */
+export function sectionLabel(text: string, extra?: Child): HTMLElement {
+  return h('div', { class: 'seclbl' }, h('span', null, text), extra ?? null);
 }
 
-/** A muted explanatory paragraph. */
+/** A muted explanatory line. */
 export function note(text: Child): HTMLElement {
-  return h('p', { class: 'mute' }, text);
+  return h('p', { class: 'note' }, text);
 }
 
 /** Text with a status word that is coloured and also marked by a glyph. */

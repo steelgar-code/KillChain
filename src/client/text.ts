@@ -28,6 +28,7 @@ import type {
   UnitView,
 } from '../core/index.ts';
 import { SECTOR_NAMES, type SectorId } from '../core/index.ts';
+import { Labels } from './labels.ts';
 
 /** How a log line or notice reads: good news, bad news, neutral, or a turn divider. */
 export type Tone = 'good' | 'bad' | 'neutral' | 'turn';
@@ -40,8 +41,10 @@ export interface LogLine {
 
 /** Names the formatters need; build one with {@link textContext}. */
 export interface TextContext {
-  /** Display name of a unit by id, e.g. "FPV spot #7". */
+  /** Display name of a unit by id, e.g. "FPV 4". */
   unit(id: number): string;
+  /** Display name of a truck by id, e.g. "Truck 2". */
+  truck(id: number): string;
   /** Display name of an enemy kind, e.g. "Infantry"; unknown kinds fall back to the id. */
   enemy(kind: string): string;
   /** Display name of a unit kind, e.g. "Recon wing". */
@@ -130,31 +133,21 @@ export function terrainName(id: string, rules: PlayerRules): string {
   return defs[id]?.name ?? capitalize(id);
 }
 
-/** Display name of a unit: kind name plus id, e.g. "FPV spot #7". */
-export function unitName(unit: { readonly id: number; readonly kind: string }, rules: PlayerRules) {
-  return `${unitKindName(unit.kind, rules)} #${unit.id}`;
-}
-
-/** Display name of a truck, e.g. "Truck #3". */
-export function truckName(id: number): string {
-  return `Truck #${id}`;
-}
-
 /**
- * A {@link TextContext} that knows every unit of the given views. Pass the
- * views before and after an action so units destroyed by it still have names.
+ * A {@link TextContext} that knows every unit and truck of the given views.
+ * Pass the views before and after an action so units destroyed by it still
+ * have names. Names come from `labels` (the controller's per-kind numbers,
+ * e.g. `FPV 4`); without them, units and trucks are numbered per kind in id
+ * order.
  */
-export function textContext(views: readonly PlayerView[]): TextContext {
+export function textContext(views: readonly PlayerView[], labels?: Labels): TextContext {
   const last = views[views.length - 1];
   const rules = last?.rules;
-  const units = new Map<number, string>();
-  for (const v of views) {
-    for (const u of v.units) {
-      units.set(u.id, unitName(u, v.rules));
-    }
-  }
+  let names = labels ?? new Labels();
+  for (const v of views) names = names.with(v);
   return {
-    unit: (id) => units.get(id) ?? `Unit #${id}`,
+    unit: (id) => names.name(id, `Unit ${id}`),
+    truck: (id) => names.name(id, `Truck ${id}`),
     enemy: (kind) => (rules ? enemyKindName(kind, rules) : capitalize(kind)),
     unitKind: (kind) => (rules ? unitKindName(kind, rules) : capitalize(kind)),
     dronesPerCrate: rules?.logistics.dronesPerCrate ?? 1,
@@ -201,7 +194,7 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
         : `${c.unit(e.unitId)} sets off from the warehouse.`,
     ),
   unitMoved: () => null,
-  unitArrived: (e, c) => neutral(`${c.unit(e.unitId)} arrived and is digging in.`),
+  unitArrived: (e, c) => neutral(`${c.unit(e.unitId)} reached its hex: digging in.`),
   unitReady: (e, c) => good(`${c.unit(e.unitId)} ready.`),
   unitReturned: (e, c) =>
     good(`${c.unit(e.unitId)} back at the warehouse (+${e.refund} supply refunded).`),
@@ -212,11 +205,12 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
   waveStarted: (e) => neutral(`Wave ${e.wave} begins.`),
   strike: (e, c) => {
     const name = inSentence(c.enemy(e.enemyKind));
-    if (e.outcome === 'kill') return good(`FPV strike destroyed the ${name}.`);
-    if (e.outcome === 'hit') return good(`FPV hit the ${name} (${pct(e.chance)} shot).`);
+    const who = c.unit(e.unitId);
+    if (e.outcome === 'kill') return good(`${who} hit the ${name}: destroyed (${pct(e.chance)}).`);
+    if (e.outcome === 'hit') return good(`${who} hit the ${name} (${pct(e.chance)}).`);
     return e.possibleJamming
-      ? neutral('FPV lost its signal: possible jamming nearby.')
-      : neutral(`FPV strike on the ${name} was a dud.`);
+      ? neutral(`${who} lost its signal: possible jamming nearby.`)
+      : neutral(`${who} missed the ${name} (${pct(e.chance)}).`);
   },
   uavOrderPlaced: (e, c) => {
     const when = c.planning ? 'when the wave starts' : 'at End turn';
@@ -249,13 +243,13 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
     ),
   holdConvoyToggled: (e) =>
     neutral(e.holdConvoy ? 'Convoys on hold: no new truck dispatches.' : 'Convoys resume.'),
-  truckBought: (e) =>
+  truckBought: (e, c) =>
     e.truckId === null
       ? good(`Truck bought (−${e.cost} supply): it joins the fleet next turn.`)
-      : good(`${truckName(e.truckId)} bought (−${e.cost} supply) and ready.`),
-  truckRecalled: (e) => neutral(`${truckName(e.truckId)} recalled.`),
+      : good(`${c.truck(e.truckId)} bought (−${e.cost} supply) and ready.`),
+  truckRecalled: (e, c) => neutral(`${c.truck(e.truckId)} recalled.`),
   turnStarted: (e) => ({ text: `Turn ${e.turn}`, tone: 'turn' }),
-  uavDown: (e, c) => bad(`UAV of ${c.unit(e.unitId)} shot down by AA fire!`),
+  uavDown: (e, c) => bad(`AA fire shot down the UAV of ${c.unit(e.unitId)}.`),
   uavLanded: (e, c) =>
     neutral(
       `UAV of ${c.unit(e.unitId)} out of battery: recharging ${plural(e.rechargeTurns, 'turn')}.`,
@@ -288,48 +282,48 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
   warehouseHit: (e, c) =>
     bad(`${c.enemy(e.enemyKind)} reached the warehouse! ${plural(e.hitsLeft, 'hit')} left.`),
   income: () => null,
-  truckJoined: (e) => good(`${truckName(e.truckId)} joined the fleet.`),
+  truckJoined: (e, c) => good(`${c.truck(e.truckId)} joined the fleet.`),
   truckDispatched: (e, c) =>
     neutral(
-      `${truckName(e.truckId)} dispatched to ${c.unit(e.unitId)} with ${plural(e.crates, 'crate')} (−${e.cost} supply).`,
+      `${c.truck(e.truckId)} left for ${c.unit(e.unitId)} with ${plural(e.crates, 'crate')} (−${e.cost} supply).`,
     ),
   truckMoved: () => null,
   truckDelivered: (e, c) =>
     good(
       e.cargo === 'uav'
-        ? `${truckName(e.truckId)} delivered a replacement UAV to ${c.unit(e.unitId)}.`
-        : `${truckName(e.truckId)} delivered ${plural(e.crates * c.dronesPerCrate, 'drone')} to ${c.unit(e.unitId)}.`,
+        ? `${c.truck(e.truckId)} delivered a replacement UAV to ${c.unit(e.unitId)}.`
+        : `${c.truck(e.truckId)} delivered ${plural(e.crates * c.dronesPerCrate, 'drone')} to ${c.unit(e.unitId)}.`,
     ),
-  truckTurnedBack: (e) =>
+  truckTurnedBack: (e, c) =>
     e.reason === 'targetLost'
-      ? neutral(`${truckName(e.truckId)} turning back: its destination is gone.`)
+      ? neutral(`${c.truck(e.truckId)} turning back: its destination is gone.`)
       : null,
-  truckReturned: (e) =>
+  truckReturned: (e, c) =>
     neutral(
       e.refund > 0
-        ? `${truckName(e.truckId)} back at the warehouse (+${e.refund} supply refunded).`
-        : `${truckName(e.truckId)} back at the warehouse.`,
+        ? `${c.truck(e.truckId)} back at the warehouse (+${e.refund} supply refunded).`
+        : `${c.truck(e.truckId)} back at the warehouse.`,
     ),
-  truckBlocked: (e) => neutral(`${truckName(e.truckId)} has no safe route and waits.`),
+  truckBlocked: (e, c) => neutral(`${c.truck(e.truckId)} has no safe route and waits.`),
   truckAmbushed: (e, c) =>
     bad(
-      `${truckName(e.truckId)} ambushed by a hidden ${inSentence(c.enemy(e.enemyKind))}!` +
+      `${c.truck(e.truckId)} ambushed by a hidden ${inSentence(c.enemy(e.enemyKind))}!` +
         (e.cargoLost > 0 ? ` ${plural(e.cargoLost, 'crate')} lost.` : ''),
     ),
   truckOverrun: (e, c) =>
-    bad(`${truckName(e.truckId)} overrun by ${article(inSentence(c.enemy(e.enemyKind)))}.`),
+    bad(`${c.truck(e.truckId)} overrun by ${article(inSentence(c.enemy(e.enemyKind)))}.`),
   enemyLeft: (e, c) => neutral(`${c.enemy(e.enemyKind)} left the area.`),
   minePlanted: () => bad('A sapper planted a mine on a truck route.'),
   mineRevealed: () => neutral('Mine spotted on a truck route. Trucks will avoid it.'),
-  mineStrike: (e) =>
+  mineStrike: (e, c) =>
     e.outcome === 'cleared'
-      ? good(`FPV strike cleared the mine (${pct(e.chance)} shot).`)
+      ? good(`${c.unit(e.unitId)} cleared the mine (${pct(e.chance)}).`)
       : e.possibleJamming
-        ? neutral('FPV lost its signal: possible jamming nearby.')
-        : neutral('FPV strike on the mine was a dud.'),
-  truckMined: (e) =>
+        ? neutral(`${c.unit(e.unitId)} lost its signal: possible jamming nearby.`)
+        : neutral(`${c.unit(e.unitId)} missed the mine (${pct(e.chance)}).`),
+  truckMined: (e, c) =>
     bad(
-      `${truckName(e.truckId)} hit a hidden mine!` +
+      `${c.truck(e.truckId)} hit a hidden mine!` +
         (e.cargoLost > 0 ? ` ${plural(e.cargoLost, 'crate')} lost.` : ''),
     ),
   minesSwept: (e) =>
@@ -530,21 +524,14 @@ export function mineDescription(): string {
   return 'Planted by a sapper on a hex your trucks used. Trucks now drive around it. An FPV strike clears it; every mine is swept when the wave ends.';
 }
 
-/**
- * Label of a Strike button: `"Strike · 75% hit"`, `"Strike · 40% hit
- * (jammed)"`, `"Strike · 90% hit (+15% streak)"`. `chance` already includes
- * the striker's streak bonus (the view's odds do; DESIGN.md 5.23).
- */
-export function strikeLabel(chance: number, jammed: boolean, streakBonus: number): string {
-  const notes: string[] = [];
-  if (jammed) notes.push('jammed');
-  if (streakBonus > 0) notes.push(`+${pct(streakBonus)} streak`);
-  return `Strike · ${pct(chance)} hit${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
+/** Label of the STRIKE button: `STRIKE 75%`. */
+export function strikeLabel(chance: number): string {
+  return `STRIKE ${pct(chance)}`;
 }
 
 /**
- * Streak protection status of an FPV spot for its card (DESIGN.md 5.23), or
- * `null` while it has no duds in a row.
+ * Streak protection status of an FPV spot for its sheet (DESIGN.md 5.23), or
+ * `null` while it has no misses in a row.
  */
 export function streakStatusText(
   spot: { readonly dudStreak: number; readonly streakBonus: number },
@@ -552,32 +539,32 @@ export function streakStatusText(
 ): string | null {
   const sp = rules.units.fpv.streakProtection;
   if (spot.streakBonus > 0) {
-    return `+${pct(spot.streakBonus)} hit chance until a strike hits (${plural(spot.dudStreak, 'dud')} in a row)`;
+    return `${plural(spot.dudStreak, 'miss', 'misses')} in a row: +${pct(spot.streakBonus)} until it hits`;
   }
   if (spot.dudStreak > 0) {
     const left = sp.duds - spot.dudStreak;
-    return `${plural(spot.dudStreak, 'dud')} in a row: ${left > 1 ? `${left} more` : 'one more'} and strikes get +${pct(sp.bonus)}`;
+    return `${plural(spot.dudStreak, 'miss', 'misses')} in a row: ${left > 1 ? `${left} more` : 'one more'} for +${pct(sp.bonus)}`;
   }
   return null;
 }
 
-/** UAV state for the recon wing card. */
+/** UAV state as a sheet fragment: `UAV up · 4 turns left`. */
 export function uavStatusText(uav: UavState): string {
   switch (uav.status) {
     case 'ready':
-      return 'Ready to launch';
+      return 'UAV ready';
     case 'flying':
-      return `Flying, ${plural(uav.turnsLeft, 'turn')} of battery`;
+      return `UAV up · ${plural(uav.turnsLeft, 'turn')} left`;
     case 'recharging':
-      return `Recharging, ${plural(uav.turnsLeft, 'turn')}`;
+      return `UAV recharging · ${plural(uav.turnsLeft, 'turn')}`;
     case 'lost':
-      return uav.ordered ? 'Shot down, replacement ordered' : 'Shot down';
+      return uav.ordered ? 'UAV down · new one ordered' : 'UAV down';
     default:
-      return 'Unknown';
+      return 'UAV';
   }
 }
 
-/** Status of a truck for the logistics card, e.g. "To FPV spot #7, 2 crates". */
+/** Status of a truck, e.g. "To FPV 4, 2 crates". */
 export function truckStatusText(truck: TruckView, ctx: TextContext): string {
   const cargo = truck.cargo > 0 ? `, ${plural(truck.cargo, 'crate')}` : '';
   switch (truck.status) {
@@ -596,11 +583,11 @@ export function truckStatusText(truck: TruckView, ctx: TextContext): string {
 }
 
 /** Short label of a unit's supply status (DESIGN.md 2.7: "a truck can reach it"). */
-export function supplyStatusText(unit: UnitView): string {
+export function supplyStatusText(unit: UnitView, ctx: TextContext): string {
   if (unit.servedBy !== null) {
-    return `${truckName(unit.servedBy)} on the way`;
+    return `${ctx.truck(unit.servedBy)} on the way`;
   }
-  return unit.reachable ? 'Trucks can reach it' : 'Cut off: no truck route';
+  return unit.reachable ? 'a truck can reach it' : 'no truck route';
 }
 
 /** True if a unit's order sends it back to the warehouse (DESIGN.md 6.6). */
@@ -609,61 +596,95 @@ function returning(unit: UnitView, warehouse: number): boolean {
 }
 
 /**
- * Deployment status of a unit for its card (DESIGN.md 6.6), or `null` for a
+ * Deployment status of a unit for its sheet (DESIGN.md 6.6), or `null` for a
  * ready unit without an order.
  */
 export function deployStatusText(unit: UnitView, warehouse: number): string | null {
   const home = returning(unit, warehouse);
   switch (unit.deploy) {
     case 'reserve':
-      return 'Planned: drives out when the wave starts';
+      return 'placement ordered';
     case 'ready':
       if (unit.destination === null) return null;
-      return home
-        ? 'Ordered back to base: packs up when the wave starts'
-        : 'Ordered to move: packs up when the wave starts';
+      return home ? 'return ordered' : 'move ordered';
     case 'packing':
-      return home ? 'Packing up to return to base' : 'Packing up to move';
-    case 'travelling': {
-      const where = home ? 'Returning to base' : 'On the way';
-      if (unit.route === null) return `${where}: no safe route, waiting`;
-      return `${where}, ${plural(unit.route.length, 'hex', 'hexes')} to go`;
-    }
+      return home ? 'packing to return' : 'packing up';
+    case 'travelling':
+      if (unit.route === null) return 'no safe route, waiting';
+      return home ? 'returning to base' : 'on the way';
     case 'diggingIn':
-      return 'Digging in: ready next turn';
+      return 'digging in';
     default:
       return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Timing tags (DESIGN.md 6.6, 5.35)
+// ---------------------------------------------------------------------------
+
+/** A travel duration for a tag: `travel 3`, or `no route`. */
+export function travelText(turns: number | null): string {
+  return turns === null || !Number.isFinite(turns) ? 'no route' : `travel ${turns}`;
+}
+
+/** Planning tag of a move or placement order: `pack 1 · travel 4 · dig in 1`. */
+export function moveTimingText(turns: number | null, packs: boolean): string {
+  return [packs ? 'pack 1' : null, travelText(turns), 'dig in 1']
+    .filter((p) => p !== null)
+    .join(' · ');
+}
+
+/** Planning tag of a return order: `pack 1 · travel 12 · +8 on arrival`. */
+export function returnTimingText(turns: number | null, refund: number): string {
+  return `pack 1 · ${travelText(turns)} · +${refund} on arrival`;
 }
 
 /**
- * Short map tag of a unit that is not ready or has an order (DESIGN.md 6.6),
- * or `null`.
+ * Map badge of a unit that is not ready during a wave: `ready T18`,
+ * `digging in`, `home T9` for a return, `no route`; `null` for a ready unit.
  */
-export function deployTag(unit: UnitView, warehouse: number): string | null {
-  const home = returning(unit, warehouse);
+export function readyBadgeText(
+  unit: Pick<UnitView, 'deploy' | 'destination' | 'route'>,
+  turn: number,
+  turns: number | null,
+  warehouse: number,
+): string | null {
   switch (unit.deploy) {
-    case 'reserve':
-      return 'PLANNED';
-    case 'ready':
-      if (unit.destination === null) return null;
-      return home ? 'TO BASE' : 'MOVE';
-    case 'packing':
-      return 'PACKING';
-    case 'travelling':
-      return home ? 'TO BASE' : 'EN ROUTE';
     case 'diggingIn':
-      return 'DIG IN';
+      return 'digging in';
+    case 'packing':
+    case 'travelling': {
+      if (turns === null || !Number.isFinite(turns)) return 'no route';
+      if (unit.destination === warehouse) return `home T${turn + turns}`;
+      return `ready T${turn + turns + 1}`;
+    }
     default:
       return null;
   }
 }
 
-/** Header label of the turn: "Plan", a turn number or "Over". */
+// ---------------------------------------------------------------------------
+// Top bar
+// ---------------------------------------------------------------------------
+
+/** `W3/10` (the wave counter of the top bar). */
+export function waveLabel(view: PlayerView): string {
+  return `W${Math.min(view.wave, view.totalWaves)}/${view.totalWaves}`;
+}
+
+/** Top bar label of the turn: `PLAN`, `T16` or `OVER`. */
 export function turnLabel(view: PlayerView): string {
-  if (view.phase === 'planning') return 'Plan';
-  if (view.phase === 'over') return 'Over';
-  return String(view.turn);
+  if (view.phase === 'planning') return 'PLAN';
+  if (view.phase === 'over') return 'OVER';
+  return `T${view.turn}`;
+}
+
+/** Wave summary: `~7 enemy units · North, East`. */
+export function intelLine(view: PlayerView): string {
+  const it = view.intel;
+  const sides = it.sectors.map((id) => capitalize(sectorName(id))).join(', ');
+  return `~${plural(it.estimatedCount, 'enemy unit')}${sides ? ` · ${sides}` : ''}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -677,7 +698,7 @@ export function outcomeTitle(outcome: Outcome | null): string {
 
 /** One-sentence summary of the end screen. */
 export function outcomeSummary(view: PlayerView): string {
-  const kills = plural(view.stats.kills, 'enemy', 'enemies');
+  const kills = plural(view.stats.kills, 'enemy unit');
   return view.outcome === 'victory'
     ? `All ${view.totalWaves} waves stopped. ${capitalize(kills)} destroyed.`
     : `You held out until wave ${view.wave} of ${view.totalWaves}. ${capitalize(kills)} destroyed.`;
@@ -686,13 +707,49 @@ export function outcomeSummary(view: PlayerView): string {
 /** Labelled statistics for the end screen. */
 export function statLines(stats: Readonly<GameStats>): [string, string][] {
   return [
-    ['Enemies destroyed', String(stats.kills)],
-    ['FPV strikes', `${stats.strikes} (${stats.duds} duds)`],
+    ['Enemy units destroyed', String(stats.kills)],
+    ['FPV strikes', `${stats.strikes} (${stats.duds} misses)`],
     ['Drones delivered', String(stats.dronesDelivered)],
-    ['Units lost', String(stats.unitsLost)],
+    ['Game units lost', String(stats.unitsLost)],
     ['Trucks lost', String(stats.trucksLost)],
     ['Supply wasted at the cap', String(stats.supplyWasted)],
   ];
+}
+
+// ---------------------------------------------------------------------------
+// Rule popovers (the (i) buttons)
+// ---------------------------------------------------------------------------
+
+/** Topics of the (i) popovers. */
+export type RuleTopic =
+  'strike' | 'recon' | 'outpost' | 'deploy' | 'planning' | 'trucks' | 'wave' | 'mine' | 'warehouse';
+
+/** Rule text behind an (i) button, with numbers from the rules. */
+export function ruleText(topic: RuleTopic, rules: PlayerRules): string {
+  const { fpv, recon, outpost } = rules.units;
+  const sp = fpv.streakProtection;
+  switch (topic) {
+    case 'strike':
+      return `An FPV spot reaches targets within ${plural(fpv.range, 'hex', 'hexes')}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${plural(sp.duds, 'miss', 'misses')} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone.`;
+    case 'recon':
+      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
+    case 'outpost':
+      return `Always spots adjacent enemy units. Firing, it pins them and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. ${outpost.maxHp} HP, heals between waves.`;
+    case 'deploy':
+      return `Orders are given in planning and carried out when the wave starts. A moved unit packs up for 1 turn, travels ${plural(fpv.travelMovePoints, 'move point')} a turn like a truck, then digs in for 1 turn. Until it is ready it does nothing, and on the road it is as exposed as a truck.`;
+    case 'planning':
+      return 'Pick a unit, then tap a marked hex. The price is paid now; changing the hex or cancelling is free until the wave starts. New units drive out from the warehouse and dig in for a turn.';
+    case 'trucks':
+      return `A truck carries ${plural(rules.logistics.truckCapacity, 'crate')} (one drone each, ${rules.logistics.crateCost} supply when loaded). Idle trucks leave on their own at the end of the turn, priority units first, then the emptiest FPV spots. Trucks route around enemy units you can see; a hidden one on the route destroys the truck.`;
+    case 'wave':
+      return 'Intel estimates the size of the next wave and the sides it comes from; one side may be wrong. Enemy units enter on the marked map edges.';
+    case 'mine':
+      return 'Planted by a sapper on a hex your trucks used. Trucks drive around revealed mines. An FPV strike clears one; every mine is swept when the wave ends.';
+    case 'warehouse':
+      return `Holds the supply pool (at most ${rules.economy.supplyCap}) and the trucks. It survives ${plural(rules.economy.warehouseHits, 'hit')}: every enemy unit that reaches it costs one.`;
+    default:
+      return '';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -719,59 +776,63 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
   return [
     {
       term: 'Goal',
-      text: `Hold the warehouse for ${totalWaves} waves. It survives ${plural(e.warehouseHits, 'hit')}: every enemy that reaches it costs one.`,
+      text: `Hold the warehouse for ${totalWaves} waves. It survives ${plural(e.warehouseHits, 'hit')}: every enemy unit that reaches it costs one.`,
+    },
+    {
+      term: 'The map',
+      text: 'Drag to pan, pinch or use the mouse wheel to zoom. Map in the top bar opens the minimap with Fit. Arrows at the screen edge point to spotted enemy units out of view.',
     },
     {
       term: 'Planning',
-      text: `Pick a unit, then tap a highlighted hex to order it there: you pay now, and can change the hex or cancel for a full refund until the wave starts. Select a placed unit to Move it or send it back to base (full refund when it arrives). Red edge hexes show where intel expects the next wave. Press Start wave when ready.`,
+      text: 'With nothing selected, the sheet shows the build bar: pick a unit, then tap a marked hex. You pay now and can change the hex or cancel for free until the wave starts. Select a placed unit to Move it or send it back to base (full refund when it arrives). Undo takes back any order. Press START WAVE when ready.',
     },
     {
       term: 'Deployment',
-      text: `New units drive out from the warehouse when the wave starts, ${plural(fpv.travelMovePoints, 'move point')} a turn like trucks, then spend a turn digging in. Units that move or return pack up for a turn first. Until it is ready a unit does nothing: no spotting, strikes, UAV or fire. On the road it is as exposed as a truck: hidden enemies and mines destroy it. Units still on the way when the wave ends arrive at once.`,
+      text: `New units drive out from the warehouse when the wave starts, ${plural(fpv.travelMovePoints, 'move point')} a turn like trucks, then dig in for a turn. Units that move or return pack up for a turn first. Until it is ready a unit does nothing (grey tile with an hourglass). On the road it is as exposed as a truck.`,
     },
     {
       term: 'Fog of war',
-      text: `You only see enemies under a flying UAV (blue circle) or within ${rules.sensors.groundRange} hexes of an outpost or the warehouse. Hatched hexes are unobserved. Forest hides enemies well. A "?" marks where an enemy was last seen.`,
+      text: `You only see enemy units under a flying UAV or within ${rules.sensors.groundRange} hexes of an outpost or the warehouse. Hatched hexes are unobserved. A dashed diamond marks where an enemy unit was last seen.`,
     },
     {
       term: 'FPV spot',
-      text: `Select an FPV spot first: the spotted enemies and revealed mines it can reach light up with their hit chance. Tap one to strike it with that spot. Range ${fpv.range}, one launch per spot per turn, ${pct(fpv.hitChance)} hit (${pct(fpv.jammedHitChance)} when jammed). Each strike uses one drone. After ${plural(fpv.streakProtection.duds, 'dud')} in a row a spot gets +${pct(fpv.streakProtection.bonus)} hit chance until it hits again. Selecting an enemy shows which spots can reach it.`,
+      text: `Select an FPV spot first: its reach is outlined and every target it can reach shows its hit chance. Choose a target, then press STRIKE. "Also in reach" switches to another spot that can reach the same target. Range ${fpv.range}, one launch per spot per turn, ${pct(fpv.hitChance)} hit (${pct(fpv.jammedHitChance)} when jammed). Selecting an enemy unit shows which spots can reach it.`,
     },
     {
       term: 'Recon wing',
-      text: `Select it, press Launch UAV, then tap where the UAV should circle (within ${recon.uavRange} hexes). UAV orders are plans: the dashed "planned" circle shows where it will go, and you can change or cancel it until End turn. The UAV moves at the start of the enemy turn (before AA fire, so moving away from a spotted AA team saves it) and watches the new area from the next turn. Orders given before the wave fly when it starts. It flies ${recon.flightTurns} turns, then recharges ${recon.rechargeTurns}. If AA shoots it down, order a new UAV: a truck brings it.`,
+      text: `Select it, press Launch or Change area, then tap where the UAV should circle (within ${recon.uavRange} hexes). It is an order for next turn: the dashed area shows it, and you can change or cancel it until End turn. The UAV flies ${recon.flightTurns} turns, then recharges ${recon.rechargeTurns}. If AA fire downs it, order a new UAV: a truck brings it.`,
     },
     {
-      term: 'Hidden outpost',
-      text: `Always spots adjacent enemies. Firing, it pins every adjacent enemy in place (an easy FPV target) but reveals itself. On Hold fire it stays hidden and watches. ${outpost.maxHp} HP, heals between waves.`,
+      term: 'Outpost',
+      text: `Always spots adjacent enemy units. Firing, it pins them in place (an easy FPV target) but reveals itself. On Hold fire it stays hidden and watches. ${outpost.maxHp} HP, heals between waves.`,
     },
     {
       term: 'Trucks',
-      text: `Drones reach the front only by truck. A truck carries ${plural(l.truckCapacity, 'crate')}; a crate is one drone and costs ${l.crateCost} supply when loaded (a new UAV takes ${recon.replacementCrates}). Idle trucks drive out on their own, one unit per trip: Priority units first, then the emptiest FPV spots. Buy more trucks (${l.truckCost} supply, up to ${l.maxFleet}) to supply several units at once or replace losses.`,
+      text: `Drones reach the front only by truck. A truck carries ${plural(l.truckCapacity, 'crate')}; a crate is one drone and costs ${l.crateCost} supply when loaded (a new UAV takes ${recon.replacementCrates}). Idle trucks leave on their own, priority units first (stars in the Trucks sheet), then the emptiest FPV spots. Buy more trucks (${l.truckCost} supply, up to ${l.maxFleet}).`,
     },
     {
-      term: 'Convoy danger',
-      text: 'Trucks route around enemies you can see. A hidden enemy on the route ambushes the truck and its cargo is lost. Drone pips are green when a truck can reach the spot and orange when it is cut off. Hold convoy stops new dispatches; Recall turns a truck back.',
-    },
-    {
-      term: 'Losses',
-      text: 'FPV spots, recon wings and trucks on the road are destroyed by the first enemy that reaches them, and that enemy keeps going.',
+      term: 'No truck route',
+      text: 'Trucks route around enemy units you can see. Green pips: a truck can reach the unit. Hollow orange pips and an orange rim: no route; the Trucks button shows an orange dot. Hold convoy stops new trips; Recall turns a truck back.',
     },
     {
       term: 'Supply',
-      text: `Supply arrives on its own: +${e.incomePerTurn} every wave turn and +${e.waveBonus} for each cleared wave. The warehouse stores at most ${e.supplyCap}; anything above is lost, so spend it.`,
+      text: `+${e.incomePerTurn} every wave turn and +${e.waveBonus} for each cleared wave. The warehouse stores at most ${e.supplyCap}; anything above is lost, so spend it.`,
     },
     {
       term: 'Scout drones',
-      text: `Later waves bring scout drones (S, drawn airborne over a ground shadow). They fly over your FPV spots, recon wings and warehouse and reveal every outpost within ${plural(scoutRadius, 'hex', 'hexes')}, so armor can hunt it. Otherwise harmless, they leave the map afterwards; outposts never fire at them, so shoot them down with FPVs.`,
+      text: `Later waves bring scout drones (S, drawn lifted over a shadow). They reveal every outpost within ${plural(scoutRadius, 'hex', 'hexes')} and then leave; outposts never fire at them, so strike them with FPV spots.`,
     },
     {
       term: 'Sappers and mines',
-      text: `Sappers (P) plant mines on hexes your trucks used in the last ${plural(sapperTurns, 'turn')}. A hidden mine destroys the first truck that drives onto it. Sensors reveal mines like enemies; trucks drive around revealed mines (spiked discs). Select an FPV spot in range and tap the mine to clear it. Sapper risk shows the hexes they can target.`,
+      text: `Sappers (P) plant mines on hexes your trucks used in the last ${plural(sapperTurns, 'turn')}. A hidden mine destroys the first truck that drives onto it. Sensors reveal mines; trucks drive around revealed ones. An FPV strike clears a mine. Menu > Sapper risk shows the hexes they can target.`,
     },
     {
       term: 'Enemies adapt',
-      text: 'Where they lose units, later waves avoid going. Toggle Enemy memory to see it.',
+      text: 'Where they lose units, later waves avoid going. Menu > Enemy memory shows it.',
+    },
+    {
+      term: 'Keys',
+      text: 'Enter: End turn or Start wave. 1 to 9: choose a target. Space: strike. Z: undo. T: trucks. L: field log. M: minimap. F: fit. Escape: close or deselect.',
     },
     { term: 'Enemy types', text: enemies },
   ];

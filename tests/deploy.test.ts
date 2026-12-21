@@ -8,7 +8,7 @@ import { checkAction, type Action } from '../src/core/actions.ts';
 import { moveEnemies } from '../src/core/ai.ts';
 import { outpostCombat } from '../src/core/combat.ts';
 import { createCtx } from '../src/core/context.ts';
-import { moveTravellers } from '../src/core/deploy.ts';
+import { moveTravellers, travelTurns } from '../src/core/deploy.ts';
 import { runDetection } from '../src/core/detection.ts';
 import { visibleEvents } from '../src/core/events.ts';
 import { getGrid, hexToOffset, type HexIndex } from '../src/core/hex.ts';
@@ -27,6 +27,7 @@ import {
   enemyAt,
   eventsOf,
   hexOf,
+  openMap,
   scenario,
   type At,
   type ScenarioSpec,
@@ -718,5 +719,45 @@ describe('6.6 player view', () => {
       units: [{ kind: 'fpv', at: [5, 5], deploy: 'reserve', to: [5, 5] }],
     });
     expect(view(s).units[0]).toMatchObject({ reachable: false, route: null });
+  });
+});
+
+describe('travelTurns (read helper for timing tags)', () => {
+  const rules = BASE_RULES;
+  const mp = rules.units.fpv.travelMovePoints;
+
+  it('counts turns like the engine: costs fill each turn, empty route is 0', () => {
+    const field = Array.from({ length: 10 }, () => 'field' as const);
+    expect(travelTurns(rules, field, mp, [])).toBe(0);
+    expect(travelTurns(rules, field, mp, [1, 2, 3])).toBe(1);
+    expect(travelTurns(rules, field, mp, [1, 2, 3, 4])).toBe(2);
+    // Forest costs 2: two forest hexes never share a turn with 3 points.
+    const forest = Array.from({ length: 10 }, () => 'forest' as const);
+    expect(travelTurns(rules, forest, mp, [1, 2])).toBe(2);
+    // Rivers cannot be driven through.
+    const river = Array.from({ length: 10 }, () => 'river' as const);
+    expect(travelTurns(rules, river, mp, [1])).toBe(Infinity);
+  });
+
+  it('agrees with a real deployment through mixed terrain', () => {
+    const rows = openMap();
+    // Forest across rows 9 to 11 between the warehouse (5, 13) and the target.
+    for (const r of [9, 10, 11]) rows[r] = '.....FFF...';
+    const s = planning({
+      map: rows,
+      units: [{ kind: 'outpost', at: [6, 6], deploy: 'reserve', to: [6, 6] }],
+    });
+    const v = view(s);
+    const unit = v.units[0];
+    if (!unit?.route) throw new Error('no route');
+    const expected = travelTurns(rules, v.terrain, mp, unit.route);
+    expect(expected).toBeGreaterThan(1);
+    let state = act(s, { type: 'startWave' }).state;
+    let arrived = state.units[0]?.deploy === 'diggingIn' ? 1 : 0;
+    for (let turn = 2; arrived === 0 && turn < 20; turn++) {
+      state = endTurn(state).state;
+      if (state.units[0]?.deploy === 'diggingIn') arrived = state.turn;
+    }
+    expect(arrived).toBe(expected);
   });
 });

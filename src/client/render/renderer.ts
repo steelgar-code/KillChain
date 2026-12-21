@@ -23,7 +23,7 @@ import type { HexIndex, PlayerView } from '../../core/index.ts';
 import { unitMapHex, type Selection, type UiMode } from '../controller.ts';
 import { enemyKey, truckKey, type EffectQueue } from '../effects.ts';
 import { strikeTargets } from '../targets.ts';
-import { deployTag, enemyLetter, pct } from '../text.ts';
+import { deployStatusText, enemyLetter, pct } from '../text.ts';
 import { MAP } from '../theme.ts';
 import { offscreenCanvas, type AnyCanvas } from './draw.ts';
 import { drawEffects } from './fx.ts';
@@ -405,7 +405,7 @@ export class MapRenderer {
       }
     }
 
-    drawDeployTags(ctx, layout, v.units, (u) => deployTag(u, v.warehouse), unitPos);
+    drawDeployTags(ctx, layout, v.units, (u) => deployStatusText(u, v.warehouse), unitPos);
     drawEffects(ctx, layout, effects.active(now), now, reduced);
   }
 

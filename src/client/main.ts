@@ -45,8 +45,6 @@ declare global {
   }
 }
 
-const WIDE = 900;
-
 function boot(): void {
   const root = document.getElementById('app');
   if (!root) throw new Error('Missing #app element');
@@ -63,13 +61,10 @@ function boot(): void {
 
   const renderer = new MapRenderer({
     canvas: ui.canvas,
-    container: ui.mapbox,
+    container: ui.stage,
     effects,
     reducedMotion: () => motionQuery.matches,
-    maxHeight: () =>
-      window.innerWidth >= WIDE
-        ? Math.max(360, window.innerHeight - ui.header.offsetHeight - 36)
-        : Math.max(360, window.innerHeight * 0.72),
+    maxHeight: () => window.innerHeight,
     frame: () => ({
       view: controller.view,
       mode: controller.mode,
@@ -105,9 +100,12 @@ function boot(): void {
         renderer.invalidate();
       }
     },
-    escape: () => {
-      controller.escape();
-    },
+    escape: () => undefined,
+  });
+  window.addEventListener('keydown', (ev) => {
+    const t = ev.target;
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+    if (ui.key(ev)) ev.preventDefault();
   });
   window.addEventListener('resize', () => {
     renderer.resize();
