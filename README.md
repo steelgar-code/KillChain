@@ -1,10 +1,10 @@
 # Kill Chain
 
-A turn-based browser strategy game about drone warfare on a hex map. Defend
-the warehouse across a 10-wave campaign under fog of war: place FPV drone spots,
-recon UAV wings and hidden outposts, and keep them supplied with a small,
-vulnerable truck fleet. Enemies have no fixed path: they remember where they
-took losses and route around them.
+A turn-based strategy board game for the browser, played on a hex map.
+Defend the warehouse across a 10-wave campaign under fog of war: place FPV
+spots, recon wings and hidden outposts, and keep them supplied with a small,
+vulnerable truck fleet. Enemy units have no fixed path: they remember where
+they took losses and route around them.
 
 Status: milestone M2a, a complete playable browser client on top of the
 deterministic rules engine.
@@ -16,17 +16,41 @@ deterministic rules engine.
 ## How to play
 
 Run `npm install && npm run dev` and open the printed URL (add `?seed=...`
-for a specific map). Each wave starts with planning: pick FPV spot, Recon
-wing or Outpost, tap a highlighted hex, then press Start wave. During a wave,
-select an FPV spot, then tap one of the highlighted targets it can reach (each
-shows its hit chance) to strike it. Select a recon wing to plan where its UAV
-goes: the order can be changed or cancelled until you press End turn, and the
-UAV sees its new area from the next turn. Trucks carry drones from the
-warehouse to your FPV spots on their own; buy more to supply several units at
-once. Hold the warehouse for all 10 waves. The full rules are under "How to
-play" in the game. Progress autosaves in the browser.
+for a specific map). The game is one screen: the map fills it (drag to pan,
+pinch or scroll to zoom; the Map button opens the minimap with Fit), the top
+bar shows the wave, supply and the warehouse, the latest events show at the
+top left (tap them for the field log), and details open in one sheet at a
+time above the dock (on a desktop, in a panel on the right).
 
-Enemies (red diamonds with a map letter):
+Each wave starts with the wave intel brief: about how many enemy units are
+coming, their kinds (kinds you have not met yet are marked NEW, with a line
+on what they do) and the sides they will likely come from (a red glow on
+that map edge). Then plan: pick FPV spot, Recon wing or Outpost in the sheet
+and tap a highlighted hex. A placement is an order: when the wave starts the
+new game unit travels out from the warehouse like a truck and digs in for a
+turn before it is ready, and until then you can change its hex or cancel it
+for free. Game units already on the map can be moved or returned to base
+(the full cost comes back when they arrive). Undo takes back orders. Press
+START WAVE.
+
+During a wave, select an FPV spot: every target it can reach shows its hit
+chance on the map. Tap one to choose it, then press STRIKE. Select a recon
+wing to order where its UAV goes next turn (you can change or cancel the
+order until End turn). Trucks carry supply from the warehouse to your game
+units on their own; the Trucks button shows idle and total trucks and opens
+the fleet, the request queue and `+ Truck`. Press END TURN. Hold the
+warehouse for all 10 waves. The full rules are under Menu, How to play.
+Progress autosaves in the browser.
+
+Keys on a desktop: Enter (START WAVE / END TURN), 1 to 9 (choose a target),
+Space (STRIKE), Esc (back), Z or Ctrl+Z (undo), T (trucks), L (field log),
+M (map), F (fit), + and - (zoom).
+
+| Wave intel | Planning orders | Trucks | Field log |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/brief-phone.png" alt="The wave intel brief with new enemy kinds marked NEW" width="180"> | <img src="docs/screenshots/planning-phone.png" alt="Planning: a placement order with its timing tag and route" width="180"> | <img src="docs/screenshots/trucks-phone.png" alt="The trucks overview with the request queue" width="180"> | <img src="docs/screenshots/log-phone.png" alt="The field log, newest first" width="180"> |
+
+Enemy units (red diamonds with a map letter):
 
 | Letter | Enemy | From wave | What it does |
 | --- | --- | ---: | --- |
@@ -41,7 +65,7 @@ Enemies (red diamonds with a map letter):
 Wave 10 attacks from three sectors at once. An FPV spot that duds twice in a
 row gets +15% hit chance until it hits; the Strike button shows the bonus.
 
-<img src="docs/screenshots/new-enemies.png" alt="Wave 10 with a scout drone, a sapper and two revealed mines; a mine is selected" width="560">
+<img src="docs/screenshots/new-enemies.png" alt="A late wave with a scout drone, sappers and a revealed mine; the mine is selected" width="560">
 
 ## Getting started
 

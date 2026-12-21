@@ -1,161 +1,173 @@
 /**
- * Screenshots of a mid-wave moment at phone and desktop sizes, and of a late
- * wave with a scout drone, a sapper and revealed mines (desktop).
+ * Screenshots of the one-screen game UI at phone (390 x 844) and desktop
+ * (1440 x 900) sizes:
+ * - `phone.png`, `desktop.png`: mid-wave, an FPV spot selected with a
+ *   target chosen (hit-chance chips, action line, STRIKE);
+ * - `planning-*.png`: planning with deployment orders and timing tags;
+ * - `brief-phone.png`: the wave intel brief with NEW enemy kinds;
+ * - `trucks-phone.png`: the trucks overview;
+ * - `log-phone.png`: the field log;
+ * - `new-enemies.png`: a late wave with a scout drone, a sapper and
+ *   revealed mines (desktop).
  *
- * `npm run e2e` writes them to `e2e/artifacts/`; `npm run screenshots`
- * (UPDATE_SCREENSHOTS=1) refreshes `docs/screenshots/` for the README.
+ * The scenes are played by the simulator's balanced bot through a real
+ * {@link GameController} (so the field log and unit numbers are filled in)
+ * and loaded as an autosave. `npm run e2e` writes them to `e2e/artifacts/`;
+ * `npm run screenshots` (UPDATE_SCREENSHOTS=1) refreshes `docs/screenshots/`.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { MemoryStore, SAVE_KEY, SaveSlot } from '../src/client/save.ts';
-import {
-  apply,
-  legalActions,
-  newGame,
-  view as engineView,
-  visibleEvents,
-  type GameEvent,
-  type GameState,
-} from '../src/core/index.ts';
+import { GameController } from '../src/client/controller.ts';
+import { MemoryStore, SAVE_KEY } from '../src/client/save.ts';
+import type { GameEvent, PlayerView } from '../src/core/index.ts';
 import { BOTS } from '../src/sim/bots/index.ts';
 import {
-  freshGame,
-  launchUav,
+  DESKTOP,
+  PHONE,
+  keyed,
+  loadSave,
   place,
-  strikeAll,
+  selectUnit,
+  sheet,
   tapHex,
   trackErrors,
-  untilReady,
   view,
 } from './helpers.ts';
 
 const OUT = process.env['UPDATE_SCREENSHOTS'] ? 'docs/screenshots' : 'e2e/artifacts';
 const SEED = 'ridge-42';
-
-/**
- * Sets up a game and plays into the middle of wave 1 (waiting for the new
- * units to get ready, planning a UAV launch, striking unit first), leaving
- * an FPV spot with targets selected.
- */
-async function midWave(page: Page): Promise<void> {
-  await freshGame(page, SEED);
-  await place(page, /Outpost/, 5, 7);
-  await place(page, /FPV spot/, 4, 9);
-  await place(page, /Outpost/, 2, 7);
-  await place(page, /Recon wing/, 6, 11);
-  await page.getByRole('button', { name: /Start wave/ }).click();
-  // New units drive out and dig in first (DESIGN.md 6.6).
-  await untilReady(page);
-  await launchUav(page, 5, 4);
-  for (let turn = 0; turn < 3; turn++) {
-    await strikeAll(page);
-    await page.getByRole('button', { name: 'End turn', exact: true }).click();
-  }
-  // Unit first: show an FPV spot with its targets and hit chances if one can
-  // strike, else an enemy's card.
-  const v = await view(page);
-  const target = v.enemies.find((e) => e.strikers.length > 0);
-  const spot = v.units.find((u) => u.id === target?.strikers[0]);
-  const enemy = v.enemies[0];
-  const card = page.getByLabel('Selection');
-  if (spot) {
-    // A tap on the selected spot cycles past it: tap until its card is up.
-    for (let i = 0; i < 3 && !((await card.textContent()) ?? '').includes('Strike'); i++) {
-      await tapHex(page, spot.hex);
-    }
-  } else if (enemy) {
-    await tapHex(page, enemy.hex);
-  }
-  await page.mouse.move(0, 0);
-  await page.waitForTimeout(1600);
-}
-
-test('desktop screenshot', async ({ page }) => {
-  const errors = trackErrors(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await midWave(page);
-  await page.screenshot({ path: `${OUT}/desktop.png` });
-  expect(errors).toEqual([]);
-});
-
-test('phone screenshot', async ({ page }) => {
-  const errors = trackErrors(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await midWave(page);
-  await page.evaluate(() => {
-    window.scrollTo(0, 0);
-  });
-  await page.screenshot({ path: `${OUT}/phone.png` });
-  expect(errors).toEqual([]);
-});
-
-/** Seed whose balanced-bot game shows a scout, a sapper and revealed mines in wave 9. */
 const LATE_SEED = 'scene-7';
 
 /**
- * Plays `LATE_SEED` with the simulator's balanced bot until a wave-7+ turn
- * shows a scout drone, a sapper and a revealed mine, and returns that state
- * as an autosave (the browser resumes it like any saved game).
+ * Plays `seed` with the balanced bot until `stop` holds, and returns the
+ * controller's autosave text.
  */
-function lateWaveSave(): string {
-  let state: GameState = newGame(LATE_SEED);
+function botSave(seed: string, stop: (v: PlayerView) => boolean): string {
+  const store = new MemoryStore();
+  const c = new GameController({ store, seed });
   const factory = BOTS['balanced'];
   if (!factory) throw new Error('no balanced bot');
-  const bot = factory(LATE_SEED);
+  const bot = factory(seed);
   let events: readonly GameEvent[] = [];
-  for (let n = 0; n < 6000 && state.phase !== 'over'; n++) {
-    const v = engineView(state);
-    const has = (kind: string): boolean => v.enemies.some((e) => e.kind === kind);
-    if (v.phase === 'wave' && v.wave >= 7 && has('scout') && has('sapper') && v.mines.length > 0) {
-      const store = new MemoryStore();
-      new SaveSlot(store).save(state, [], { showMemory: false });
+  c.onEvents((evs) => {
+    events = evs;
+  });
+  for (let n = 0; n < 8000 && c.view.phase !== 'over'; n++) {
+    if (stop(c.view)) {
       const text = store.getItem(SAVE_KEY);
       if (text === null) throw new Error('save failed');
       return text;
     }
-    const r = apply(state, bot.decide({ view: v, legal: legalActions(state), events }));
-    if (!r.ok) throw new Error(`bot action rejected: ${r.reason}`);
-    state = r.state;
-    events = visibleEvents(r.events, state);
+    const action = bot.decide({ view: c.view, legal: c.legalActions(), events });
+    if (!c.dispatch(action)) throw new Error(`bot action rejected: ${action.type}`);
   }
-  throw new Error('no late-wave scene found');
+  throw new Error('scene not found');
 }
 
-test('desktop screenshot of scouts, sappers and mines', async ({ page }) => {
-  const errors = trackErrors(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const save = lateWaveSave();
-  await page.goto(`/?seed=${LATE_SEED}`);
-  await page.evaluate(
-    ([key, text]) => {
-      localStorage.clear();
-      localStorage.setItem(key, text);
-    },
-    [SAVE_KEY, save] as const,
-  );
-  await page.goto(`/?seed=${LATE_SEED}`);
-  await page.waitForFunction(() => window.__KILLCHAIN__ !== undefined);
+/** Mid-wave with spotted enemy units, one of them in reach of an FPV spot. */
+const midWave = (v: PlayerView): boolean =>
+  v.phase === 'wave' &&
+  v.wave >= 3 &&
+  v.turn >= 3 &&
+  v.enemies.length >= 3 &&
+  v.enemies.some((e) => e.strikers.length > 0);
+
+/** A planning phase with game units already on the map. */
+const planning = (v: PlayerView): boolean => v.phase === 'planning' && v.wave >= 3;
+
+/** Selects an FPV spot with a target and chooses that target (the STRIKE sheet). */
+async function chooseTarget(page: Page): Promise<void> {
   const v = await view(page);
-  expect(v.phase).toBe('wave');
-  expect(v.totalWaves).toBe(10);
-  const scout = v.enemies.find((e) => e.kind === 'scout');
-  if (!scout) throw new Error('no scout in view');
-  await page.getByRole('button', { name: 'Sapper risk' }).click();
-  await tapHex(page, scout.hex);
-  const card = page.getByLabel('Selection');
-  for (let i = 0; i < 3 && !((await card.textContent()) ?? '').includes('Scout drone'); i++) {
-    await tapHex(page, scout.hex);
+  const target = v.enemies.find((e) => e.strikers.length > 0);
+  const spot = target?.strikers[0];
+  if (!target || spot === undefined) throw new Error('no target in reach');
+  await selectUnit(page, spot);
+  await tapHex(page, target.hex);
+  if ((await page.evaluate(() => window.__KILLCHAIN__?.target())) === null) {
+    await page.getByTestId('chance-chip').first().click();
   }
-  await expect(card).toContainText('Airborne');
-  await expect(page.locator('.stats')).toContainText(/Wave\s*\d+\/10/);
-  // Show the mine card in the screenshot: tap a revealed mine until it is selected.
+  await expect(keyed(page, 'strike')).toBeVisible();
+}
+
+async function settle(page: Page): Promise<void> {
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(700);
+}
+
+for (const [name, size] of [
+  ['phone', PHONE],
+  ['desktop', DESKTOP],
+] as const) {
+  test(`${name}: mid-wave${name === 'phone' ? ', trucks and field log' : ''}`, async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.setViewportSize(size);
+    await loadSave(page, SEED, SAVE_KEY, botSave(SEED, midWave));
+    await chooseTarget(page);
+    await settle(page);
+    await page.screenshot({ path: `${OUT}/${name}.png` });
+    if (name === 'phone') {
+      await keyed(page, 'trucks').click();
+      await expect(sheet(page)).toContainText('Trucks');
+      await settle(page);
+      await page.screenshot({ path: `${OUT}/trucks-phone.png` });
+
+      await page.locator('.feedlines').click();
+      await expect(sheet(page)).toContainText('Wave');
+      await settle(page);
+      await page.screenshot({ path: `${OUT}/log-phone.png` });
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test(`${name}: planning with orders`, async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.setViewportSize(size);
+    await loadSave(page, SEED, SAVE_KEY, botSave(SEED, planning));
+    if (name === 'phone') {
+      await keyed(page, 'wave').click();
+      await expect(sheet(page)).toContainText('intel');
+      await settle(page);
+      await page.screenshot({ path: `${OUT}/brief-phone.png` });
+      await page.keyboard.press('Escape');
+    }
+    const v = await view(page);
+    const col = v.warehouse % v.width;
+    const row = Math.floor(v.warehouse / v.width);
+    await place(page, 'outpost', col + 2, row - 4);
+    await place(page, 'fpv', col - 1, row - 5);
+    await expect(page.getByTestId('map-badge')).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${OUT}/planning-${name}.png` });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('desktop: scouts, sappers and mines', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize(DESKTOP);
+  const late = (v: PlayerView): boolean =>
+    v.phase === 'wave' &&
+    v.wave >= 7 &&
+    v.enemies.some((e) => e.kind === 'scout') &&
+    v.enemies.some((e) => e.kind === 'sapper') &&
+    v.mines.length > 0;
+  await loadSave(page, LATE_SEED, SAVE_KEY, botSave(LATE_SEED, late));
+  const v = await view(page);
+  expect(v.totalWaves).toBe(10);
+  // Show the sapper risk overlay (Menu) and a revealed mine.
+  await keyed(page, 'menu').click();
+  await keyed(page, 'sapper-risk').click();
+  await page.keyboard.press('Escape');
   const mine = v.mines[0];
   if (!mine) throw new Error('no mine in view');
-  for (let i = 0; i < 4 && !((await card.textContent()) ?? '').includes('Clear chance'); i++) {
+  for (
+    let i = 0;
+    i < 4 && (await page.evaluate(() => window.__KILLCHAIN__?.selection()?.kind)) !== 'mine';
+    i++
+  ) {
     await tapHex(page, mine.hex);
   }
-  await expect(card).toContainText('Clear chance');
-  await page.mouse.move(0, 0);
-  await page.waitForTimeout(600);
+  await expect(sheet(page)).toContainText('Mine');
+  await settle(page);
   await page.screenshot({ path: `${OUT}/new-enemies.png` });
   expect(errors).toEqual([]);
 });

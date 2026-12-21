@@ -50,6 +50,11 @@ explanations sit behind an (i) popover.
 - **Planning, unit or order selected:** Move, Cancel order (free), Return to
   base (`pack 1 · travel 2 · +8 on arrival`), each with its timing tag.
 - **Field log:** newest first, grouped by turn (Your turn / Enemy turn).
+- **Wave intel brief (DESIGN.md 6.8):** opens on its own at the start of
+  every planning phase, and from the `W3/10` pill. The estimated count, the
+  enemy kinds and the likely approach sides; kinds met for the first time
+  are marked NEW with one line on what they do. It closes like any other
+  sheet when the player selects something.
 
 ## 4. Map tokens and overlays
 
@@ -124,3 +129,36 @@ Not adopted from the owner's reference specs:
 - **Roads** would change movement rules, so they are not drawn.
 - **Sculpted or isometric miniatures** would need painted art; the owner
   chose procedural art.
+
+## 8. As built: where the client differs
+
+The client follows this document, with these differences:
+
+- **Wave pill in planning:** `W3/10 · PLAN` instead of a turn number, since
+  planning has no turns.
+- **Event feed toggle:** a 28 px pill inside a 36 px touch target, so it
+  stays small but is easy to tap.
+- **Map popover:** the minimap (tap or drag to jump), Fit, and zoom in and
+  out buttons, for mice without a wheel and for keyboard players.
+- **Off-screen arrows:** besides arrows to detected enemy units, an arrow
+  points to the warehouse when it is off screen, because on a large map it
+  is easy to lose.
+- **Enemy unit selected on its own:** marked with the selection rim on its
+  hex, not brackets. Brackets mean "the chosen target" only, so they never
+  appear without the action line.
+- **Approach glow:** hugs the map's edges where the map is smaller than the
+  screen (desktop), and stays on during the wave, so the player still sees
+  where enemy units enter.
+- **Escape and taps on empty ground:** step back one level: drop the chosen
+  target, else leave build, move or aim mode, else close the open panel,
+  else clear the selection.
+- **Keyboard (desktop):** Enter for START WAVE / END TURN, 1 to 9 to choose
+  a target of the selected FPV spot, Space for STRIKE, Z or Ctrl+Z for Undo,
+  T for Trucks, L for the field log, M for the map popover, F for Fit, + and
+  - to zoom.
+- **Intel brief:** NEW tags in Signal Brass (not Crimson, which is kept for
+  commit and threat); a "Plan the wave" button closes it. It does not open
+  on its own when a saved game is resumed, since which panel was open is not
+  saved.
+- **Desktop panel:** 380 px wide, under the top bar, with the dock below it;
+  the map fits and centres in the area to its left.
