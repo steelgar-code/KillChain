@@ -17,7 +17,9 @@
  * suppressed; otherwise one tap could select a unit and press a button.
  *
  * The stage has `touch-action: none`, so the browser does not scroll or zoom
- * the page; keyboard shortcuts live in `ui/app.ts`.
+ * the page there; everywhere else `touch-action` allows scrolling only, and
+ * {@link blockPageZoom} stops the gestures CSS does not cover. Keyboard
+ * shortcuts live in `ui/app.ts`.
  *
  * @module
  */
@@ -55,6 +57,26 @@ export const PAN_THRESHOLD = 6;
 export function wheelFactor(deltaY: number, deltaMode = 0): number {
   const px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY;
   return Math.exp(-Math.max(-300, Math.min(300, px)) * 0.0015);
+}
+
+/**
+ * Keeps the page itself from zooming, so that only the map does: a trackpad
+ * pinch or Ctrl + wheel over a panel, and Safari's own pinch gesture.
+ * Browser zoom from the keyboard or the browser's menu still works.
+ */
+export function blockPageZoom(doc: Document): () => void {
+  const onWheel = (ev: WheelEvent): void => {
+    if (ev.ctrlKey && ev.cancelable) ev.preventDefault();
+  };
+  const onGesture = (ev: Event): void => {
+    if (ev.cancelable) ev.preventDefault();
+  };
+  doc.addEventListener('wheel', onWheel, { passive: false });
+  doc.addEventListener('gesturestart', onGesture, { passive: false });
+  return () => {
+    doc.removeEventListener('wheel', onWheel);
+    doc.removeEventListener('gesturestart', onGesture);
+  };
 }
 
 /**

@@ -139,7 +139,12 @@ export type UavOrderKind = 'launch' | 'mission' | 'retask' | 'recall';
  */
 export type UavOrder =
   | { readonly kind: 'launch' | 'mission' | 'retask'; readonly hex: HexIndex }
-  | { readonly kind: 'recall'; readonly hex: null };
+  | {
+      readonly kind: 'recall';
+      readonly hex: null;
+      /** Ordering it switched Auto-launch off; dropping the order switches it on again. */
+      readonly wasAuto?: true;
+    };
 
 /** Recon wing with its UAV. */
 export interface ReconWing extends UnitBase {

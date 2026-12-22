@@ -183,12 +183,12 @@ export function toggleMissionHold(ctx: Ctx, wing: ReconWing): void {
   emit(ctx, { type: 'missionHoldToggled', unitId: wing.id, hold });
 }
 
-/** Sets Launch to Auto or By hand and tells the player. */
+/** Switches Auto-launch on or off (Wait for order) and tells the player. */
 export function setAutoLaunch(
   ctx: Ctx,
   wing: ReconWing,
   autoLaunch: boolean,
-  cause: 'player' | 'uavDown',
+  cause: 'player' | 'uavDown' | 'recall',
 ): void {
   if (wing.autoLaunch === autoLaunch) return;
   wing.autoLaunch = autoLaunch;

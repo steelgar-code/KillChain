@@ -155,7 +155,7 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'attack', unitId, enemyId }` | wave | Surprise attack: a ready, hidden outpost at a detected ground enemy next to it; resolved at once (DESIGN.md 6.10). |
 | `{ type: 'launchUav', unitId, hex }` | any | Order: launch a ready UAV to loiter over `hex`. Every UAV order replaces the wing's pending one and is carried out at the start of the enemy turn (before AA fire) or at wave start; no immediate scan (DESIGN.md 6.3, 5.33). |
 | `{ type: 'retaskUav', unitId, hex }` | any | Order: move a flying UAV's loiter centre. |
-| `{ type: 'recallUav', unitId }` | any | Order: land a flying UAV early (recharge `max(1, 3 - floor(left / 2))`). |
+| `{ type: 'recallUav', unitId }` | any | Order: land a flying UAV early (recharge `max(1, 3 - floor(left / 2))`). Switches Auto-launch off; `order.wasAuto` remembers it for a cancelled recall. |
 | `{ type: 'cancelUavOrder', unitId }` | any | Cancels the wing's pending UAV order. |
 | `{ type: 'addMissionPoint', unitId, hex }`, `removeMissionPoint`, `{ type: 'clearMission', unitId }` | any | Edits the wing's mission (DESIGN.md 6.15). |
 | `{ type: 'launchMission', unitId }` | any | When ready on Wait for order (`autoLaunch` off): orders the launch to the first point. |

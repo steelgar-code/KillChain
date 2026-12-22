@@ -291,7 +291,9 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
     neutral(
       e.cause === 'uavDown'
         ? `${c.unit(e.unitId)}: after the loss the new UAV waits for your order.`
-        : `${c.unit(e.unitId)}: a ready UAV ${e.autoLaunch ? 'launches by itself' : 'waits for your order'}.`,
+        : e.cause === 'recall' && !e.autoLaunch
+          ? `${c.unit(e.unitId)}: after the recall the UAV waits for your order.`
+          : `${c.unit(e.unitId)}: a ready UAV ${e.autoLaunch ? 'launches by itself' : 'waits for your order'}.`,
     ),
   watchContactsToggled: (e, c) =>
     neutral(
@@ -1037,7 +1039,7 @@ export function ruleText(topic: RuleTopic, rules: PlayerRules): string {
     case 'strike':
       return `An FPV spot reaches targets within ${plural(fpv.range, 'hex', 'hexes')}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${plural(sp.duds, 'miss', 'misses')} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone.`;
     case 'recon':
-      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. When ready, Auto-launch repeats it after every recharge; Wait for order leaves the launch to you. On contact, Hold & spot keeps the UAV over enemy units it sees until they are gone. A lost UAV is ordered again by itself. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
+      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. When ready, Auto-launch repeats it after every recharge; Wait for order leaves the launch to you. On contact, Hold & spot keeps the UAV over enemy units it sees until they are gone. A lost UAV is ordered again by itself. After a loss or a recall, the next launch waits for your order. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
     case 'outpost':
       return `Always spots adjacent enemy units. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`;
     case 'deploy':
@@ -1138,7 +1140,7 @@ export function howToPlay(
     },
     {
       term: 'Recon wing',
-      text: `Select it, press Plan mission and tap up to ${recon.missionPoints} points (within ${recon.uavRange} hexes). The UAV flies from one to the next, one turn each, for ${recon.flightTurns} turns, recharges ${recon.rechargeTurns} and starts again; the mission is kept for the next waves. When it sees enemy units it stays to watch them until they are gone, or until you press Resume mission. Go to spot sends it anywhere in range; you can change or cancel an order until End turn. A ! marks a UAV in range of a spotted AA team: move it, or take the risk. If AA fire downs it, a new one is ordered by itself at End turn, a truck brings it, and it waits for your order to launch.`,
+      text: `Select it, press Plan mission and tap up to ${recon.missionPoints} points (within ${recon.uavRange} hexes). The UAV flies from one to the next, one turn each, for ${recon.flightTurns} turns, recharges ${recon.rechargeTurns} and starts again; the mission is kept for the next waves. When it sees enemy units it stays to watch them until they are gone, or until you press Resume mission. Go to spot sends it anywhere in range; you can change or cancel an order until End turn. A ! marks a UAV in range of a spotted AA team: move it, or take the risk. If AA fire downs it, a new one is ordered by itself at End turn, a truck brings it, and it waits for your order to launch; so does a UAV you recall.`,
     },
     {
       term: 'Outpost',

@@ -431,7 +431,7 @@ describe('recon UAV actions (DESIGN 2.4)', () => {
       {
         type: 'uavOrderPlaced',
         unitId: 1,
-        order: { kind: 'recall', hex: null },
+        order: { kind: 'recall', hex: null, wasAuto: true },
         replaced: { kind: 'retask', hex: 94 },
       },
     ]);

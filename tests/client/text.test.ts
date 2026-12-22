@@ -180,6 +180,7 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   autoLaunchSet: [
     { type: 'autoLaunchSet', unitId: 2, autoLaunch: true, cause: 'player' },
     { type: 'autoLaunchSet', unitId: 2, autoLaunch: false, cause: 'uavDown' },
+    { type: 'autoLaunchSet', unitId: 2, autoLaunch: false, cause: 'recall' },
   ],
   watchContactsToggled: [
     { type: 'watchContactsToggled', unitId: 2, watchContacts: true },

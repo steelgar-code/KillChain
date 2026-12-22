@@ -41,7 +41,13 @@ import type { RandomFn } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState, PlayerUnit, ReconWing } from './state.ts';
 import { endCheck, endTurn, startWave } from './turn.ts';
-import { cancelUavOrder, isLastFlightTurn, orderReplacementUav, placeUavOrder } from './uav.ts';
+import {
+  cancelUavOrder,
+  isLastFlightTurn,
+  orderRecall,
+  orderReplacementUav,
+  placeUavOrder,
+} from './uav.ts';
 
 /** Every player action (JSON-serializable; a replay is a list of these). */
 export type Action =
@@ -478,6 +484,8 @@ function performMission(ctx: Ctx, action: MissionAction, u: ReconWing): void {
       toggleMissionHold(ctx, u);
       return;
     case 'toggleAutoLaunch':
+      // The player has chosen: dropping a recall brings nothing back.
+      if (u.order?.kind === 'recall') u.order = { kind: 'recall', hex: null };
       setAutoLaunch(ctx, u, !u.autoLaunch, 'player');
       return;
     case 'toggleWatchContacts':
@@ -554,7 +562,7 @@ function perform(ctx: Ctx, action: Action): void {
     case 'recallUav': {
       const u = findUnit(s, action.unitId);
       if (u?.kind !== 'recon') return;
-      placeUavOrder(ctx, u, { kind: 'recall', hex: null });
+      orderRecall(ctx, u);
       return;
     }
     case 'cancelUavOrder': {

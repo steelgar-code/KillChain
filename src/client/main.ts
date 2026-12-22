@@ -29,7 +29,7 @@ import {
   type UiMode,
 } from './controller.ts';
 import { EffectQueue, scheduleEffects, timingFor } from './effects.ts';
-import { attachInput } from './input.ts';
+import { attachInput, blockPageZoom } from './input.ts';
 import { reconWing, uavReach } from './missions.ts';
 import type { Camera } from './render/camera.ts';
 import { MapRenderer } from './render/renderer.ts';
@@ -204,6 +204,7 @@ function boot(): void {
     renderer.invalidate();
   });
 
+  blockPageZoom(document);
   attachInput(ui.canvas, renderer, {
     // A tap ends a turn that still plays. It also acts if there is something
     // under it, so no tap on a game unit or enemy unit is lost.

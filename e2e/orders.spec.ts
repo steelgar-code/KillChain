@@ -8,6 +8,7 @@
  *   replaces the dock, the UAV launches and flies between them by itself, and
  *   Go to spot is an order that puts the mission on hold;
  * - touch: one tap on a game unit opens its sheet and presses nothing in it;
+ *   a pinch zooms the map, never the page;
  * - strikes: tapping an enemy unit opens the target panel with the best FPV
  *   spot previewed; selecting a spot shows hit-chance chips, a chip chooses
  *   the target and STRIKE confirms; a strike cannot be undone.
@@ -233,5 +234,51 @@ test.describe('touch', () => {
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => window.__KILLCHAIN__?.mode())).toEqual({ kind: 'none' });
     expect(await selection(page)).toMatchObject({ kind: 'unit' });
+  });
+
+  test('a pinch zooms the map only, not the panels and menus', async ({ page }) => {
+    await freshGame(page, 'e2e-orders');
+    const cdp = await page.context().newCDPSession(page);
+    /** Pinches out around a point; returns the zoom of the page and of the map. */
+    const pinch = async (x: number, y: number): Promise<{ page: number; map: number }> => {
+      const size = () => page.evaluate(() => window.__KILLCHAIN__?.camera()?.size ?? 0);
+      const before = await size();
+      // Two real fingers moving apart, so the page's touch rules apply.
+      const fingers = (d: number) => [
+        { x: x - d, y, id: 1 },
+        { x: x + d, y, id: 2 },
+      ];
+      const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', d = 0) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : fingers(d),
+        });
+      await send('touchStart', 10);
+      for (let d = 15; d <= 60; d += 5) await send('touchMove', d);
+      await send('touchEnd');
+      await page.waitForTimeout(100);
+      const zoom = await page.evaluate(() => window.visualViewport?.scale ?? 1);
+      return { page: zoom, map: (await size()) / before };
+    };
+    const over = async (selector: string): Promise<{ page: number; map: number }> => {
+      const box = await page.locator(selector).first().boundingBox();
+      if (!box) throw new Error(`${selector} is not on screen`);
+      return pinch(box.x + box.width / 2, box.y + box.height / 2);
+    };
+
+    const still = { page: 1, map: 1 };
+    // The card a new game opens with, over the map.
+    expect(await over('.over.show')).toEqual(still);
+    await place(page, 'recon', 5, 11);
+    await page.keyboard.press('Escape');
+    const onMap = await pinch(PHONE.width / 2, PHONE.height / 3);
+    expect(onMap.page).toBe(1);
+    expect(onMap.map).toBeGreaterThan(1.2);
+    // The dock, the top bar, then the menu sheet.
+    expect(await over('.dock')).toEqual(still);
+    expect(await over('[data-key="menu"]')).toEqual(still);
+    await keyed(page, 'menu').click();
+    await expect(sheet(page)).toBeVisible();
+    expect(await over('.sheet')).toEqual(still);
   });
 });

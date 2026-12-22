@@ -118,6 +118,9 @@ explanations sit behind an (i) popover.
   (Cancel) or `Tap a hex for FPV 3` (Cancel). Enter is Done, Escape leaves.
   For UAV hexes the map outside the wing's range is dimmed and the camera
   shows the whole range. A tap on a mission point removes it.
+- **Zoom is for the map only:** a pinch, a trackpad pinch or Ctrl + wheel over a
+  panel, menu or card does nothing, and the page itself never zooms by touch;
+  lists still scroll. Browser zoom from the keyboard or its menu works.
 - **Waiting UAV:** a button above the dock, `Wing 2: UAV waits for launch`,
   `Wing 2: UAV has no mission` or `2 UAVs wait for you`, during a wave while
   nothing is selected; it opens the wing. The sheet of a wing closes when its

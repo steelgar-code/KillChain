@@ -870,6 +870,30 @@ describe('wave', () => {
     expect(text('.toast')).toContain('That order is already planned.');
   });
 
+  it('Recall switches When ready to Wait for order; Cancel order switches it back', () => {
+    const at = (col: number, row: number): number => row * 11 + col;
+    const c = fromScenario({
+      units: [
+        {
+          kind: 'recon',
+          at: [5, 11],
+          uav: { status: 'flying', center: at(5, 8), turnsLeft: 4 },
+          mission: [[5, 8]],
+          lastPoint: [5, 8],
+        },
+      ],
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    const lit = (label: string) => buttonNamed(label).getAttribute('aria-checked');
+    expect(lit('Auto-launch')).toBe('true');
+    buttonNamed('Recall').click();
+    expect(text('.frag')).toBe('Recall orderedNext turn');
+    expect(lit('Wait for order')).toBe('true');
+    buttonNamed('Cancel order').click();
+    expect(lit('Auto-launch')).toBe('true');
+  });
+
   it('describes an outpost, a truck, the warehouse and a hex', () => {
     const c = fromScenario({
       ...spec,

@@ -822,6 +822,10 @@ These supersede the sections above where they conflict.
       mission**; On contact is **Hold & spot** (was Watch) or **Fly through**
       (was Keep flying); Launch is **When ready: Auto-launch** (was Auto) or
       **Wait for order** (was By hand).
+    - **After Build 19** (built): a recall changes When ready to Wait for order,
+      as a loss does. It changes as soon as the recall is ordered, so the
+      player sees it and may switch it back; cancelling the recall brings the
+      earlier setting back.
     - Later (section 7, item 6): following a target, two UAVs taking turns, a
       stay time per point.
 

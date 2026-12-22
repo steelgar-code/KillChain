@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   attachInput,
+  blockPageZoom,
   PAN_THRESHOLD,
   wheelFactor,
   type MapNavigator,
@@ -118,5 +119,26 @@ describe('map input', () => {
     const end = new Event('touchend', { bubbles: true, cancelable: true });
     el.dispatchEvent(end);
     expect(end.defaultPrevented).toBe(true);
+  });
+});
+
+describe('page zoom', () => {
+  const fire = (ev: Event): boolean => {
+    document.body.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
+  const wheel = (ctrlKey: boolean) =>
+    new WheelEvent('wheel', { ctrlKey, deltaY: 40, bubbles: true, cancelable: true });
+  const gesture = () => new Event('gesturestart', { bubbles: true, cancelable: true });
+
+  it('is stopped outside the map too, while plain scrolling works', () => {
+    const off = blockPageZoom(document);
+    expect(fire(wheel(true))).toBe(true);
+    expect(fire(gesture())).toBe(true);
+    expect(fire(wheel(false))).toBe(false);
+    expect(calls.zooms).toEqual([]);
+    off();
+    expect(fire(wheel(true))).toBe(false);
+    expect(fire(gesture())).toBe(false);
   });
 });

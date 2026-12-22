@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 19),
+This is the complete description of the game **as it works today** (Build 20),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -150,6 +150,8 @@ Each attempt fills the map in this order (later steps overwrite earlier ones):
    one row up or down with a 35% chance per column (kept within rows 5 to 8).
    On a shift both rows of that column are water, so the river has no gaps.
    **3 fords:** 3 different columns among 1 to 9 have fords instead of river.
+   They may be side by side: about 42% of maps have 3 separate crossings, 51%
+   have 2 and 7% have 1 wide one.
 5. **Villages:** 3 south of the river (rows 9 to 13, at least 2 hexes from
    the warehouse, at least 2 rows below the river in that column, not next to
    another village) and 1 north of it (rows 3 to 4, columns 1 to 9, not on
@@ -747,6 +749,9 @@ The player sees only what their sensors know. The engine's player view
   stop again for the enemy units it saw, until it lands. **Stay here** puts
   the mission on hold where the UAV is. A re-task (Go to spot), or a launch
   to another hex, puts the mission on hold there.
+- **Recall:** ordering it changes When ready to Wait for order at once. The
+  player may switch it back; cancelling or replacing the recall before End turn
+  brings the earlier setting back.
 - **Shot down:** When ready changes to Wait for order. After a flight, a recall or the
   end of the wave, the next flight starts at point 1 with no hold.
 - **Danger:** AA teams change nothing in the mission. A wing whose UAV will be

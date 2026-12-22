@@ -21,7 +21,7 @@
  */
 import { emit, type Ctx } from './context.ts';
 import type { HexIndex } from './hex.ts';
-import { endFlight, missionPlans } from './mission.ts';
+import { endFlight, missionPlans, setAutoLaunch } from './mission.ts';
 import type { ReconDef } from '../data/index.ts';
 import type { ReconWing, UavOrder, UavState } from './state.ts';
 
@@ -33,6 +33,23 @@ export function placeUavOrder(ctx: Ctx, wing: ReconWing, order: UavOrder): void 
   const replaced = wing.order;
   wing.order = order;
   emit(ctx, { type: 'uavOrderPlaced', unitId: wing.id, order, replaced });
+  if (restoresAuto(replaced)) setAutoLaunch(ctx, wing, true, 'recall');
+}
+
+/**
+ * Orders a recall. A recalled UAV waits for the player's order to launch
+ * again (DESIGN.md 6.15), so Auto-launch goes off at once: the player sees it
+ * and may switch it back on.
+ */
+export function orderRecall(ctx: Ctx, wing: ReconWing): void {
+  const order: UavOrder = { kind: 'recall', hex: null };
+  placeUavOrder(ctx, wing, wing.autoLaunch ? { ...order, wasAuto: true } : order);
+  setAutoLaunch(ctx, wing, false, 'recall');
+}
+
+/** True if dropping this order brings back the Auto-launch a recall switched off. */
+function restoresAuto(order: UavOrder | null): boolean {
+  return order?.kind === 'recall' && order.wasAuto === true;
 }
 
 /** Cancels a wing's pending order (no-op without one). */
@@ -41,6 +58,7 @@ export function cancelUavOrder(ctx: Ctx, wing: ReconWing): void {
   if (order === null) return;
   wing.order = null;
   emit(ctx, { type: 'uavOrderCancelled', unitId: wing.id, order });
+  if (restoresAuto(order)) setAutoLaunch(ctx, wing, true, 'recall');
 }
 
 /**
@@ -156,6 +174,8 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
 /** Drops every pending UAV order without events (the wave was cleared; DESIGN.md 5.33). */
 export function dropUavOrders(ctx: Ctx): void {
   for (const u of ctx.s.units) {
-    if (u.kind === 'recon') u.order = null;
+    if (u.kind !== 'recon') continue;
+    if (restoresAuto(u.order)) u.autoLaunch = true;
+    u.order = null;
   }
 }

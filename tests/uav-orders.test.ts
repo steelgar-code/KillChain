@@ -7,7 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import { createCtx } from '../src/core/context.ts';
 import type { GameEvent } from '../src/core/events.ts';
-import { executeUavOrders } from '../src/core/uav.ts';
+import type { GameState } from '../src/core/state.ts';
+import { dropUavOrders, executeUavOrders } from '../src/core/uav.ts';
 import { view } from '../src/core/view.ts';
 import {
   ALWAYS,
@@ -284,6 +285,75 @@ describe('UAV orders given in planning', () => {
       if (u.kind === 'recon') expect(u).toMatchObject({ uav: { status: 'ready' }, order: null });
     }
     expect(r.events.some((e) => e.type === 'uavOrderCancelled')).toBe(false);
+  });
+});
+
+describe('a recalled UAV waits for an order to launch (DESIGN.md 6.15)', () => {
+  const start = scenario({
+    units: [
+      {
+        kind: 'recon',
+        at: [5, 11],
+        uav: { status: 'flying', center: at(5, 8), turnsLeft: 4 },
+        mission: [
+          [5, 8],
+          [3, 9],
+        ],
+        lastPoint: [5, 8],
+      },
+    ],
+    // Still to come, so the wave goes on.
+    queue: [{ kind: 'infantry', sector: 'W' }],
+  });
+  const recall = { type: 'recallUav', unitId: 1 } as const;
+  const wing = (s: GameState) => unitAt(s, 5, 11);
+
+  it('switches Auto-launch off as soon as it is ordered', () => {
+    const r = act(start, recall);
+    expect(wing(r.state)).toMatchObject({ autoLaunch: false, order: { kind: 'recall' } });
+    expect(eventsOf(r.events, 'autoLaunchSet')).toEqual([
+      { type: 'autoLaunchSet', unitId: 1, autoLaunch: false, cause: 'recall' },
+    ]);
+    // Recharged, it stays down until the player launches the mission.
+    let s = r.state;
+    for (let i = 0; i < 3; i++) s = act(s, { type: 'endTurn' }).state;
+    expect(wing(s)).toMatchObject({ uav: { status: 'ready' }, autoLaunch: false });
+    s = act(act(s, { type: 'launchMission', unitId: 1 }).state, { type: 'endTurn' }).state;
+    expect(wing(s)).toMatchObject({ uav: { status: 'flying', center: at(5, 8) } });
+  });
+
+  it('switched back on, it launches by itself again', () => {
+    let s = act(act(start, recall).state, { type: 'toggleAutoLaunch', unitId: 1 }).state;
+    expect(wing(s)).toMatchObject({ autoLaunch: true, order: { kind: 'recall' } });
+    s = act(s, { type: 'endTurn' }).state;
+    expect(wing(s)).toMatchObject({ uav: { status: 'ready' }, autoLaunch: true });
+    expect(wing(act(s, { type: 'endTurn' }).state)).toMatchObject({ uav: { status: 'flying' } });
+  });
+
+  it('a recall cancelled or replaced before End turn brings the setting back', () => {
+    const recalled = act(start, recall).state;
+    expect(wing(act(recalled, { type: 'cancelUavOrder', unitId: 1 }).state)).toMatchObject({
+      autoLaunch: true,
+      order: null,
+    });
+    expect(
+      wing(act(recalled, { type: 'retaskUav', unitId: 1, hex: at(4, 8) }).state),
+    ).toMatchObject({ autoLaunch: true, order: { kind: 'retask' } });
+  });
+
+  it('but not a setting that was off, or that the player changed since', () => {
+    const cancel = { type: 'cancelUavOrder', unitId: 1 } as const;
+    const toggle = { type: 'toggleAutoLaunch', unitId: 1 } as const;
+    const off = act(start, toggle).state;
+    expect(wing(act(act(off, recall).state, cancel).state)).toMatchObject({ autoLaunch: false });
+    const chosen = act(act(act(start, recall).state, toggle).state, toggle).state;
+    expect(wing(act(chosen, cancel).state)).toMatchObject({ autoLaunch: false });
+  });
+
+  it('a recall the end of the wave drops leaves the setting as it was', () => {
+    const ctx = createCtx(act(start, recall).state);
+    dropUavOrders(ctx);
+    expect(ctx.s.units[0]).toMatchObject({ autoLaunch: true, order: null });
   });
 });
 
