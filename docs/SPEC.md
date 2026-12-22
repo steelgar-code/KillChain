@@ -1162,6 +1162,10 @@ order is placed at once when the UAV is shot down or the switch is turned on;
 - An outpost that moves to a new hex already arrives hidden again (3.4); with
   Hold fire on it keeps the hidden look until it fires or is found.
 
+- **Hold fire is on by default**, for a new outpost and for one that moved and
+  is hidden again. The player turns it off to let the outpost fire and pin
+  enemy units. (Today a new outpost starts with Hold fire off.)
+
 ### 15.3 Surprise attack
 
 - When a hidden outpost attacks an adjacent enemy unit, that first attack
@@ -1218,8 +1222,18 @@ exist; 13.)
   sizes and spawn rate; danger memory weights and decay.
 - Then a full end-to-end test run.
 
-### 15.8 Open questions
+### 15.8 Localization
 
+Ukrainian is the next language, after the balance pass. The plan is in
+[LOCALIZATION.md](LOCALIZATION.md).
+
+### 15.9 Open questions
+
+- **Enemy hits on outposts as dice rolls** (under discussion). Today every
+  enemy unit next to a firing outpost always hits it: 1 damage, or 2 for
+  armor. Proposal: each shot rolls 60%; infantry, raiders and sappers fire
+  once, armor fires twice, 1 damage per hit. In 200 quick games the balanced
+  bot then wins 67% instead of 52%, so the balance pass has to compensate.
 - Whether the count of enemy units still to arrive should stay visible.
 - Wave 1 difficulty and a possible outpost cap: decided with simulator data
   in the balance pass.

@@ -691,6 +691,12 @@ These supersede the sections above where they conflict.
       lose track of it, and with Hold fire on it keeps the hidden look
       until it fires or is found. (*Arriving hidden is built with 6.11; the
       two looks are not.*)
+    - **Hold fire is on by default.** A new outpost arrives with Hold fire
+      on, and so does an outpost that moved and is hidden again. The player
+      turns it off to let the outpost fire and pin, or uses a surprise
+      attack. The intel or the placement hint should say that an outpost on
+      Hold fire does not stop anyone. (Simulator bots must turn it off
+      themselves.)
     - **Surprise attack.** When a hidden outpost attacks an adjacent enemy
       unit, that first attack gets a surprise bonus to its hit chance
       *(tunable, e.g. +20 points)*. The owner chose a direct attack in
@@ -728,6 +734,9 @@ These supersede the sections above where they conflict.
     - **Harder first waves.** Wave 1: 5 infantry, 3 of them in the first
       turn (then the usual 2 a turn). Wave 2: 5 infantry and 2 raiders. The
       table in 6.8 is updated; waves 3 to 10 are unchanged.
+
+12. **Localization: Ukrainian is the next language** (planned, not built).
+    The plan is in docs/LOCALIZATION.md; it follows the balance pass.
 
 ## 7. Future ideas (backlog, not scheduled)
 
