@@ -36,6 +36,7 @@ import {
   firstMetKinds,
   getGrid,
   hexDistance,
+  kindsIn,
   legalActions,
   newGame,
   rulesFor,
@@ -530,6 +531,14 @@ export class GameController {
       this.#newKinds = { view: v, kinds };
     }
     return this.#newKinds.kinds;
+  }
+
+  /**
+   * The enemy kinds the campaign uses at all: kinds in no wave (sappers for
+   * now; DESIGN.md 6.12) are left out of the menu and How to play.
+   */
+  get kindsInPlay(): ReadonlySet<EnemyKind> {
+    return kindsIn(rulesFor(this.#state).waves);
   }
 
   /** The target chosen for the selected FPV spot, or `null`. */

@@ -301,25 +301,40 @@ describe('outpost combat (turn step 4)', () => {
       chance: 0.55,
     });
     expect(eventsOf(hit.events, 'enemyKilled')[0]).toMatchObject({ by: 'outpost' });
-    const miss = combat(spec, scripted([justOver(0.55)]));
+    const miss = combat(spec, scripted([justOver(0.55), justUnder(0.65)]));
     expect(miss.s.enemies).toHaveLength(1);
     expect(eventsOf(miss.events, 'outpostFired')[0]).toMatchObject({ outcome: 'miss' });
-    // The surviving infantry hits back for 1.
+    // The surviving infantry hits back for 1, 65% of the time (DESIGN.md 6.12).
     expect(miss.s.units[0]).toMatchObject({ hp: 1 });
+    expect(eventsOf(miss.events, 'outpostDamaged')[0]).toMatchObject({ damage: 1, chance: 0.65 });
+    const both = combat(spec, scripted([justOver(0.55), justOver(0.65)]));
+    expect(both.s.units[0]).toMatchObject({ hp: 2 });
+    expect(eventsOf(both.events, 'outpostDamaged')).toHaveLength(0);
+    expect(eventsOf(both.events, 'outpostMissed')).toEqual([
+      {
+        type: 'outpostMissed',
+        unitId: 1,
+        hex: hexOf(both.s, 5, 5),
+        chance: 0.65,
+        enemyId: both.s.enemies[0]?.id,
+        enemyKind: 'infantry',
+      },
+    ]);
   });
 
-  it('hits armor at 30%, and armor hits back for 2: a full outpost is destroyed', () => {
+  it('hits armor at 30%, and armor hits back at 65% for 2: a full outpost is destroyed', () => {
     const spec: ScenarioSpec = {
       units: [{ kind: 'outpost', at: [5, 5] }],
       enemies: [{ kind: 'armor', at: [6, 5] }],
     };
-    const hit = combat(spec, scripted([justUnder(0.3)]));
+    const hit = combat(spec, scripted([justUnder(0.3), justUnder(0.65)]));
     expect(hit.s.enemies[0]?.hp).toBe(2);
     expect(eventsOf(hit.events, 'outpostFired')[0]).toMatchObject({ outcome: 'hit', chance: 0.3 });
     expect(hit.s.units).toHaveLength(0);
     expect(eventsOf(hit.events, 'outpostDamaged')[0]).toMatchObject({ hp: 0 });
-    const miss = combat(spec, scripted([justOver(0.3)]));
+    const miss = combat(spec, scripted([justOver(0.3), justOver(0.65)]));
     expect(miss.s.enemies[0]?.hp).toBe(3);
+    expect(miss.s.units[0]).toMatchObject({ hp: 2 });
   });
 
   it('shoots the weakest adjacent enemy, ties by spawn order', () => {
@@ -332,7 +347,7 @@ describe('outpost combat (turn step 4)', () => {
           { kind: 'ew', at: [5, 4], hp: 2 },
         ],
       },
-      scripted([0]),
+      scripted([0, 0]),
     );
     expect(eventsOf(ctx.events, 'outpostFired')[0]?.enemyId).toBe(4);
   });
@@ -358,7 +373,8 @@ describe('outpost combat (turn step 4)', () => {
           { kind: 'armor', at: [4, 5] },
         ],
       },
-      scripted([justOver(0.55)]),
+      // AA teams do not attack, so only the armor rolls.
+      scripted([justOver(0.55), justUnder(0.65)]),
     );
     expect(ctx.s.units).toHaveLength(0);
     expect(eventsOf(ctx.events, 'outpostDamaged')).toHaveLength(1);
@@ -375,7 +391,7 @@ describe('outpost combat (turn step 4)', () => {
         ],
         enemies: [{ kind: 'infantry', at: [6, 5] }],
       },
-      scripted([justOver(0.55), justOver(0.55)]),
+      scripted([justOver(0.55), justOver(0.55), justUnder(0.65)]),
     );
     expect(ctx.s.units.map((u) => (u.kind === 'outpost' ? u.hp : 0))).toEqual([1, 2]);
   });

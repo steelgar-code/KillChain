@@ -233,6 +233,9 @@ export function scheduleEffects(
           ev.outcome === 'miss' ? 'neutral' : 'good',
         );
         break;
+      case 'outpostMissed':
+        text(at, ev.hex, 'MISS', 'neutral');
+        break;
       case 'outpostDamaged':
         text(at, ev.hex, `−${ev.damage}`, 'bad');
         break;

@@ -266,7 +266,7 @@ animation. Groups:
   `enemySpawned`, `enemyMoved`, `enemySpotted` (`cause: sensor | ambush`),
   `enemyKilled`, `enemyLeft` (a scout flew off the map),
   `outpostBumped`, `outpostRevealed` (`cause: fired | bumped | scouted`),
-  `outpostFired`, `outpostDamaged`, `outpostDestroyed`, `unitOverrun`,
+  `outpostFired`, `outpostDamaged`, `outpostMissed`, `outpostDestroyed`, `unitOverrun`,
   `warehouseHit`, `income`;
 - deployment (DESIGN.md 6.6): `deploymentBegun` (`packing`), `unitMoved`,
   `unitArrived`, `unitReady`, `unitReturned` (`refund`), `unitBlocked`,

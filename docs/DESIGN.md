@@ -643,8 +643,8 @@ These supersede the sections above where they conflict.
    | 6 | infantry 5, raider 2, AA 1, armor 1 | armor |
    | 7 | infantry 6, raider 2, AA 1, armor 1, EW 1 | EW team |
    | 8 | infantry 6, raider 3, AA 1, armor 2, EW 1, scout 1 | scout |
-   | 9 | infantry 7, raider 3, AA 2, armor 2, EW 1, scout 1, sapper 1 | sapper |
-   | 10 | infantry 8, raider 4, AA 2, armor 3, EW 2, scout 2, sapper 2, 3 sectors | |
+   | 9 | infantry 7, raider 3, AA 2, armor 2, EW 1, scout 1 | |
+   | 10 | infantry 8, raider 4, AA 2, armor 3, EW 2, scout 2, 3 sectors | |
 
    Counts are *(tunable)* in the balance pass; the order of introduction is
    the decision. **Intel brief:** at the start of every planning phase the
@@ -735,7 +735,18 @@ These supersede the sections above where they conflict.
       turn (then the usual 2 a turn). Wave 2: 5 infantry and 2 raiders. The
       table in 6.8 is updated; waves 3 to 10 are unchanged.
 
-12. **Localization: Ukrainian is the next language** (planned, not built).
+12. **Enemy hits are dice rolls; no sappers for now** (built).
+    - **65% hit chance.** An enemy unit next to a firing outpost no longer
+      hits for sure: infantry, raiders and armor each roll 65% once per turn
+      (infantry and raiders 1 damage, armor 2). The aim: one outpost on its
+      own stops about two infantry units on average (2.1 when one arrives per
+      turn), but loses to one armor (it is destroyed by the first hit).
+    - **Sappers are in no wave** to keep the game simple: they leave waves 9
+      and 10, which get no replacement. Their rules and tests stay in the
+      engine, and the Sapper risk overlay and the help text are hidden while
+      no wave has them, so putting them back is a change of the wave table.
+      They return as the air unit of section 7, item 5.
+13. **Localization: Ukrainian is the next language** (planned, not built).
     The plan is in docs/LOCALIZATION.md; it follows the balance pass.
 
 ## 7. Future ideas (backlog, not scheduled)
@@ -784,3 +795,17 @@ In priority order:
    over, even with EW or AA teams still on the map. This would replace
    "heads for the warehouse when there is none" in 6.10. To decide then:
    whether raiders, scouts and sappers keep a wave going (they do today).
+9. **FPV scouting: search and strike.** An FPV spot can send a drone to a
+   hex the player does not observe. It searches that hex and the hexes next
+   to it, and strikes an enemy unit it finds: the last resort for recon when
+   no UAV is available.
+   - Finding is a dice roll per hidden enemy unit in the area, always lower
+     than a UAV's chance on the same terrain; higher where a last-seen
+     marker shows the unit was spotted before.
+   - Proposed numbers *(tunable)*: 70% of the UAV's chance with a marker,
+     40% without. In the open that is 63% and 36% (UAV 90%), in forest 28%
+     and 16% (UAV 40%). EW lowers it like any spotting.
+   - Proposed rules: it uses the spot's launch for the turn and one drone,
+     also when nothing is found; range as for a strike (4 hexes); of several
+     units found it strikes the one nearest to the chosen hex at the normal
+     hit chance, and all of them are spotted for the turn.

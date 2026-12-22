@@ -4,11 +4,12 @@
  *
  * Gradual progression (DESIGN.md 6.8, 6.11): wave 1 is infantry only, raiders
  * join in wave 2, then at most one new enemy kind per wave (AA team, armor,
- * EW team, scout, sapper), and wave 10 attacks from 3 sectors.
+ * EW team, scout), and wave 10 attacks from 3 sectors. Sappers are in no wave
+ * for now (DESIGN.md 6.12); their rules stay in the engine.
  *
  * @module
  */
-import type { IntelRules, SpawnRules, WaveDef } from './types.ts';
+import type { EnemyKind, IntelRules, SpawnRules, WaveDef } from './types.ts';
 
 /** Campaign waves; each adds one new threat or more pressure. */
 export const WAVES: readonly WaveDef[] = [
@@ -24,15 +25,26 @@ export const WAVES: readonly WaveDef[] = [
     note: 'Scout drones reveal outposts',
   },
   {
-    composition: { infantry: 7, raider: 3, aa: 2, armor: 2, ew: 1, scout: 1, sapper: 1 },
-    note: 'Sappers mine truck routes',
+    composition: { infantry: 7, raider: 3, aa: 2, armor: 2, ew: 1, scout: 1 },
+    note: 'More of everything',
   },
   {
-    composition: { infantry: 8, raider: 4, aa: 2, armor: 3, ew: 2, scout: 2, sapper: 2 },
+    composition: { infantry: 8, raider: 4, aa: 2, armor: 3, ew: 2, scout: 2 },
     note: 'Three-sector assault',
     sectors: 3,
   },
 ];
+
+/** The enemy kinds that appear in at least one of the waves. */
+export function kindsIn(waves: readonly Pick<WaveDef, 'composition'>[]): ReadonlySet<EnemyKind> {
+  const kinds = new Set<EnemyKind>();
+  for (const { composition } of waves) {
+    for (const [kind, n] of Object.entries(composition) as [EnemyKind, number][]) {
+      if (n > 0) kinds.add(kind);
+    }
+  }
+  return kinds;
+}
 
 /** Base spawning numbers. */
 export const SPAWNING: SpawnRules = {

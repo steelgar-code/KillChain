@@ -15,6 +15,7 @@
  */
 import type {
   Action,
+  EnemyDef,
   EnemyKind,
   EventOfType,
   GameEvent,
@@ -313,8 +314,10 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
   outpostFired: () => null,
   outpostDamaged: (e, c) =>
     bad(
-      `${c.unit(e.unitId)} hit by ${article(inSentence(c.enemy(e.enemyKind)))}: ${e.hp} HP left.`,
+      `${c.unit(e.unitId)} hit by ${article(inSentence(c.enemy(e.enemyKind)))} (${pct(e.chance)}): ${e.hp} HP left.`,
     ),
+  outpostMissed: (e, c) =>
+    neutral(`${c.enemy(e.enemyKind)} missed ${c.unit(e.unitId)} (${pct(e.chance)}).`),
   outpostDestroyed: (e, c) => bad(`${c.unit(e.unitId)} destroyed.`),
   unitOverrun: (e, c) =>
     bad(`${c.unit(e.unitId)} overrun by ${article(inSentence(c.enemy(e.enemyKind)))}.`),
@@ -428,6 +431,7 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   outpostRevealed: (e) => e.cause === 'scouted',
   outpostFired: false,
   outpostDamaged: true,
+  outpostMissed: false,
   outpostDestroyed: true,
   unitOverrun: true,
   warehouseHit: true,
@@ -694,10 +698,13 @@ export function unitDescription(kind: string, rules: PlayerRules): string {
   }
 }
 
-/** One-line description of an enemy kind (from the rules data). */
+/** Description of an enemy kind (from the rules data), with its attack on outposts. */
 export function enemyDescription(kind: string, rules: PlayerRules): string {
-  const defs = rules.enemies as Readonly<Partial<Record<string, { description: string }>>>;
-  return defs[kind]?.description ?? 'Unknown enemy type.';
+  const def = (rules.enemies as Readonly<Partial<Record<string, EnemyDef>>>)[kind];
+  if (!def) return 'Unknown enemy type.';
+  return def.damage > 0
+    ? `${def.description} Hits a firing outpost next to it ${pct(def.hitChance)} of the time for ${def.damage} damage.`
+    : def.description;
 }
 
 /**
@@ -1019,11 +1026,16 @@ export interface HelpItem {
 }
 
 /** The "How to play" section, with numbers from the rules. */
-export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
+export function howToPlay(
+  rules: PlayerRules,
+  totalWaves: number,
+  kinds: ReadonlySet<EnemyKind>,
+): HelpItem[] {
   const { fpv, recon, outpost } = rules.units;
   const l = rules.logistics;
   const e = rules.economy;
   const enemies = Object.values(rules.enemies)
+    .filter((d) => kinds.has(d.kind))
     .map((d) => `${d.letter} ${inSentence(d.name)}: ${inSentence(d.description)}`)
     .join(' ');
   const scoutRadius = rules.enemies.scout.revealer?.radius ?? 2;
@@ -1060,7 +1072,7 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
     },
     {
       term: 'Outpost',
-      text: `Always spots adjacent enemy units. Firing, it pins them in place (an easy FPV target) but reveals itself. On Hold fire it stays hidden and watches; once revealed it can’t hold fire until it moves to a new hex. ${outpost.maxHp} HP, heals between waves.`,
+      text: `Always spots adjacent enemy units. Firing, it pins them in place (an easy FPV target) but reveals itself. On Hold fire it stays hidden and watches; once revealed it can’t hold fire until it moves to a new hex. ${outpost.maxHp} HP, heals between waves. Enemy units next to a firing outpost shoot back: each hits ${pct(rules.enemies.infantry.hitChance)} of the time for ${rules.enemies.infantry.damage} damage, armor for ${rules.enemies.armor.damage}.`,
     },
     {
       term: 'Trucks',
@@ -1078,10 +1090,14 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
       term: 'Scout drones',
       text: `Later waves bring scout drones (S, drawn lifted over a shadow). They reveal every outpost within ${plural(scoutRadius, 'hex', 'hexes')} and then leave; outposts never fire at them, so strike them with FPV spots.`,
     },
-    {
-      term: 'Sappers and mines',
-      text: `Sappers (P) plant mines on hexes your trucks used in the last ${plural(sapperTurns, 'turn')}. A hidden mine destroys the first truck that drives onto it. Sensors reveal mines; trucks drive around revealed ones. An FPV strike clears a mine. Menu > Sapper risk shows the hexes they can target.`,
-    },
+    ...(kinds.has('sapper')
+      ? [
+          {
+            term: 'Sappers and mines',
+            text: `Sappers (P) plant mines on hexes your trucks used in the last ${plural(sapperTurns, 'turn')}. A hidden mine destroys the first truck that drives onto it. Sensors reveal mines; trucks drive around revealed ones. An FPV strike clears a mine. Menu > Sapper risk shows the hexes they can target.`,
+          },
+        ]
+      : []),
     {
       term: 'Enemies adapt',
       text: 'Where they lose units, later waves avoid going. Menu > Enemy memory shows it.',

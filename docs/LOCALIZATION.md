@@ -35,17 +35,21 @@ language needs only a new text file.
 | --- | --- | --- | --- |
 | FPV spot | Позиція FPV | Infantry | Піхота (П) |
 | Recon wing | Група розвідки | Raider | Рейдер (Р) |
-| Outpost | Застава | Armor | Броня (Б) |
+| Outpost | СП (Спостережний Пункт) | Armor | Броня (Б) |
 | Truck | Вантажівка | AA team | Зенітна група (З) |
 | Warehouse | Склад | EW truck | Машина РЕБ (М) |
 | UAV | БпЛА | Scout drone | Дрон-розвідник (Д) |
-| Supply | Постачання | Sapper | Сапер (С) |
+| Supply | Постачання | Sapper (not in the game for now) | Сапер (С) |
 | Wave | Хвиля | Turn | Хід |
 | END TURN | ЗАВЕРШИТИ ХІД | START WAVE | ПОЧАТИ ХВИЛЮ |
-| STRIKE | УДАР | Hold fire | Не стріляти |
+| STRIKE | УДАР | Hold fire | Тільки розвідка |
 | Hit chance | Шанс влучання | Revealed / hidden | Виявлено / приховано |
 | Launch | Запуск | Recall | Повернути |
 | Change area | Змінити район | Area cleared | Район зачищено |
+
+Decided by the owner: **Outpost** is `СП`, with the full name `Спостережний
+Пункт` where it fits (sheet titles, How to play); **Hold fire** is `Тільки
+розвідка`. The other terms are proposals.
 
 ## 4. Steps
 

@@ -16,6 +16,7 @@ import {
   type TruckView,
   type UnitView,
 } from '../../src/core/index.ts';
+import { ENEMY_KINDS, WAVES, kindsIn } from '../../src/data/index.ts';
 import {
   EVENT_IMPORTANT,
   EVENT_TEXT,
@@ -258,9 +259,20 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
       unitId: 3,
       hex: 5,
       damage: 1,
-      hp: 2,
+      chance: 0.65,
+      hp: 1,
       enemyId: null,
       enemyKind: 'infantry',
+    },
+  ],
+  outpostMissed: [
+    {
+      type: 'outpostMissed',
+      unitId: 3,
+      hex: 5,
+      chance: 0.65,
+      enemyId: null,
+      enemyKind: 'armor',
     },
   ],
   outpostDestroyed: [{ type: 'outpostDestroyed', unitId: 3, hex: 5 }],
@@ -758,7 +770,7 @@ describe('names and status texts', () => {
   });
 
   it('explains the rules with numbers from the data', () => {
-    const items = howToPlay(RULES, 8);
+    const items = howToPlay(RULES, 8, new Set(ENEMY_KINDS));
     const text = items.map((i) => `${i.term}: ${i.text}`).join('\n');
     expect(text).not.toMatch(BROKEN);
     expect(text).toContain('Hold the warehouse for 8 waves');
@@ -769,7 +781,7 @@ describe('names and status texts', () => {
   });
 
   it('explains scout drones, sappers, mines and streak protection', () => {
-    const items = howToPlay(RULES, 10);
+    const items = howToPlay(RULES, 10, new Set(ENEMY_KINDS));
     const byTerm = new Map(items.map((i) => [i.term, i.text]));
     expect(byTerm.get('Goal')).toContain('for 10 waves');
     expect(byTerm.get('Scout drones')).toContain('within 2 hexes');
@@ -785,6 +797,20 @@ describe('names and status texts', () => {
     expect(ruleText('strike', RULES)).toContain('After 2 misses in a row a spot gets +15%');
     expect(byTerm.get('Enemy types')).toContain('S scout drone:');
     expect(byTerm.get('Enemy types')).toContain('P sapper:');
+    expect(byTerm.get('Outpost')).toContain('each hits 65% of the time for 1 damage, armor for 2');
+  });
+
+  it('leaves out enemy kinds that no wave has (DESIGN.md 6.12)', () => {
+    const items = howToPlay(RULES, 10, kindsIn(WAVES));
+    const byTerm = new Map(items.map((i) => [i.term, i.text]));
+    expect(byTerm.has('Sappers and mines')).toBe(false);
+    expect(byTerm.get('Enemy types')).toContain('S scout drone:');
+    expect(byTerm.get('Enemy types')).not.toContain('sapper');
+  });
+
+  it('gives an enemy unit’s attack on outposts, if it has one', () => {
+    expect(enemyDescription('armor', RULES)).toContain('65% of the time for 2 damage');
+    expect(enemyDescription('scout', RULES)).not.toContain('damage');
   });
 });
 

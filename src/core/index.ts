@@ -110,6 +110,7 @@ export {
   SECTOR_NAMES,
   TERRAIN_IDS,
   UNIT_KINDS,
+  kindsIn,
 } from '../data/index.ts';
 export type {
   EnemyDef,

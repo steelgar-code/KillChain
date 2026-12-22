@@ -217,7 +217,18 @@ export type GameEvent =
       unitId: number;
       hex: HexIndex;
       damage: number;
+      /** The enemy's hit chance (DESIGN.md 6.12). */
+      chance: number;
       hp: number;
+      enemyId: number | null;
+      enemyKind: EnemyKind;
+    }
+  | {
+      /** An enemy attacked a firing outpost and missed (DESIGN.md 6.12). */
+      type: 'outpostMissed';
+      unitId: number;
+      hex: HexIndex;
+      chance: number;
       enemyId: number | null;
       enemyKind: EnemyKind;
     }
@@ -401,6 +412,7 @@ export function visibleEvents(events: readonly GameEvent[], after: GameState): G
       case 'outpostBumped':
       case 'outpostFired':
       case 'outpostDamaged':
+      case 'outpostMissed':
       case 'unitOverrun':
       case 'warehouseHit':
       case 'truckOverrun':

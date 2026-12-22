@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { createCtx } from '../src/core/context.ts';
 import { seedToState } from '../src/core/rng.ts';
 import { firstMetKinds, prepareWave, spawnEnemies } from '../src/core/waves.ts';
-import { BASE_RULES, ENEMY_KINDS, SECTOR_IDS, WAVES } from '../src/data/index.ts';
+import { BASE_RULES, ENEMY_KINDS, SECTOR_IDS, WAVES, kindsIn } from '../src/data/index.ts';
 import type { EnemyKind, SectorId } from '../src/data/index.ts';
 import { scenario } from './helpers/scenario.ts';
 
@@ -37,8 +37,8 @@ describe('campaign wave table', () => {
     ]);
   });
 
-  it('goes from 5 enemies in wave 1 to 23 in wave 10', () => {
-    expect(WAVES.map((_, i) => total(i))).toEqual([5, 7, 5, 7, 8, 9, 11, 14, 17, 23]);
+  it('goes from 5 enemies in wave 1 to 21 in wave 10', () => {
+    expect(WAVES.map((_, i) => total(i))).toEqual([5, 7, 5, 7, 8, 9, 11, 14, 16, 21]);
   });
 
   it('introduces at most one new kind per wave, in the decided order', () => {
@@ -54,9 +54,14 @@ describe('campaign wave table', () => {
       ['armor'],
       ['ew'],
       ['scout'],
-      ['sapper'],
+      [],
       [],
     ]);
+  });
+
+  it('uses every enemy kind but sappers, for now (DESIGN.md 6.12)', () => {
+    expect(ENEMY_KINDS.filter((k) => !kindsIn(WAVES).has(k))).toEqual(['sapper']);
+    expect([...kindsIn([{ composition: { armor: 0, sapper: 1 } }])]).toEqual(['sapper']);
   });
 
   it('never drops a kind once introduced, and only uses known kinds', () => {
@@ -112,7 +117,7 @@ describe('preparing campaign waves', () => {
       for (const sector of real) expect(s.intel.sectors).toContain(sector);
       // 23 enemies over 3 sectors: every shown sector really attacks here.
       expect(real).toHaveLength(3);
-      expect(s.queue).toHaveLength(23);
+      expect(s.queue).toHaveLength(21);
       const order = s.intel.sectors.map((id) => SECTOR_IDS.indexOf(id));
       expect(order).toEqual([...order].sort((a, b) => a - b));
       for (const id of s.intel.sectors) seen.add(id);
@@ -120,15 +125,15 @@ describe('preparing campaign waves', () => {
     expect(seen.size).toBe(SECTOR_IDS.length);
   });
 
-  it('wave 10 intel lists every kind and estimates 23 +- 1', () => {
+  it('wave 10 intel lists every kind and estimates 21 +- 1', () => {
     const counts = new Set<number>();
     for (let seed = 0; seed < 30; seed++) {
       const { s } = prepared(10, seed);
       expect(s.intel.wave).toBe(10);
-      expect(s.intel.kinds).toEqual(['infantry', 'raider', 'armor', 'aa', 'ew', 'scout', 'sapper']);
+      expect(s.intel.kinds).toEqual(['infantry', 'raider', 'armor', 'aa', 'ew', 'scout']);
       counts.add(s.intel.estimatedCount);
     }
-    expect([...counts].sort()).toEqual([22, 23, 24]);
+    expect([...counts].sort()).toEqual([20, 21, 22]);
   });
 
   it('a fixed sector count draws no "two sectors?" roll and is capped at the sector count', () => {

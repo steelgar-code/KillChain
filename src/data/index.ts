@@ -23,7 +23,7 @@ export { LOGISTICS } from './logistics.ts';
 export { SENSORS } from './sensors.ts';
 export { TERRAIN, TERRAIN_IDS } from './terrain.ts';
 export { UNITS, UNIT_KINDS } from './units.ts';
-export { INTEL, SPAWNING, WAVES } from './waves.ts';
+export { INTEL, SPAWNING, WAVES, kindsIn } from './waves.ts';
 
 /** Recursively freezes plain data so shared rule objects cannot be changed. */
 function deepFreeze<T>(value: T): T {

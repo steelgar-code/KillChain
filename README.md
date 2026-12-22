@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 8) on top of the deterministic
+Status: playable one-screen game (Build 9) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -60,12 +60,11 @@ Enemy units (red diamonds with a map letter):
 | A | AA team | 5 | Escorts infantry; shoots down UAVs within 3 hexes. |
 | E | EW truck | 7 | Escorts infantry; jams FPV strikes within 3 hexes. |
 | S | Scout drone | 8 | Flies (drawn lifted, with a quadcopter and a ground shadow); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
-| P | Sapper | 9 | Mines hexes your trucks used in the last 5 turns. Hidden mines destroy trucks; revealed mines (spiked discs with clearing odds) can be cleared with an FPV strike (select the spot, then tap the mine). |
 
 Wave 10 attacks from three sectors at once. An FPV spot that duds twice in a
 row gets +15% hit chance until it hits; the Strike button shows the bonus.
 
-<img src="docs/screenshots/new-enemies.png" alt="A late wave with a scout drone, sappers and a revealed mine; the mine is selected" width="560">
+<img src="docs/screenshots/new-enemies.png" alt="A late wave with a scout drone" width="560">
 
 ## Getting started
 

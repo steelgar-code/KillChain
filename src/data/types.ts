@@ -228,8 +228,10 @@ export interface EnemyDef {
   readonly maxHp: number;
   /** Move points gained per turn. */
   readonly movePoints: number;
-  /** Damage dealt each turn to an adjacent firing outpost. */
+  /** Damage of a hit on an adjacent firing outpost (0: it does not attack). */
   readonly damage: number;
+  /** Chance that its attack on an outpost hits, once per turn (DESIGN.md 6.12). */
+  readonly hitChance: number;
   readonly movement: MovementClass;
   /** Weight of danger memory in the path cost. */
   readonly dangerWeight: number;

@@ -844,7 +844,7 @@ function hexSheet(c: GameController, hex: number): SheetContent {
     lines.push(
       h('p', { class: 'line' }, `Enemy memory ${danger.toFixed(1)}: later waves avoid it`),
     );
-  if (v.recentTruckHexes.includes(hex)) {
+  if (c.kindsInPlay.has('sapper') && v.recentTruckHexes.includes(hex)) {
     lines.push(
       h('p', { class: 'line warn' }, status('Sapper risk: your trucks used it recently', 'warn')),
     );

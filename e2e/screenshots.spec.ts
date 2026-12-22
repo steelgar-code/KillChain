@@ -8,8 +8,7 @@
  * - `brief-phone.png`: the wave intel brief with NEW enemy kinds;
  * - `trucks-phone.png`: the trucks overview;
  * - `log-phone.png`: the field log;
- * - `new-enemies.png`: a late wave with a scout drone, a sapper and
- *   revealed mines (desktop).
+ * - `new-enemies.png`: a late wave with a scout drone (desktop).
  *
  * The scenes are played by the simulator's balanced bot through a real
  * {@link GameController} (so the field log and unit numbers are filled in)
@@ -73,7 +72,7 @@ const midWave = (v: PlayerView): boolean =>
   v.enemies.some((e) => e.strikers.length > 0);
 
 /** A planning phase with game units already on the map. */
-const planning = (v: PlayerView): boolean => v.phase === 'planning' && v.wave >= 3;
+const planning = (v: PlayerView): boolean => v.phase === 'planning' && v.wave >= 2;
 
 /** Selects an FPV spot with a target and chooses that target (the STRIKE sheet). */
 async function chooseTarget(page: Page): Promise<void> {
@@ -143,32 +142,20 @@ for (const [name, size] of [
   });
 }
 
-test('desktop: scouts, sappers and mines', async ({ page }) => {
+test('desktop: a late wave with a scout drone', async ({ page }) => {
   const errors = trackErrors(page);
   await page.setViewportSize(DESKTOP);
   const late = (v: PlayerView): boolean =>
     v.phase === 'wave' &&
     v.wave >= 7 &&
-    v.enemies.some((e) => e.kind === 'scout') &&
-    v.enemies.some((e) => e.kind === 'sapper') &&
-    v.mines.length > 0;
+    v.enemies.length >= 4 &&
+    v.enemies.some((e) => e.kind === 'scout');
   await loadSave(page, LATE_SEED, SAVE_KEY, botSave(LATE_SEED, late));
   const v = await view(page);
   expect(v.totalWaves).toBe(10);
-  // Show the sapper risk overlay (Menu) and a revealed mine.
-  await keyed(page, 'menu').click();
-  await keyed(page, 'sapper-risk').click();
-  await page.keyboard.press('Escape');
-  const mine = v.mines[0];
-  if (!mine) throw new Error('no mine in view');
-  for (
-    let i = 0;
-    i < 4 && (await page.evaluate(() => window.__KILLCHAIN__?.selection()?.kind)) !== 'mine';
-    i++
-  ) {
-    await tapHex(page, mine.hex);
-  }
-  await expect(sheet(page)).toContainText('Mine');
+  const scout = v.enemies.find((e) => e.kind === 'scout');
+  if (!scout) throw new Error('no scout in view');
+  await tapHex(page, scout.hex);
   await settle(page);
   await page.screenshot({ path: `${OUT}/new-enemies.png` });
   expect(errors).toEqual([]);

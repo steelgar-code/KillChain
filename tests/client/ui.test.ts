@@ -11,6 +11,7 @@ import { GameController } from '../../src/client/controller.ts';
 import { MemoryStore } from '../../src/client/save.ts';
 import { CLEARED_DELAY_MS, mountUi, NOTICE_MS, type UiShell } from '../../src/client/ui/app.ts';
 import { badgeSpot, edgeOf, pillText } from '../../src/client/ui/map-layer.ts';
+import { ENEMY_KINDS } from '../../src/data/index.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
 let root: HTMLElement;
@@ -215,7 +216,8 @@ describe('shell', () => {
     buttonNamed('How to play').click();
     expect(sheetKind()).toBe('help');
     expect(sheet()).toContain('Scout drones');
-    expect(sheet()).toContain('Sappers and mines');
+    // Sappers are in no wave for now (DESIGN.md 6.12).
+    expect(sheet()).not.toContain('Sappers and mines');
     c.select({ kind: 'warehouse' });
     expect(c.panel).toBe('none');
     expect(sheetKind()).toBe('warehouse');
@@ -652,9 +654,23 @@ describe('scouts, sappers, mines and streaks', () => {
     mines: [{ at: [6, 7], revealed: true }],
     truckTraffic: [[5, 10, 1]],
   };
+  /** A campaign whose waves have every enemy kind. */
+  const withSappers = (c: GameController): GameController => {
+    vi.spyOn(c, 'kindsInPlay', 'get').mockReturnValue(new Set(ENEMY_KINDS));
+    return c;
+  };
+
+  it('hides Sapper risk while no wave has sappers (DESIGN.md 6.12)', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    c.togglePanel('menu');
+    expect(() => buttonNamed('Sapper risk')).toThrow();
+    c.select({ kind: 'hex', hex: 10 * c.view.width + 5 });
+    expect(sheet()).not.toContain('Sapper risk');
+  });
 
   it('shows the Sapper risk toggle in the menu', () => {
-    const c = fromScenario(spec);
+    const c = withSappers(fromScenario(spec));
     mount(c);
     c.togglePanel('menu');
     const toggle = buttonNamed('Sapper risk');
@@ -691,7 +707,7 @@ describe('scouts, sappers, mines and streaks', () => {
   });
 
   it('marks recently used truck hexes as sapper risk in the hex sheet', () => {
-    const c = fromScenario(spec);
+    const c = withSappers(fromScenario(spec));
     mount(c);
     c.select({ kind: 'hex', hex: 10 * c.view.width + 5 });
     expect(sheet()).toContain('Sapper risk');

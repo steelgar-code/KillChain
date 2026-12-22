@@ -102,7 +102,16 @@ describe('scheduleEffects', () => {
         enemyId: null,
         enemyKind: 'armor',
       },
-      { type: 'outpostDamaged', unitId: 3, hex: 62, damage: 1, hp: 2, enemyId: 1, enemyKind: 'aa' },
+      {
+        type: 'outpostDamaged',
+        unitId: 3,
+        hex: 62,
+        damage: 1,
+        chance: 0.65,
+        hp: 1,
+        enemyId: 1,
+        enemyKind: 'infantry',
+      },
       { type: 'truckMined', truckId: 4, hex: 63, cargoLost: 1 },
       { type: 'lullRestock', unitId: 1, drones: 2, cost: 4 },
     ];

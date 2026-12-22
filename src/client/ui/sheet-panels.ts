@@ -439,13 +439,15 @@ function menuSheet(c: GameController, menu: MenuState, onConfirm: () => void): S
             c.toggleMemory();
           },
         }),
-        toggle('Sapper risk', c.showSapperRisk, {
-          key: 'sapper-risk',
-          sub: 'hexes your trucks used recently',
-          onClick: () => {
-            c.toggleSapperRisk();
-          },
-        }),
+        c.kindsInPlay.has('sapper')
+          ? toggle('Sapper risk', c.showSapperRisk, {
+              key: 'sapper-risk',
+              sub: 'hexes your trucks used recently',
+              onClick: () => {
+                c.toggleSapperRisk();
+              },
+            })
+          : null,
         toggle('Pause on alerts', c.pauseOnAlerts, {
           key: 'pause-alerts',
           sub: 'a notice for losses and for a new UAV waiting for supply',
@@ -493,7 +495,7 @@ function helpSheet(c: GameController): SheetContent {
       h(
         'ul',
         { class: 'help' },
-        howToPlay(v.rules, v.totalWaves).map((item) =>
+        howToPlay(v.rules, v.totalWaves, c.kindsInPlay).map((item) =>
           h('li', null, h('b', null, `${item.term}: `), item.text),
         ),
       ),

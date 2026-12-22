@@ -283,8 +283,19 @@ export function outpostCombat(ctx: Ctx): void {
   }
   for (const e of ctx.s.enemies.filter((x) => !isAirborne(ctx.rules, x.kind))) {
     const o = firingOutpostNear(ctx.s, ctx.grid, e.hex);
-    const damage = ctx.rules.enemies[e.kind].damage;
+    const { damage, hitChance } = ctx.rules.enemies[e.kind];
     if (!o || damage <= 0) {
+      continue;
+    }
+    if (!ctx.rng.chance(hitChance)) {
+      emit(ctx, {
+        type: 'outpostMissed',
+        unitId: o.id,
+        hex: o.hex,
+        chance: hitChance,
+        enemyId: e.id,
+        enemyKind: e.kind,
+      });
       continue;
     }
     o.hp = Math.max(0, o.hp - damage);
@@ -293,6 +304,7 @@ export function outpostCombat(ctx: Ctx): void {
       unitId: o.id,
       hex: o.hex,
       damage,
+      chance: hitChance,
       hp: o.hp,
       enemyId: e.id,
       enemyKind: e.kind,

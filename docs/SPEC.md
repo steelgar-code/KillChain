@@ -721,8 +721,11 @@ The player sees only what their sensors know. The engine's player view
     fires. An enemy unit that steps next to a firing outpost stops for the
     turn.
   - After the outposts fire, every ground enemy unit next to a firing outpost
-    hits the first such outpost (unit order) for its damage value (9.1). An
-    outpost at 0 HP is destroyed.
+    attacks the first such outpost (unit order): it hits **65%** of the time
+    for its damage value (9.1; armor 2, infantry and raiders 1). AA teams and
+    EW trucks do not attack. An outpost at 0 HP is destroyed.
+  - On average one outpost stops about two infantry units arriving one per
+    turn; it nearly always loses to one armor.
 - **Hold fire** (toggle, any time while the outpost is hidden): the outpost does not shoot, does not pin
   and is not shot at; enemy units walk past it. It stays hidden unless an
   enemy unit bumps into it or a scout drone finds it.
@@ -735,8 +738,8 @@ The player sees only what their sensors know. The engine's player view
   to outposts that are packing or digging in.
 - Outposts never engage scout drones, and scout drones never bump into
   outposts.
-- Outposts heal to 2 HP between waves. Armor (2 damage) destroys a full
-  outpost in one hit.
+- Outposts heal to 2 HP between waves. One armor hit (2 damage)
+  destroys a full outpost.
 
 ### 8.5 Trucks
 
@@ -773,7 +776,8 @@ Special abilities:
   of 75%, and every rolled detection chance ×0.6. It also jams itself.
 - **Scout drone:** flies; reveals every outpost within 2 hexes of each hex it
   spawns on or enters; harmless (9.8).
-- **Sapper:** carries 2 mines and plants at most one per turn (9.9).
+- **Sapper:** carries 2 mines and plants at most one per turn (9.9). **Not in
+  any wave for now** (DESIGN.md 6.12).
 
 ### 9.2 Movement basics
 
@@ -901,6 +905,9 @@ effect.
 
 ### 9.9 Sappers and mines
 
+*Sappers are in no wave for now, so no mines appear, and the Sapper risk
+toggle and the help text are hidden. The rules below stay in the engine.*
+
 - **Truck traffic:** every hex a truck enters during a wave (not the
   warehouse) is stamped with the turn. A hex counts as **recently used** if
   stamped within the last 5 turns. Traffic is forgotten when a wave is
@@ -945,8 +952,8 @@ reproducible from its seed and actions.
 | 6 | 5 | 2 | 1 | 1 | | | | 9 | 1–2 | Armor | Armor |
 | 7 | 6 | 2 | 1 | 1 | 1 | | | 11 | 1–2 | EW truck | Jamming |
 | 8 | 6 | 3 | 1 | 2 | 1 | 1 | | 14 | 1–2 | Scout drone | Scout drones reveal outposts |
-| 9 | 7 | 3 | 2 | 2 | 1 | 1 | 1 | 17 | 1–2 | Sapper | Sappers mine truck routes |
-| 10 | 8 | 4 | 2 | 3 | 2 | 2 | 2 | 23 | 3 | | Three-sector assault |
+| 9 | 7 | 3 | 2 | 2 | 1 | 1 | | 16 | 1–2 | | More of everything |
+| 10 | 8 | 4 | 2 | 3 | 2 | 2 | | 21 | 3 | | Three-sector assault |
 
 The progression teaches one threat at a time: wave 1 is infantry only,
 raiders join in wave 2, then at most one new kind per wave, and wave 10 is
@@ -983,10 +990,9 @@ At the start of every planning phase the wave intel opens on its own:
 
 When a wave is cleared the map stays clear for about 1.4 seconds, so the last
 hit is seen (a tap or Enter skips the pause); then a card opens above the
-dimmed map: `AREA CLEARED ·
-WAVE n`, reward pills (`+5 supply`, drones restocked, outposts healed, trucks
-back, UAVs ready), a stats line (`Enemy units stopped: 3 · Your losses: 0`),
-and the next wave's intel (count, approach sides, NEW kinds, known kinds).
+dimmed map: `AREA CLEARED · WAVE n`, reward pills (`+5 supply`, drones
+restocked, outposts healed, trucks back, UAVs ready), a stats line (`Enemy
+units stopped: 3 · Your losses: 0`), and the next wave's intel (count, approach sides, NEW kinds, known kinds).
 `Plan wave n+1` closes it and opens the planning orders. A new game opens the
 same card as `WAVE 1 BRIEF` (no rewards).
 
@@ -1016,7 +1022,7 @@ Turn 1 has no upkeep: no income, no timers.
 | 1b. UAV orders | Every pending launch, re-task and recall is carried out, in unit order (8.3). |
 | 2. AA fire | Each flying UAV is checked against every AA team within 3 hexes of its loiter centre, 30% each; the first success downs it. Auto-order UAV reorders at once (6.11). |
 | 3. Enemy movement | In spawn order (section 9): pinned units skip; banks fill; steps with bumps, making way, warehouse hits and overruns; scout drones reveal outposts and may leave; sappers plant mines. |
-| 4. Outpost combat | Firing outposts with adjacent ground enemy units reveal themselves and shoot; then every ground enemy unit next to a firing outpost hits it (8.4). |
+| 4. Outpost combat | Firing outposts with adjacent ground enemy units reveal themselves and shoot; then every ground enemy unit next to a firing outpost attacks it, hitting 65% of the time (8.4). |
 | 5. — | No step (kept for numbering). |
 | 6. Turn +1 | The new turn begins. |
 | 7. Spawn | Up to 2 queued enemy units appear (10.2). |
@@ -1082,8 +1088,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   Auto-order UAV reordered), and a new UAV waiting for supply gets its own
   card. At most one is open; the rest queue. The menu's **Pause on alerts**
   (on by default) turns them off.
-- **Menu:** How to play, Enemy memory overlay, Sapper risk overlay, Pause on
-  alerts, Event feed, New game; the seed is shown.
+- **Menu:** How to play, Enemy memory overlay, Pause on alerts, Event feed, New game; the seed is shown.
 - **Map language:** player game units are blue rounded tiles with a glyph
   and stock or HP pips; enemy units are brick diamonds with their letter
   (crimson when targeted); not-ready units are desaturated with an hourglass;
@@ -1121,7 +1126,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   reads the player view and visible events (enforced by ESLint). Buttons are
   enabled from `legalActions`; the client never re-implements a rule.
 - **Saves and migrations:** the whole state as JSON with a `version`
-  (currently **5**); one migration per version step (1→2→3→4→5) upgrades old
+  (currently **6**); one migration per version step (1→2→3→4→5→6) upgrades old
   saves. The browser autosaves to `localStorage` after every action; a
   corrupt or unreadable save starts a new game.
 - **Golden replays:** `tests/replays/*.json` store a seed, an action list
@@ -1216,7 +1221,9 @@ exist; 13.)
 - Current state (200 quick games, balanced bot): it wins 52%, down from 83%
   before the 2 HP outposts and the harder first waves. Waves 1 and 2 now
   cost it 31 of 200 games (none before), and wave 3 (5 enemy units) is easier
-  than wave 2 (7). The pass is due after 15.1 to 15.6.
+  than wave 2 (7). Measured before the 65% enemy hit chance and the removal
+  of sappers, which both make the game easier. No more simulator runs until
+  the gameplay rules are settled.
 - Levers, in the order to try them: supply cap, drone cost and wave bonus; FPV
   hit chance and range; UAV flight and recharge turns and the AA chance; wave
   sizes and spawn rate; danger memory weights and decay.
@@ -1229,11 +1236,6 @@ Ukrainian is the next language, after the balance pass. The plan is in
 
 ### 15.9 Open questions
 
-- **Enemy hits on outposts as dice rolls** (under discussion). Today every
-  enemy unit next to a firing outpost always hits it: 1 damage, or 2 for
-  armor. Proposal: each shot rolls 60%; infantry, raiders and sappers fire
-  once, armor fires twice, 1 damage per hit. In 200 quick games the balanced
-  bot then wins 67% instead of 52%, so the balance pass has to compensate.
 - Whether the count of enemy units still to arrive should stay visible.
 - Wave 1 difficulty and a possible outpost cap: decided with simulator data
   in the balance pass.
@@ -1325,7 +1327,21 @@ This would replace "heads for the warehouse when there is none" in 15.5. To
 decide then: whether raiders, scouts and sappers keep a wave going, as they do
 today.
 
-### 16.9 Other backlog (not prioritized)
+### 16.9 FPV scouting: search and strike
+
+An FPV spot sends a drone to a hex the player does not observe; it searches
+that hex and the hexes next to it and strikes an enemy unit it finds. It is
+the last resort for recon when no UAV is available.
+
+- Finding an enemy unit is a dice roll, always below a UAV's chance on the same
+  terrain, and higher where a last-seen marker shows it was spotted before.
+  Proposed: 70% of the UAV's chance with a marker, 40% without (in the open 63%
+  and 36%, in forest 28% and 16%).
+- Proposed: it uses the spot's launch and one drone even when nothing is found,
+  has the strike range of 4 hexes, and strikes the found unit nearest to the
+  chosen hex at the normal hit chance.
+
+### 16.10 Other backlog (not prioritized)
 
 From the roadmap and the original pitch: combat changes after an owner
 discussion (outposts and enemy units exchanging fire), crowded unit markers
