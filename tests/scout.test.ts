@@ -316,8 +316,21 @@ describe('scout sweep and leaving (DESIGN.md 5.27)', () => {
     expect(exitHex(s, grid, hexOf(s, 2, 1))).toBe(hexOf(s, 2, 0));
   });
 
-  it('a wave of scouts always ends without a warehouse hit', () => {
+  it('six scouts always leave without a warehouse hit', () => {
+    // An infantry unit stuck on an island keeps the wave going: scouts alone
+    // do not (DESIGN.md 6.14).
+    const map = openMap().map((r, row) =>
+      row === 13 || row === 14
+        ? `~${r.slice(1)}`
+        : row === 12
+          ? `.~${r.slice(2)}`
+          : row === 11
+            ? `~~${r.slice(2)}`
+            : r,
+    );
     let s = scenario({
+      map,
+      enemies: [{ kind: 'infantry', at: [0, 12] }],
       units: [
         { kind: 'outpost', at: [5, 6] },
         { kind: 'fpv', at: [3, 9] },
@@ -335,7 +348,8 @@ describe('scout sweep and leaving (DESIGN.md 5.27)', () => {
       types.push(...r.events.map((e) => e.type));
       s = r.state;
     }
-    expect(s.phase).toBe('planning');
+    expect(s.enemies.map((e) => e.kind)).toEqual(['infantry']);
+    expect(s.queue).toHaveLength(0);
     expect(s.warehouseHits).toBe(3);
     expect(types.filter((t) => t === 'enemyLeft')).toHaveLength(6);
     expect(types).not.toContain('warehouseHit');

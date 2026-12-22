@@ -44,12 +44,12 @@ describe('hunter oscillation (simulator finding)', () => {
 });
 
 describe('walk rule for escorts and sappers (DESIGN.md 5.29)', () => {
-  // A river across row 6 with a single ford at its east end.
+  // A river across row 6 with a single ford at its east end, or none.
   const map = openMap().map((r, row) => (row === 6 ? '~~~~~~~~~~=' : r));
 
-  it('an escort ignores a leader that is close in a line but far by road', () => {
+  it('an escort ignores a leader that is close in a line but out of reach by road', () => {
     const s = scenario({
-      map,
+      map: map.map((r) => r.replace('=', '~')),
       enemies: [
         { kind: 'aa', at: [5, 4] },
         { kind: 'infantry', at: [5, 8] },
@@ -79,13 +79,16 @@ describe('walk rule for escorts and sappers (DESIGN.md 5.29)', () => {
 describe('goal selection (original spec; DESIGN.md 2.7)', () => {
   it('infantry heads for the warehouse', () => {
     const s = scenario({
-      units: [{ kind: 'fpv', at: [5, 5] }],
+      units: [
+        { kind: 'fpv', at: [5, 6] }, // 3 hexes away
+        { kind: 'outpost', at: [5, 4], holdFire: true }, // not a target
+      ],
       enemies: [{ kind: 'infantry', at: [5, 3] }],
     });
     for (const e of s.enemies) expect(goalFor(s, BASE_RULES, grid, e)).toBe(s.map.warehouse);
   });
 
-  it('AA teams and EW trucks escort the nearest infantry within 6 (DESIGN.md 5.24)', () => {
+  it('AA teams and EW trucks escort the nearest infantry within 12 (DESIGN.md 5.24)', () => {
     const s = scenario({
       enemies: [
         { kind: 'infantry', at: [2, 3] }, // id 2
@@ -115,7 +118,7 @@ describe('goal selection (original spec; DESIGN.md 2.7)', () => {
     const far = scenario({
       enemies: [
         { kind: 'infantry', at: [0, 0] },
-        { kind: 'aa', at: [7, 3] },
+        { kind: 'aa', at: [10, 12] },
       ],
     });
     const farAa = far.enemies[1];
@@ -323,6 +326,97 @@ describe('escorts (spec "(v1) improvements"; DESIGN.md 5.24)', () => {
   });
 });
 
+describe('escorts keep one leader each (DESIGN.md 6.10)', () => {
+  const targets = (ctx: { s: GameState }): (number | null)[] =>
+    ctx.s.enemies.map((e) => e.targetId);
+
+  it('follows armor too, with at most one AA team and one EW truck per leader', () => {
+    const ctx = move({
+      enemies: [
+        { kind: 'armor', at: [5, 5] }, // id 2
+        { kind: 'infantry', at: [1, 5] }, // id 3
+        { kind: 'aa', at: [5, 3] }, // id 4: the nearest leader is the armor
+        { kind: 'aa', at: [6, 3] }, // id 5: the armor is taken
+        { kind: 'ew', at: [6, 2] }, // id 6: another kind may share it
+        { kind: 'aa', at: [7, 2] }, // id 7: no leader is free
+      ],
+    });
+    expect(targets(ctx)).toEqual([null, null, 2, 3, 2, null]);
+  });
+
+  it('keeps its leader when another one comes closer, until the leader is destroyed', () => {
+    const first = move({
+      enemies: [
+        { kind: 'infantry', at: [5, 5] }, // id 2
+        { kind: 'aa', at: [5, 3] }, // id 3
+      ],
+    });
+    const s = first.s;
+    const aa = s.enemies[1];
+    const infantry = s.enemies[0];
+    if (!aa || !infantry) throw new Error('missing enemies');
+    expect(aa.targetId).toBe(2);
+    s.enemies.push({ ...infantry, id: 40, kind: 'armor', hex: aa.hex, targetId: null });
+    expect(goalFor(s, BASE_RULES, grid, aa)).toBe(infantry.hex);
+    s.enemies = s.enemies.filter((e) => e.id !== 2);
+    expect(goalFor(s, BASE_RULES, grid, aa)).toBe(aa.hex);
+  });
+});
+
+describe('infantry goes for nearby game units (DESIGN.md 6.10)', () => {
+  const goal = (spec: ScenarioSpec, targetId: number | null = null): number => {
+    const s = scenario(spec);
+    const e = s.enemies[0];
+    if (!e) throw new Error('no enemy');
+    e.targetId = targetId;
+    const cost = enemyCostField(s, BASE_RULES, grid, e.kind);
+    return goalFor(s, BASE_RULES, grid, e, cost);
+  };
+  const s0 = scenario();
+
+  it.each(['fpv', 'recon'] as const)('locks on to a %s within 2 steps on its way', (kind) => {
+    const enemies = [{ kind: 'infantry', at: [5, 5] }] as const;
+    expect(goal({ units: [{ kind, at: [5, 7] }], enemies })).toBe(hexOf(s0, 5, 7));
+    expect(goal({ units: [{ kind, at: [5, 8] }], enemies })).toBe(s0.map.warehouse);
+  });
+
+  it('ignores one that would cost more than 3 extra steps', () => {
+    // Two hexes behind it: 2 steps there and 2 back.
+    const units = [{ kind: 'fpv', at: [5, 3] }] as const;
+    expect(goal({ units, enemies: [{ kind: 'infantry', at: [5, 5] }] })).toBe(s0.map.warehouse);
+    expect(goal({ units, enemies: [{ kind: 'infantry', at: [5, 4] }] })).toBe(hexOf(s0, 5, 3));
+  });
+
+  it('keeps a target up to 4 hexes away, then lets go', () => {
+    const units = [{ kind: 'fpv', at: [5, 4] }] as const;
+    expect(goal({ units, enemies: [{ kind: 'infantry', at: [5, 8] }] }, 1)).toBe(hexOf(s0, 5, 4));
+    expect(goal({ units, enemies: [{ kind: 'infantry', at: [5, 9] }] }, 1)).toBe(s0.map.warehouse);
+  });
+
+  it('lets go of a target it can no longer reach', () => {
+    const map = openMap().map((r, row) => (row === 6 ? '~'.repeat(11) : r));
+    const units = [{ kind: 'fpv', at: [5, 7] }] as const;
+    const spec: ScenarioSpec = { map, units, enemies: [{ kind: 'infantry', at: [5, 5] }] };
+    expect(goal(spec, 1)).toBe(s0.map.warehouse);
+  });
+
+  it('overruns it and then heads on for the warehouse', () => {
+    const ctx = move({
+      units: [{ kind: 'fpv', at: [5, 6] }],
+      enemies: [{ kind: 'infantry', at: [5, 5] }],
+    });
+    expect(eventsOf(ctx.events, 'unitOverrun')).toHaveLength(1);
+    const e = ctx.s.enemies[0];
+    if (!e) throw new Error('no enemy');
+    expect(goalFor(ctx.s, BASE_RULES, grid, e)).toBe(ctx.s.map.warehouse);
+  });
+
+  it('raiders and armor do not lock on', () => {
+    expect(BASE_RULES.enemies.raider.goal.kind).toBe('hunt');
+    expect(BASE_RULES.enemies.armor.goal.kind).toBe('hunt');
+  });
+});
+
 describe('no permanent stalls (simulator finding; DESIGN.md 5.30)', () => {
   /** A one-hex-wide corridor down column 5 to the warehouse at (5, 13). */
   const corridor = openMap().map((r) => `${'~'.repeat(5)}${r[5] ?? '.'}${'~'.repeat(5)}`);
@@ -338,7 +432,7 @@ describe('no permanent stalls (simulator finding; DESIGN.md 5.30)', () => {
       enemies: [
         { kind: 'infantry', at: [5, 5] }, // id 2
         { kind: 'aa', at: [5, 6] }, // id 3, waiting ahead of its leader
-        { kind: 'aa', at: [5, 6] }, // id 4
+        { kind: 'ew', at: [5, 6] }, // id 4
       ],
     });
     expect(eventsOf(ctx.events, 'enemyMoved')).toEqual([

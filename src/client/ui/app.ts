@@ -19,7 +19,7 @@
  *
  * @module
  */
-import type { HexIndex } from '../../core/index.ts';
+import { MAP_SIZES, type HexIndex } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { plural, turnLabel, waveLabel } from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
@@ -141,8 +141,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   let info: InfoDetail | null = null;
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
   let noticeShown = -1;
-  const menu: MenuState = { confirmNew: false };
-  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+  const menu: MenuState = {
+    size: null,
+    custom: { width: MAP_SIZES.standard.width, height: MAP_SIZES.standard.height },
+  };
   let lastSheet = '';
   /** Runs during the pause before the Area cleared card. */
   let clearedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -182,7 +184,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     const v = c.view;
     if (v.phase === 'planning') c.dispatch({ type: 'startWave' });
     else if (v.phase === 'wave') c.dispatch({ type: 'endTurn' });
-    else c.newGame();
+    else c.togglePanel('newGame');
   }
 
   // ---- top bar -----------------------------------------------------------
@@ -355,14 +357,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   // ---- sheet -------------------------------------------------------------
 
   function currentSheet(): SheetContent | null {
-    const panel = panelSheet(c, menu, () => {
-      if (confirmTimer) clearTimeout(confirmTimer);
-      confirmTimer = setTimeout(() => {
-        menu.confirmNew = false;
-        render();
-      }, 4000);
-      render();
-    });
+    if (c.panel !== 'newGame') menu.size = null; // reopened: the current game's size again
+    const panel = panelSheet(c, menu, render);
     if (panel) return panel;
     // The brief card stands alone: no sheet under it.
     if (c.panel === 'brief') return null;
@@ -649,8 +645,9 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     if (k === 'Enter') {
       if (onButton) return false;
       // On the brief card, Enter means "Plan wave N" (not START WAVE).
+      // The New game sheet starts only with its own button.
       if (c.panel === 'brief') c.closePanel();
-      else mainAction();
+      else if (c.panel !== 'newGame') mainAction();
       return true;
     }
     if (k === ' ') {

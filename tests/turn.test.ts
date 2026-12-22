@@ -100,7 +100,7 @@ describe('economy (original spec, "Supply and economy"; DESIGN.md 6.1)', () => {
     ).toMatchObject({ kind: 'fpv', stock: 2, launches: 0 });
     expect(
       act(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 9) }).state.units[0],
-    ).toMatchObject({ kind: 'outpost', hp: 2, holdFire: false, revealed: false });
+    ).toMatchObject({ kind: 'outpost', hp: 2, holdFire: true, revealed: false });
   });
 });
 
@@ -146,7 +146,7 @@ describe('waves, spawning and intel', () => {
     const ctx = createCtx(scenario({ wave: 5 }), scripted([0.1, 0, 0], 0.5));
     prepareWave(ctx);
     expect(ctx.s.intel.sectors).toHaveLength(2);
-    expect(ctx.s.queue).toHaveLength(8);
+    expect(ctx.s.queue).toHaveLength(9);
     // Wave 5 brings the AA team (DESIGN.md 6.8).
     expect(ctx.s.intel.kinds).toEqual(['infantry', 'raider', 'aa']);
   });

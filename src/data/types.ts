@@ -125,6 +125,8 @@ export interface OutpostDef extends UnitDefBase {
   readonly hitChance: number;
   /** Chance to deal 1 damage to an armored enemy. */
   readonly armoredHitChance: number;
+  /** Added to the hit chance of a hidden outpost's surprise attack (DESIGN.md 6.10). */
+  readonly surpriseBonus: number;
   readonly damage: number;
 }
 
@@ -152,16 +154,28 @@ export type SweepTarget = 'fpv' | 'recon';
  * "(v1) improvements"; DESIGN.md 2.7 and 3). Every goal falls back to the
  * warehouse when it has nothing to go for.
  *
- * - `warehouse`: straight for the warehouse.
+ * - `warehouse`: for the warehouse; with `lockOn`, it goes for a player unit
+ *   of the `targets` kinds that is within `range` steps and costs at most
+ *   `maxDetour` extra steps, and keeps to it until the unit is gone, more
+ *   than `letGo` hexes away or out of reach (infantry; DESIGN.md 6.10).
  * - `hunt`: the nearest target of the listed kinds within `range` hexes.
- * - `escort`: the nearest enemy of a `leaders` kind within `range`, keeping
- *   within `followDistance` hexes of it (it trails behind; DESIGN.md 5.24).
+ * - `escort`: the nearest enemy of a `leaders` kind within `range` steps that
+ *   has no escort of the same kind yet, keeping within `followDistance` hexes
+ *   of it until it is destroyed (DESIGN.md 5.24, 6.10).
  * - `sweep` (scout): fly over every player unit of the `targets` kinds,
  *   nearest first, then over the warehouse, then leave the map through the
  *   nearest spawn hex (DESIGN.md 5.27). It never ends at the warehouse.
  */
 export type EnemyGoal =
-  | { readonly kind: 'warehouse' }
+  | {
+      readonly kind: 'warehouse';
+      readonly lockOn?: {
+        readonly targets: readonly ('fpv' | 'recon')[];
+        readonly range: number;
+        readonly maxDetour: number;
+        readonly letGo: number;
+      };
+    }
   | { readonly kind: 'hunt'; readonly targets: readonly HuntTarget[]; readonly range: number }
   | {
       readonly kind: 'escort';
@@ -232,6 +246,11 @@ export interface EnemyDef {
   readonly damage: number;
   /** Chance that its attack on an outpost hits, once per turn (DESIGN.md 6.12). */
   readonly hitChance: number;
+  /**
+   * Support only (AA team, EW truck, scout drone): it does not keep a wave
+   * going on its own (DESIGN.md 6.14).
+   */
+  readonly support: boolean;
   readonly movement: MovementClass;
   /** Weight of danger memory in the path cost. */
   readonly dangerWeight: number;

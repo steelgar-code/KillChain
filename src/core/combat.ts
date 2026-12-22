@@ -6,12 +6,12 @@
  *
  * @module
  */
-import type { Rules } from '../data/index.ts';
+import type { EnemyKind, Rules } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
 import { isAirborne, isJammed } from './queries.ts';
 import type { Enemy, FpvSpot, GameState, Outpost } from './state.ts';
-import { orderReplacementUav } from './uav.ts';
+import { leaveWreck } from './wrecks.ts';
 
 /**
  * Adds danger memory around a killed enemy: +3 on its hex, +1.5 at 1 hex,
@@ -188,8 +188,6 @@ export function aaFire(ctx: Ctx): void {
       if (ctx.rng.chance(aa.chance)) {
         u.uav = { status: 'lost', ordered: false };
         emit(ctx, { type: 'uavDown', unitId: u.id, center, enemyId: e.id });
-        // Auto-order UAV places the replacement request at once (DESIGN.md 6.9).
-        if (u.autoOrder) orderReplacementUav(ctx, u, true);
         break;
       }
     }
@@ -223,7 +221,71 @@ export function firingOutpostNear(
 function destroyOutpost(ctx: Ctx, outpost: Outpost): void {
   ctx.s.units = ctx.s.units.filter((u) => u.id !== outpost.id);
   ctx.s.stats.unitsLost++;
+  leaveWreck(ctx, 'outpost', outpost.hex);
   emit(ctx, { type: 'outpostDestroyed', unitId: outpost.id, hex: outpost.hex });
+}
+
+/** An outpost shows itself by firing (no-op when the enemy already knows it). */
+function revealByFiring(ctx: Ctx, o: Outpost): void {
+  if (o.revealed) return;
+  o.revealed = true;
+  emit(ctx, {
+    type: 'outpostRevealed',
+    unitId: o.id,
+    hex: o.hex,
+    cause: 'fired',
+    enemyId: null,
+  });
+}
+
+/** One shot of an outpost at an enemy next to it. */
+function outpostShot(ctx: Ctx, o: Outpost, target: Enemy, surprise: boolean): void {
+  const def = ctx.rules.units.outpost;
+  const chance = outpostHitChance(ctx.rules, target.kind, surprise);
+  const hit = ctx.rng.chance(chance);
+  const kills = hit && target.hp <= def.damage;
+  emit(ctx, {
+    type: 'outpostFired',
+    unitId: o.id,
+    hex: o.hex,
+    enemyId: target.id,
+    enemyKind: target.kind,
+    target: target.hex,
+    chance,
+    surprise,
+    outcome: kills ? 'kill' : hit ? 'hit' : 'miss',
+  });
+  if (hit) {
+    damageEnemy(ctx, target, def.damage, 'outpost');
+  }
+}
+
+/** Hit chance of an outpost's shot; a surprise attack adds its bonus. */
+export function outpostHitChance(
+  rules: Pick<Rules, 'units' | 'enemies'>,
+  target: EnemyKind,
+  surprise: boolean,
+): number {
+  const def = rules.units.outpost;
+  const base = rules.enemies[target].armored ? def.armoredHitChance : def.hitChance;
+  // Rounded to whole percents: sums of decimals are not exact.
+  return surprise ? Math.min(1, Math.round((base + def.surpriseBonus) * 100) / 100) : base;
+}
+
+/**
+ * Surprise attack of a hidden outpost, in the player's turn (DESIGN.md 6.10):
+ * one shot with a bonus. It reveals the outpost and turns Hold fire off, so
+ * from now on it pins and draws fire; it does not shoot again this turn. The
+ * caller has validated it.
+ */
+export function surpriseAttack(ctx: Ctx, o: Outpost, target: Enemy): void {
+  revealByFiring(ctx, o);
+  if (o.holdFire) {
+    o.holdFire = false;
+    emit(ctx, { type: 'holdFireToggled', unitId: o.id, holdFire: false });
+  }
+  o.attacked = true;
+  outpostShot(ctx, o, target, true);
 }
 
 /**
@@ -241,45 +303,22 @@ export function outpostCombat(ctx: Ctx): void {
     const adjacent = ctx.s.enemies.filter(
       (e) => !isAirborne(ctx.rules, e.kind) && hexDistance(ctx.grid, e.hex, o.hex) === 1,
     );
-    if (adjacent.length === 0) {
+    if (adjacent.length === 0 || o.attacked) {
       continue;
     }
-    if (!o.revealed) {
-      o.revealed = true;
-      emit(ctx, {
-        type: 'outpostRevealed',
-        unitId: o.id,
-        hex: o.hex,
-        cause: 'fired',
-        enemyId: null,
-      });
-    }
+    revealByFiring(ctx, o);
     let target: Enemy | undefined;
     for (const e of adjacent) {
       if (!target || e.hp < target.hp) {
         target = e;
       }
     }
-    if (!target) {
-      continue;
+    if (target) {
+      outpostShot(ctx, o, target, false);
     }
-    const def = ctx.rules.units.outpost;
-    const chance = ctx.rules.enemies[target.kind].armored ? def.armoredHitChance : def.hitChance;
-    const hit = ctx.rng.chance(chance);
-    const kills = hit && target.hp <= def.damage;
-    emit(ctx, {
-      type: 'outpostFired',
-      unitId: o.id,
-      hex: o.hex,
-      enemyId: target.id,
-      enemyKind: target.kind,
-      target: target.hex,
-      chance,
-      outcome: kills ? 'kill' : hit ? 'hit' : 'miss',
-    });
-    if (hit) {
-      damageEnemy(ctx, target, def.damage, 'outpost');
-    }
+  }
+  for (const o of outposts) {
+    o.attacked = false; // a surprise attack skips one turn's shot
   }
   for (const e of ctx.s.enemies.filter((x) => !isAirborne(ctx.rules, x.kind))) {
     const o = firingOutpostNear(ctx.s, ctx.grid, e.hex);

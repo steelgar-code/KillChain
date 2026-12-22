@@ -35,7 +35,7 @@ import {
 
 const OUT = process.env['UPDATE_SCREENSHOTS'] ? 'docs/screenshots' : 'e2e/artifacts';
 const SEED = 'ridge-42';
-const LATE_SEED = 'scene-5';
+const LATE_SEED = 'late-a-2';
 
 /**
  * Plays `seed` with the balanced bot until `stop` holds, and returns the

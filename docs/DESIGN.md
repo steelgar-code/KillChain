@@ -680,7 +680,8 @@ These supersede the sections above where they conflict.
      smoke), so the player sees what was just lost; from the next turn on
      it is the regular destroyed icon.
 
-10. **Next changes noted after Build 7** (not built yet).
+10. **Next changes noted after Build 7** (built in Build 10, except the
+    notice before a discovered outpost's fight in 6.9).
     - **Auto-order timing.** An automatic UAV order is placed when the
       player ends the turn (End turn, or Start wave in planning), not when
       the switch is turned on and not at the start of planning. Until then
@@ -689,8 +690,7 @@ These supersede the sections above where they conflict.
       (Hold fire on and not revealed) and not hidden (firing, or revealed).
       An outpost that moves to a new hex arrives hidden again: enemy units
       lose track of it, and with Hold fire on it keeps the hidden look
-      until it fires or is found. (*Arriving hidden is built with 6.11; the
-      two looks are not.*)
+      until it fires or is found.
     - **Hold fire is on by default.** A new outpost arrives with Hold fire
       on, and so does an outpost that moved and is hidden again. The player
       turns it off to let the outpost fire and pin, or uses a surprise
@@ -716,7 +716,8 @@ These supersede the sections above where they conflict.
       leader of either kind). A leader takes at most one AA team and one
       EW team: an AA or EW team whose nearest leader already has an
       escort of its kind looks for the nearest free leader, and heads for
-      the warehouse when there is none.
+      the warehouse when there is none. As built, an escort looks for a
+      leader within 12 steps (was 6) and keeps it until it is destroyed.
 
 11. **Changes after the Build 7 playtest** (built).
     - **Pause before the Area cleared card.** The card waits about 1.4
@@ -748,6 +749,32 @@ These supersede the sections above where they conflict.
       They return as the air unit of section 7, item 5.
 13. **Localization: Ukrainian is the next language** (planned, not built).
     The plan is in docs/LOCALIZATION.md; it follows the balance pass.
+14. **Support units and map sizes** (built).
+    - **AA teams, EW trucks and scout drones are support only.** A wave is
+      over when no fighting enemy unit (infantry, raider, armor; sappers
+      too, once they return) is left on the map or still to arrive. The
+      support units still there withdraw; they are not counted as destroyed.
+      When its leader is destroyed, an escort looks for another one.
+    - **More fighting units.** Waves 5 to 10 get one more infantry or armor
+      unit for every AA team and EW truck in them (table below). It replaces
+      the table in 6.8 for these waves; waves 1 to 4 are as in 6.11.
+
+      | Wave | Infantry | Raider | AA | Armor | EW | Scout | Total |
+      | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+      | 5 | 6 | 2 | 1 | | | | 9 |
+      | 6 | 6 | 2 | 1 | 1 | | | 10 |
+      | 7 | 7 | 2 | 1 | 2 | 1 | | 13 |
+      | 8 | 7 | 3 | 1 | 3 | 1 | 1 | 16 |
+      | 9 | 9 | 3 | 2 | 3 | 1 | 1 | 19 |
+      | 10 | 10 | 4 | 2 | 5 | 2 | 2 | 25 |
+
+    - **Map size is chosen when a game starts:** Small 9 × 12, Standard
+      11 × 15 (the default), Large 15 × 20, Very large 19 × 26, Huge 25 × 34,
+      or a custom size from 7 to 31 columns and 9 to 41 rows. Terrain
+      features, rows and sectors scale with the size. Waves, supply and
+      ranges do **not**: the other sizes are for trying out and are
+      deliberately not balanced yet.
+    - **Decoy units are skipped for now** (section 7, item 3).
 
 ## 7. Future ideas (backlog, not scheduled)
 
@@ -762,9 +789,9 @@ In priority order:
    experience. Levels apply automatically; every bonus is shown in the odds.
 2. **Upgrade picks**: pick 1 of 3 global upgrades after waves 3, 6 and 9
    (list in section 3).
-3. **Decoy unit** (section 3).
-4. **Large maps: travel distance and extra bases** (needed once a map size
-   option exists; on the current map deployment travel takes 2 to 3 turns).
+3. **Decoy unit** (section 3). Skipped for now by the owner.
+4. **Large maps: travel distance and extra bases** (map sizes can be chosen
+   since 6.14; on the standard map deployment travel takes 2 to 3 turns).
    With the warehouse at the map edge, deploying and resupplying the front
    of a big map would take many turns. Planned answers:
    - **Forward depot**: a supply point the player builds closer to the
@@ -788,13 +815,7 @@ In priority order:
    unit harder to spot but shortens its own sight and lowers its chance to
    spot enemy units; ruins and villages give protection (fewer hits taken)
    but are easier to find; open fields give the best sight and no cover.
-8. **EW and AA teams are support only.** They do not count as enemy units
-   present on their own: when their leader (infantry or armor) is
-   destroyed they look for another leader to follow, and when no possible
-   leader is left in the wave (on the map or still to arrive) the wave is
-   over, even with EW or AA teams still on the map. This would replace
-   "heads for the warehouse when there is none" in 6.10. To decide then:
-   whether raiders, scouts and sappers keep a wave going (they do today).
+8. **EW and AA teams are support only.** Built, see 6.14.
 9. **FPV scouting: search and strike.** An FPV spot can send a drone to a
    hex the player does not observe. It searches that hex and the hexes next
    to it, and strikes an enemy unit it finds: the last resort for recon when

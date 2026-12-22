@@ -200,6 +200,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
           hp: u.hp ?? 2,
           holdFire: u.holdFire ?? false,
           revealed: u.revealed ?? false,
+          attacked: false,
         };
     }
   });
@@ -234,6 +235,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
     lastSeenTurn: e.lastSeen ? e.lastSeen.turn : e.detected ? s.turn : null,
     swept: (e.swept ?? []).map(at),
     mines: e.mines ?? ENEMIES[e.kind].minelayer?.mines ?? 0,
+    targetId: null,
   }));
   s.mines = (spec.mines ?? []).map((m) => ({ hex: at(m.at), revealed: m.revealed ?? false }));
   for (const [c, r, t] of spec.truckTraffic ?? []) {

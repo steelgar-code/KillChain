@@ -39,6 +39,7 @@ import { groundEnemiesAt, isStanding, unitAt } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { Enemy, GameState, PlayerUnit } from './state.ts';
 import { cancelUavOrder } from './uav.ts';
+import { leaveWreck } from './wrecks.ts';
 
 /** Why a hex cannot be the destination of an order now (DESIGN.md 6.6). */
 export type DestinationProblem = 'notBuildable' | 'hexOccupied' | 'destinationTaken';
@@ -160,8 +161,10 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
         ...base,
         kind: 'outpost',
         hp: rules.units.outpost.maxHp,
-        holdFire: false,
+        // Quiet until the player lets it fire (DESIGN.md 6.10).
+        holdFire: true,
         revealed: false,
+        attacked: false,
       };
   }
 }
@@ -298,6 +301,7 @@ export function advanceDeployments(ctx: Ctx): void {
 function destroyUnit(ctx: Ctx, unit: PlayerUnit): void {
   ctx.s.units = ctx.s.units.filter((u) => u.id !== unit.id);
   ctx.s.stats.unitsLost++;
+  leaveWreck(ctx, unit.kind, unit.hex);
 }
 
 /** A unit back at the warehouse: removed, its full price refunded (cap applies). */
@@ -308,9 +312,14 @@ function returnHome(ctx: Ctx, unit: PlayerUnit): void {
   emit(ctx, { type: 'unitReturned', unitId: unit.id, unitKind: unit.kind, refund });
 }
 
-/** The enemy loses track of an outpost that moved to a new hex (DESIGN.md 6.10). */
+/**
+ * The enemy loses track of an outpost that moved to a new hex, and it holds
+ * fire there like a new one (DESIGN.md 6.10).
+ */
 function hideAgain(unit: PlayerUnit): void {
-  if (unit.kind === 'outpost') unit.revealed = false;
+  if (unit.kind !== 'outpost') return;
+  unit.revealed = false;
+  unit.holdFire = true;
 }
 
 /** A unit reaching its destination: home for a refund, or digging in on its hex. */

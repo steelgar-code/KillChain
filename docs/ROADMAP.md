@@ -34,10 +34,11 @@ deploys every push to the work branch).
 | 6 | Pick a recon wing by tapping a hex it observes; one target panel; auto-order UAV; notices | Done (Build 7) |
 | 7a | DESIGN 6.11: pause before the Area cleared card, no UAV orders on the last turn, revealed outposts cannot hold fire (a moved one hides again), outposts 2 HP, harder waves 1 and 2 | Done (Build 8) |
 | 7b | DESIGN 6.12: enemy units hit outposts 65% of the time, no sappers for now | Done (Build 9) |
-| 7 | Rest of DESIGN 6.10: auto-order at End turn, hidden and revealed outpost looks, Hold fire on by default, surprise attack from the target panel, infantry attacking nearby units, AA and EW escorting armor; notice before a discovered outpost's fight, wreck marks (fire and smoke on the first turn) | After the weekly usage reset |
+| 7c | Rest of DESIGN 6.10 and 6.14: auto-order at End turn, hidden and firing outpost looks, Hold fire on by default, surprise attack, infantry attacking nearby units, support units (AA, EW, scouts) that follow infantry or armor and do not keep a wave going, wreck marks, map sizes | Done (Build 10) |
+| 7d | Notice before a discovered outpost's fight; other candidates in DESIGN.md section 7, each confirmed by the owner first | To confirm |
 | 8 | Balance pass (balanced bot at 52% of 200 quick games after 7a, but 31 of the losses are in waves 1 and 2, and wave 3 is easier than wave 2), full e2e run | After the weekly usage reset |
 | L1–L3 | Localization, Ukrainian first (docs/LOCALIZATION.md): move all text into one place, Ukrainian build with its own font and a language switch, owner review | After the balance pass |
-| Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, animations and sound, tutorial, menus (difficulty, map size, seeds); backlog in DESIGN.md section 7 | Planned |
+| Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, animations and sound, tutorial, menus (difficulty, seeds); backlog in DESIGN.md section 7 | Planned |
 
 Status is tracked in the commit history; this table is updated when a
 slice lands.

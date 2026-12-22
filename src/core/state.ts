@@ -16,7 +16,7 @@
  *
  * @module
  */
-import type { EnemyKind, MapSizeId, SectorId, TerrainId, UnitKind } from '../data/index.ts';
+import type { EnemyKind, MapSize, SectorId, TerrainId, UnitKind } from '../data/index.ts';
 import type { HexIndex } from './hex.ts';
 import type { Seed } from './rng.ts';
 
@@ -27,14 +27,15 @@ import type { Seed } from './rng.ts';
  * and added standing UAV orders on recon wings. Version 4 (Slice 2b) added
  * the deployment status and destination of every unit (DESIGN.md 6.6).
  * Version 5 added the auto-order setting and the supply wait flag of recon
- * wings (DESIGN.md 6.9).
+ * wings (DESIGN.md 6.9). Version 7 added custom map sizes, enemy targets,
+ * wreck marks and the surprise attack flag of outposts (DESIGN.md 6.14).
  */
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 /** Options a game is created with. */
 export interface GameOptions {
-  /** Map size preset. */
-  readonly mapSize: MapSizeId;
+  /** Map size: a preset or a custom size (DESIGN.md 6.14). */
+  readonly mapSize: MapSize;
 }
 
 /** Game phases (original spec, "Core loop and turn structure"). */
@@ -146,8 +147,8 @@ export interface ReconWing extends UnitBase {
   /** Served first by trucks (DESIGN.md 2.3). */
   priority: boolean;
   /**
-   * Auto-order UAV (DESIGN.md 6.9): when the UAV is lost, the replacement
-   * request is placed at once. On by default.
+   * Auto-order UAV (DESIGN.md 6.9, 6.10): a lost UAV is ordered again when
+   * the player ends the turn or starts the wave. On by default.
    */
   autoOrder: boolean;
   /**
@@ -164,8 +165,13 @@ export interface Outpost extends UnitBase {
   hp: number;
   /** Hold fire: does not attack or pin, stays hidden. */
   holdFire: boolean;
-  /** Known to the enemy (it fired or was bumped into); permanent. */
+  /** Known to the enemy (it fired or was found); until it moves to a new hex. */
   revealed: boolean;
+  /**
+   * It made its surprise attack this turn, so it does not fire again in this
+   * turn's outpost combat (DESIGN.md 6.10).
+   */
+  attacked: boolean;
 }
 
 /** Any player unit; discriminated by `kind`. */
@@ -214,6 +220,22 @@ export interface Enemy {
   swept: HexIndex[];
   /** Sappers: mines still carried (DESIGN.md 5.28). 0 for every other kind. */
   mines: number;
+  /**
+   * What it keeps to: an escort's leader (enemy id) or the player unit an
+   * infantry unit goes for (unit id); `null` for none (DESIGN.md 6.10).
+   */
+  targetId: number | null;
+}
+
+/**
+ * The mark of a player unit or truck destroyed this wave (DESIGN.md 6.9). At
+ * most one per hex: the latest.
+ */
+export interface Wreck {
+  readonly hex: HexIndex;
+  readonly kind: UnitKind | 'truck';
+  /** Destroyed since the player last pressed End turn: drawn burning. */
+  fresh: boolean;
 }
 
 /**
@@ -298,5 +320,7 @@ export interface GameState {
    * (DESIGN.md 5.28). Reset when a wave is cleared.
    */
   truckTraffic: number[];
+  /** Marks of units and trucks destroyed this wave, oldest first. */
+  wrecks: Wreck[];
   stats: GameStats;
 }

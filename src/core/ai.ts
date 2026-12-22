@@ -12,11 +12,11 @@
  *
  * @module
  */
-import type { HuntTarget, Rules } from '../data/index.ts';
+import type { EnemyGoal, HuntTarget, Rules } from '../data/index.ts';
 import { firingOutpostNear } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
-import { withinWalk, type CostField } from './pathfinding.ts';
+import { dijkstra, pathSteps, withinWalk, type CostField } from './pathfinding.ts';
 import { overrunTrucksAt } from './logistics.ts';
 import { mineTargetHex, tryPlantMine } from './mines.ts';
 import { MovePlanner, type RouteTarget } from './planner.ts';
@@ -30,7 +30,8 @@ import {
 } from './queries.ts';
 import { moveCost } from './rules.ts';
 import { exitHex, markSwept, revealAround, sweepTargetHex, tryLeaveMap } from './scout.ts';
-import type { Enemy, GameState } from './state.ts';
+import type { Enemy, GameState, PlayerUnit } from './state.ts';
+import { leaveWreck } from './wrecks.ts';
 
 /**
  * True if an enemy is pinned: a ground enemy next to a firing (not holding)
@@ -62,14 +63,91 @@ function huntCandidates(state: GameState, target: HuntTarget): { id: number; hex
   }
 }
 
+type EscortGoal = Extract<EnemyGoal, { kind: 'escort' }>;
+type LockOn = NonNullable<Extract<EnemyGoal, { kind: 'warehouse' }>['lockOn']>;
+
+/**
+ * An escort's leader (DESIGN.md 6.10): the one it follows already, until that
+ * one is destroyed; else the nearest enemy of its leader kinds it can walk to
+ * within range (DESIGN.md 5.29) that no other escort of its kind follows, so
+ * a leader has at most one AA team and one EW truck.
+ */
+function leaderOf(
+  state: GameState,
+  grid: Grid,
+  enemy: Enemy,
+  goal: EscortGoal,
+  cost?: CostField,
+): Enemy | undefined {
+  const leaders = state.enemies.filter((e) => e.id !== enemy.id && goal.leaders.includes(e.kind));
+  const kept = leaders.find((e) => e.id === enemy.targetId);
+  if (kept) return kept;
+  const taken = new Set(
+    state.enemies.filter((e) => e.id !== enemy.id && e.kind === enemy.kind).map((e) => e.targetId),
+  );
+  const free = leaders.filter((e) => !taken.has(e.id));
+  const near = cost ? withinWalk(grid, enemy.hex, free, goal.range, cost) : free;
+  return nearest(grid, enemy.hex, near, goal.range) ?? undefined;
+}
+
+/**
+ * The player unit an infantry unit goes for on its way to the warehouse
+ * (DESIGN.md 6.10): the one it locked on to already, while that one stands
+ * within `letGo` hexes and can be reached; else the nearest one within
+ * `range` steps that makes the walk at most `maxDetour` steps longer. The gap
+ * between the two distances stops it switching back and forth.
+ */
+function lockOf(
+  state: GameState,
+  grid: Grid,
+  enemy: Enemy,
+  lock: LockOn,
+  cost?: CostField,
+): PlayerUnit | undefined {
+  const near = state.units.filter(
+    (u) =>
+      isStanding(u) &&
+      lock.targets.some((t) => t === u.kind) &&
+      hexDistance(grid, enemy.hex, u.hex) <= lock.letGo,
+  );
+  if (near.length === 0) return undefined;
+  const stepsFrom = (from: HexIndex): ((to: HexIndex) => number) => {
+    if (!cost) return (to) => hexDistance(grid, from, to);
+    const paths = dijkstra(grid, from, cost);
+    return (to) => pathSteps(paths, to);
+  };
+  const walk = stepsFrom(enemy.hex);
+  const kept = near.find((u) => u.id === enemy.targetId);
+  if (kept && Number.isFinite(walk(kept.hex))) return kept;
+  const direct = walk(state.map.warehouse);
+  const candidates = near.filter(
+    (u) =>
+      walk(u.hex) <= lock.range &&
+      walk(u.hex) + stepsFrom(u.hex)(state.map.warehouse) - direct <= lock.maxDetour,
+  );
+  return nearest(grid, enemy.hex, candidates, lock.range) ?? undefined;
+}
+
+/** Stores what an escort or an infantry unit keeps to from now on (DESIGN.md 6.10). */
+function keepTarget(ctx: Ctx, enemy: Enemy, cost: CostField): void {
+  const { s, rules, grid } = ctx;
+  const goal = rules.enemies[enemy.kind].goal;
+  if (goal.kind === 'escort') {
+    enemy.targetId = leaderOf(s, grid, enemy, goal, cost)?.id ?? null;
+  } else if (goal.kind === 'warehouse' && goal.lockOn) {
+    enemy.targetId = lockOf(s, grid, enemy, goal.lockOn, cost)?.id ?? null;
+  }
+}
+
 /**
  * Where an enemy is heading and how close it wants to get (original spec,
  * "Goal selection" and "(v1) improvements"; DESIGN.md 2.7 and 5.24):
  *
  * - a hunter goes for the nearest target of its kinds within range;
- * - an escort (AA team, EW truck) picks the nearest enemy of its leader kinds
- *   (infantry) within range and keeps within `followDistance` (1) of it, so
- *   it trails the group instead of running ahead to the warehouse;
+ * - an escort (AA team, EW truck) keeps within `followDistance` (1) of its
+ *   leader, so it trails the group instead of running ahead to the warehouse
+ *   (see {@link leaderOf});
+ * - infantry goes for a support unit close to its way (see {@link lockOf});
  * - a scout flies over its next sweep target and, once its sweep is done,
  *   heads for the nearest spawn hex to leave (DESIGN.md 5.27);
  * - a sapper carrying mines goes for the nearest hex within range that a
@@ -88,8 +166,13 @@ export function goalTargetFor(
 ): RouteTarget {
   const goal = rules.enemies[enemy.kind].goal;
   switch (goal.kind) {
-    case 'warehouse':
+    case 'warehouse': {
+      const unit = goal.lockOn && lockOf(state, grid, enemy, goal.lockOn, cost);
+      if (unit) {
+        return { hex: unit.hex, stopWithin: 0 };
+      }
       break;
+    }
     case 'hunt': {
       // Simulator finding (DESIGN.md 5.29): a target across a river is "within
       // range" in a straight line but far by road, so a hunter at the edge of
@@ -104,10 +187,7 @@ export function goalTargetFor(
       break;
     }
     case 'escort': {
-      // Same walk rule as hunters (DESIGN.md 5.29).
-      const all = state.enemies.filter((e) => e.id !== enemy.id && goal.leaders.includes(e.kind));
-      const leaders = cost ? withinWalk(grid, enemy.hex, all, goal.range, cost) : all;
-      const leader = nearest(grid, enemy.hex, leaders, goal.range);
+      const leader = leaderOf(state, grid, enemy, goal, cost);
       if (leader) {
         return { hex: leader.hex, stopWithin: goal.followDistance };
       }
@@ -198,6 +278,7 @@ export function overrunSupportAt(ctx: Ctx, hex: HexIndex, enemy: Enemy): void {
     }
     ctx.s.units = ctx.s.units.filter((x) => x.id !== u.id);
     ctx.s.stats.unitsLost++;
+    leaveWreck(ctx, u.kind, hex);
     emit(ctx, {
       type: 'unitOverrun',
       unitId: u.id,
@@ -316,6 +397,7 @@ function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
     return;
   }
   for (let steps = 0; steps < rules.ai.maxStepsPerTurn;) {
+    keepTarget(ctx, enemy, planner.costField(enemy.kind));
     const target = goalTargetFor(s, rules, grid, enemy, planner.costField(enemy.kind));
     if (hexDistance(grid, enemy.hex, target.hex) <= target.stopWithin) {
       return;
@@ -391,6 +473,7 @@ export function moveEnemies(ctx: Ctx): void {
     }
     const def = rules.enemies[enemy.kind];
     enemy.bank = Math.min(enemy.bank + def.movePoints, def.movePoints + rules.ai.bankExtra);
+    keepTarget(ctx, enemy, planner.costField(enemy.kind));
     const route = planner.plannedRoute(
       enemy.kind,
       enemy.hex,

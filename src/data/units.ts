@@ -49,6 +49,7 @@ export const UNITS: UnitDefs = {
     maxHp: 2,
     hitChance: 0.55,
     armoredHitChance: 0.3,
+    surpriseBonus: 0.2,
     damage: 1,
   },
 };

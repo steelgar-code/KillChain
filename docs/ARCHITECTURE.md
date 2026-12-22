@@ -49,6 +49,7 @@ the sources with no build step). The future headless simulator can import
 | `core/ai.ts` | Enemy goals (warehouse, hunt, escort, sweep, truck routes), movement with the move-point bank, pinning, bumps, overruns. |
 | `core/scout.ts` | Scout drone: sweep targets, outpost reveals, exit hex, leaving the map (DESIGN.md 5.27). |
 | `core/mines.ts` | Sappers and mines: truck traffic, minable hexes, sapper targets, planting, mine hits, mine strikes, clearing between waves (DESIGN.md 5.28). |
+| `core/wrecks.ts` | Marks of destroyed player units and trucks: left, cooled after a turn, cleared with the wave (DESIGN.md 6.9). |
 | `core/logistics.ts` | Supply requests, dispatch, truck movement (stamps truck traffic), delivery, mines and ambushes, refunds, fleet, lull restock. |
 | `core/economy.ts` | Supply pool (cap, waste), fixed income per wave turn (DESIGN.md 6.1). |
 | `core/deploy.ts` | Timed deployment (DESIGN.md 6.6, 5.35): placement, move and return orders and their checks, packing, travel after the trucks (like a truck: route, mines, ambushes), digging in, return refunds, completion at wave clear. |
@@ -67,6 +68,9 @@ the sources with no build step). The future headless simulator can import
 holds everything, including hidden information:
 
 - `version`, `seed`, `options`, `rng` (the generator state, a 32-bit integer);
+- `options`: `mapSize`, a preset id of `MAP_SIZES` or a custom width and
+  height within `MAP_LIMITS`; `mapConfig` (`data/map.ts`) scales the standard
+  map's generation numbers to it (DESIGN.md 6.14);
 - `map`: width, height, terrain per hex, warehouse hex, spawn sectors and the
   build zone. The map never changes, so all states of a game share one
   frozen instance;
@@ -147,6 +151,7 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'startWave' }` | planning | Deployments begin, planned UAV orders fly, then turn 1's spawn, detection and logistics. |
 | `{ type: 'strike', unitId, enemyId }` | wave | FPV spot at a detected enemy in range; resolved at once. |
 | `{ type: 'strikeMine', unitId, hex }` | wave | FPV spot at a revealed mine in range; a hit clears it (DESIGN.md 5.28). |
+| `{ type: 'attack', unitId, enemyId }` | wave | Surprise attack: a ready, hidden outpost at a detected ground enemy next to it; resolved at once (DESIGN.md 6.10). |
 | `{ type: 'launchUav', unitId, hex }` | any | Order: launch a ready UAV to loiter over `hex`. Every UAV order replaces the wing's pending one and is carried out at the start of the enemy turn (before AA fire) or at wave start; no immediate scan (DESIGN.md 6.3, 5.33). |
 | `{ type: 'retaskUav', unitId, hex }` | any | Order: move a flying UAV's loiter centre. |
 | `{ type: 'recallUav', unitId }` | any | Order: land a flying UAV early (recharge `max(1, 3 - floor(left / 2))`). |
@@ -181,7 +186,7 @@ validates the action, runs it, and returns the copy and its events.
 
 | Step | Function |
 | --- | --- |
-| 1b. UAV orders: launch, re-task, recall (DESIGN.md 6.3) | `executeUavOrders` (`uav.ts`) |
+| 1b. Auto-order UAV places replacement orders (DESIGN.md 6.10), then UAV orders: launch, re-task, recall (6.3) | `placeAutoOrders`, `executeUavOrders` (`uav.ts`) |
 | 2. AA fire | `aaFire` (`combat.ts`) |
 | 3. Enemy movement, in spawn order (scouts reveal outposts, sappers plant mines) | `moveEnemies` (`ai.ts`, `planner.ts`, `scout.ts`, `mines.ts`) |
 | 4. Outpost combat | `outpostCombat` (`combat.ts`) |
@@ -264,7 +269,8 @@ animation. Groups:
   carried out at the start of `endTurn` or at `startWave`), `turnStarted`,
   `uavDown`, `uavLanded`, `uavReady`,
   `enemySpawned`, `enemyMoved`, `enemySpotted` (`cause: sensor | ambush`),
-  `enemyKilled`, `enemyLeft` (a scout flew off the map),
+  `enemyKilled`, `enemyLeft` (a scout flew off the map), `supportWithdrew`
+  (the wave's last support units, DESIGN.md 6.14),
   `outpostBumped`, `outpostRevealed` (`cause: fired | bumped | scouted`),
   `outpostFired`, `outpostDamaged`, `outpostMissed`, `outpostDestroyed`, `unitOverrun`,
   `warehouseHit`, `income`;
@@ -323,10 +329,11 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 6 (version 4 added timed deployment: every unit of an
+  current version is 7 (version 4 added timed deployment: every unit of an
   older save is ready, with no order; version 5 added auto-order UAV, on for
   old wings; version 6 limits outposts to 2 HP and turns Hold fire off on
-  revealed ones).
+  revealed ones; version 7 added `Outpost.attacked`, `Enemy.targetId` and
+  `wrecks`, all empty in an older save).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an

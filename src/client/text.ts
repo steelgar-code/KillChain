@@ -15,11 +15,13 @@
  */
 import type {
   Action,
+  CustomMapSize,
   EnemyDef,
   EnemyKind,
   EventOfType,
   GameEvent,
   GameEventType,
+  MapSizeId,
   GameStats,
   Outcome,
   PlayerRules,
@@ -57,6 +59,8 @@ export interface TextContext {
   enemy(kind: string): string;
   /** Display name of a unit kind, e.g. "Recon wing". */
   unitKind(kind: string): string;
+  /** The recon wing's Auto-order UAV is on (it orders a lost UAV at End turn). */
+  autoOrders(id: number): boolean;
   /** Drones per crate, to turn delivered crates into drones. */
   readonly dronesPerCrate: number;
   /** The game is in planning (UAV orders then fly when the wave starts). */
@@ -182,6 +186,8 @@ export function textContext(views: readonly PlayerView[], labels?: Labels): Text
     truck: (id) => names.name(id, `Truck ${id}`),
     enemy: (kind) => (rules ? enemyKindName(kind, rules) : capitalize(kind)),
     unitKind: (kind) => (rules ? unitKindName(kind, rules) : capitalize(kind)),
+    autoOrders: (id) =>
+      last?.units.some((u) => u.id === id && u.kind === 'recon' && u.autoOrder) === true,
     dronesPerCrate: rules?.logistics.dronesPerCrate ?? 1,
     planning: last?.phase === 'planning',
   };
@@ -311,7 +317,12 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
       : e.cause === 'scouted'
         ? bad(`A scout drone spotted ${c.unit(e.unitId)}: its position is revealed.`)
         : null,
-  outpostFired: () => null,
+  outpostFired: (e, c) => {
+    if (!e.surprise) return null; // floating text shows the exchange of fire
+    const text = `${c.unit(e.unitId)}, surprise attack on the ${inSentence(c.enemy(e.enemyKind))} (${pct(e.chance)}): `;
+    if (e.outcome === 'miss') return neutral(`${text}missed.`);
+    return good(`${text}${e.outcome === 'kill' ? 'destroyed' : 'hit'}.`);
+  },
   outpostDamaged: (e, c) =>
     bad(
       `${c.unit(e.unitId)} hit by ${article(inSentence(c.enemy(e.enemyKind)))} (${pct(e.chance)}): ${e.hp} HP left.`,
@@ -354,6 +365,10 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
     ),
   truckOverrun: (e, c) =>
     bad(`${c.truck(e.truckId)} overrun by ${article(inSentence(c.enemy(e.enemyKind)))}.`),
+  supportWithdrew: (e) =>
+    neutral(
+      `No fighting enemy unit is left: ${plural(e.count, 'support unit')} ${e.count === 1 ? 'withdraws' : 'withdraw'}.`,
+    ),
   enemyLeft: (e, c) => neutral(`${c.enemy(e.enemyKind)} left the area.`),
   minePlanted: () => bad('A sapper planted a mine on a truck route.'),
   mineRevealed: () => neutral('Mine spotted on a truck route. Trucks will avoid it.'),
@@ -429,7 +444,7 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   enemyKilled: true,
   outpostBumped: true,
   outpostRevealed: (e) => e.cause === 'scouted',
-  outpostFired: false,
+  outpostFired: (e) => e.surprise,
   outpostDamaged: true,
   outpostMissed: false,
   outpostDestroyed: true,
@@ -445,6 +460,7 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   truckBlocked: false,
   truckAmbushed: true,
   truckOverrun: true,
+  supportWithdrew: true,
   enemyLeft: false,
   minePlanted: true,
   mineRevealed: true,
@@ -515,24 +531,26 @@ function lossText(ev: GameEvent, ctx: TextContext): string | null {
 /**
  * Notice popups for the visible events of one action (DESIGN.md 6.9): every
  * UAV shot down and every game unit or truck destroyed, merged into one
- * `Losses this turn` notice (with the new UAVs Auto-order UAV placed), then
+ * `Losses this turn` notice (with the UAVs Auto-order UAV will order), then
  * one notice per new UAV that starts waiting for supply.
  */
 export function alertTexts(events: readonly GameEvent[], ctx: TextContext): AlertText[] {
   const losses: string[] = [];
-  const reordered: string[] = [];
+  const autoOrders: string[] = [];
   const out: AlertText[] = [];
   for (const ev of events) {
     const loss = lossText(ev, ctx);
     if (loss !== null) losses.push(loss);
-    else if (ev.type === 'uavOrdered' && ev.auto) reordered.push(ctx.unit(ev.unitId));
+    if (ev.type === 'uavDown' && ctx.autoOrders(ev.unitId)) autoOrders.push(ctx.unit(ev.unitId));
   }
   if (losses.length > 0) {
     out.push({
       title: 'Losses this turn',
       lines: [
         `${losses.join(', ')}.`,
-        ...(reordered.length > 0 ? [`New UAV ordered for ${reordered.join(', ')}.`] : []),
+        ...(autoOrders.length > 0
+          ? [`Auto-order asks for a new UAV at End turn: ${autoOrders.join(', ')}.`]
+          : []),
       ],
       tone: 'loss',
     });
@@ -606,6 +624,9 @@ export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
   hexOccupied: 'That hex is already occupied.',
   notEnoughSupply: 'Not enough supply.',
   outOfRange: 'Out of range.',
+  notAdjacent: 'An outpost attacks only enemy units on the hexes next to it.',
+  targetFlies: 'Outposts can’t attack flying enemy units.',
+  outpostNotHidden: 'Only a hidden outpost can make a surprise attack.',
   noDrones: 'This FPV spot is out of drones.',
   alreadyLaunched: 'This FPV spot already launched this turn.',
   uavNotReady: 'The UAV is not ready to launch.',
@@ -995,9 +1016,9 @@ export function ruleText(topic: RuleTopic, rules: PlayerRules): string {
     case 'strike':
       return `An FPV spot reaches targets within ${plural(fpv.range, 'hex', 'hexes')}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${plural(sp.duds, 'miss', 'misses')} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone.`;
     case 'recon':
-      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
+      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. With Auto-order UAV on, a lost UAV is ordered again when you end the turn. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
     case 'outpost':
-      return `Always spots adjacent enemy units. Firing, it pins them and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. ${outpost.maxHp} HP, heals between waves.`;
+      return `Always spots adjacent enemy units. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`;
     case 'deploy':
       return `Orders are given in planning and carried out when the wave starts. A moved unit packs up for 1 turn, travels ${plural(fpv.travelMovePoints, 'move point')} a turn like a truck, then digs in for 1 turn. Until it is ready it does nothing, and on the road it is as exposed as a truck.`;
     case 'planning':
@@ -1013,6 +1034,24 @@ export function ruleText(topic: RuleTopic, rules: PlayerRules): string {
     default:
       return '';
   }
+}
+
+// ---------------------------------------------------------------------------
+// Map sizes
+// ---------------------------------------------------------------------------
+
+/** Display names of the map size presets (DESIGN.md 6.14). */
+export const MAP_SIZE_NAME: Readonly<Record<MapSizeId, string>> = {
+  small: 'Small',
+  standard: 'Standard',
+  large: 'Large',
+  veryLarge: 'Very large',
+  huge: 'Huge',
+};
+
+/** A map size in hexes, e.g. `11 × 15`. */
+export function sizeText(size: CustomMapSize): string {
+  return `${size.width} × ${size.height}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1038,6 +1077,12 @@ export function howToPlay(
     .filter((d) => kinds.has(d.kind))
     .map((d) => `${d.letter} ${inSentence(d.name)}: ${inSentence(d.description)}`)
     .join(' ');
+  const supports = capitalize(
+    Object.values(rules.enemies)
+      .filter((d) => d.support && kinds.has(d.kind))
+      .map((d) => `${inSentence(d.name)}s`)
+      .join(', '),
+  );
   const scoutRadius = rules.enemies.scout.revealer?.radius ?? 2;
   const sapperGoal = rules.enemies.sapper.goal;
   const sapperTurns = sapperGoal.kind === 'truckRoutes' ? sapperGoal.recentTurns : 5;
@@ -1045,6 +1090,10 @@ export function howToPlay(
     {
       term: 'Goal',
       text: `Hold the warehouse for ${totalWaves} waves. It survives ${plural(e.warehouseHits, 'hit')}: every enemy unit that reaches it costs one.`,
+    },
+    {
+      term: 'End of a wave',
+      text: `A wave is over when no fighting enemy unit is left. ${supports} only support the others: on their own they withdraw.`,
     },
     {
       term: 'The map',
@@ -1068,11 +1117,11 @@ export function howToPlay(
     },
     {
       term: 'Recon wing',
-      text: `Select it, press Launch or Change area, then tap where the UAV should circle (within ${recon.uavRange} hexes). It is an order for next turn: the dashed area shows it, and you can change or cancel it until End turn. The UAV flies ${recon.flightTurns} turns, then recharges ${recon.rechargeTurns}. If AA fire downs it, order a new UAV: a truck brings it.`,
+      text: `Select it, press Launch or Change area, then tap where the UAV should circle (within ${recon.uavRange} hexes). It is an order for next turn: the dashed area shows it, and you can change or cancel it until End turn. The UAV flies ${recon.flightTurns} turns, then recharges ${recon.rechargeTurns}. If AA fire downs it, a truck brings a new one: Auto-order UAV asks for it at End turn, or order it yourself.`,
     },
     {
       term: 'Outpost',
-      text: `Always spots adjacent enemy units. Firing, it pins them in place (an easy FPV target) but reveals itself. On Hold fire it stays hidden and watches; once revealed it can’t hold fire until it moves to a new hex. ${outpost.maxHp} HP, heals between waves. Enemy units next to a firing outpost shoot back: each hits ${pct(rules.enemies.infantry.hitChance)} of the time for ${rules.enemies.infantry.damage} damage, armor for ${rules.enemies.armor.damage}.`,
+      text: `Always spots adjacent enemy units. A new outpost is on Hold fire: hidden (dark tile), it only watches and stops nobody. Switch Hold fire off and it pins adjacent enemy units (easy FPV targets) and shoots, but reveals itself. A hidden outpost can open with a surprise attack: select the enemy unit next to it (+${pct(outpost.surpriseBonus)}, once). Revealed, it can’t hold fire until it moves to a new hex. ${outpost.maxHp} HP, heals between waves. Enemy units next to a firing outpost shoot back: each hits ${pct(rules.enemies.infantry.hitChance)} of the time for ${rules.enemies.infantry.damage} damage, armor for ${rules.enemies.armor.damage}.`,
     },
     {
       term: 'Trucks',

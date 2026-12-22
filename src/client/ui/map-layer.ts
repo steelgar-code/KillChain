@@ -126,7 +126,7 @@ function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] 
   const sel = c.selection;
   if (v.phase !== 'wave' || c.mode.kind !== 'none' || sel?.kind !== 'unit') return [];
   const unit = v.units.find((u) => u.id === sel.id);
-  if (unit?.kind !== 'fpv') return [];
+  if (unit?.kind !== 'fpv' && unit?.kind !== 'outpost') return [];
   const chosen = c.target;
   const free = scene.free;
   const placed: Rect[] = [];

@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 9) on top of the deterministic
+Status: playable one-screen game (Build 10) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -22,6 +22,10 @@ bar shows the wave, supply and the warehouse, the latest events show at the
 top left (tap them for the field log), and details open in one sheet at a
 time above the dock (on a desktop, in a panel on the right).
 
+New game in the menu lets you pick the map size: Small, Standard (the
+default, and the only one the game is tuned for), Large, Very large, Huge or a
+custom size.
+
 Each wave starts with the wave intel brief: about how many enemy units are
 coming, their kinds (kinds you have not met yet are marked NEW, with a line
 on what they do) and the sides they will likely come from (a red glow on
@@ -34,7 +38,10 @@ for free. Game units already on the map can be moved or returned to base
 START WAVE.
 
 During a wave, select an FPV spot: every target it can reach shows its hit
-chance on the map. Tap one to choose it, then press STRIKE. Select a recon
+chance on the map. Tap one to choose it, then press STRIKE. A new outpost
+holds fire: it stays hidden, only watches and stops nobody. Switch Hold fire
+off to let it block the way, or make a surprise attack on an enemy unit next
+to it from the target panel. Select a recon
 wing to order where its UAV goes next turn (you can change or cancel the
 order until End turn). Trucks carry supply from the warehouse to your game
 units on their own; the Trucks button shows idle and total trucks and opens
@@ -54,14 +61,15 @@ Enemy units (red diamonds with a map letter):
 
 | Letter | Enemy | From wave | What it does |
 | --- | --- | ---: | --- |
-| I | Infantry | 1 | Slow, prefers forest and ruins, heads for the warehouse. |
+| I | Infantry | 1 | Slow, prefers forest and ruins, heads for the warehouse; attacks FPV spots and recon wings close to its way. |
 | R | Raider | 2 | Fast; hunts FPV spots, recon wings and trucks within 6 hexes. |
 | T | Armor | 6 | 3 HP; hunts revealed outposts. |
-| A | AA team | 5 | Escorts infantry; shoots down UAVs within 3 hexes. |
-| E | EW truck | 7 | Escorts infantry; jams FPV strikes within 3 hexes. |
-| S | Scout drone | 8 | Flies (drawn lifted, with a quadcopter and a ground shadow); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
+| A | AA team | 5 | Support: follows infantry or armor; shoots down UAVs within 3 hexes. |
+| E | EW truck | 7 | Support: follows infantry or armor; jams FPV strikes within 3 hexes. |
+| S | Scout drone | 8 | Support: flies (drawn lifted, with a quadcopter and a ground shadow); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
 
-Wave 10 attacks from three sectors at once. An FPV spot that duds twice in a
+A wave is over when only support units are left. Wave 10 attacks from three
+sectors at once. An FPV spot that duds twice in a
 row gets +15% hit chance until it hits; the Strike button shows the bonus.
 
 <img src="docs/screenshots/new-enemies.png" alt="A late wave with a scout drone" width="560">

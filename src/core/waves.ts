@@ -81,6 +81,24 @@ export function prepareWave(ctx: Ctx): void {
 }
 
 /**
+ * True when no fighting enemy is left, on the map or still to come. Support
+ * units (AA teams, EW trucks, scout drones) do not count (DESIGN.md 6.14).
+ */
+export function waveFought(ctx: Ctx): boolean {
+  const { s, rules } = ctx;
+  return [...s.enemies, ...s.queue].every((e) => rules.enemies[e.kind].support);
+}
+
+/** The wave is over: its remaining support units withdraw (DESIGN.md 6.14). */
+export function withdrawSupport(ctx: Ctx): void {
+  const { s } = ctx;
+  const count = s.enemies.length + s.queue.length;
+  s.enemies = [];
+  s.queue = [];
+  if (count > 0) emit(ctx, { type: 'supportWithdrew', count });
+}
+
+/**
  * Turn step 7: up to `maxSpawnsPerTurn` queued enemies (in turn 1 the wave's
  * own `firstTurnSpawns`, if set; DESIGN.md 6.11) appear on a random hex
  * of their sector holding fewer than 2 ground enemies. If the head of the
@@ -121,6 +139,7 @@ export function spawnEnemies(ctx: Ctx): void {
       lastSeenTurn: null,
       swept: [],
       mines: rules.enemies[head.kind].minelayer?.mines ?? 0,
+      targetId: null,
     };
     s.enemies.push(enemy);
     emit(ctx, {

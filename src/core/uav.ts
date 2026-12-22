@@ -48,6 +48,19 @@ export function orderReplacementUav(ctx: Ctx, wing: ReconWing, auto: boolean): v
 }
 
 /**
+ * Auto-order UAV (DESIGN.md 6.10): orders the replacement of every lost UAV
+ * whose wing has the setting on. Runs when the player ends the turn or starts
+ * the wave, so until then the setting can be changed freely.
+ */
+export function placeAutoOrders(ctx: Ctx): void {
+  for (const u of ctx.s.units) {
+    if (u.kind === 'recon' && u.autoOrder && u.uav.status === 'lost' && !u.uav.ordered) {
+      orderReplacementUav(ctx, u, true);
+    }
+  }
+}
+
+/**
  * True on a flying UAV's last turn of flight: it lands at the next upkeep, so
  * it can no longer be re-tasked or recalled (DESIGN.md 6.11).
  */

@@ -17,6 +17,7 @@ import {
   migrateV3ToV4,
   migrateV4ToV5,
   migrateV5ToV6,
+  migrateV6ToV7,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -122,6 +123,9 @@ describe('rejecting bad saves', () => {
 const MIGRATED_FIELDS = [
   'hp',
   'holdFire',
+  'attacked',
+  'targetId',
+  'wrecks',
   'autoOrder',
   'supplyWait',
   'deploy',
@@ -140,21 +144,22 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 6 with migrations from versions 1 to 5', () => {
-    expect(STATE_VERSION).toBe(6);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5']);
+  it('is at version 7 with migrations from versions 1 to 6', () => {
+    expect(STATE_VERSION).toBe(7);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
     expect(MIGRATIONS[4]).toBe(migrateV4ToV5);
     expect(MIGRATIONS[5]).toBe(migrateV5ToV6);
+    expect(MIGRATIONS[6]).toBe(migrateV6ToV7);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(6);
+    expect(s.version).toBe(7);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -177,7 +182,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(6);
+    expect(next.version).toBe(7);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 

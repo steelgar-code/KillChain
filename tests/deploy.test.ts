@@ -687,13 +687,14 @@ describe('6.10 a moved outpost arrives hidden again', () => {
     { kind: 'outpost', at: [5, 10], revealed: true, deploy, to },
   ];
 
-  it('on arrival, so it may hold fire again; not while it packs up', () => {
+  it('on arrival, holding fire like a new one; not while it packs up', () => {
     const s = act(planning({ units: units('ready') }), { type: 'startWave' }, NEVER).state;
     expect(unitAt(s, 5, 10)).toMatchObject({ deploy: 'packing', revealed: true });
     const r = act(wave({ units: units('travelling') }), { type: 'endTurn' }, NEVER);
     expect(unitAt(r.state, 5, 9)).toMatchObject({ deploy: 'diggingIn', revealed: false });
+    expect(r.state.units[0]).toMatchObject({ holdFire: true });
     expect(act(r.state, { type: 'toggleHold', unitId: 1 }).state.units[0]).toMatchObject({
-      holdFire: true,
+      holdFire: false,
     });
   });
 

@@ -11,7 +11,7 @@
  */
 import type { UnitKind } from '../data/index.ts';
 import { UNIT_KINDS } from '../data/index.ts';
-import { resolveStrike } from './combat.ts';
+import { resolveStrike, surpriseAttack } from './combat.ts';
 import { createCtx, emit, type Ctx } from './context.ts';
 import {
   cancelUnitOrder,
@@ -25,7 +25,7 @@ import type { GameEvent } from './events.ts';
 import { getGrid, hexDistance, isHexIndex, type HexIndex } from './hex.ts';
 import { buyTruck, fleetSize, recallTruck } from './logistics.ts';
 import { resolveMineStrike, revealedMineAt } from './mines.ts';
-import { canFly, findEnemy, findUnit, isReady } from './queries.ts';
+import { canFly, findEnemy, findUnit, isAirborne, isReady } from './queries.ts';
 import type { RandomFn } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState, PlayerUnit } from './state.ts';
@@ -60,6 +60,8 @@ export type Action =
   | { readonly type: 'strike'; readonly unitId: number; readonly enemyId: number }
   /** Wave: strike a revealed mine from an FPV spot to clear it (DESIGN.md 5.28). */
   | { readonly type: 'strikeMine'; readonly unitId: number; readonly hex: HexIndex }
+  /** Wave: surprise attack of a hidden outpost on a spotted enemy next to it (DESIGN.md 6.10). */
+  | { readonly type: 'attack'; readonly unitId: number; readonly enemyId: number }
   /**
    * Order a ready UAV to launch and loiter over a hex. Like every UAV order
    * it is carried out at the start of the enemy turn (or at wave start) and
@@ -125,6 +127,12 @@ export type RejectReason =
   | 'hexOccupied'
   | 'notEnoughSupply'
   | 'outOfRange'
+  /** An outpost attacks only enemies on the hexes next to it. */
+  | 'notAdjacent'
+  /** Outposts do not engage flying enemies. */
+  | 'targetFlies'
+  /** Only a hidden outpost can make a surprise attack. */
+  | 'outpostNotHidden'
   | 'noDrones'
   | 'alreadyLaunched'
   | 'uavNotReady'
@@ -162,6 +170,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   startWave: [],
   strike: ['unitId', 'enemyId'],
   strikeMine: ['unitId', 'hex'],
+  attack: ['unitId', 'enemyId'],
   launchUav: ['unitId', 'hex'],
   retaskUav: ['unitId', 'hex'],
   recallUav: ['unitId'],
@@ -244,6 +253,18 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
     }
     case 'startWave':
       return planning ? null : 'notPlanning';
+    case 'attack': {
+      if (planning) return 'notInWave';
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.kind !== 'outpost') return 'wrongUnitKind';
+      if (!isReady(u)) return 'unitNotReady';
+      if (u.revealed) return 'outpostNotHidden';
+      const e = findEnemy(state, action.enemyId);
+      if (!e?.detected) return 'enemyNotVisible';
+      if (isAirborne(rules, e.kind)) return 'targetFlies';
+      return hexDistance(grid, u.hex, e.hex) === 1 ? null : 'notAdjacent';
+    }
     case 'strike':
     case 'strikeMine': {
       if (planning) return 'notInWave';
@@ -377,6 +398,15 @@ function perform(ctx: Ctx, action: Action): void {
       }
       return;
     }
+    case 'attack': {
+      const u = findUnit(s, action.unitId);
+      const e = findEnemy(s, action.enemyId);
+      if (u?.kind === 'outpost' && e) {
+        surpriseAttack(ctx, u, e);
+        endCheck(ctx);
+      }
+      return;
+    }
     case 'strikeMine': {
       const u = findUnit(s, action.unitId);
       const mine = revealedMineAt(s, action.hex);
@@ -416,10 +446,6 @@ function perform(ctx: Ctx, action: Action): void {
       if (u?.kind !== 'recon') return;
       u.autoOrder = !u.autoOrder;
       emit(ctx, { type: 'autoOrderToggled', unitId: u.id, autoOrder: u.autoOrder });
-      // Turned on with a lost UAV not yet ordered: order it now (DESIGN.md 6.9).
-      if (u.autoOrder && u.uav.status === 'lost' && !u.uav.ordered) {
-        orderReplacementUav(ctx, u, true);
-      }
       return;
     }
     case 'toggleHold': {

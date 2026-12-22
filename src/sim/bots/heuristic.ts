@@ -601,8 +601,9 @@ class HeuristicBot implements Bot {
   }
 
   private holdFire(v: PlayerView, legal: readonly Action[], info: MapInfo): Action | undefined {
-    if (!this.s.holdFire) return undefined;
-    const armor = v.enemies.filter((e) => e.kind === 'armor');
+    // New outposts hold fire (DESIGN.md 6.10): the strategies that do not use
+    // Hold fire only switch it off.
+    const armor = this.s.holdFire ? v.enemies.filter((e) => e.kind === 'armor') : [];
     for (const u of v.units) {
       if (u.kind !== 'outpost') continue;
       // Keep an unrevealed outpost quiet while armor is near: firing would

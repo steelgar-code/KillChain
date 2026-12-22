@@ -13,7 +13,7 @@ import type { Action } from './actions.ts';
 import { freeDestinations, isReturning } from './deploy.ts';
 import { getGrid, hexDistance, hexesWithin } from './hex.ts';
 import { fleetSize } from './logistics.ts';
-import { canFly, isReady } from './queries.ts';
+import { canFly, isAirborne, isReady } from './queries.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState } from './state.ts';
 import { isLastFlightTurn } from './uav.ts';
@@ -67,6 +67,18 @@ export function legalActions(state: GameState): Action[] {
       for (const m of state.mines) {
         if (m.revealed && hexDistance(grid, u.hex, m.hex) <= fpv.range) {
           out.push({ type: 'strikeMine', unitId: u.id, hex: m.hex });
+        }
+      }
+    }
+  }
+
+  // Surprise attacks of hidden outposts (DESIGN.md 6.10).
+  if (state.phase === 'wave') {
+    for (const u of state.units) {
+      if (u.kind !== 'outpost' || u.revealed || !isReady(u)) continue;
+      for (const e of state.enemies) {
+        if (e.detected && !isAirborne(rules, e.kind) && hexDistance(grid, u.hex, e.hex) === 1) {
+          out.push({ type: 'attack', unitId: u.id, enemyId: e.id });
         }
       }
     }

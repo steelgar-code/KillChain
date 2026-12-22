@@ -88,7 +88,9 @@ export type {
   UavState,
   UnitBase,
   WaveIntel,
+  Wreck,
 } from './state.ts';
+export { outpostHitChance } from './combat.ts';
 export { view } from './view.ts';
 export type {
   EnemyView,
@@ -109,12 +111,16 @@ export {
   SECTOR_IDS,
   SECTOR_NAMES,
   TERRAIN_IDS,
+  MAP_LIMITS,
+  MAP_SIZES,
   UNIT_KINDS,
   kindsIn,
 } from '../data/index.ts';
 export type {
   EnemyDef,
   EnemyKind,
+  CustomMapSize,
+  MapSize,
   MapSizeId,
   Rules,
   SectorId,

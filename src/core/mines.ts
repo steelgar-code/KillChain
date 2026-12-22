@@ -29,6 +29,7 @@ import { hexDistance, type Grid, type HexIndex } from './hex.ts';
 import { withinWalk, type CostField } from './pathfinding.ts';
 import { unitAt } from './queries.ts';
 import type { Enemy, FpvSpot, GameState, Mine, Truck } from './state.ts';
+import { leaveWreck } from './wrecks.ts';
 
 /** The mine on a hex, if any (at most one per hex). */
 export function mineAt(state: GameState, hex: HexIndex): Mine | undefined {
@@ -181,6 +182,7 @@ export function triggerMine(ctx: Ctx, truck: Truck): boolean {
   }
   s.trucks = s.trucks.filter((t) => t.id !== truck.id);
   s.stats.trucksLost++;
+  leaveWreck(ctx, 'truck', truck.hex);
   emit(ctx, { type: 'truckMined', truckId: truck.id, hex: truck.hex, cargoLost: truck.cargo });
   return true;
 }

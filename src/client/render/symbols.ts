@@ -28,7 +28,7 @@
  *
  * @module
  */
-import type { EnemyView, LastSeenMarker, TruckView, UnitView } from '../../core/index.ts';
+import type { EnemyView, LastSeenMarker, TruckView, UnitView, Wreck } from '../../core/index.ts';
 import { rechargeProgress } from '../text.ts';
 import { MAP } from '../theme.ts';
 import { diamondPath, roundRectPath, type Ctx2D } from './draw.ts';
@@ -61,6 +61,7 @@ const D = {
   fpvArms: 'M-5.5,-5.5L5.5,5.5M5.5,-5.5L-5.5,5.5',
   outpostDome: 'M-7.5,4A7.5,7.5 0 0 1 7.5,4M-9,4.2H9',
   outpostSlit: 'M-3,0H3',
+  outpostGun: 'M3.5,-2.6L9.5,-7',
   house: 'M-8,-0.5L0,-7.5L8,-0.5V7.5H-8Z M-2.5,7.5V2.5H2.5V7.5',
   truck: 'M-8,-4H2V3.5H-8ZM2,-1.5H5.5L8,1.5V3.5H2Z',
   hourglass:
@@ -82,7 +83,8 @@ function p2d(d: string): Path2D {
 
 /**
  * Draws a glyph in local units (the context is already at the tile centre
- * and scale): `fpv`, `recon`, `reconLost`, `outpost`, `house` or `truck`;
+ * and scale): `fpv`, `recon`, `reconLost`, `outpost`,
+ * `outpostFiring` (with a barrel), `house` or `truck`;
  * any other kind is drawn as its first letter.
  */
 function glyph(ctx: Ctx2D, kind: string, alpha = 1): void {
@@ -124,6 +126,11 @@ function glyph(ctx: Ctx2D, kind: string, alpha = 1): void {
       ctx.stroke(p2d(D.slash));
       break;
     case 'outpost':
+    case 'outpostFiring':
+      if (kind === 'outpostFiring') {
+        ctx.lineWidth = 2.4;
+        ctx.stroke(p2d(D.outpostGun));
+      }
       ctx.lineWidth = 2;
       ctx.stroke(p2d(D.outpostDome));
       ctx.lineWidth = 1.8;
@@ -280,8 +287,8 @@ export interface TileOptions {
   readonly priority?: boolean;
   /** Opacity of the glyph (e.g. a spot that has launched this turn). */
   readonly glyphAlpha?: number;
-  /** Dashed brass rim (an outpost holding fire). */
-  readonly dashedRim?: boolean;
+  /** A hidden outpost on Hold fire: a dark tile with a dashed light rim. */
+  readonly hidden?: boolean;
   /** Edge length in local units (default 30). */
   readonly edge?: number;
   /** Leave out badges (zoomed far out). */
@@ -320,20 +327,19 @@ export function drawTile(ctx: Ctx2D, p: Point, k: number, o: TileOptions): void 
   ctx.fill();
   roundRectPath(ctx, -h, -h, e, e, r);
   const grey = look === 'notReady' || o.desaturate === true;
-  ctx.fillStyle = grey ? MAP.tileIdle : MAP.tile;
+  const hidden = !grey && o.hidden === true;
+  ctx.fillStyle = grey ? MAP.tileIdle : hidden ? MAP.tileHidden : MAP.tile;
   ctx.fill();
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = MAP.edge;
   ctx.stroke();
-  if (o.dashedRim === true) {
-    roundRectPath(ctx, -h - 2.5, -h - 2.5, e + 5, e + 5, r + 2);
+  if (hidden) {
     ctx.setLineDash([4, 3]);
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = MAP.brass;
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = MAP.hiddenRim;
     ctx.stroke();
     ctx.setLineDash([]);
-  }
-  if (!grey) {
+  } else if (!grey) {
     roundRectPath(ctx, -h + 2, -h + 2, e - 4, e * 0.42, 5.5 * (e / 30));
     ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.fill();
@@ -392,8 +398,16 @@ export function unitLook(unit: Pick<UnitView, 'deploy'>): TileLook {
   return unit.deploy === 'ready' ? 'ready' : 'notReady';
 }
 
+/** An outpost the enemy does not know and that holds fire (DESIGN.md 6.10). */
+export function isHiddenOutpost(unit: UnitView): boolean {
+  return unit.kind === 'outpost' && unit.holdFire && !unit.revealed;
+}
+
 /** The glyph of a unit. */
 function unitGlyph(unit: UnitView): string {
+  if (unit.kind === 'outpost' && !isHiddenOutpost(unit) && unit.deploy === 'ready') {
+    return 'outpostFiring';
+  }
   if (unit.kind === 'recon' && unit.uav.status === 'lost') return 'reconLost';
   return unit.kind;
 }
@@ -416,7 +430,7 @@ export function drawUnit(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaintCont
     num: pc.num,
     priority: unit.kind !== 'outpost' && unit.priority,
     glyphAlpha,
-    dashedRim: unit.kind === 'outpost' && unit.holdFire,
+    hidden: isHiddenOutpost(unit),
     compact,
   });
   if (compact || look === 'ghost') return;
@@ -796,6 +810,76 @@ export function drawMine(ctx: Ctx2D, c: Point, o: MinePaint): void {
   ctx.scale(k, k);
   mineMark(ctx);
   ctx.restore();
+}
+
+/**
+ * The mark of a destroyed unit or truck (DESIGN.md 6.9): scorched ground with
+ * a broken grey tile. A fresh one burns: a flame and rising smoke, animated
+ * with `now` (`null` draws a still frame, for reduced motion).
+ */
+export function drawWreck(
+  ctx: Ctx2D,
+  wreck: Readonly<Wreck>,
+  c: Point,
+  size: number,
+  now: number | null,
+): void {
+  const k = tokenScale(size) * 0.8;
+  ctx.save();
+  // Low on the hex, so a unit standing there does not hide it completely.
+  ctx.translate(c.x - size * 0.2, c.y + size * 0.32);
+  ctx.scale(k, k);
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 17, 9, 0, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.scorch;
+  ctx.fill();
+  ctx.save();
+  ctx.rotate(-0.22);
+  roundRectPath(ctx, -9, -9, 18, 16, 4);
+  ctx.fillStyle = MAP.wreck;
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = MAP.edge;
+  ctx.stroke();
+  ctx.scale(0.66, 0.66);
+  ctx.translate(0, -1.5);
+  glyph(ctx, wreck.kind, 0.55);
+  ctx.restore();
+  // A crack across the tile.
+  ctx.beginPath();
+  ctx.moveTo(-8, -6);
+  ctx.lineTo(-2, -1);
+  ctx.lineTo(-4, 2);
+  ctx.lineTo(5, 7);
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = MAP.edge;
+  ctx.stroke();
+  if (wreck.fresh) drawFire(ctx, now ?? 900, wreck.hex);
+  ctx.restore();
+}
+
+/** Flames and three smoke puffs rising from a fresh wreck, local units. */
+function drawFire(ctx: Ctx2D, now: number, seed: number): void {
+  for (let i = 0; i < 3; i++) {
+    const t = (now / 2400 + i / 3 + seed * 0.13) % 1;
+    ctx.beginPath();
+    ctx.arc(3 + t * 9 + i, -10 - t * 22, 4 + t * 6, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${MAP.smoke}, ${(0.6 * (1 - t)).toFixed(3)})`;
+    ctx.fill();
+  }
+  const flicker = 1 + 0.12 * Math.sin(now / 90 + seed);
+  const flame = (x: number, w: number, tall: number, fill: string): void => {
+    ctx.beginPath();
+    ctx.moveTo(x, -tall * flicker);
+    ctx.quadraticCurveTo(x + w * 1.3, -tall * 0.35, x + w * 0.6, 1);
+    ctx.quadraticCurveTo(x, 4, x - w * 0.6, 1);
+    ctx.quadraticCurveTo(x - w * 1.3, -tall * 0.35, x, -tall * flicker);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  };
+  flame(-4, 5, 12, MAP.flame);
+  flame(3, 7, 19, MAP.flame);
+  flame(3, 3.6, 10, MAP.flameCore);
 }
 
 /** A last-seen marker: dashed diamond with the kind's letter and "?", fading with age. */

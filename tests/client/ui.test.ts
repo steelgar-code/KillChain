@@ -282,17 +282,47 @@ describe('shell', () => {
     expect(active?.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('asks before starting over', () => {
+  it('New game opens the size picker first, on the current size (DESIGN.md 6.14)', () => {
     const c = fresh('first');
     mount(c);
     c.togglePanel('menu');
     buttonNamed('New game').click();
     expect(c.seed).toBe('first');
-    buttonNamed('Tap again to start over').click();
+    expect(sheetKind()).toBe('newGame');
+    expect(buttonNamed('Standard').getAttribute('aria-pressed')).toBe('true');
+    buttonNamed('Large').click();
+    expect(c.seed).toBe('first');
+    expect(sheet()).toContain('ends the current game');
+    buttonNamed('START · 15 × 20').click();
+    expect([c.view.width, c.view.height]).toEqual([15, 20]);
+    expect(c.mapSize).toBe('large');
     // The new game opens on its intel brief.
     expect(c.panel).toBe('brief');
     c.togglePanel('menu');
     expect(text('[data-testid="seed"]')).toBe('first');
+  });
+
+  it('starts a game on a custom size set with the sliders', () => {
+    const c = fresh('first');
+    mount(c);
+    c.togglePanel('newGame');
+    buttonNamed('Custom').click();
+    for (const [side, value] of [
+      ['width', '8'],
+      ['height', '30'],
+    ] as const) {
+      const slider = root.querySelector<HTMLInputElement>(`[data-key="map-${side}"]`);
+      if (!slider) throw new Error('no slider');
+      slider.value = value;
+      slider.dispatchEvent(new Event('input'));
+    }
+    buttonNamed('START · 8 × 30').click();
+    expect(c.mapSize).toEqual({ width: 8, height: 30 });
+    expect(c.view.terrain).toHaveLength(240);
+    // Reopened, the picker starts from the current custom size.
+    c.togglePanel('newGame');
+    expect(buttonNamed('Custom').getAttribute('aria-pressed')).toBe('true');
+    expect(buttonNamed('START · 8 × 30')).toBeDefined();
   });
 
   it('shows rule text in an (i) popover', () => {
@@ -482,7 +512,14 @@ describe('wave', () => {
     expect(sheetKind()).toBe('target');
     expect(c.selection).toEqual({ kind: 'enemy', id: enemy.id });
     expect(buttonNamed('FPV 1 · used').classList.contains('off')).toBe(true);
-    expect(sheet()).toContain('No FPV spot left in reach this turn');
+    // The hidden outpost next to it can still make a surprise attack (DESIGN.md 6.10).
+    expect(sheet()).toContain('Tap the hidden outpost for a surprise attack');
+    buttonNamed('Outpost 1 · 50% · surprise').click();
+    expect(buttonNamed('ATTACK 50%').textContent).toContain('reveals Outpost 1');
+    press(ui, ' ');
+    expect(c.log.some((l) => l.text.startsWith('Outpost 1, surprise attack on the armor'))).toBe(
+      true,
+    );
     expect(() => buttonNamed(/^STRIKE/)).toThrow();
     c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('Already launched this turn.');
@@ -729,6 +766,8 @@ describe('game over', () => {
     expect(root.querySelector('.over')?.classList.contains('show')).toBe(true);
     expect(buttonNamed('NEW GAME')).toBeDefined();
     buttonNamed('New game').click();
+    expect(sheetKind()).toBe('newGame');
+    buttonNamed('START').click();
     expect(c.seed).toBe('again');
     expect(c.view.phase).toBe('planning');
     // The new game opens on the WAVE 1 BRIEF card instead of the result.

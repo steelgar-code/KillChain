@@ -61,7 +61,7 @@ export function renderOverlay(c: GameController): Child[] {
           tier: 'primary',
           icon: 'plus',
           onClick: () => {
-            c.newGame();
+            c.togglePanel('newGame');
           },
         }),
       ),

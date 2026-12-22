@@ -5,7 +5,9 @@
  * Gradual progression (DESIGN.md 6.8, 6.11): wave 1 is infantry only, raiders
  * join in wave 2, then at most one new enemy kind per wave (AA team, armor,
  * EW team, scout), and wave 10 attacks from 3 sectors. Sappers are in no wave
- * for now (DESIGN.md 6.12); their rules stay in the engine.
+ * for now (DESIGN.md 6.12); their rules stay in the engine. AA and EW teams
+ * do not keep a wave going (DESIGN.md 6.14), so from wave 5 on each of them is
+ * matched by one more infantry or armor unit than before.
  *
  * @module
  */
@@ -17,19 +19,19 @@ export const WAVES: readonly WaveDef[] = [
   { composition: { infantry: 5, raider: 2 }, note: 'Raiders hunt support units' },
   { composition: { infantry: 4, raider: 1 }, note: 'Practice' },
   { composition: { infantry: 5, raider: 2 }, note: 'More raiders' },
-  { composition: { infantry: 5, raider: 2, aa: 1 }, note: 'Anti-air' },
-  { composition: { infantry: 5, raider: 2, aa: 1, armor: 1 }, note: 'Armor' },
-  { composition: { infantry: 6, raider: 2, aa: 1, armor: 1, ew: 1 }, note: 'Jamming' },
+  { composition: { infantry: 6, raider: 2, aa: 1 }, note: 'Anti-air' },
+  { composition: { infantry: 6, raider: 2, aa: 1, armor: 1 }, note: 'Armor' },
+  { composition: { infantry: 7, raider: 2, aa: 1, armor: 2, ew: 1 }, note: 'Jamming' },
   {
-    composition: { infantry: 6, raider: 3, aa: 1, armor: 2, ew: 1, scout: 1 },
+    composition: { infantry: 7, raider: 3, aa: 1, armor: 3, ew: 1, scout: 1 },
     note: 'Scout drones reveal outposts',
   },
   {
-    composition: { infantry: 7, raider: 3, aa: 2, armor: 2, ew: 1, scout: 1 },
+    composition: { infantry: 9, raider: 3, aa: 2, armor: 3, ew: 1, scout: 1 },
     note: 'More of everything',
   },
   {
-    composition: { infantry: 8, raider: 4, aa: 2, armor: 3, ew: 2, scout: 2 },
+    composition: { infantry: 10, raider: 4, aa: 2, armor: 5, ew: 2, scout: 2 },
     note: 'Three-sector assault',
     sectors: 3,
   },

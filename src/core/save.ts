@@ -135,6 +135,22 @@ export function migrateV5ToV6(raw: Record<string, unknown>): Record<string, unkn
 }
 
 /**
+ * Version 6 to version 7 (DESIGN.md 6.14): enemies start without a kept
+ * target, outposts have made no surprise attack, and there are no wreck marks.
+ */
+export function migrateV6ToV7(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 7,
+    units: mapRecords(raw['units'], (u) =>
+      u['kind'] === 'outpost' ? { ...u, attacked: false } : u,
+    ),
+    enemies: mapRecords(raw['enemies'], (e) => ({ ...e, targetId: null })),
+    wrecks: [],
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -144,6 +160,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   3: migrateV3ToV4,
   4: migrateV4ToV5,
   5: migrateV5ToV6,
+  6: migrateV6ToV7,
 };
 
 /**
@@ -194,6 +211,7 @@ const ARRAY_FIELDS = [
   'danger',
   'mines',
   'truckTraffic',
+  'wrecks',
 ] as const;
 
 /** Checks the overall shape of a migrated state; throws {@link SaveError}. */

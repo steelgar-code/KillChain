@@ -3,8 +3,8 @@
  *
  * @module
  */
-import { MAP_SIZES } from '../data/index.ts';
-import type { MapSizeId } from '../data/index.ts';
+import { isMapSize, mapConfig } from '../data/index.ts';
+import type { MapSize } from '../data/index.ts';
 import { cloneState } from './clone.ts';
 import { getGrid } from './hex.ts';
 import { addStartingTrucks } from './logistics.ts';
@@ -20,9 +20,9 @@ export const DEFAULT_OPTIONS: GameOptions = { mapSize: 'standard' };
 
 /** Fills in defaults and checks option values. Throws on unknown values. */
 export function normalizeOptions(options: Partial<GameOptions> = {}): GameOptions {
-  const mapSize: MapSizeId = options.mapSize ?? DEFAULT_OPTIONS.mapSize;
-  if (!Object.hasOwn(MAP_SIZES, mapSize)) {
-    throw new Error(`Unknown map size "${mapSize}"`);
+  const mapSize: MapSize = options.mapSize ?? DEFAULT_OPTIONS.mapSize;
+  if (!isMapSize(mapSize)) {
+    throw new Error(`Unknown map size ${JSON.stringify(mapSize)}`);
   }
   return { mapSize };
 }
@@ -64,6 +64,7 @@ export function createInitialState(
     danger: new Array<number>(grid.size).fill(0),
     mines: [],
     truckTraffic: new Array<number>(grid.size).fill(0),
+    wrecks: [],
     stats: {
       kills: 0,
       strikes: 0,
@@ -88,14 +89,15 @@ export function createInitialState(
  *
  * @example
  * const state = newGame('lake-7');
- * const state2 = newGame(12345, { mapSize: 'standard' });
+ * const state2 = newGame(12345, { mapSize: 'large' });
+ * const state3 = newGame(12345, { mapSize: { width: 13, height: 17 } });
  */
 export function newGame(seed: Seed, options: Partial<GameOptions> = {}): GameState {
   const opts = normalizeOptions(options);
   const holder = { rng: seedToState(seed) };
   const map = generateMap(
     rngFrom(stateRandom(holder)),
-    MAP_SIZES[opts.mapSize],
+    mapConfig(opts.mapSize),
     rulesFor({ options: opts }),
   );
   return createInitialState(seed, opts, map, holder.rng);

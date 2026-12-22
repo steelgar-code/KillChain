@@ -126,8 +126,8 @@ export type GameEvent =
   | { type: 'uavRetasked'; unitId: number; center: HexIndex }
   | { type: 'uavRecalled'; unitId: number; rechargeTurns: number }
   /**
-   * A replacement UAV was ordered: by the player, or at once when the UAV was
-   * lost or the setting was turned on, by Auto-order UAV (`auto`; DESIGN.md 6.9).
+   * A replacement UAV was ordered: by the player, or by Auto-order UAV when
+   * the player ended the turn or started the wave (`auto`; DESIGN.md 6.9, 6.10).
    */
   | { type: 'uavOrdered'; unitId: number; auto: boolean }
   | { type: 'autoOrderToggled'; unitId: number; autoOrder: boolean }
@@ -210,6 +210,8 @@ export type GameEvent =
       enemyKind: EnemyKind;
       target: HexIndex;
       chance: number;
+      /** A hidden outpost's surprise attack (DESIGN.md 6.10). */
+      surprise: boolean;
       outcome: 'hit' | 'kill' | 'miss';
     }
   | {
@@ -233,6 +235,14 @@ export type GameEvent =
       enemyKind: EnemyKind;
     }
   | { type: 'outpostDestroyed'; unitId: number; hex: HexIndex }
+  | {
+      /**
+       * The last fighting enemy of the wave is gone, so its support units on
+       * the map or still to come withdraw (DESIGN.md 6.14).
+       */
+      type: 'supportWithdrew';
+      count: number;
+    }
   | {
       /** A scout drone flew off the map (DESIGN.md 5.27). */
       type: 'enemyLeft';

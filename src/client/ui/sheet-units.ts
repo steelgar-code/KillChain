@@ -21,6 +21,7 @@
  */
 import type { EnemyView, TruckView, UnitView } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
+import { isHiddenOutpost } from '../render/symbols.ts';
 import {
   bestSpot,
   spotOptions,
@@ -86,8 +87,9 @@ export function selectionSheet(c: GameController): SheetContent | null {
       const u = v.units.find((x) => x.id === sel.id);
       if (!u) return null;
       if (v.phase === 'planning') return planningUnitSheet(c, u);
-      // An FPV spot with a chosen target: the target panel (DESIGN.md 6.9).
-      const chosen = u.kind === 'fpv' ? c.chosenStrike() : null;
+      // An FPV spot (or a hidden outpost) with a chosen target: the target
+      // panel (DESIGN.md 6.9, 6.10).
+      const chosen = c.chosenStrike();
       if (chosen !== null && c.target !== null) {
         const panel = targetSheet(c, c.target, u.id);
         if (panel) return panel;
@@ -114,6 +116,9 @@ export function selectionSheet(c: GameController): SheetContent | null {
 /** The tile of a unit for its sheet head (grey while not ready, dashed if planned). */
 function unitGlyph(u: UnitView): SVGSVGElement {
   const style = u.deploy === 'reserve' ? 'ghost' : notReady(u) ? 'muted' : 'normal';
+  if (style === 'normal' && u.kind === 'outpost' && isHiddenOutpost(u)) {
+    return miniTile(u.kind, 28, 'hidden');
+  }
   return miniTile(u.kind, 28, style);
 }
 
@@ -184,7 +189,9 @@ function readinessText(c: GameController, u: UnitView): string | null {
 /**
  * The one target panel for an enemy unit or a revealed mine: the target's
  * info, one chip per FPV spot in reach (`FPV 4 · 75% · 3`, the last number
- * being drones left; a spot that already launched shows as used) and the
+ * being drones left; a spot that already launched shows as used), then one
+ * per hidden outpost next to an enemy unit (`Outpost 2 · 75% · surprise`),
+ * and the
  * crimson STRIKE button naming the previewed spot (`spotId`). One tap on a
  * chip previews that spot; STRIKE confirms. With no spot left this turn the
  * button gives way to a note.
@@ -232,7 +239,7 @@ function targetSheet(
   body.push(
     h(
       'div',
-      { class: 'spotchips', attrs: { role: 'group', 'aria-label': 'FPV spots in reach' } },
+      { class: 'spotchips', attrs: { role: 'group', 'aria-label': 'Game units in reach' } },
       options.map((o) =>
         button(spotChipText(c.name(o.unitId), o), {
           key: `spot-${o.unitId}`,
@@ -250,18 +257,28 @@ function targetSheet(
     const spot = v.units.find((u) => u.id === spotId);
     const stock = spot?.kind === 'fpv' ? spot.stock : 0;
     body.push(
-      button(strikeLabel(chosen.target.chance), {
-        key: 'strike',
-        tier: 'strike',
-        icon: 'target',
-        class: 'strike',
-        sub: `from ${c.name(spotId)} · uses 1 of ${plural(stock, 'drone')}`,
-        shortcut: 'Space',
-        onClick: () => {
-          c.confirmStrike();
+      button(
+        spot?.kind === 'outpost'
+          ? `ATTACK ${pct(chosen.target.chance)}`
+          : strikeLabel(chosen.target.chance),
+        {
+          key: 'strike',
+          tier: 'strike',
+          icon: 'target',
+          class: 'strike',
+          sub:
+            spot?.kind === 'outpost'
+              ? `surprise attack · reveals ${c.name(spotId)}`
+              : `from ${c.name(spotId)} · uses 1 of ${plural(stock, 'drone')}`,
+          shortcut: 'Space',
+          onClick: () => {
+            c.confirmStrike();
+          },
         },
-      }),
+      ),
     );
+  } else if (options.some((o) => o.surprise)) {
+    body.push(note('No FPV spot ready in reach. Tap the hidden outpost for a surprise attack.'));
   } else if (bestSpot(options) === null) {
     body.push(note('No FPV spot left in reach this turn'));
   } else {
@@ -270,9 +287,13 @@ function targetSheet(
   return { kind: 'target', head, body };
 }
 
-/** Label of a spot chip: `FPV 4 · 75% · 3` (drones left), or `FPV 4 · used`. */
+/**
+ * Label of a spot chip: `FPV 4 · 75% · 3` (drones left), `FPV 4 · used`, or
+ * `Outpost 2 · 75% · surprise`.
+ */
 export function spotChipText(name: string, o: SpotOption): string {
-  return o.used || o.chance === null ? `${name} · used` : `${name} · ${pct(o.chance)} · ${o.stock}`;
+  if (o.used || o.chance === null) return `${name} · used`;
+  return `${name} · ${pct(o.chance)} · ${o.surprise ? 'surprise' : o.stock}`;
 }
 
 /** The (i) popover of an enemy unit: its name and what it does. */
@@ -312,6 +333,42 @@ function unitSheet(c: GameController, u: UnitView): SheetContent {
   }
 }
 
+/** The targets a unit can strike or attack now, one tap each; choosing one opens its panel. */
+function targetList(
+  c: GameController,
+  unitId: number,
+  targets: readonly StrikeTarget[],
+): HTMLElement {
+  return h(
+    'div',
+    { class: 'tlist' },
+    targets.map((t, i) =>
+      h(
+        'button',
+        {
+          class: 'trow',
+          key: t.kind === 'enemy' ? `target-e${t.id}` : `target-m${t.hex}`,
+          attrs: {
+            type: 'button',
+            'aria-keyshortcuts': i < 9 ? String(i + 1) : undefined,
+            title: i < 9 ? `Key: ${i + 1}` : undefined,
+          },
+          onClick: () => {
+            c.chooseStrike(
+              unitId,
+              t.kind === 'enemy' ? { kind: 'enemy', id: t.id } : { kind: 'mine', hex: t.hex },
+            );
+          },
+        },
+        targetGlyph(c, t, false),
+        h('span', { class: 'lbl' }, `${targetName(c, t)} · ${terrainAt(c.view, t.hex)}`),
+        t.jammed ? tag('EW', 'ew') : null,
+        h('b', { class: 'pct' }, pct(t.chance)),
+      ),
+    ),
+  );
+}
+
 function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
   const v = c.view;
   const fpv = v.rules.units.fpv;
@@ -323,37 +380,7 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
   const ready = readinessText(c, u);
   const body: Child[] = [];
   if (targets.length > 0) {
-    body.push(
-      sectionLabel(`Targets in reach · ${targets.length}`),
-      h(
-        'div',
-        { class: 'tlist' },
-        targets.map((t, i) =>
-          h(
-            'button',
-            {
-              class: 'trow',
-              key: t.kind === 'enemy' ? `target-e${t.id}` : `target-m${t.hex}`,
-              attrs: {
-                type: 'button',
-                'aria-keyshortcuts': i < 9 ? String(i + 1) : undefined,
-                title: i < 9 ? `Key: ${i + 1}` : undefined,
-              },
-              onClick: () => {
-                c.chooseStrike(
-                  u.id,
-                  t.kind === 'enemy' ? { kind: 'enemy', id: t.id } : { kind: 'mine', hex: t.hex },
-                );
-              },
-            },
-            targetGlyph(c, t, false),
-            h('span', { class: 'lbl' }, `${targetName(c, t)} · ${terrainAt(v, t.hex)}`),
-            t.jammed ? tag('EW', 'ew') : null,
-            h('b', { class: 'pct' }, pct(t.chance)),
-          ),
-        ),
-      ),
-    );
+    body.push(sectionLabel(`Targets in reach · ${targets.length}`), targetList(c, u.id, targets));
   } else if (v.phase === 'wave') {
     body.push(
       note(
@@ -569,7 +596,7 @@ function reconSheet(c: GameController, u: UnitOf<'recon'>): SheetContent {
   };
 }
 
-/** Auto-order UAV (DESIGN.md 6.9): a lost UAV is reordered at once. */
+/** Auto-order UAV (DESIGN.md 6.10): a lost UAV is reordered at End turn. */
 function autoOrderToggle(c: GameController, u: UnitOf<'recon'>): HTMLButtonElement {
   const rules = c.view.rules;
   const cost = rules.units.recon.replacementCrates * rules.logistics.crateCost;
@@ -578,7 +605,9 @@ function autoOrderToggle(c: GameController, u: UnitOf<'recon'>): HTMLButtonEleme
     sub: u.supplyWait
       ? `new UAV waits for supply (${cost})`
       : u.autoOrder
-        ? `a lost UAV is reordered at once · ${cost} supply`
+        ? u.uav.status === 'lost' && !u.uav.ordered
+          ? `orders a new UAV at ${c.view.phase === 'planning' ? 'Start wave' : 'End turn'} · ${cost} supply`
+          : `a lost UAV is reordered at End turn · ${cost} supply`
         : 'order a lost UAV by hand',
     disabledReason: c.reasonText({ type: 'toggleAutoOrder', unitId: u.id }),
     onClick: () => c.dispatch({ type: 'toggleAutoOrder', unitId: u.id }),
@@ -591,7 +620,7 @@ function holdToggle(c: GameController, u: UnitOf<'outpost'>): HTMLButtonElement 
     sub: u.revealed
       ? 'not while revealed · move it to hide it again'
       : u.holdFire
-        ? 'watches quietly · enemy units walk past'
+        ? 'hidden, only watches · it stops nobody'
         : 'pins and shoots adjacent enemy units · reveals itself',
     disabledReason: c.reasonText({ type: 'toggleHold', unitId: u.id }),
     onClick: () => c.dispatch({ type: 'toggleHold', unitId: u.id }),
@@ -602,6 +631,7 @@ function outpostSheet(c: GameController, u: UnitOf<'outpost'>): SheetContent {
   const v = c.view;
   const op = v.rules.units.outpost;
   const ready = readinessText(c, u);
+  const targets = c.strikeTargets(u.id);
   return {
     kind: 'outpost',
     head: sheetHead({
@@ -617,6 +647,9 @@ function outpostSheet(c: GameController, u: UnitOf<'outpost'>): SheetContent {
     body: [
       notReady(u) ? note('Not ready: it watches and fires once it has arrived and dug in.') : null,
       u.revealed ? h('p', { class: 'line bad' }, status('Revealed to the enemy', 'bad')) : null,
+      targets.length > 0
+        ? [sectionLabel('Surprise attack · reveals it'), targetList(c, u.id, targets)]
+        : null,
       holdToggle(c, u),
     ],
   };

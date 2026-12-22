@@ -9,7 +9,7 @@ import { seedToState } from '../src/core/rng.ts';
 import { firstMetKinds, prepareWave, spawnEnemies } from '../src/core/waves.ts';
 import { BASE_RULES, ENEMY_KINDS, SECTOR_IDS, WAVES, kindsIn } from '../src/data/index.ts';
 import type { EnemyKind, SectorId } from '../src/data/index.ts';
-import { scenario } from './helpers/scenario.ts';
+import { act, eventsOf, scenario } from './helpers/scenario.ts';
 
 const total = (i: number): number =>
   Object.values(WAVES[i]?.composition ?? {}).reduce((a, b) => a + b, 0);
@@ -33,12 +33,12 @@ describe('campaign wave table', () => {
       { infantry: 5, raider: 2 },
       { infantry: 4, raider: 1 },
       { infantry: 5, raider: 2 },
-      { infantry: 5, raider: 2, aa: 1 },
+      { infantry: 6, raider: 2, aa: 1 },
     ]);
   });
 
-  it('goes from 5 enemies in wave 1 to 21 in wave 10', () => {
-    expect(WAVES.map((_, i) => total(i))).toEqual([5, 7, 5, 7, 8, 9, 11, 14, 16, 21]);
+  it('goes from 5 enemies in wave 1 to 25 in wave 10', () => {
+    expect(WAVES.map((_, i) => total(i))).toEqual([5, 7, 5, 7, 9, 10, 13, 16, 19, 25]);
   });
 
   it('introduces at most one new kind per wave, in the decided order', () => {
@@ -117,7 +117,7 @@ describe('preparing campaign waves', () => {
       for (const sector of real) expect(s.intel.sectors).toContain(sector);
       // 23 enemies over 3 sectors: every shown sector really attacks here.
       expect(real).toHaveLength(3);
-      expect(s.queue).toHaveLength(21);
+      expect(s.queue).toHaveLength(25);
       const order = s.intel.sectors.map((id) => SECTOR_IDS.indexOf(id));
       expect(order).toEqual([...order].sort((a, b) => a - b));
       for (const id of s.intel.sectors) seen.add(id);
@@ -125,7 +125,7 @@ describe('preparing campaign waves', () => {
     expect(seen.size).toBe(SECTOR_IDS.length);
   });
 
-  it('wave 10 intel lists every kind and estimates 21 +- 1', () => {
+  it('wave 10 intel lists every kind and estimates 25 +- 1', () => {
     const counts = new Set<number>();
     for (let seed = 0; seed < 30; seed++) {
       const { s } = prepared(10, seed);
@@ -133,7 +133,7 @@ describe('preparing campaign waves', () => {
       expect(s.intel.kinds).toEqual(['infantry', 'raider', 'armor', 'aa', 'ew', 'scout']);
       counts.add(s.intel.estimatedCount);
     }
-    expect([...counts].sort()).toEqual([20, 21, 22]);
+    expect([...counts].sort()).toEqual([24, 25, 26]);
   });
 
   it('a fixed sector count draws no "two sectors?" roll and is capped at the sector count', () => {
@@ -199,5 +199,45 @@ describe('first-met enemy kinds (the NEW marks of the intel brief, DESIGN.md 6.8
         for (let earlier = 0; earlier < w - 1; earlier++) expect(has(earlier, k)).toBe(false);
       }
     }
+  });
+});
+
+describe('support units (DESIGN.md 6.14)', () => {
+  it('are the AA team, the EW truck and the scout drone', () => {
+    expect(ENEMY_KINDS.filter((k) => BASE_RULES.enemies[k].support)).toEqual(['aa', 'ew', 'scout']);
+  });
+
+  it('a wave ends when only they are left, on the map or still to come', () => {
+    const s = scenario({
+      enemies: [
+        { kind: 'aa', at: [5, 3] },
+        { kind: 'ew', at: [6, 3] },
+      ],
+      queue: [{ kind: 'scout', sector: 'N' }],
+    });
+    const r = act(s, { type: 'endTurn' });
+    expect(r.state.phase).toBe('planning');
+    expect(r.state.enemies).toEqual([]);
+    expect(eventsOf(r.events, 'supportWithdrew')).toEqual([{ type: 'supportWithdrew', count: 3 }]);
+  });
+
+  it.each(['infantry', 'raider', 'armor'] as const)('a %s still to come keeps it going', (kind) => {
+    const s = scenario({
+      enemies: [{ kind: 'aa', at: [5, 3] }],
+      queue: [
+        { kind: 'scout', sector: 'N' },
+        { kind: 'scout', sector: 'N' },
+        { kind, sector: 'N' },
+      ],
+    });
+    expect(act(s, { type: 'endTurn' }).state.phase).toBe('wave');
+  });
+
+  it('from wave 5 on, fighting units outnumber the old table by one per AA team and EW truck', () => {
+    const old = [6 + 1, 6 + 2, 6 + 3, 6 + 5, 7 + 5, 8 + 7]; // infantry + raiders + armor before
+    WAVES.slice(4).forEach((w, i) => {
+      const { infantry = 0, raider = 0, armor = 0, aa = 0, ew = 0 } = w.composition;
+      expect(infantry + raider + armor, `wave ${i + 5}`).toBe((old[i] ?? 0) + aa + ew);
+    });
   });
 });

@@ -50,6 +50,15 @@ explanations sit behind an (i) popover.
   best spot is previewed; with no spot left, `No FPV spot left in reach this
   turn` replaces the button. A destroyed target closes the panel. With no
   spot in reach at all, the panel explains why (`1 spot out of range`).
+  A hidden outpost next to the target has a chip too (`Outpost 2 · 75% ·
+  surprise`). It is never previewed on its own, because the attack reveals
+  the outpost; once chosen, the button reads `ATTACK 75%`, `surprise attack ·
+  reveals Outpost 2` (DESIGN.md 6.10).
+- **New game sheet (DESIGN.md 6.14):** opened by New game in the menu and on
+  the game over screen. Six buttons: the five map sizes with their hexes, and
+  Custom, which adds two sliders (columns, rows). The current game's size is
+  preselected. The start button is crimson and says `ends the current game`
+  while a game is running.
 - **Recon wing selected:** current area, the planned area for next turn
   (dashed, tagged `Next turn`), a warning when it lies inside a known AA
   range, and Change area / Cancel order / Recall (DESIGN.md 6.3).
@@ -98,8 +107,8 @@ explanations sit behind an (i) popover.
   Escape and blocks the other shortcuts and map taps. At most one is open;
   the rest queue (`1 more notice` beside OK). Used after an action resolves
   for losses, merged per turn into one card (`LOSSES THIS TURN` · `UAV of
-  Wing 2 (AA fire), Truck 1 (overrun).` and, when Auto-order UAV reordered,
-  `New UAV ordered for Wing 2.`; Threat Brick accent), and for a new UAV
+  Wing 2 (AA fire), Truck 1 (overrun).` and, when Auto-order UAV is on,
+  `Auto-order asks for a new UAV at End turn: Wing 2.`; Threat Brick accent), and for a new UAV
   that starts waiting for supply (`NEW UAV WAITS FOR SUPPLY`; Alert Orange
   accent). The menu's `Pause on alerts` toggle (on by default, saved with
   the client's settings) turns them off.
@@ -158,6 +167,14 @@ explanations sit behind an (i) popover.
   tile gets a small battery-low glyph (Alert Orange) at its upper left. The
   sheet shows a `Last turn` tag, and Change area and Recall are disabled
   (DESIGN.md 6.11).
+- **Outpost looks (DESIGN.md 6.10):** hidden (Hold fire, not revealed) is a
+  dark tile with a dashed light rim and a plain bunker; firing or revealed is
+  the regular blue tile, and the bunker shows its barrel. A revealed one also
+  has a brick dot.
+- **Marks of destroyed units (DESIGN.md 6.9):** a scorched patch with a grey,
+  broken glyph of the lost unit or truck, under every token, until the wave
+  ends. During the first turn it burns: flames and rising smoke (still with
+  reduced motion).
 - **Revealed outpost:** the Hold fire switch is disabled and says that moving
   the outpost hides it again (DESIGN.md 6.11).
 - **UAV areas and markers:** every UAV marker carries its wing's number in

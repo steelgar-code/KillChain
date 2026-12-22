@@ -112,14 +112,16 @@ const GLYPHS: Readonly<Record<string, string>> = {
 export function miniTile(
   kind: string,
   size = 26,
-  style: 'normal' | 'muted' | 'ghost' = 'normal',
+  style: 'normal' | 'muted' | 'ghost' | 'hidden' = 'normal',
 ): SVGSVGElement {
   const glyph = GLYPHS[kind] ?? '';
-  const fill = style === 'muted' ? '#6B777F' : '#4F86B8';
+  const fill = style === 'muted' ? '#6B777F' : style === 'hidden' ? '#34443F' : '#4F86B8';
   const rect =
     style === 'ghost'
       ? `<rect x="-14" y="-14" width="28" height="28" rx="7" fill="${fill}" fill-opacity="0.4" stroke="#F4F1E8" stroke-width="1.6" stroke-dasharray="4 3"/>`
-      : `<rect x="-14" y="-14" width="28" height="28" rx="7" fill="${fill}" stroke="#0F1712" stroke-width="1.5"/><rect x="-12" y="-12" width="24" height="11" rx="5" fill="rgba(255,255,255,0.14)"/>`;
+      : style === 'hidden'
+        ? `<rect x="-14" y="-14" width="28" height="28" rx="7" fill="${fill}" stroke="#9CC0E2" stroke-width="1.6" stroke-dasharray="4 3"/>`
+        : `<rect x="-14" y="-14" width="28" height="28" rx="7" fill="${fill}" stroke="#0F1712" stroke-width="1.5"/><rect x="-12" y="-12" width="24" height="11" rx="5" fill="rgba(255,255,255,0.14)"/>`;
   return svg(
     '-15 -15 30 30',
     size,

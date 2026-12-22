@@ -1162,6 +1162,49 @@ svg.mini.target .mini-letter {
   justify-content: flex-start;
 }
 
+/* New game: map sizes. */
+.sizegrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.btn.sizebtn {
+  min-height: 52px;
+  padding: 4px 6px;
+  justify-content: center;
+  text-align: center;
+}
+
+.sizesliders {
+  display: flex;
+  flex-direction: column;
+}
+
+.sizerow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.sizerow .lbl {
+  width: 64px;
+}
+
+.sizerow .val {
+  width: 28px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.slider {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  accent-color: var(--brass);
+}
+
 /* Switches. */
 .tgl {
   display: flex;

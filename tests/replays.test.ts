@@ -57,6 +57,8 @@ describe('replay errors', () => {
   });
 
   it('rejects unknown options', () => {
-    expect(() => replay('x', { mapSize: 'huge' as 'standard' }, [])).toThrow(/Unknown map size/);
+    expect(() => replay('x', { mapSize: 'gigantic' as 'standard' }, [])).toThrow(
+      /Unknown map size/,
+    );
   });
 });

@@ -14,7 +14,20 @@ import {
 import { reachableFrom } from '../src/core/pathfinding.ts';
 import { rngFrom, seedToState, stateRandom } from '../src/core/rng.ts';
 import type { GameMap } from '../src/core/state.ts';
-import { BASE_RULES, MAP_SIZES, SECTOR_IDS, type TerrainId } from '../src/data/index.ts';
+import { deserialize, serialize } from '../src/core/save.ts';
+import {
+  BASE_RULES,
+  MAP_LIMITS,
+  MAP_SIZES,
+  SECTOR_IDS,
+  isMapSize,
+  mapConfig,
+  scaledMap,
+  type MapSize,
+  type MapSizeId,
+  type TerrainId,
+} from '../src/data/index.ts';
+import { act } from './helpers/scenario.ts';
 
 const config = MAP_SIZES.standard;
 const grid = getGrid(config.width, config.height);
@@ -243,6 +256,54 @@ describe('validation', () => {
     for (const seed of SEEDS.slice(0, 20)) {
       const map = newGame(seed).map;
       for (const id of SECTOR_IDS) expect(map.sectors[id].length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('map sizes (DESIGN.md 6.14)', () => {
+  it('scaling to 11 x 15 gives the standard map', () => {
+    expect(scaledMap(11, 15)).toEqual(MAP_SIZES.standard);
+    expect(newGame('same', { mapSize: { width: 11, height: 15 } }).map).toEqual(
+      newGame('same').map,
+    );
+  });
+
+  const { width, height } = MAP_LIMITS;
+  const sizes: readonly MapSize[] = [
+    ...(Object.keys(MAP_SIZES) as MapSizeId[]),
+    { width: width.min, height: height.min },
+    { width: width.max, height: height.max },
+    { width: width.min, height: height.max },
+    { width: width.max, height: height.min },
+  ];
+
+  it.each(sizes.map((s) => [typeof s === 'string' ? s : `${s.width} x ${s.height}`, s] as const))(
+    'generates valid, playable %s maps',
+    (_name, mapSize) => {
+      const config = mapConfig(mapSize);
+      for (let i = 0; i < 12; i++) {
+        const s = newGame(`size-${i}`, { mapSize });
+        expect([s.map.width, s.map.height]).toEqual([config.width, config.height]);
+        expect(validateMap(s.map, BASE_RULES, config).ok).toBe(true);
+      }
+      // A turn resolves and the save loads.
+      let s = newGame('size-play', { mapSize });
+      for (const type of ['startWave', 'endTurn', 'endTurn'] as const) s = act(s, { type }).state;
+      expect(deserialize(serialize(s))).toEqual(s);
+    },
+  );
+
+  it.each([
+    'tiny',
+    { width: width.min - 1, height: 15 },
+    { width: 11, height: height.max + 1 },
+    { width: 11.5, height: 15 },
+    { width: 11 },
+    null,
+  ])('rejects %j', (size) => {
+    expect(isMapSize(size)).toBe(false);
+    if (size !== null) {
+      expect(() => newGame('x', { mapSize: size as MapSize })).toThrow(/Unknown map size/);
     }
   });
 });

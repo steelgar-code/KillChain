@@ -46,6 +46,7 @@ import type {
   ReconWing,
   Truck,
   WaveIntel,
+  Wreck,
 } from './state.ts';
 
 /** Logistics status shared by every unit view (DESIGN.md 2.7). */
@@ -173,6 +174,8 @@ export interface PlayerView {
   readonly lastSeen: readonly LastSeenMarker[];
   /** Revealed mines with the odds of clearing them by FPV strike. */
   readonly mines: readonly MineView[];
+  /** Marks of your units and trucks destroyed this wave (DESIGN.md 6.9). */
+  readonly wrecks: readonly Readonly<Wreck>[];
   /**
    * Hexes your trucks used recently enough for sappers to mine them
    * (ascending; DESIGN.md 5.28).
@@ -294,6 +297,7 @@ export function view(state: GameState): PlayerView {
     enemies,
     lastSeen: lastSeenMarkers(state, rules),
     mines: state.mines.filter((m) => m.revealed).map((m) => ({ hex: m.hex, ...oddsOn(m.hex) })),
+    wrecks: cloneJson(state.wrecks),
     recentTruckHexes: recentTruckHexes(state, rules),
     enemiesToArrive: state.phase === 'wave' ? state.queue.length : 0,
     intel: cloneJson(state.intel),

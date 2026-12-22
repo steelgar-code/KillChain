@@ -47,6 +47,7 @@ import {
   type GameEvent,
   type GameState,
   type HexIndex,
+  type MapSize,
   type PlayerView,
   type RejectReason,
   type UnitKind,
@@ -125,7 +126,7 @@ export interface LogEntry extends LogLine {
  * the next wave's intel, or the first wave's brief. `none` lets the
  * selection decide the bottom sheet.
  */
-export type Panel = 'none' | 'trucks' | 'log' | 'wave' | 'brief' | 'menu' | 'help';
+export type Panel = 'none' | 'trucks' | 'log' | 'wave' | 'brief' | 'menu' | 'help' | 'newGame';
 
 /**
  * What the `Area cleared` card reports about the wave just cleared: its
@@ -533,6 +534,11 @@ export class GameController {
     return this.#newKinds.kinds;
   }
 
+  /** The map size this game was started with (DESIGN.md 6.14). */
+  get mapSize(): MapSize {
+    return this.#state.options.mapSize;
+  }
+
   /**
    * The enemy kinds the campaign uses at all: kinds in no wave (sappers for
    * now; DESIGN.md 6.12) are left out of the menu and How to play.
@@ -780,11 +786,14 @@ export class GameController {
     if (before.phase === 'planning' && BACK_TO_RAIL.has(action.type)) {
       this.#selection = null;
     }
-    if (this.#view.phase === 'wave' && (action.type === 'strike' || action.type === 'strikeMine')) {
+    if (
+      this.#view.phase === 'wave' &&
+      (action.type === 'strike' || action.type === 'strikeMine' || action.type === 'attack')
+    ) {
       this.#afterStrike(
-        action.type === 'strike'
-          ? { kind: 'enemy', id: action.enemyId }
-          : { kind: 'mine', hex: action.hex },
+        action.type === 'strikeMine'
+          ? { kind: 'mine', hex: action.hex }
+          : { kind: 'enemy', id: action.enemyId },
       );
     }
     if (action.type === 'endTurn' || action.type === 'startWave') {
@@ -972,6 +981,10 @@ export class GameController {
       return false;
     }
     const t = chosen.target;
+    const unit = this.#view.units.find((u) => u.id === chosen.unitId);
+    if (unit?.kind === 'outpost' && t.kind === 'enemy') {
+      return this.dispatch({ type: 'attack', unitId: unit.id, enemyId: t.id });
+    }
     return t.kind === 'enemy'
       ? this.strike(chosen.unitId, t.id)
       : this.strikeMine(chosen.unitId, t.hex);
@@ -1196,10 +1209,13 @@ export class GameController {
     this.#emitChange();
   }
 
-  /** Starts a new game (fresh seed unless one is given) and saves it. */
-  newGame(seed?: string): void {
+  /**
+   * Starts a new game and saves it: with a fresh seed unless one is given,
+   * on a map of the current game's size unless another is chosen.
+   */
+  newGame(seed?: string, mapSize: MapSize = this.mapSize): void {
     const before = this.#view;
-    this.#state = newGame(seed ?? this.#makeSeed());
+    this.#state = newGame(seed ?? this.#makeSeed(), { mapSize });
     this.#labels = new Labels();
     this.#setView(view(this.#state));
     this.#legal = null;

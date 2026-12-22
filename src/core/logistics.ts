@@ -23,6 +23,7 @@ import { findPath, type ShortestPaths } from './pathfinding.ts';
 import { findUnit, groundEnemiesAt, isReady } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { Enemy, FpvSpot, GameState, PlayerUnit, ReconWing, Truck } from './state.ts';
+import { leaveWreck } from './wrecks.ts';
 
 /** What a supply request asks for. */
 export type CargoKind = 'drones' | 'uav';
@@ -275,6 +276,7 @@ function deliver(ctx: Ctx, truck: Truck, unit: FpvSpot | ReconWing): void {
 function removeTruck(ctx: Ctx, truck: Truck): void {
   ctx.s.trucks = ctx.s.trucks.filter((t) => t.id !== truck.id);
   ctx.s.stats.trucksLost++;
+  leaveWreck(ctx, 'truck', truck.hex);
 }
 
 /**

@@ -92,6 +92,7 @@ import {
   drawTile,
   drawTruck,
   drawUnit,
+  drawWreck,
   drawWarehouse,
   minePoint,
   tokenHalf,
@@ -405,11 +406,12 @@ export class MapRenderer {
     const animating =
       this.#o.effects.busy(now) ||
       (!reduced &&
-        v.units.some(
-          (u) =>
-            (u.kind === 'recon' && u.uav.status === 'flying') ||
-            (!u.reachable && u.deploy === 'ready'),
-        ));
+        (v.wrecks.some((w) => w.fresh) ||
+          v.units.some(
+            (u) =>
+              (u.kind === 'recon' && u.uav.status === 'flying') ||
+              (!u.reachable && u.deploy === 'ready'),
+          )));
     if (!this.#dirty && !animating) return;
     this.#dirty = false;
     this.#refreshViewport();
@@ -515,14 +517,15 @@ export class MapRenderer {
       unitPos.set(u.id, n === 0 ? c : { x: c.x + 12 * k * n, y: c.y - 9 * k * n });
     }
 
-    // Unit-first striking (DESIGN.md 6.2): the selected spot's targets and the chosen one.
-    const fpvId = selUnit?.kind === 'fpv' ? selUnit.id : null;
+    // Unit-first striking (DESIGN.md 6.2): the targets of the selected spot (or
+    // hidden outpost) and the chosen one.
+    const strikerId = selUnit?.kind === 'fpv' || selUnit?.kind === 'outpost' ? selUnit.id : null;
     const inReach: StrikeTarget[] =
-      fpvId !== null && frame.mode.kind === 'none' ? strikeTargets(v, fpvId) : [];
+      strikerId !== null && frame.mode.kind === 'none' ? strikeTargets(v, strikerId) : [];
     const choosing = inReach.length > 0;
     const chosen = frame.target ?? null;
     const isChosenEnemy = (id: number): boolean => chosen?.kind === 'enemy' && chosen.id === id;
-    if (selEnemy && fpvId === null) {
+    if (selEnemy && strikerId === null) {
       const p = enemyAt.get(selEnemy.id);
       if (p) drawStrikeLines(ctx, strikerPoints(selEnemy.strikers, unitPos), p, k);
     } else if (sel?.kind === 'mine') {
@@ -558,6 +561,9 @@ export class MapRenderer {
       outpostMaxHp: v.rules.units.outpost.maxHp,
       rechargeTurns: v.rules.units.recon.rechargeTurns,
     };
+    for (const w of v.wrecks) {
+      drawWreck(ctx, w, hexCenter(layout, w.hex), s, reduced ? null : now);
+    }
     for (const u of v.units) {
       const p = unitPos.get(u.id);
       if (!p) continue;
@@ -609,8 +615,8 @@ export class MapRenderer {
     drawUavs(ctx, layout, v, now, reduced, { num, selectedWing: wingId, unitPos });
 
     // The action line and brackets of the chosen target.
-    if (fpvId !== null && chosen) {
-      const from = unitPos.get(fpvId);
+    if (strikerId !== null && chosen) {
+      const from = unitPos.get(strikerId);
       const to = chosen.kind === 'enemy' ? enemyAt.get(chosen.id) : mineAt.get(chosen.hex);
       if (from && to) {
         drawActionLine(ctx, from, to, k);

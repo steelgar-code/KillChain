@@ -88,6 +88,15 @@ export const MAP = {
   tileLight: UI.blueLight,
   /** Desaturated tile of a unit that is not ready (packing, travelling, digging in). */
   tileIdle: '#6B777F',
+  /** A hidden outpost on Hold fire: a dark tile with a light blue dashed rim. */
+  tileHidden: '#34443F',
+  hiddenRim: UI.blueLight,
+  /** Marks of destroyed units: scorched ground, the wreck, its fire and smoke. */
+  scorch: 'rgba(22, 18, 14, 0.62)',
+  wreck: '#4A4A46',
+  flame: '#D9622B',
+  flameCore: '#F6C85A',
+  smoke: '86, 84, 80',
   /** Dark outline of every token. */
   edge: '#0F1712',
   glyph: '#FFFFFF',

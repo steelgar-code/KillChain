@@ -6,7 +6,8 @@
  * `endTurn` runs exactly these steps, in this order:
  *
  * 1. Player phase (the actions before `endTurn`).
- * 1b. UAV orders: every standing launch / re-task / recall order is carried
+ * 1b. Auto-order UAV orders replacements (DESIGN.md 6.10); then UAV orders:
+ *     every standing launch / re-task / recall order is carried
  *     out (DESIGN.md 6.3), so AA fire already sees the new loiter centres.
  * 2. AA fire.
  * 3. Enemy movement, in spawn order (overruns trucks too; sappers plant
@@ -40,8 +41,9 @@ import { runDetection } from './detection.ts';
 import { addSupply, collectIncome } from './economy.ts';
 import { joinOrderedTrucks, lullRestock, returnAllTrucks, runLogistics } from './logistics.ts';
 import { clearMinefields } from './mines.ts';
-import { dropUavOrders, executeUavOrders } from './uav.ts';
-import { prepareWave, spawnEnemies } from './waves.ts';
+import { dropUavOrders, executeUavOrders, placeAutoOrders } from './uav.ts';
+import { prepareWave, spawnEnemies, waveFought, withdrawSupport } from './waves.ts';
+import { coolWrecks } from './wrecks.ts';
 
 /**
  * Upkeep timers of recon wings and FPV spots (step 8). UAVs launched in this
@@ -99,8 +101,9 @@ function logistics(ctx: Ctx): void {
 }
 
 /**
- * Wave cleared (original spec, "Core loop" item 3; DESIGN.md 2.6). On the last
- * wave this is a victory. Otherwise, in this order: trucks in transit return
+ * Wave cleared (original spec, "Core loop" item 3; DESIGN.md 2.6). Support
+ * units still there withdraw (DESIGN.md 6.14). On the last wave this is a
+ * victory. Otherwise, in this order: trucks in transit return
  * and their cargo is refunded; units still packing, travelling or digging in
  * finish at once, and returning ones are refunded (DESIGN.md 6.6); every
  * mine is cleared and truck traffic is
@@ -114,6 +117,7 @@ function clearWave(ctx: Ctx): void {
   const { s, rules } = ctx;
   const last = s.wave >= rules.waves.length;
   const bonus = last ? 0 : rules.economy.waveBonus;
+  withdrawSupport(ctx);
   emit(ctx, { type: 'waveCleared', wave: s.wave, bonus });
   if (last) {
     s.phase = 'over';
@@ -124,10 +128,12 @@ function clearWave(ctx: Ctx): void {
   returnAllTrucks(ctx);
   completeDeployments(ctx);
   clearMinefields(ctx);
+  s.wrecks = [];
   addSupply(ctx, bonus);
   for (const u of s.units) {
     if (u.kind === 'outpost') {
       u.hp = rules.units.outpost.maxHp;
+      u.attacked = false;
     } else if (u.kind === 'fpv') {
       u.launches = 0;
     } else if (u.uav.status === 'flying' || u.uav.status === 'recharging') {
@@ -145,8 +151,8 @@ function clearWave(ctx: Ctx): void {
 
 /**
  * End check (step 11; also run after strikes): the warehouse at 0 hits left
- * is a defeat; an empty queue and map during a wave clears the wave
- * (DESIGN.md 5.4).
+ * is a defeat; a wave with no fighting enemy left, on the map or in the
+ * queue, is cleared (DESIGN.md 5.4, 6.14).
  */
 export function endCheck(ctx: Ctx): void {
   const { s } = ctx;
@@ -159,7 +165,7 @@ export function endCheck(ctx: Ctx): void {
     emit(ctx, { type: 'gameOver', outcome: 'defeat' });
     return;
   }
-  if (s.phase === 'wave' && s.queue.length === 0 && s.enemies.length === 0) {
+  if (s.phase === 'wave' && waveFought(ctx)) {
     clearWave(ctx);
   }
 }
@@ -177,6 +183,7 @@ export function startWave(ctx: Ctx): void {
   s.turn = 1;
   emit(ctx, { type: 'waveStarted', wave: s.wave });
   beginDeployments(ctx);
+  placeAutoOrders(ctx);
   executeUavOrders(ctx);
   emit(ctx, { type: 'turnStarted', wave: s.wave, turn: s.turn });
   spawnEnemies(ctx);
@@ -188,6 +195,8 @@ export function startWave(ctx: Ctx): void {
 /** Resolves the enemy turn: steps 2 to 11 (see the module comment). */
 export function endTurn(ctx: Ctx): void {
   const { s } = ctx;
+  coolWrecks(ctx);
+  placeAutoOrders(ctx); // 1b
   const justLaunched = executeUavOrders(ctx); // 1b
   aaFire(ctx); // 2
   moveEnemies(ctx); // 3

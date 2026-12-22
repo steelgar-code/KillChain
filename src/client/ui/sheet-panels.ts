@@ -10,14 +10,22 @@
  * - Wave intel brief (opens at the start of every planning phase, and from
  *   `W3/10 · T16`): count, kinds with NEW marks, approach sides (DESIGN.md 6.8).
  * - Menu: How to play, map overlays, the seed and New game.
+ * - New game: the map size (DESIGN.md 6.14).
  * - Planning with nothing selected: the Orders rail (chips with costs from
  *   the rules and a status line confirming the last order).
  *
  * @module
  */
-import type { RankedRequest } from '../../core/index.ts';
+import {
+  MAP_LIMITS,
+  MAP_SIZES,
+  type CustomMapSize,
+  type MapSizeId,
+  type RankedRequest,
+} from '../../core/index.ts';
 import type { GameController, LogEntry } from '../controller.ts';
 import {
+  MAP_SIZE_NAME,
   enemyKindName,
   enemyLetter,
   enemyRole,
@@ -31,6 +39,7 @@ import {
   sectorName,
   capitalize,
   shortUnitName,
+  sizeText,
   turnLabel,
 } from '../text.ts';
 import { h } from './dom.ts';
@@ -39,16 +48,18 @@ import { sheetHead, unitCost, unitTravelTurns, type SheetContent } from './sheet
 import { truckEta } from './sheet-units.ts';
 import { button, note, sectionLabel, tag, toggle } from './widgets.ts';
 
-/** UI-only state of the menu (the New game confirmation). */
+/** UI-only state of the New game sheet: the size picked there, `null` before a pick. */
 export interface MenuState {
-  confirmNew: boolean;
+  size: MapSizeId | 'custom' | null;
+  /** The custom size of the two sliders. */
+  custom: { width: number; height: number };
 }
 
 /** The sheet of an open panel, or `null` for none. */
 export function panelSheet(
   c: GameController,
   menu: MenuState,
-  onConfirm: () => void,
+  onChange: () => void,
 ): SheetContent | null {
   switch (c.panel) {
     case 'trucks':
@@ -58,7 +69,9 @@ export function panelSheet(
     case 'wave':
       return waveSheet(c);
     case 'menu':
-      return menuSheet(c, menu, onConfirm);
+      return menuSheet(c);
+    case 'newGame':
+      return newGameSheet(c, menu, onChange);
     case 'help':
       return helpSheet(c);
     default:
@@ -411,14 +424,19 @@ function waveSheet(c: GameController): SheetContent {
 // Menu and How to play
 // ---------------------------------------------------------------------------
 
-function menuSheet(c: GameController, menu: MenuState, onConfirm: () => void): SheetContent {
-  const over = c.view.phase === 'over';
+function menuSheet(c: GameController): SheetContent {
   return {
     kind: 'menu',
     head: sheetHead({
       glyph: h('span', { class: 'hglyph' }, icon('menu', 20)),
       title: 'Kill Chain',
-      frag: h('span', null, 'Seed ', h('code', { attrs: { 'data-testid': 'seed' } }, c.seed)),
+      frag: h(
+        'span',
+        null,
+        'Seed ',
+        h('code', { attrs: { 'data-testid': 'seed' } }, c.seed),
+        ` · map ${sizeText(c.view)}`,
+      ),
       close: closePanel(c),
     }),
     body: [
@@ -462,22 +480,111 @@ function menuSheet(c: GameController, menu: MenuState, onConfirm: () => void): S
             c.toggleFeed();
           },
         }),
-        button(menu.confirmNew ? 'Tap again to start over' : 'New game', {
+        button('New game', {
           key: 'new-game',
-          tier: menu.confirmNew ? 'strike' : 'quiet',
+          tier: 'quiet',
           icon: 'plus',
+          sub: 'choose the map size',
           onClick: () => {
-            if (menu.confirmNew || over) {
-              menu.confirmNew = false;
-              c.newGame();
-              return;
-            }
-            menu.confirmNew = true;
-            onConfirm();
+            c.togglePanel('newGame');
           },
         }),
       ),
       note('Progress is saved in this browser.'),
+    ],
+  };
+}
+
+/** The size a slider or preset stands for, in hexes. */
+function pickedSize(size: MapSizeId | 'custom', custom: CustomMapSize): CustomMapSize {
+  return size === 'custom' ? custom : MAP_SIZES[size];
+}
+
+/** One slider of a custom map size; it updates its own label while dragged. */
+function sizeSlider(
+  label: string,
+  side: 'width' | 'height',
+  menu: MenuState,
+  onInput: () => void,
+): HTMLElement {
+  const { min, max } = MAP_LIMITS[side];
+  const value = h('b', { class: 'val' }, menu.custom[side]);
+  const input = h('input', {
+    class: 'slider',
+    key: `map-${side}`,
+    attrs: { type: 'range', min, max, step: 1, value: menu.custom[side], 'aria-label': label },
+  });
+  input.addEventListener('input', () => {
+    menu.custom = { ...menu.custom, [side]: Number(input.value) };
+    value.textContent = input.value;
+    onInput();
+  });
+  return h('label', { class: 'sizerow' }, h('span', { class: 'lbl' }, label), input, value);
+}
+
+/**
+ * New game (DESIGN.md 6.14): pick the map size (a preset, or a custom one
+ * with two sliders), then start. The size of the current game is preselected.
+ */
+function newGameSheet(c: GameController, menu: MenuState, onChange: () => void): SheetContent {
+  const now = c.mapSize;
+  const size = menu.size ?? (typeof now === 'string' ? now : 'custom');
+  if (menu.size === null && typeof now !== 'string') menu.custom = { ...now };
+  const over = c.view.phase === 'over';
+  const start = (): string => `START · ${sizeText(pickedSize(size, menu.custom))}`;
+  const pick = (id: MapSizeId | 'custom', label: string, sub: string): HTMLButtonElement =>
+    button(label, {
+      key: `size-${id}`,
+      class: 'sizebtn',
+      pressed: size === id,
+      sub,
+      onClick: () => {
+        menu.size = id;
+        onChange();
+      },
+    });
+  const startButton = button(start(), {
+    key: 'start-new-game',
+    tier: over ? 'primary' : 'strike',
+    icon: 'plus',
+    sub: over ? undefined : 'ends the current game',
+    onClick: () => {
+      menu.size = null;
+      c.newGame(undefined, size === 'custom' ? { ...menu.custom } : size);
+    },
+  });
+  const startLabel = startButton.querySelector('.lbl');
+  const relabel = (): void => {
+    if (startLabel) startLabel.textContent = start();
+  };
+  const presets = Object.entries(MAP_SIZES) as [MapSizeId, CustomMapSize][];
+  return {
+    kind: 'newGame',
+    head: sheetHead({
+      glyph: h('span', { class: 'hglyph' }, icon('plus', 20)),
+      title: 'New game',
+      frag: 'map size in hexes, columns × rows',
+      close: closePanel(c),
+    }),
+    body: [
+      h(
+        'div',
+        { class: 'sizegrid', attrs: { role: 'group', 'aria-label': 'Map size' } },
+        presets.map(([id, m]) => pick(id, MAP_SIZE_NAME[id], sizeText(m))),
+        pick('custom', 'Custom', 'your own size'),
+      ),
+      size === 'custom'
+        ? h(
+            'div',
+            { class: 'sizesliders' },
+            sizeSlider('Columns', 'width', menu, relabel),
+            sizeSlider('Rows', 'height', menu, relabel),
+          )
+        : null,
+      note(
+        'The game is tuned for Standard. On larger maps waves last longer and trucks drive further; the enemy waves stay the same.',
+      ),
+      h('div', { class: 'btnrow' }, startButton),
     ],
   };
 }
@@ -502,7 +609,7 @@ function helpSheet(c: GameController): SheetContent {
       h(
         'p',
         { class: 'note' },
-        'Map key: blue tiles are your game units (grey with an hourglass while not ready, dashed while only ordered), diamonds are spotted enemy units with their letter, a dashed diamond is where one was last seen. Pips show drones or health. A brass star marks supply priority; an orange rim means no truck can reach the unit.',
+        'Map key: blue tiles are your game units (grey with an hourglass while not ready, dashed while only ordered; a dark outpost is hidden on Hold fire), diamonds are spotted enemy units with their letter, a dashed diamond is where one was last seen. Pips show drones or health. A brass star marks supply priority; an orange rim means no truck can reach the unit. A burning mark shows what was just destroyed; it stays as a wreck until the wave ends.',
       ),
     ],
   };

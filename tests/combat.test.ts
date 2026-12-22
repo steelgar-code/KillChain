@@ -7,8 +7,10 @@ import {
   strikeChance,
   streakBonus,
 } from '../src/core/combat.ts';
+import { checkAction, type RejectReason } from '../src/core/actions.ts';
 import { createCtx } from '../src/core/context.ts';
 import { getGrid } from '../src/core/hex.ts';
+import { legalActions } from '../src/core/legal.ts';
 import { BASE_RULES, type Rules } from '../src/data/index.ts';
 import {
   NEVER,
@@ -421,7 +423,7 @@ describe('AA fire (turn step 2)', () => {
     expect(safe.s.units[0]).toMatchObject({ uav: { status: 'flying' } });
   });
 
-  it('with Auto-order UAV on, the replacement request is placed at once (DESIGN.md 6.9)', () => {
+  it('with Auto-order UAV on, the replacement waits for the next End turn (DESIGN.md 6.10)', () => {
     const base = scenario();
     const ctx = createCtx(
       scenario({
@@ -431,10 +433,9 @@ describe('AA fire (turn step 2)', () => {
       scripted([justUnder(0.3)]),
     );
     aaFire(ctx);
-    expect(ctx.s.units[0]).toMatchObject({ uav: { status: 'lost', ordered: true } });
+    expect(ctx.s.units[0]).toMatchObject({ uav: { status: 'lost', ordered: false } });
     expect(ctx.events).toEqual([
       { type: 'uavDown', unitId: 1, center: hexOf(base, 5, 5), enemyId: 3 },
-      { type: 'uavOrdered', unitId: 1, auto: true },
     ]);
   });
 
@@ -469,5 +470,80 @@ describe('AA fire (turn step 2)', () => {
     );
     aaFire(ctx);
     expect(ctx.events).toEqual([]);
+  });
+});
+
+describe('surprise attack of a hidden outpost (DESIGN.md 6.10)', () => {
+  const spec: ScenarioSpec = {
+    units: [{ kind: 'outpost', at: [5, 5], holdFire: true }],
+    enemies: [{ kind: 'infantry', at: [5, 6], detected: true }],
+    // Keeps the wave going.
+    queue: [{ kind: 'infantry', sector: 'N' }],
+  };
+  const attack = { type: 'attack', unitId: 1, enemyId: 3 } as const;
+
+  it('hits at 55% + 20%, reveals the outpost and turns Hold fire off', () => {
+    const r = act(scenario(spec), attack, scripted([justUnder(0.75)]));
+    expect(r.state.enemies).toHaveLength(0);
+    expect(r.state.units[0]).toMatchObject({ revealed: true, holdFire: false, attacked: true });
+    expect(r.events.map((e) => e.type)).toEqual([
+      'outpostRevealed',
+      'holdFireToggled',
+      'outpostFired',
+      'enemyKilled',
+    ]);
+    expect(eventsOf(r.events, 'outpostFired')[0]).toMatchObject({ chance: 0.75, surprise: true });
+    const miss = act(scenario(spec), attack, scripted([justOver(0.75)]));
+    expect(miss.state.enemies).toHaveLength(1);
+  });
+
+  it('is 50% against armor', () => {
+    const armor = { ...spec, enemies: [{ kind: 'armor', at: [5, 6], detected: true }] } as const;
+    const r = act(scenario(armor), attack, scripted([justUnder(0.5)]));
+    expect(eventsOf(r.events, 'outpostFired')[0]?.chance).toBe(0.5);
+    expect(r.state.enemies[0]?.hp).toBe(2);
+  });
+
+  it('does not fire again in that turn’s combat, but is shot at; it fires the turn after', () => {
+    const after = act(scenario(spec), attack, scripted([0.99])).state;
+    // The infantry is pinned; only its own attack rolls.
+    const combatOnly = createCtx(after, scripted([justUnder(0.65)]));
+    outpostCombat(combatOnly);
+    expect(eventsOf(combatOnly.events, 'outpostFired')).toHaveLength(0);
+    expect(eventsOf(combatOnly.events, 'outpostDamaged')).toHaveLength(1);
+    expect(combatOnly.s.units[0]).toMatchObject({ attacked: false, hp: 1 });
+    const next = createCtx(combatOnly.s, scripted([0.99, 0.99]));
+    outpostCombat(next);
+    expect(eventsOf(next.events, 'outpostFired')[0]).toMatchObject({
+      chance: 0.55,
+      surprise: false,
+    });
+  });
+
+  it('ends the wave when it destroys the last fighting enemy unit', () => {
+    const last = act(scenario({ ...spec, queue: [] }), attack, scripted([0], 0.99));
+    expect(last.state.phase).toBe('planning');
+    expect(last.state.units[0]).toMatchObject({ attacked: false });
+  });
+
+  it.each<[string, ScenarioSpec, RejectReason]>([
+    [
+      'a revealed outpost',
+      { units: [{ kind: 'outpost', at: [5, 5], revealed: true }] },
+      'outpostNotHidden',
+    ],
+    ['an FPV spot', { units: [{ kind: 'fpv', at: [5, 5] }] }, 'wrongUnitKind'],
+    ['an unseen enemy unit', { enemies: [{ kind: 'infantry', at: [5, 6] }] }, 'enemyNotVisible'],
+    [
+      'one two hexes away',
+      { enemies: [{ kind: 'infantry', at: [5, 7], detected: true }] },
+      'notAdjacent',
+    ],
+    ['a scout drone', { enemies: [{ kind: 'scout', at: [5, 6], detected: true }] }, 'targetFlies'],
+    ['planning', { phase: 'planning' }, 'notInWave'],
+  ])('is refused for %s', (_label, change, reason) => {
+    const s = scenario({ ...spec, ...change });
+    expect(checkAction(s, attack)).toBe(reason);
+    expect(legalActions(s).some((a) => a.type === 'attack')).toBe(false);
   });
 });

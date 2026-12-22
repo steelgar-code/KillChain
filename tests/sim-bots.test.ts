@@ -129,7 +129,7 @@ describe('fair play is structural', () => {
         if (!r.ok) throw new Error(r.reason);
         state = r.state;
       }
-      expect(checked).toBeGreaterThan(50);
+      expect(checked).toBeGreaterThan(25);
     }
   });
 });

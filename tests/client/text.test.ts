@@ -209,6 +209,7 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
     { type: 'enemySpotted', enemyId: 9, enemyKind: 'ew', hex: 13, cause: 'sensor' },
     { type: 'enemySpotted', enemyId: 9, enemyKind: 'ew', hex: 13, cause: 'ambush' },
   ],
+  supportWithdrew: [{ type: 'supportWithdrew', count: 2 }],
   enemyLeft: [{ type: 'enemyLeft', enemyId: 12, enemyKind: 'scout', hex: 0, tracked: true }],
   minePlanted: [{ type: 'minePlanted', hex: 40, enemyId: null }],
   mineRevealed: [{ type: 'mineRevealed', hex: 40, cause: 'sensor' }],
@@ -250,6 +251,7 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
       enemyKind: 'infantry',
       target: 6,
       chance: 0.5,
+      surprise: true,
       outcome: 'miss',
     },
   ],
@@ -329,7 +331,6 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
 const SILENT: ReadonlySet<GameEventType> = new Set([
   'enemySpawned',
   'enemyMoved',
-  'outpostFired',
   'income',
   'truckMoved',
   'unitMoved',
@@ -495,6 +496,9 @@ describe('field log', () => {
         // Warehouse and outposts under attack, mines.
         'warehouseHit',
         'outpostDamaged',
+        // Surprise attacks (DESIGN.md 6.10); the wave's last support units leaving.
+        'outpostFired',
+        'supportWithdrew',
         'outpostBumped',
         'outpostRevealed',
         'minePlanted',
@@ -569,10 +573,9 @@ describe('field log', () => {
 });
 
 describe('notice popups (DESIGN.md 6.9)', () => {
-  it('merges the losses of one turn into one notice, with the new UAVs ordered', () => {
+  it('merges the losses of one turn into one notice, with the UAVs to be ordered', () => {
     const events: GameEvent[] = [
       { type: 'uavDown', unitId: 2, center: 40, enemyId: null },
-      { type: 'uavOrdered', unitId: 2, auto: true },
       {
         type: 'truckOverrun',
         truckId: 5,
@@ -590,12 +593,12 @@ describe('notice popups (DESIGN.md 6.9)', () => {
         enemyKind: 'infantry',
       },
     ];
-    expect(alertTexts(events, CTX)).toEqual([
+    expect(alertTexts(events, { ...CTX, autoOrders: (id) => id === 2 })).toEqual([
       {
         title: 'Losses this turn',
         lines: [
           `UAV of ${CTX.unit(2)} (AA fire), ${CTX.truck(5)} (overrun), ${CTX.unit(1)} (ambushed).`,
-          `New UAV ordered for ${CTX.unit(2)}.`,
+          `Auto-order asks for a new UAV at End turn: ${CTX.unit(2)}.`,
         ],
         tone: 'loss',
       },
@@ -628,7 +631,7 @@ describe('reject reasons', () => {
 
   it('covers every reason the engine can return', () => {
     // Compile-time list: adding a reason to the engine breaks REJECT_TEXT's type.
-    expect(reasons).toHaveLength(31);
+    expect(reasons).toHaveLength(34);
     expect(new Set(Object.values(REJECT_TEXT)).size).toBe(reasons.length);
   });
 

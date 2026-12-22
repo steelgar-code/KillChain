@@ -1,5 +1,6 @@
 /**
- * Unit-first striking (DESIGN.md 6.2): what a selected FPV spot can strike.
+ * Unit-first striking (DESIGN.md 6.2): what a selected FPV spot can strike,
+ * and what a hidden outpost can attack by surprise (DESIGN.md 6.10).
  *
  * Pure helpers over the {@link PlayerView}: the view already lists, for every
  * detected enemy and revealed mine, the FPV spots that can strike it now
@@ -13,12 +14,15 @@
 import {
   getGrid,
   hexDistance,
+  outpostHitChance,
+  type EnemyView,
   type HexIndex,
   type PlayerView,
   type StrikeOdds,
+  type UnitView,
 } from '../core/index.ts';
 
-/** Something an FPV spot can strike now, with that spot's odds. */
+/** Something an FPV spot can strike (or a hidden outpost attack) now, with its odds. */
 export type StrikeTarget =
   | {
       readonly kind: 'enemy';
@@ -41,13 +45,33 @@ function chanceFrom(odds: StrikeOdds, unitId: number): number | null {
   return i < 0 ? null : (odds.strikerChances[i] ?? odds.strikeChance);
 }
 
+/** Hit chance of a hidden outpost's surprise attack on an enemy, or `null` if it cannot attack. */
+function surpriseChance(view: PlayerView, unit: UnitView, enemy: EnemyView): number | null {
+  if (view.phase !== 'wave' || unit.kind !== 'outpost') return null;
+  if (unit.revealed || unit.deploy !== 'ready') return null;
+  if (view.rules.enemies[enemy.kind].movement === 'air') return null;
+  const grid = getGrid(view.width, view.height);
+  if (hexDistance(grid, unit.hex, enemy.hex) !== 1) return null;
+  return outpostHitChance(view.rules, enemy.kind, true);
+}
+
 /**
  * Every target the FPV spot `unitId` can strike now: detected enemies first
  * (in view order), then revealed mines. Empty outside a wave, for a spot that
- * already launched or has no drones, and for any other unit.
+ * already launched or has no drones, and for any other unit but a hidden
+ * outpost: that one can attack the enemies next to it (same conditions as the
+ * engine's `attack` action).
  */
 export function strikeTargets(view: PlayerView, unitId: number): StrikeTarget[] {
   const out: StrikeTarget[] = [];
+  const unit = view.units.find((u) => u.id === unitId);
+  if (unit?.kind === 'outpost') {
+    for (const e of view.enemies) {
+      const chance = surpriseChance(view, unit, e);
+      if (chance !== null) out.push({ kind: 'enemy', id: e.id, hex: e.hex, chance, jammed: false });
+    }
+    return out;
+  }
   for (const e of view.enemies) {
     const chance = chanceFrom(e, unitId);
     if (chance !== null) {
@@ -75,7 +99,7 @@ export type TargetRef =
   | { readonly kind: 'enemy'; readonly id: number }
   | { readonly kind: 'mine'; readonly hex: HexIndex };
 
-/** One FPV spot in the target panel (DESIGN.md 6.9). */
+/** One FPV spot, or one hidden outpost, in the target panel (DESIGN.md 6.9, 6.10). */
 export interface SpotOption {
   readonly unitId: number;
   /** Shown hit chance from this spot, or `null` when it is used. */
@@ -86,6 +110,8 @@ export interface SpotOption {
   readonly distance: number;
   /** In reach but already launched this turn (it struck): shown, not choosable. */
   readonly used: boolean;
+  /** A hidden outpost's surprise attack instead of a strike. */
+  readonly surprise: boolean;
 }
 
 /** The odds and hex of a target, or `null` when it is gone or not in sight. */
@@ -100,8 +126,8 @@ export function targetOdds(
 /**
  * The FPV spots of the target panel, in unit order: every spot that can
  * strike the target now (with its odds), and every ready spot in reach that
- * has already launched this turn (`used`). Empty outside a wave or when the
- * target is gone.
+ * has already launched this turn (`used`); then every hidden outpost next to
+ * an enemy unit (`surprise`). Empty outside a wave or when the target is gone.
  */
 export function spotOptions(view: PlayerView, ref: TargetRef): SpotOption[] {
   const odds = targetOdds(view, ref);
@@ -114,9 +140,23 @@ export function spotOptions(view: PlayerView, ref: TargetRef): SpotOption[] {
     const distance = hexDistance(grid, u.hex, odds.hex);
     const chance = chanceFrom(odds, u.id);
     if (chance !== null) {
-      out.push({ unitId: u.id, chance, stock: u.stock, distance, used: false });
+      out.push({ unitId: u.id, chance, stock: u.stock, distance, used: false, surprise: false });
     } else if (u.launches >= fpv.launchesPerTurn && distance <= fpv.range) {
-      out.push({ unitId: u.id, chance: null, stock: u.stock, distance, used: true });
+      out.push({
+        unitId: u.id,
+        chance: null,
+        stock: u.stock,
+        distance,
+        used: true,
+        surprise: false,
+      });
+    }
+  }
+  const enemy = ref.kind === 'enemy' ? view.enemies.find((e) => e.id === ref.id) : undefined;
+  for (const u of enemy ? view.units : []) {
+    const chance = enemy ? surpriseChance(view, u, enemy) : null;
+    if (chance !== null) {
+      out.push({ unitId: u.id, chance, stock: 0, distance: 1, used: false, surprise: true });
     }
   }
   return out;
@@ -125,11 +165,13 @@ export function spotOptions(view: PlayerView, ref: TargetRef): SpotOption[] {
 /**
  * The spot to preselect (DESIGN.md 6.9): the best hit chance, then the most
  * drones, then the nearest (then the lowest id); `null` when none is left.
+ * Never an outpost: a surprise attack gives its position away, so the player
+ * picks it on purpose.
  */
 export function bestSpot(options: readonly SpotOption[]): number | null {
   let best: SpotOption | null = null;
   for (const o of options) {
-    if (o.used || o.chance === null) continue;
+    if (o.used || o.surprise || o.chance === null) continue;
     if (
       best === null ||
       o.chance > (best.chance ?? 0) ||
