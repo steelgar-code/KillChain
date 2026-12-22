@@ -83,17 +83,30 @@ export const MAP = {
   fogWave: 'rgba(14, 17, 10, 0.34)',
   fogHatch: 'rgba(0, 0, 0, 0.12)',
 
-  /** Player tiles (Cartography Blue) and their parts. */
-  tile: UI.blue,
+  /** The player's game units on the minimap. */
   tileLight: UI.blueLight,
-  /** Desaturated tile of a unit that is not ready (packing, travelling, digging in). */
-  tileIdle: '#6B777F',
-  /** A hidden outpost on Hold fire: a dark tile with a light blue dashed rim. */
-  tileHidden: '#34443F',
-  hiddenRim: UI.blueLight,
+  /** Round bases under the pieces: rim, top (light to dark) and side. */
+  bases: {
+    own: { rim: '#A9D2F7', light: '#5B9BD6', dark: '#2B6299', edge: '#123456' },
+    /** Not ready (packing, travelling, digging in), recharging or returning. */
+    idle: { rim: '#B9C2C7', light: '#8C989F', dark: '#59646B', edge: '#2C3338' },
+    /** A hidden outpost on Hold fire: a dark base with a light blue dashed rim. */
+    hidden: { rim: UI.blueLight, light: '#4B6B62', dark: '#2A3A35', edge: '#141D1A' },
+    enemy: { rim: '#FFB0A2', light: '#C9584A', dark: '#8A2D24', edge: '#4A130F' },
+    target: { rim: '#FFFFFF', light: '#F0604F', dark: '#B52E27', edge: '#5C1410' },
+  },
+  /** Base of a planned order, under a dashed white rim. */
+  basePlanned: 'rgba(79, 134, 184, 0.35)',
+  /** Shadow of a base on the ground and of a piece on its base. */
+  pieceShadow: 'rgba(0, 0, 0, 0.32)',
+  /** Tints of a wreck and of enemy pieces that fly without a base. */
+  burnt: '#4A4541',
+  airEnemy: '#FF8F7A',
+  /** Number and letter tags of the pieces. */
+  tagOwn: '#1D4F80',
+  tagEnemy: '#8D2B22',
   /** Marks of destroyed units: scorched ground, the wreck, its fire and smoke. */
   scorch: 'rgba(22, 18, 14, 0.62)',
-  wreck: '#4A4A46',
   flame: '#D9622B',
   flameCore: '#F6C85A',
   smoke: '86, 84, 80',
@@ -103,10 +116,6 @@ export const MAP = {
   /** Number badge background. */
   badge: UI.bg,
 
-  /** Enemy diamonds: muted brick, crimson when targeted. */
-  enemy: UI.brick,
-  enemyTarget: UI.crimson,
-  enemyEdge: '#2A0F0B',
   threat: UI.threat,
   ew: UI.ew,
 

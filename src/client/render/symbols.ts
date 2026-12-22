@@ -1,38 +1,50 @@
 /**
- * Map tokens (docs/UI.md section 4), drawn procedurally on the canvas.
+ * Map tokens (docs/UI.md section 4), drawn on the canvas.
  *
- * - Player game units: rounded-square tiles in Cartography Blue with one
- *   glyph per kind (FPV spot, recon wing, outpost, warehouse, truck), a
- *   number badge (`FPV 4` shows a 4) and stock pips below. Pips are filled
- *   green when a truck can reach the unit and hollow orange with a slash
- *   when not, so shape and colour both differ. A brass star marks truck
- *   priority.
- * - A planned order (a unit still in reserve, during planning) is a
- *   translucent tile with a dashed white rim; a unit that is not ready
- *   (packing, travelling, digging in) is a desaturated tile with an
- *   hourglass badge.
- * - Enemy units: diamonds with a letter, muted brick by default, crimson for
- *   the chosen target, dimmed while the player chooses a target. Airborne
- *   enemy units float above a ground shadow; minelayers carry a mine badge.
- *   Last-seen markers are dashed diamonds with `A?`.
+ * - Every token is a drawn piece (`pieces.ts`) on a round base: blue for the
+ *   player's game units, trucks and warehouse, red for enemy units.
+ * - Tags carry what the picture cannot: a number (`FPV 4` shows a 4) or an
+ *   enemy unit's letter, and from {@link NAME_SIZE} on the full name instead;
+ *   stock pips, filled green when a truck can reach the unit and hollow orange
+ *   with a slash when not; a brass star for truck priority.
+ * - A planned order (a unit still in reserve, during planning) is translucent
+ *   on a dashed base; a unit that is not ready (packing, travelling, digging
+ *   in) is grey with an hourglass badge.
+ * - Airborne enemy units float above a ring on the ground. Last-seen markers
+ *   are dashed bases with `A?`.
  * - Revealed mines: dark discs with a light brick rim.
- * - Trucks: small tiles with a truck glyph, crates above and a number.
  *
- * Tokens are drawn in the units of the design mockups (a 30 px tile at hex
- * radius 26) and scaled with the zoom by {@link tokenScale}; below
- * {@link COMPACT_SIZE} badges and pips are left out so a zoomed-out large
- * map stays legible. Glyphs are SVG path data turned into `Path2D`s.
+ * Bodies and tags are separate functions: the renderer draws all bodies from
+ * the back of the map to the front, then all tags, so no piece hides a tag.
  *
- * Unit and enemy kinds the client does not know yet are drawn with a
- * fallback letter, so new engine content renders before it gets a glyph.
+ * Tags are drawn in the units of the design mockups (hex radius 26) and scaled
+ * with the zoom by {@link tokenScale}; below {@link COMPACT_SIZE} they are left
+ * out so a zoomed-out large map stays legible.
+ *
+ * Until the pictures have loaded, a glyph stands on the base. Unit and enemy
+ * kinds without a picture keep a glyph or letter, so new engine content
+ * renders before it gets a picture.
  *
  * @module
  */
 import type { EnemyView, LastSeenMarker, TruckView, UnitView, Wreck } from '../../core/index.ts';
 import { rechargeProgress } from '../text.ts';
 import { MAP } from '../theme.ts';
-import { diamondPath, roundRectPath, type Ctx2D } from './draw.ts';
+import { roundRectPath, type Ctx2D } from './draw.ts';
 import type { Point } from './layout.ts';
+import {
+  baseHeight,
+  baseRadius,
+  drawBase,
+  drawFlying,
+  drawStanding,
+  hasPieces,
+  pieceSize,
+  truckPicture,
+  type BaseLook,
+  type PieceName,
+  type StandOptions,
+} from './pieces.ts';
 
 /** Font stack for map letters and floating texts. */
 export const MAP_FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
@@ -40,14 +52,20 @@ export const MAP_FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
 /** Hex radius below which tokens drop their badges and pips. */
 export const COMPACT_SIZE = 15;
 
-/** Scale of the tokens at a hex radius (1 at radius 26, the mockups' size). */
+/** Hex radius from which on tags show names (`FPV 4`, `Armor`) instead of numbers and letters. */
+export const NAME_SIZE = 40;
+
+/** Size of each of two enemy units that share a hex. */
+export const PAIR_SCALE = 0.7;
+
+/** Scale of the tags at a hex radius (1 at radius 26, the mockups' size). */
 export function tokenScale(size: number): number {
   return Math.min(Math.max(size, 8), 40) / 26;
 }
 
-/** Half the height of a unit tile in CSS px at a hex radius (chips sit outside it). */
+/** Half the width of a token (its base) in CSS px at a hex radius; chips sit outside it. */
 export function tokenHalf(size: number): number {
-  return 15 * tokenScale(size);
+  return baseRadius(size);
 }
 
 // ---------------------------------------------------------------------------
@@ -165,19 +183,33 @@ function glyph(ctx: Ctx2D, kind: string, alpha = 1): void {
 // Parts
 // ---------------------------------------------------------------------------
 
-/** A small number badge (local units) centred on (x, y). */
-function numBadge(ctx: Ctx2D, x: number, y: number, n: number, ghost = false): void {
-  roundRectPath(ctx, x - 6, y - 6, 12, 12, 3.5);
-  ctx.fillStyle = ghost ? 'rgba(20, 26, 21, 0.8)' : MAP.badge;
+/** A small number or letter badge (local units) centred on (x, y). */
+function smallTag(ctx: Ctx2D, x: number, y: number, text: string, fill: string): void {
+  const w = text.length > 1 ? 7 + text.length * 4.5 : 12;
+  roundRectPath(ctx, x - w / 2, y - 6, w, 12, 3.5);
+  ctx.fillStyle = fill;
   ctx.fill();
   ctx.lineWidth = 0.8;
-  ctx.strokeStyle = ghost ? 'rgba(244, 241, 232, 0.6)' : 'rgba(244, 241, 232, 0.7)';
+  ctx.strokeStyle = 'rgba(244, 241, 232, 0.7)';
   ctx.stroke();
   ctx.fillStyle = MAP.ink;
   ctx.font = `700 9.5px ${MAP_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(n), x, y + 0.6);
+  ctx.fillText(text, x, y + 0.6);
+}
+
+/** A name on a dark plate (local units) centred on (x, y). */
+function nameTag(ctx: Ctx2D, x: number, y: number, text: string): void {
+  ctx.font = `700 9px ${MAP_FONT}`;
+  const w = ctx.measureText(text).width + 8;
+  roundRectPath(ctx, x - w / 2, y - 6, w, 12, 3);
+  ctx.fillStyle = MAP.halo;
+  ctx.fill();
+  ctx.fillStyle = MAP.ink;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 0.5);
 }
 
 /** Five-pointed brass star (truck priority), local units. */
@@ -278,105 +310,57 @@ function hourglassBadge(ctx: Ctx2D, x: number, y: number): void {
   ctx.restore();
 }
 
-/** How a tile looks. */
-export type TileLook = 'ready' | 'ghost' | 'notReady';
-
-/** Options of {@link drawTile}. */
-export interface TileOptions {
-  readonly glyph: string;
-  readonly look?: TileLook;
-  /** Number badge (per-kind number), or `null`. */
-  readonly num?: number | null;
-  readonly priority?: boolean;
-  /** Opacity of the glyph (e.g. a spot that has launched this turn). */
-  readonly glyphAlpha?: number;
-  /** A hidden outpost on Hold fire: a dark tile with a dashed light rim. */
-  readonly hidden?: boolean;
-  /** Edge length in local units (default 30). */
-  readonly edge?: number;
-  /** Leave out badges (zoomed far out). */
-  readonly compact?: boolean;
-  /** Grey tile without the hourglass (a recon wing whose UAV is recharging). */
-  readonly desaturate?: boolean;
+/**
+ * The base of a token at a hex radius in local tag units (half width and half
+ * height): tags are placed around it.
+ */
+function baseBox(size: number, scale = 1): { b: number; h: number } {
+  const b = (baseRadius(size) * scale) / tokenScale(size);
+  return { b, h: baseHeight(b) };
 }
 
-/** A rounded-square tile centred on `p` at token scale `k`. */
-export function drawTile(ctx: Ctx2D, p: Point, k: number, o: TileOptions): void {
-  const look = o.look ?? 'ready';
-  const e = o.edge ?? 30;
-  const h = e / 2;
-  const r = 7 * (e / 30);
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.scale(k, k);
-  if (look === 'ghost') {
-    roundRectPath(ctx, -h, -h, e, e, r);
-    ctx.globalAlpha = 0.4;
-    ctx.fillStyle = MAP.tile;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.setLineDash([4, 3]);
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = MAP.ink;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    glyph(ctx, o.glyph, 0.8);
-    if (!o.compact && typeof o.num === 'number') numBadge(ctx, h - 1, h - 1, o.num, true);
-    ctx.restore();
-    return;
-  }
-  roundRectPath(ctx, -h + 0.5, -h + 1.5, e, e, r);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  ctx.fill();
-  roundRectPath(ctx, -h, -h, e, e, r);
-  const grey = look === 'notReady' || o.desaturate === true;
-  const hidden = !grey && o.hidden === true;
-  ctx.fillStyle = grey ? MAP.tileIdle : hidden ? MAP.tileHidden : MAP.tile;
-  ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = MAP.edge;
-  ctx.stroke();
-  if (hidden) {
-    ctx.setLineDash([4, 3]);
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = MAP.hiddenRim;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  } else if (!grey) {
-    roundRectPath(ctx, -h + 2, -h + 2, e - 4, e * 0.42, 5.5 * (e / 30));
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.fill();
-  }
-  glyph(ctx, o.glyph, (grey ? 0.6 : 1) * (o.glyphAlpha ?? 1));
-  if (!o.compact) {
-    if (look === 'notReady') hourglassBadge(ctx, h - 1, -h + 1);
-    else if (o.priority === true) star(ctx, h - 1, -h + 1, 6);
-    if (typeof o.num === 'number') numBadge(ctx, h - 1, h - 1, o.num);
-  }
-  ctx.restore();
-}
-
-/** Pips under a tile centred on `p` (local offset 21.5), at token scale `k`. */
-function pipsBelow(
-  ctx: Ctx2D,
-  p: Point,
-  k: number,
-  have: number,
-  max: number,
-  kind: PipKind,
-  alpha = 1,
-): void {
+/** Runs `paint` in local tag units around `p`. */
+function local(ctx: Ctx2D, p: Point, k: number, alpha: number, paint: () => void): void {
   ctx.save();
   ctx.globalAlpha *= alpha;
   ctx.translate(p.x, p.y);
   ctx.scale(k, k);
-  pipRow(ctx, 0, kind === 'hp' ? 21 : 21.5, have, max, kind);
+  paint();
   ctx.restore();
+}
+
+/**
+ * A piece on its base, or `sign` (a glyph or letter) while there is no
+ * picture. `under` paints between the two.
+ */
+function stand(
+  ctx: Ctx2D,
+  name: PieceName | null,
+  sign: string,
+  p: Point,
+  size: number,
+  base: BaseLook,
+  o: StandOptions = {},
+  under?: () => void,
+): void {
+  const scale = o.scale ?? 1;
+  drawBase(ctx, p, baseRadius(size) * scale, base);
+  under?.();
+  if (name !== null && hasPieces()) {
+    drawStanding(ctx, name, p, size, o);
+    return;
+  }
+  local(ctx, p, tokenScale(size) * scale, 1, () => {
+    glyph(ctx, sign, o.alpha ?? 1);
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Player game units
 // ---------------------------------------------------------------------------
+
+/** How a unit's token looks: a planned order, not ready, or ready. */
+export type UnitLook = 'ready' | 'ghost' | 'notReady';
 
 /** Facts a unit painter needs besides the unit. */
 export interface UnitPaintContext {
@@ -393,10 +377,12 @@ export interface UnitPaintContext {
   readonly rechargeTurns?: number;
   /** The per-kind number of the unit (`FPV 4` -> 4), or `null`. */
   readonly num: number | null;
+  /** The unit's full name (`FPV 4`), shown from {@link NAME_SIZE} on. */
+  readonly name: string;
 }
 
-/** How a unit's tile looks: a planned order, not ready, or ready. */
-export function unitLook(unit: Pick<UnitView, 'deploy'>): TileLook {
+/** How a unit's token looks now. */
+export function unitLook(unit: Pick<UnitView, 'deploy'>): UnitLook {
   if (unit.deploy === 'reserve') return 'ghost';
   return unit.deploy === 'ready' ? 'ready' : 'notReady';
 }
@@ -406,67 +392,164 @@ export function isHiddenOutpost(unit: UnitView): boolean {
   return unit.kind === 'outpost' && unit.holdFire && !unit.revealed;
 }
 
-/** The glyph of a unit. */
+/** The glyph of a unit while its picture is missing. */
 function unitGlyph(unit: UnitView): string {
   if (unit.kind === 'outpost' && !isHiddenOutpost(unit) && unit.deploy === 'ready') {
     return 'outpostFiring';
   }
-  if (unit.kind === 'recon' && unit.uav.status === 'lost') return 'reconLost';
   return unit.kind;
 }
 
-/** Draws a player game unit centred on `p`. */
+const UNIT_PIECES: Readonly<Partial<Record<string, PieceName>>> = {
+  fpv: 'fpv',
+  recon: 'recon',
+  outpost: 'outpost',
+  truck: 'truck',
+};
+
+/** The picture of a unit: a hidden outpost stands under a net. */
+export function unitPiece(unit: UnitView): PieceName | null {
+  if (isHiddenOutpost(unit)) return 'outpostHidden';
+  return UNIT_PIECES[unit.kind] ?? null;
+}
+
+/** Draws a player game unit on its base, centred on `p`. */
 export function drawUnit(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaintContext): void {
-  const k = tokenScale(pc.size);
-  const compact = pc.size < COMPACT_SIZE;
   const look = unitLook(unit);
-  let glyphAlpha = 1;
-  if (unit.kind === 'fpv' && pc.phase === 'wave' && unit.launches >= pc.fpvLaunches) {
-    glyphAlpha = 0.5;
-  }
-  if (unit.kind === 'recon' && unit.uav.status === 'flying') glyphAlpha = 0.35;
-  const recharging = unit.kind === 'recon' && unit.uav.status === 'recharging';
-  drawTile(ctx, p, k, {
-    desaturate: recharging && look === 'ready',
-    glyph: unitGlyph(unit),
-    look,
-    num: pc.num,
-    priority: unit.kind !== 'outpost' && unit.priority,
-    glyphAlpha,
-    hidden: isHiddenOutpost(unit),
-    compact,
-  });
-  if (compact || look === 'ghost') return;
-  const alpha = look === 'notReady' ? 0.5 : 1;
-  if (unit.kind === 'fpv') {
-    pipsBelow(ctx, p, k, unit.stock, pc.fpvMax, unit.reachable ? 'ok' : 'cut', alpha);
-  } else if (unit.kind === 'outpost') {
-    pipsBelow(ctx, p, k, unit.hp, pc.outpostMaxHp, 'hp', alpha);
-    if (unit.revealed) {
-      // A light brick dot at the upper left: the enemy knows where it is.
-      ctx.beginPath();
-      ctx.arc(p.x - 14 * k, p.y - 14 * k, 4 * k, 0, Math.PI * 2);
-      ctx.fillStyle = MAP.threat;
-      ctx.fill();
-      ctx.lineWidth = Math.max(0.8, k);
-      ctx.strokeStyle = MAP.edge;
-      ctx.stroke();
-    }
+  if (look === 'ghost') {
+    drawPlannedUnit(ctx, unit, p, pc.size);
     return;
   }
-  if (unit.kind !== 'recon') return;
-  launchBadge(ctx, p, k, unit, alpha);
-  if (unit.uav.status === 'recharging') {
+  const used = unit.kind === 'fpv' && pc.phase === 'wave' && unit.launches >= pc.fpvLaunches;
+  const recharging = unit.kind === 'recon' && unit.uav.status === 'recharging';
+  const idle = look === 'notReady' || recharging;
+  const base: BaseLook = idle ? 'idle' : isHiddenOutpost(unit) ? 'hidden' : 'own';
+  const ring = (): void => {
+    if (unit.kind !== 'recon' || unit.uav.status !== 'recharging') return;
+    if (pc.size < COMPACT_SIZE) return;
     const r = rechargeProgress(unit.uav.turnsLeft, pc.rechargeTurns ?? 3);
-    rechargeArc(ctx, p, k, r.step / r.total);
-    turnsPip(ctx, p, k, `${unit.uav.turnsLeft}t`);
-  } else if (unit.uav.status === 'flying' && pc.phase === 'wave' && unit.uav.turnsLeft === 1) {
-    batteryLow(ctx, p, k);
+    const { b, h } = baseBox(pc.size);
+    local(ctx, p, tokenScale(pc.size), 1, () => {
+      rechargeArc(ctx, b + 1.5, h + 1.5, r.step / r.total);
+    });
+  };
+  stand(
+    ctx,
+    unitPiece(unit),
+    unitGlyph(unit),
+    p,
+    pc.size,
+    base,
+    {
+      tint: idle || used ? 'grey' : 'plain',
+      alpha: used ? 0.6 : look === 'notReady' ? 0.85 : 1,
+    },
+    ring,
+  );
+  if (unit.kind === 'recon' && unit.uav.status === 'ready' && look === 'ready' && hasPieces()) {
+    // The UAV waits on the runway.
+    const s = pieceSize(pc.size);
+    ctx.save();
+    ctx.translate(p.x + s * 0.36, p.y + s * 0.06);
+    ctx.scale(1, 0.72);
+    drawFlying(ctx, 'uav', { x: 0, y: 0 }, s * 0.82, 0.95);
+    ctx.restore();
   }
 }
 
+/** Where a unit will stand (a planned order): translucent on a dashed base. */
+export function drawPlannedUnit(ctx: Ctx2D, unit: UnitView, p: Point, size: number): void {
+  stand(ctx, unitPiece(unit), unitGlyph(unit), p, size, 'planned', { alpha: 0.6 });
+}
+
+/** The tag of a planned order: its number, or its name when zoomed in. */
+export function drawPlannedTag(
+  ctx: Ctx2D,
+  p: Point,
+  pc: Pick<UnitPaintContext, 'size' | 'num' | 'name'>,
+): void {
+  if (pc.size < COMPACT_SIZE) return;
+  const { b, h } = baseBox(pc.size);
+  local(ctx, p, tokenScale(pc.size), 1, () => {
+    if (pc.size >= NAME_SIZE) nameTag(ctx, 0, h + 5, pc.name);
+    else if (pc.num !== null) smallTag(ctx, b * 0.8, h * 0.8, String(pc.num), MAP.halo);
+  });
+}
+
+/** Draws the tags of a player game unit centred on `p`: name or number, pips and states. */
+export function drawUnitTags(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaintContext): void {
+  const look = unitLook(unit);
+  if (look === 'ghost') {
+    drawPlannedTag(ctx, p, pc);
+    return;
+  }
+  if (pc.size < COMPACT_SIZE) return;
+  const k = tokenScale(pc.size);
+  const alpha = look === 'notReady' ? 0.6 : 1;
+  const named = pc.size >= NAME_SIZE;
+  const { b, h } = baseBox(pc.size);
+  const pips = h + (named ? 17 : 7);
+  local(ctx, p, k, 1, () => {
+    if (named) nameTag(ctx, 0, h + 5, pc.name);
+    else if (pc.num !== null) smallTag(ctx, b * 0.8, h * 0.8, String(pc.num), MAP.tagOwn);
+    if (look === 'notReady') hourglassBadge(ctx, b * 0.8, -h - 4);
+    else if (unit.kind !== 'outpost' && unit.priority) star(ctx, b * 0.8, -h - 4, 6);
+  });
+  local(ctx, p, k, alpha, () => {
+    if (unit.kind === 'fpv') {
+      pipRow(ctx, 0, pips, unit.stock, pc.fpvMax, unit.reachable ? 'ok' : 'cut');
+    } else if (unit.kind === 'outpost') {
+      pipRow(ctx, 0, pips, unit.hp, pc.outpostMaxHp, 'hp');
+      if (unit.revealed) knownDot(ctx, -b * 0.85, -h * 0.75);
+    }
+  });
+  if (unit.kind !== 'recon') return;
+  const { uav } = unit;
+  launchBadge(ctx, { x: p.x - b * 0.85 * k, y: p.y + h * 0.8 * k }, k, unit, alpha);
+  if (uav.status === 'recharging') {
+    local(ctx, p, k, 1, () => {
+      turnsPip(ctx, `${uav.turnsLeft}t`);
+    });
+  } else if (uav.status === 'flying' && pc.phase === 'wave' && uav.turnsLeft === 1) {
+    local(ctx, p, k, 1, () => {
+      batteryLow(ctx);
+    });
+  } else if (uav.status === 'lost') {
+    local(ctx, p, k, alpha, () => {
+      lostBadge(ctx, -b * 0.8, -h - 6);
+    });
+  }
+}
+
+/** A light brick dot (local units): the enemy knows where this outpost is. */
+function knownDot(ctx: Ctx2D, x: number, y: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, 4, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.threat;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = MAP.edge;
+  ctx.stroke();
+}
+
+/** A struck-out plane on a dark disc (local units): the wing has no UAV. */
+function lostBadge(ctx: Ctx2D, x: number, y: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.badge;
+  ctx.fill();
+  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = MAP.threat;
+  ctx.stroke();
+  ctx.scale(0.72, 0.72);
+  glyph(ctx, 'reconLost');
+  ctx.restore();
+}
+
 /**
- * How the wing's mission launches, at the tile's lower left: a loop for Auto,
+ * How the wing's mission launches, at the base's lower left: a loop for Auto,
  * a hand for By hand, and a brass play sign while a ready UAV waits for the
  * player (DESIGN.md 6.15). Nothing without a mission.
  */
@@ -481,7 +564,7 @@ function launchBadge(
   const waits = wing.plan.kind === 'await';
   ctx.save();
   ctx.globalAlpha *= alpha;
-  ctx.translate(p.x - 14 * k, p.y + 14 * k);
+  ctx.translate(p.x, p.y);
   ctx.scale(k, k);
   ctx.beginPath();
   ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
@@ -505,15 +588,11 @@ function launchBadge(
   ctx.restore();
 }
 
-/** A circular progress arc around a tile (Field Green over a faint track). */
-function rechargeArc(ctx: Ctx2D, p: Point, k: number, fraction: number): void {
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.scale(k, k);
-  const r = 22;
+/** A progress ring around a base (local units; Field Green over a faint track). */
+function rechargeArc(ctx: Ctx2D, rx: number, ry: number, fraction: number): void {
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.lineWidth = 5;
   ctx.strokeStyle = MAP.halo;
   ctx.stroke();
@@ -521,17 +600,15 @@ function rechargeArc(ctx: Ctx2D, p: Point, k: number, fraction: number): void {
   ctx.strokeStyle = 'rgba(244, 241, 232, 0.25)';
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.04, fraction));
+  const from = -Math.PI / 2;
+  ctx.ellipse(0, 0, rx, ry, 0, from, from + Math.PI * 2 * Math.max(0.04, fraction));
   ctx.strokeStyle = MAP.green;
   ctx.stroke();
-  ctx.restore();
+  ctx.lineCap = 'butt';
 }
 
-/** A small dark pip with text at a tile's upper left (`2t`: turns left). */
-function turnsPip(ctx: Ctx2D, p: Point, k: number, text: string): void {
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.scale(k, k);
+/** A small dark pip with text at a token's upper left (`2t`: turns left), local units. */
+function turnsPip(ctx: Ctx2D, text: string): void {
   roundRectPath(ctx, -24, -24, 18, 13, 6.5);
   ctx.fillStyle = MAP.badge;
   ctx.fill();
@@ -543,14 +620,10 @@ function turnsPip(ctx: Ctx2D, p: Point, k: number, text: string): void {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, -15, -17.2);
-  ctx.restore();
 }
 
-/** A battery with one low bar (Alert Orange) at a tile's upper left: the UAV's last turn. */
-function batteryLow(ctx: Ctx2D, p: Point, k: number): void {
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.scale(k, k);
+/** A battery with one low bar (Alert Orange) at a token's upper left: the UAV's last turn. */
+function batteryLow(ctx: Ctx2D): void {
   roundRectPath(ctx, -25, -23, 19, 11, 2.5);
   ctx.fillStyle = MAP.badge;
   ctx.fill();
@@ -560,11 +633,21 @@ function batteryLow(ctx: Ctx2D, p: Point, k: number): void {
   ctx.fillStyle = MAP.orange;
   ctx.fillRect(-6, -19.5, 2, 4);
   ctx.fillRect(-23, -21, 4, 7);
-  ctx.restore();
 }
 
-/** The warehouse: a larger tile with the house glyph and its integrity. */
-export function drawWarehouse(
+/** The warehouse on a larger base. */
+export function drawWarehouse(ctx: Ctx2D, p: Point, size: number): void {
+  drawBase(ctx, p, baseRadius(size) * 1.12, 'own');
+  if (hasPieces()) drawStanding(ctx, 'warehouse', p, size);
+  else {
+    local(ctx, p, tokenScale(size), 1, () => {
+      glyph(ctx, 'house');
+    });
+  }
+}
+
+/** The warehouse's integrity and the idle trucks parked there. */
+export function drawWarehouseTags(
   ctx: Ctx2D,
   p: Point,
   size: number,
@@ -572,24 +655,21 @@ export function drawWarehouse(
   maxHits: number,
   idleTrucks: number,
 ): void {
-  const k = tokenScale(size);
-  const compact = size < COMPACT_SIZE;
-  drawTile(ctx, p, k, { glyph: 'house', edge: 34, compact });
-  if (compact) return;
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.scale(k, k);
-  pipRow(ctx, 0, 23.5, hitsLeft, maxHits, 'hp');
-  if (idleTrucks > 0) {
-    // Idle trucks parked here: a small truck badge with the count.
-    roundRectPath(ctx, 8, -26, 26, 14, 7);
+  if (size < COMPACT_SIZE) return;
+  const { b, h } = baseBox(size, 1.12);
+  local(ctx, p, tokenScale(size), 1, () => {
+    pipRow(ctx, 0, h + 7, hitsLeft, maxHits, 'hp');
+    if (idleTrucks === 0) return;
+    // A small truck badge with the count.
+    ctx.translate(b - 7, -h - 10);
+    roundRectPath(ctx, -13, -7, 26, 14, 7);
     ctx.fillStyle = MAP.badge;
     ctx.fill();
     ctx.lineWidth = 0.9;
     ctx.strokeStyle = 'rgba(244, 241, 232, 0.7)';
     ctx.stroke();
     ctx.save();
-    ctx.translate(15, -19);
+    ctx.translate(-6, 0);
     ctx.scale(0.55, 0.55);
     glyph(ctx, 'truck');
     ctx.restore();
@@ -597,66 +677,76 @@ export function drawWarehouse(
     ctx.font = `700 10px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(idleTrucks), 27, -18.4);
-  }
-  ctx.restore();
+    ctx.fillText(String(idleTrucks), 6, 0.6);
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Trucks and UAVs
 // ---------------------------------------------------------------------------
 
-/** A truck on the map: a small tile with crates above; returning trucks are grey. */
+/** Size of a truck's base against a unit's. */
+const TRUCK_BASE = 0.74;
+
+/**
+ * A truck on the map, driving along `dir` (screen direction, or `null`), on a
+ * smaller base: grey when it returns, with a white ring when selected.
+ */
 export function drawTruck(
   ctx: Ctx2D,
   truck: TruckView,
   p: Point,
   size: number,
-  num: number | null,
+  dir: Point | null,
   selected: boolean,
 ): void {
-  const k = tokenScale(size);
-  const compact = size < COMPACT_SIZE;
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.scale(k, k);
+  const r = baseRadius(size) * TRUCK_BASE;
   if (selected) {
-    roundRectPath(ctx, -19, -15, 38, 30, 9);
-    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r * 1.2, baseHeight(r * 1.2), 0, 0, Math.PI * 2);
+    ctx.lineWidth = 5;
     ctx.strokeStyle = 'rgba(12, 16, 13, 0.6)';
     ctx.stroke();
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.6;
     ctx.strokeStyle = MAP.ink;
     ctx.stroke();
   }
-  roundRectPath(ctx, -14.5, -9.5, 30, 20, 6);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  ctx.fill();
-  roundRectPath(ctx, -15, -11, 30, 20, 6);
-  ctx.fillStyle = truck.status === 'returning' ? MAP.tileIdle : MAP.tile;
-  ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = MAP.edge;
-  ctx.stroke();
-  ctx.save();
-  ctx.translate(0, -1.5);
-  glyph(ctx, 'truck');
-  ctx.restore();
-  if (!compact) {
+  drawBase(ctx, p, r, truck.status === 'returning' ? 'idle' : 'own');
+  const { name, flip } = truckPicture(dir);
+  if (hasPieces()) drawStanding(ctx, name, p, size, { flip });
+  else {
+    local(ctx, p, tokenScale(size), 1, () => {
+      glyph(ctx, 'truck');
+    });
+  }
+}
+
+/** A truck's crates and its number or name. */
+export function drawTruckTags(
+  ctx: Ctx2D,
+  truck: TruckView,
+  p: Point,
+  size: number,
+  num: number | null,
+  name: string,
+): void {
+  if (size < COMPACT_SIZE) return;
+  const { b, h } = baseBox(size, TRUCK_BASE);
+  local(ctx, p, tokenScale(size), 1, () => {
     for (let i = 0; i < truck.cargo; i++) {
-      roundRectPath(ctx, -13 + i * 8, -18.5, 6.5, 6.5, 1);
+      roundRectPath(ctx, -b + 1 + i * 8, -h - 14, 6.5, 6.5, 1);
       ctx.fillStyle = MAP.brass;
       ctx.fill();
       ctx.lineWidth = 1;
       ctx.strokeStyle = MAP.brassInk;
       ctx.stroke();
     }
-    if (num !== null) numBadge(ctx, 15, 9, num);
-  }
-  ctx.restore();
+    if (size >= NAME_SIZE) nameTag(ctx, 0, h + 5, name);
+    else if (num !== null) smallTag(ctx, b, h * 0.8, String(num), MAP.tagOwn);
+  });
 }
 
-/** A UAV silhouette pointing along `angle` (radians, 0 = up), `s` px across. */
+/** A UAV seen from above, pointing along `angle` (radians, 0 = up), `s` px across. */
 export function uavShape(
   ctx: Ctx2D,
   x: number,
@@ -665,6 +755,10 @@ export function uavShape(
   s: number,
   fill: string,
 ): void {
+  if (hasPieces()) {
+    drawFlying(ctx, 'uav', { x, y }, s, angle, 'plain', s * 0.3);
+    return;
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
@@ -677,8 +771,12 @@ export function uavShape(
   ctx.restore();
 }
 
-/** A flying FPV drone: the glyph of an FPV spot with a dark rim. */
+/** A flying FPV drone, `k` times 24 px across. */
 export function drawDrone(ctx: Ctx2D, x: number, y: number, angle: number, k: number): void {
+  if (hasPieces()) {
+    drawFlying(ctx, 'fpvFlying', { x, y }, 27 * k, angle + Math.PI / 2, 'plain', 5 * k);
+    return;
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
@@ -695,14 +793,20 @@ export function drawDrone(ctx: Ctx2D, x: number, y: number, angle: number, k: nu
 // Enemy units and mines
 // ---------------------------------------------------------------------------
 
-/** How an enemy diamond reads: default, the chosen target, or dimmed while choosing. */
+/** How an enemy unit reads: default, the chosen target, or dimmed while choosing. */
 export type EnemyLook = 'muted' | 'target' | 'dim';
 
 /** Options of {@link drawEnemy}. */
 export interface EnemyPaint {
   readonly size: number;
   readonly letter: string;
+  /** Its name, shown from {@link NAME_SIZE} on. */
+  readonly name: string;
   readonly look: EnemyLook;
+  /** It shares its hex with another ground enemy unit: smaller, with its letter only. */
+  readonly paired?: boolean;
+  /** Screen direction it moves in (airborne units turn), or `null`. */
+  readonly dir?: Point | null;
   /** It flies (scout drone): drawn lifted above a ground shadow. */
   readonly airborne?: boolean;
   /** It lays mines (sapper): a small mine badge at its upper right. */
@@ -772,78 +876,73 @@ export function mineGlyph(ctx: Ctx2D, p: Point, r: number): void {
   ctx.restore();
 }
 
+const ENEMY_PIECES: Readonly<Partial<Record<string, PieceName>>> = {
+  infantry: 'infantry',
+  raider: 'raider',
+  armor: 'armor',
+  aa: 'aa',
+  ew: 'ew',
+  scout: 'scout',
+  // Foot troops with a mine badge until sappers get their own picture.
+  sapper: 'infantry',
+};
+
+/** The picture of an enemy kind, or `null` for a kind without one. */
+export function enemyPiece(kind: string): PieceName | null {
+  return ENEMY_PIECES[kind] ?? null;
+}
+
+/** Where an airborne unit is drawn: lifted above its ground point. */
+function lifted(ground: Point, size: number): Point {
+  return { x: ground.x, y: ground.y - size * AIR_LIFT };
+}
+
 /**
- * A detected enemy unit: a diamond with its letter and HP bars. `ground` is
- * its ground point; airborne units are drawn {@link AIR_LIFT} hex radii
- * above it, over a shadow on `ground`.
+ * A detected enemy unit on its base. `ground` is its ground point; airborne
+ * units are drawn {@link AIR_LIFT} hex radii above it, over a ring on `ground`.
  */
 export function drawEnemy(ctx: Ctx2D, enemy: EnemyView, ground: Point, o: EnemyPaint): void {
-  const k = tokenScale(o.size);
-  const air = o.airborne === true;
-  const p = air ? { x: ground.x, y: ground.y - o.size * AIR_LIFT } : ground;
-  const target = o.look === 'target';
+  const piece = enemyPiece(enemy.kind);
   ctx.save();
-  if (o.look === 'dim') ctx.globalAlpha = 0.5;
-  if (air) {
-    ctx.beginPath();
-    ctx.ellipse(ground.x, ground.y + o.size * 0.08, 11 * k, 5 * k, 0, 0, Math.PI * 2);
-    ctx.fillStyle = MAP.airShadow;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(ground.x, ground.y + o.size * 0.08);
-    ctx.lineTo(p.x, p.y + 14 * k);
-    ctx.setLineDash([2, 2]);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.setLineDash([]);
+  if (o.look === 'dim') ctx.globalAlpha *= 0.5;
+  if (o.airborne !== true) {
+    stand(ctx, piece, o.letter, ground, o.size, o.look === 'target' ? 'target' : 'enemy', {
+      scale: o.paired === true ? PAIR_SCALE : 1,
+    });
+    ctx.restore();
+    return;
   }
-  ctx.translate(p.x, p.y);
-  ctx.scale(k, k);
-  const s = air ? 13 : 16;
+  const s = pieceSize(o.size);
+  const p = lifted(ground, o.size);
   ctx.beginPath();
-  ctx.moveTo(0.5, -s + 1.5);
-  ctx.lineTo(s, 1.5);
-  ctx.lineTo(0.5, s + 1.5);
-  ctx.lineTo(-s + 1, 1.5);
-  ctx.closePath();
+  ctx.ellipse(ground.x, ground.y + s * 0.08, s * 0.46, s * 0.27, 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
   ctx.fill();
-  diamondPath(ctx, 0, 0, s);
-  ctx.fillStyle = target ? MAP.enemyTarget : MAP.enemy;
-  ctx.fill();
-  ctx.lineWidth = 1.6;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = MAP.enemyEdge;
+  ctx.lineWidth = Math.max(1.2, s * 0.06);
+  ctx.strokeStyle = o.look === 'target' ? MAP.bases.target.rim : MAP.bases.enemy.rim;
   ctx.stroke();
-  diamondPath(ctx, 0, 0, s - 3.4);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = `rgba(255, 255, 255, ${target ? 0.75 : 0.32})`;
-  ctx.stroke();
-  if (air) {
-    ctx.save();
-    ctx.scale(0.62, 0.62);
-    ctx.fillStyle = target ? '#ffffff' : MAP.ink;
-    ctx.fill(p2d(D.plane));
-    ctx.restore();
-  } else {
-    ctx.fillStyle = target ? '#ffffff' : MAP.ink;
-    ctx.font = `700 15.5px ${MAP_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(o.letter, 0, 1);
-  }
-  if (o.size >= COMPACT_SIZE) {
+  const angle = o.dir ? Math.atan2(o.dir.y, o.dir.x) + Math.PI / 2 : Math.PI * 0.8;
+  if (piece !== null && hasPieces()) drawFlying(ctx, piece, p, s * 1.35, angle, 'red');
+  else uavShape(ctx, p.x, p.y, angle, s * 0.6, MAP.threat);
+  ctx.restore();
+}
+
+/** An enemy unit's letter or name, hit points and mine badge. */
+export function drawEnemyTags(ctx: Ctx2D, enemy: EnemyView, ground: Point, o: EnemyPaint): void {
+  if (o.size < COMPACT_SIZE) return;
+  const air = o.airborne === true;
+  const paired = o.paired === true && !air;
+  const { b, h } = baseBox(o.size, paired ? PAIR_SCALE : air ? 0.56 : 1);
+  local(ctx, ground, tokenScale(o.size), o.look === 'dim' ? 0.5 : 1, () => {
+    if (o.size >= NAME_SIZE && !paired) nameTag(ctx, 0, h + 5, o.name);
+    else smallTag(ctx, 0, h + 1, o.letter, o.look === 'target' ? MAP.crimson : MAP.tagEnemy);
+    if (enemy.maxHp > 1) pipRow(ctx, 0, -b * 1.22, enemy.hp, enemy.maxHp, 'hp');
     if (o.minelayer === true) {
-      ctx.save();
-      ctx.translate(12, -11);
+      ctx.translate(b * 0.8, -h);
       ctx.scale(0.45, 0.45);
       mineMark(ctx);
-      ctx.restore();
     }
-    if (enemy.maxHp > 1) pipRow(ctx, 0, -s - 6, enemy.hp, enemy.maxHp, 'hp');
-  }
-  ctx.restore();
+  });
 }
 
 /** Options of {@link drawMine}. */
@@ -874,9 +973,9 @@ export function drawMine(ctx: Ctx2D, c: Point, o: MinePaint): void {
 }
 
 /**
- * The mark of a destroyed unit or truck (DESIGN.md 6.9): scorched ground with
- * a broken grey tile. A fresh one burns: a flame and rising smoke, animated
- * with `now` (`null` draws a still frame, for reduced motion).
+ * The mark of a destroyed unit or truck (DESIGN.md 6.9): its burnt piece on
+ * scorched ground. A fresh one burns: a flame and rising smoke, animated with
+ * `now` (`null` draws a still frame, for reduced motion).
  */
 export function drawWreck(
   ctx: Ctx2D,
@@ -885,36 +984,24 @@ export function drawWreck(
   size: number,
   now: number | null,
 ): void {
+  // Low on the hex, so a unit standing there does not hide it completely.
+  const p = { x: c.x - size * 0.16, y: c.y + size * 0.3 };
   const k = tokenScale(size) * 0.8;
   ctx.save();
-  // Low on the hex, so a unit standing there does not hide it completely.
-  ctx.translate(c.x - size * 0.2, c.y + size * 0.32);
-  ctx.scale(k, k);
   ctx.beginPath();
-  ctx.ellipse(0, 4, 17, 9, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 2 * k, 22 * k, 11 * k, 0, 0, Math.PI * 2);
   ctx.fillStyle = MAP.scorch;
   ctx.fill();
-  ctx.save();
-  ctx.rotate(-0.22);
-  roundRectPath(ctx, -9, -9, 18, 16, 4);
-  ctx.fillStyle = MAP.wreck;
-  ctx.fill();
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = MAP.edge;
-  ctx.stroke();
-  ctx.scale(0.66, 0.66);
-  ctx.translate(0, -1.5);
-  glyph(ctx, wreck.kind, 0.55);
-  ctx.restore();
-  // A crack across the tile.
-  ctx.beginPath();
-  ctx.moveTo(-8, -6);
-  ctx.lineTo(-2, -1);
-  ctx.lineTo(-4, 2);
-  ctx.lineTo(5, 7);
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = MAP.edge;
-  ctx.stroke();
+  const piece = UNIT_PIECES[wreck.kind] ?? null;
+  if (piece !== null && hasPieces()) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(-0.16);
+    drawStanding(ctx, piece, { x: 0, y: 0 }, size, { tint: 'burnt', scale: 0.72, alpha: 0.9 });
+    ctx.restore();
+  }
+  ctx.translate(p.x, p.y);
+  ctx.scale(k, k);
   if (wreck.fresh) drawFire(ctx, now ?? 900, wreck.hex);
   ctx.restore();
 }
@@ -943,7 +1030,7 @@ function drawFire(ctx: Ctx2D, now: number, seed: number): void {
   flame(3, 3.6, 10, MAP.flameCore);
 }
 
-/** A last-seen marker: dashed diamond with the kind's letter and "?", fading with age. */
+/** A last-seen marker: a dashed base with the kind's letter and "?", fading with age. */
 export function drawLastSeen(
   ctx: Ctx2D,
   marker: LastSeenMarker,
@@ -956,7 +1043,8 @@ export function drawLastSeen(
   ctx.globalAlpha = Math.max(0.35, 0.9 - 0.2 * (marker.age - 1));
   ctx.translate(p.x, p.y);
   ctx.scale(k, k);
-  diamondPath(ctx, 0, 0, 14);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 17, baseHeight(17), 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(20, 26, 21, 0.55)';
   ctx.fill();
   ctx.setLineDash([4, 3]);

@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 15) on top of the deterministic
+Status: playable one-screen game (Build 16) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -57,7 +57,7 @@ M (map), F (fit), + and - (zoom).
 | --- | --- | --- | --- |
 | <img src="docs/screenshots/brief-phone.png" alt="The wave intel brief with new enemy kinds marked NEW" width="180"> | <img src="docs/screenshots/planning-phone.png" alt="Planning: a placement order with its timing tag and route" width="180"> | <img src="docs/screenshots/trucks-phone.png" alt="The trucks overview with the request queue" width="180"> | <img src="docs/screenshots/log-phone.png" alt="The field log, newest first" width="180"> |
 
-Enemy units (red diamonds with a map letter):
+Enemy units (pieces on red bases with a map letter; names show when zoomed in):
 
 | Letter | Enemy | From wave | What it does |
 | --- | --- | ---: | --- |
@@ -66,7 +66,7 @@ Enemy units (red diamonds with a map letter):
 | T | Armor | 6 | 3 HP; hunts revealed outposts. |
 | A | AA team | 5 | Support: follows infantry or armor; shoots down UAVs within 3 hexes. |
 | E | EW truck | 7 | Support: follows infantry or armor; jams FPV strikes within 3 hexes. |
-| S | Scout drone | 8 | Support: flies (drawn lifted, with a quadcopter and a ground shadow); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
+| S | Scout drone | 8 | Support: flies (a red drone above a ring on the ground); reveals outposts within 2 hexes, then leaves. Outposts never fire at it. |
 
 A wave is over when only support units are left. Wave 10 attacks from three
 sectors at once. An FPV spot that duds twice in a

@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 15),
+This is the complete description of the game **as it works today** (Build 16),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1161,11 +1161,13 @@ The full specification is [`UI.md`](UI.md); this is a summary.
 - **Menu:** How to play, Enemy memory overlay, Pause on alerts, Event feed,
   Speed readout (off by default; frame times of the map), New game (opens the map size picker: five sizes and Custom with two sliders);
   the seed and the map size are shown.
-- **Map language:** player game units are blue rounded tiles with a glyph
-  and stock or HP pips; enemy units are brick diamonds with their letter
-  (crimson when targeted); not-ready units are desaturated with an hourglass;
-  a hidden outpost is a dark tile with a dashed rim, a firing or revealed one
-  a blue tile whose bunker shows its barrel, with a brick dot when revealed;
+- **Map language:** player game units are drawn pieces on blue round bases
+  with a number and stock or HP pips; enemy units are pieces on red bases with
+  their letter (a brighter base when targeted; two in one hex are smaller, side
+  by side); zoomed in, names replace numbers and letters; not-ready units are
+  grey with an hourglass; a hidden outpost stands under a net on a dark base
+  with a dashed rim, a firing or revealed one is open on a blue base, with a
+  brick dot when revealed;
   a destroyed game unit or truck leaves a mark until the wave ends, on fire
   with smoke during the first turn;
   last-seen markers are dashed "?"; UAV markers carry their wing's number;

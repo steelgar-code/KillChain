@@ -87,7 +87,7 @@ explanations sit behind an (i) popover.
   When the hex lies inside one or more UAV areas, one chip per observing
   recon wing sits under the pill (`Wing 1 · 2 turns left`, `Wing 2 · last
   turn`); one tap on a chip selects that wing, so the player can find which
-  wing watches a spot without hunting for its tile. Any chip or other tap
+  wing watches a spot without hunting for it. Any chip or other tap
   (or Escape, or the same hex again) closes the pill.
 - **Field log:** newest first, grouped by turn (Your turn / Enemy turn).
   It lists important events by default; a `Show all` checkbox (saved with
@@ -152,18 +152,32 @@ explanations sit behind an (i) popover.
 
 ## 4. Map tokens and overlays
 
-- **Player units:** rounded-square tiles in Cartography Blue with one glyph
-  per kind (FPV spot, recon wing, outpost, warehouse, truck) and stock pips
-  below. Pips are filled green when a truck can reach the unit and hollow
+- **Pieces:** every game unit, truck, warehouse and enemy unit is a drawn piece
+  in natural colors (the owner's picture sheet, RENDERING.md section 4) on a
+  round base: blue for the player, red for enemy units, trucks on a slightly
+  smaller one. Everything on the ground is drawn from the back of the map to
+  the front, and all tags on top of it, so no piece hides a tag.
+- **Player units:** a blue number tag at the lower right of the base and stock
+  pips below. Pips are filled green when a truck can reach the unit and hollow
   orange with a slash when not (shape and color both differ). Units are
-  numbered per kind: `FPV 4`, `Wing 1`, `Truck 1`.
-- **Enemy units:** diamond tokens with a letter. Muted brick by default;
-  bright crimson only for the selected target; non-target diamonds dim while
-  the player chooses a target.
-- **Planned orders:** translucent tile with a dashed white rim and a dashed
-  route.
-- **Not ready** (packing, travelling, digging in): desaturated tile with an
-  hourglass glyph. Text badges (`ready T18`, `digging in`) show only when
+  numbered per kind: `FPV 4`, `Wing 1`, `Truck 1`. A spot that has launched all
+  it can this turn is a grey, paler piece on its blue base.
+- **Enemy units:** a red letter tag at the front of the base, HP pips above.
+  The selected target has a brighter base with a white rim, a crimson tag and
+  brass brackets; the others in reach stay as they are and those out of reach
+  dim while the player chooses a target. Two in one hex stand side by side, each
+  at 70% size on its own base. The scout drone flies: a red drone above a red
+  ring on the ground, turned the way it moves.
+- **Names:** from a hex radius of 40 px on, a dark plate under the base shows
+  the name (`FPV 4`, `Armor`) instead of the number or letter; pairs keep their
+  letters. Below 15 px there are no tags at all.
+- **Trucks:** seen from the front when driving down, from behind when driving
+  up, mirrored for the other side; crates above the base, a grey base on the way
+  back, a white ring when selected.
+- **Planned orders:** translucent piece on a base with a dashed white rim and a
+  dashed route.
+- **Not ready** (packing, travelling, digging in): grey piece and base with an
+  hourglass badge. Text badges (`ready T18`, `digging in`) show only when
   the unit is selected or the map is zoomed in.
 - **No truck route:** a pulsing Alert Orange rim on the unit's hex, matched
   by the dot on the Trucks button.
@@ -188,22 +202,20 @@ explanations sit behind an (i) popover.
 - **UAV last turn of flight** (it returns to recharge after this turn): an
   important feed line `Wing 2: UAV returns to recharge after this turn`; its
   area ring turns dashed Alert Orange with a `LAST TURN` tag, and the wing's
-  tile gets a small battery-low glyph (Alert Orange) at its upper left. The
+  piece gets a small battery-low glyph (Alert Orange) at its upper left. The
   sheet shows a `Last turn` tag, and Change area and Recall are disabled
   (DESIGN.md 6.11).
-- **Outpost looks (DESIGN.md 6.10):** hidden (Hold fire, not revealed) is a
-  dark tile with a dashed light rim and a plain bunker; firing or revealed is
-  the regular blue tile, and the bunker shows its barrel. A revealed one also
-  has a brick dot.
-- **Marks of destroyed units (DESIGN.md 6.9):** a scorched patch with a grey,
-  broken glyph of the lost unit or truck, under every token, until the wave
-  ends. During the first turn it burns: flames and rising smoke (still with
+- **Outpost looks (DESIGN.md 6.10):** hidden (Hold fire, not revealed) stands
+  under a net on a dark base with a dashed light rim; firing or revealed is open,
+  with a flag, on the regular blue base. A revealed one also has a brick dot.
+- **Marks of destroyed units (DESIGN.md 6.9):** a scorched patch with the burnt
+  piece of the lost unit or truck, under every token, until the wave ends. During the first turn it burns: flames and rising smoke (still with
   reduced motion).
 - **Revealed outpost:** the Hold fire switch is disabled and says that moving
   the outpost hides it again (DESIGN.md 6.11).
 - **UAV areas and markers:** every UAV marker carries its wing's number in
   a small dark disc. While a recon wing is selected, its area ring is solid
-  and brighter with a light fill, a thin tether runs from the wing's tile to
+  and brighter with a light fill, a thin tether runs from the wing to
   its UAV, and the other wings' areas and UAVs are dimmed, so it is clear
   which UAV belongs to which wing.
 - **UAV missions (DESIGN.md 6.15):** the selected wing's points are numbered
@@ -211,10 +223,11 @@ explanations sit behind an (i) popover.
   only a small ring on their next point, and nothing during planning. A watching UAV has an eye on a brass
   disc and its area is brass, tagged `WATCHING`. A Threat Brick triangle with
   `!` marks a UAV, and each point of the selected mission, in range of a
-  spotted AA team. The wing's tile shows how it launches at its lower left: a
+  spotted AA team. The wing's base shows how it launches at its lower left: a
   loop (Auto), a hand (By hand) or a brass play sign (waits for the player).
-- **UAV recharging:** the wing's tile is desaturated (grey, no hourglass)
-  with a circular Field Green progress arc and a turns-left pip (`2t`). Its
+- **UAV recharging:** the wing is grey (no hourglass) with a Field
+  Green progress ring around its base and a turns-left pip (`2t`). A wing whose
+  UAV is ready shows it on the runway; one that lost it has a struck-out plane. Its
   sheet shows a progress bar `Recharging · 1 of 3 · ready T19` instead of a
   disabled Launch button. Timers come from the player's view; the arc's
   whole is the rules' recharge turns (or more, for a longer recharge).
@@ -227,10 +240,10 @@ explanations sit behind an (i) popover.
 | Brass hairline | `rgba(212,198,165,0.22)` | 1 px borders on panels and secondary buttons. |
 | Signal Brass (primary) | `#D4A039` | END TURN / START WAVE, selection brackets, action line, crate accents. |
 | Crimson (commit/threat) | `#C84640` | STRIKE button, the selected target, approach glow. Nothing else. |
-| Cartography Blue | `#4F86B8` | Player unit tiles, truck routes. |
+| Cartography Blue | `#4F86B8` | Truck routes, unit glyphs in panels. Bases of the player's pieces: `#5B9BD6` to `#2B6299`, rim `#A9D2F7`, tags `#1D4F80`. |
 | Field Green (ready) | `#5CB874` | Warehouse pips, reachable stock pips, `+5` income. |
 | Alert Orange | `#E2793B` | No-route warnings and unreachable pips; kept clearly apart from Signal Brass. |
-| Enemy Brick | `#9A5043` | Enemy diamonds by default (dimmed while the player chooses a target). |
+| Enemy Brick | `#9A5043` | Enemy glyphs in panels. Bases of enemy pieces: `#C9584A` to `#8A2D24`, rim `#FFB0A2`, tags `#8D2B22`. |
 | Threat Brick | `#D98A7C` | AA range rings, losses, revealed mines, the "planned area in AA range" warning. |
 | EW Violet | `#B9A8E6` | EW cover ring and the EW tag on hit chances. |
 | Text | `#F4F1E8` (quiet: `#C7CFC8`) | Labels. |
@@ -256,10 +269,11 @@ App background `#141A15`.
 
 ## 7. Map art
 
-Drawn procedurally (no bitmaps): terrain textures for fields, forest clumps,
+Terrain is drawn procedurally: textures for fields, forest clumps,
 river and fords, ruins and plain village hexes, with soft elevation shading
-and hex bevels. Units are flat tiles with a light bevel, a procedural
-stand-in for "miniatures".
+and hex bevels. Units are pictures drawn with the owner's image tool; bases,
+shadows, tags and all other looks are drawn by the game. Until the pictures have
+loaded, a white glyph stands on each base.
 
 Not adopted from the owner's reference specs:
 - **Roads** would change movement rules, so they are not drawn.

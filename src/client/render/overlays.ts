@@ -36,6 +36,7 @@ import {
 } from './draw.ts';
 import { hexCenter, SQRT3, type HexLayout, type Point } from './layout.ts';
 import type { Rect } from './camera.ts';
+import { pieceSize } from './pieces.ts';
 import { MAP_FONT, uavShape } from './symbols.ts';
 
 /** A dark halo under a line, then the line itself. */
@@ -581,9 +582,9 @@ function turnTowards(a: number, b: number, w: number): number {
 export interface UavMarkerOptions {
   /** The wing's number (`Wing 2` is 2), shown next to its UAV; `null` hides it. */
   readonly num: (unitId: number) => number | null;
-  /** The selected recon wing: a tether runs from its tile to its UAV. */
+  /** The selected recon wing: a tether runs from its base to its UAV. */
   readonly selectedWing: number | null;
-  /** Drawn position of each game unit's tile (stacked tiles are offset). */
+  /** Drawn position of each game unit (stacked ones are offset). */
   readonly unitPos: ReadonlyMap<number, Point>;
   /** Wings whose UAV will be in range of a spotted AA team. */
   readonly danger?: ReadonlySet<number>;
@@ -594,7 +595,7 @@ export interface UavMarkerOptions {
 /**
  * Orbiting UAVs (static positions under reduced motion), each with its
  * wing's number, an eye while it watches enemy units and a `!` in danger from
- * AA (DESIGN.md 6.15); the selected wing's UAV is tethered to the wing's tile
+ * AA (DESIGN.md 6.15); the selected wing's UAV is tethered to the wing
  * and the others are dimmed (docs/UI.md section 4).
  */
 export function drawUavs(
@@ -607,7 +608,7 @@ export function drawUavs(
 ): void {
   const s = layout.size;
   const r = SQRT3 * s * 1.1;
-  const len = Math.max(12, Math.min(26, s * 0.75));
+  const len = Math.max(16, pieceSize(s) * 1.45);
   for (const u of view.units) {
     if (u.kind !== 'recon') continue;
     const flight = opts.flights?.get(u.id);
@@ -635,11 +636,11 @@ export function drawUavs(
         : turnTowards(circling, flight.heading + Math.PI / 2, flight.straight);
     uavShape(ctx, x, y, angle, len, MAP.ink);
     const n = opts.num(u.id);
-    if (n !== null) uavNumber(ctx, x + len * 0.55, y - len * 0.55, String(n), picked);
-    if (u.plan.kind === 'watch' && !flight) watchMark(ctx, x - len * 0.6, y - len * 0.55);
+    if (n !== null) uavNumber(ctx, x + len * 0.42, y - len * 0.42, String(n), picked);
+    if (u.plan.kind === 'watch' && !flight) watchMark(ctx, x - len * 0.42, y - len * 0.42);
     if (opts.danger?.has(u.id) === true && !flight) {
       ctx.globalAlpha = 1;
-      ctx.translate(x - len * 0.55, y + len * 0.6);
+      ctx.translate(x - len * 0.42, y + len * 0.42);
       dangerMark(ctx, 0, 0);
     }
     ctx.restore();

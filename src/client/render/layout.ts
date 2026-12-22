@@ -185,3 +185,13 @@ export function alongPath(layout: HexLayout, path: readonly number[], t: number)
   const u = f - i;
   return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
 }
+
+/** The screen direction of travel at `t` (0 to 1) along a path, or `null` if it has no length. */
+export function pathDirection(layout: HexLayout, path: readonly number[], t: number): Point | null {
+  if (path.length < 2) return null;
+  const f = Math.max(0, Math.min(1, t)) * (path.length - 1);
+  const i = Math.min(path.length - 2, Math.floor(f));
+  const a = hexCenter(layout, path[i] ?? 0);
+  const b = hexCenter(layout, path[i + 1] ?? 0);
+  return { x: b.x - a.x, y: b.y - a.y };
+}

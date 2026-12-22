@@ -83,12 +83,11 @@ From the owner's mock-ups and UI specification v1 (section "visual direction"):
 Not included unless decided: **roads**. Trucks do not use them, so drawing them
 would promise a rule that does not exist.
 
-**Direction after the style sample (owner, Dec 22, open):** the owner showed a
-picture closer to what they want: the terrain stays as bright, clear hexes much
-like today's; the change is in the units: detailed miniatures in natural colors
-on blue and red round bases, a name label under each piece (enemy units keep
-their letter), pips below, soft shadows. How the miniatures are made is being
-decided.
+**Direction after the style sample (owner, Dec 22, built in Build 16):** the
+terrain stays as bright, clear hexes much like today's; the change is in the
+units: detailed pieces in natural colors on blue and red round bases, a name
+label under each piece when zoomed in (numbers and letters otherwise), pips
+below, soft shadows.
 
 ## 4. Where the pictures come from
 
@@ -98,7 +97,14 @@ decided.
 | **3D models built by script and rendered to pictures** (Blender runs from Python) | Consistent pieces, one light and angle, easy to change; simpler than the mock-ups | Approve a sample |
 | Made with the image tool used for the mock-ups | Closest to the mock-ups; hard to keep one style and angle over all units | Pictures on a plain background, and the right to use them |
 
-**If the owner's image tool draws the pieces,** the sheet needs:
+**Chosen: the owner's image tool.** `tools/art/pieces/sheet.png` is the owner's
+sheet of 16 pieces; `python3 tools/art/pieces/build.py [new-sheet.png]` cleans it
+and writes `src/client/render/pieces.webp` (169 kB) and `piece-frames.ts`.
+Today's map engine draws them (`pieces.ts`); drawing a frame takes about as long
+as before (0.9 to 1.0 ms against 0.8 to 0.9 ms of script time in the test
+browser). The camouflaged infantry on the sheet waits for that unit.
+
+A new or larger sheet needs:
 
 - 16 separate pieces in a 4 x 4 grid, at least 2048 x 2048 (the closest zoom
   shows a piece about 250 pixels wide), transparent or on one flat color that no
@@ -114,8 +120,6 @@ smaller, side by side, each on its own base), bases, labels, pips, shadows,
 planned, not ready, dimmed, selected, hit and destroyed looks, and later the
 ranks.
 
-Recommendation: terrain in code, units from 3D models. Pictures from an image
-tool can replace single pieces later, since the renderer only sees an atlas.
 
 ## 5. Steps
 
@@ -125,12 +129,12 @@ Each step ends with a playable build.
    Built, see 1.1.
 2. **Style sample:** one still scene (terrain, river, forest, an outpost, an
    FPV spot, a truck, two enemy units) for approval before the rest is made.
-   Made, waiting for the owner's approval: `tools/art/style-sample` (`phone.jpg`
-   next to today's look, `close.jpg`, and the script that renders it).
+   Made (`tools/art/style-sample`); the owner chose another direction, see 3.
 3. **GPU renderer with today's look**, next to the old one behind a switch, so
    speed is compared on the phone with nothing else changed. The old renderer
    goes once the new one is confirmed.
-4. **New terrain**, then **new units**, then **effects** (water, smoke, fog).
+4. **New units:** built in Build 16, ahead of step 3. Then **terrain** touches
+   and **effects** (water, smoke, fog) if wanted.
 5. **Panels** in the framed brass style.
 
 Targets, measured on the owner's phone on Huge: zoom and pan at 60 frames per
@@ -143,7 +147,7 @@ positions (they use the camera interface, which stays).
 
 ## 6. Decisions needed
 
-1. Picture source: 3D models (recommended), code only, or an image tool.
+1. Picture source: decided, the owner's image tool.
 2. Camera: top-down grid with pieces at a slight angle (recommended) or a fully
    tilted 3D view.
 3. Order against the gameplay list (DESIGN.md section 7).

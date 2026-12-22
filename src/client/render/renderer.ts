@@ -31,10 +31,10 @@
 import type { EnemyView, HexIndex, PlayerView, TruckView } from '../../core/index.ts';
 import { unitMapHex, type ChosenTarget, type Selection, type UiMode } from '../controller.ts';
 import { enemyKey, truckKey, unitKey, type EffectQueue } from '../effects.ts';
-import type { Labels } from '../labels.ts';
+import { shortKind, type Labels } from '../labels.ts';
 import { uavReach, uavsInDanger } from '../missions.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
-import { enemyLetter, sectorName } from '../text.ts';
+import { enemyKindName, enemyLetter, sectorName } from '../text.ts';
 import { MAP } from '../theme.ts';
 import {
   cameraLayout,
@@ -63,7 +63,15 @@ import {
 } from './camera.ts';
 import { diamondPath, roundRectPath } from './draw.ts';
 import { drawEffects } from './fx.ts';
-import { alongPath, hexCenter, pixelToHex, SQRT3, type HexLayout, type Point } from './layout.ts';
+import {
+  alongPath,
+  hexCenter,
+  pathDirection,
+  pixelToHex,
+  SQRT3,
+  type HexLayout,
+  type Point,
+} from './layout.ts';
 import {
   drawActionLine,
   drawApproach,
@@ -91,21 +99,29 @@ import {
   type ApproachSide,
   type UavFlight,
 } from './overlays.ts';
+import { baseRadius, loadPieces, pieceSize } from './pieces.ts';
 import {
   AIR_LIFT,
   brackets,
   drawEnemy,
+  drawEnemyTags,
   drawLastSeen,
   drawMine,
-  drawTile,
+  drawPlannedTag,
+  drawPlannedUnit,
   drawTruck,
+  drawTruckTags,
   drawUnit,
+  drawUnitTags,
   drawWreck,
   drawWarehouse,
+  drawWarehouseTags,
   minePoint,
+  PAIR_SCALE,
   tokenHalf,
   tokenScale,
   type EnemyLook,
+  type EnemyPaint,
 } from './symbols.ts';
 import { FrameStats } from './frame-stats.ts';
 import { TerrainCache } from './terrain-cache.ts';
@@ -137,7 +153,7 @@ export interface MapScene {
   /** The part of the screen the chrome leaves free. */
   readonly free: Rect;
   readonly layout: HexLayout;
-  /** Token scale and half tile height (chips sit outside the token). */
+  /** Size of the pieces (1 at hex radius 26) and half the width of a base (chips sit outside it). */
   readonly k: number;
   readonly half: number;
   /** Drawn centre of each game unit, enemy unit (lifted if airborne), mine and truck. */
@@ -206,6 +222,9 @@ export class MapRenderer {
   constructor(options: RendererOptions) {
     this.#o = options;
     this.#ctx = options.canvas.getContext('2d');
+    loadPieces(() => {
+      this.#dirty = true;
+    });
   }
 
   /** The camera (CSS px), or `null` before the first resize. */
@@ -580,7 +599,11 @@ export class MapRenderer {
     const units = lost.units.length > 0 ? [...v.units, ...lost.units] : v.units;
     const trucks = lost.trucks.length > 0 ? [...v.trucks, ...lost.trucks] : v.trucks;
     const truckPos = this.#truckPositions(v, trucks, layout, now);
-    const enemyGround = this.#enemyPositions(v, enemies, layout, now);
+    const {
+      at: enemyGround,
+      paired,
+      dir: enemyDir,
+    } = this.#enemyPositions(v, enemies, layout, now);
     const enemyAt = new Map<number, Point>();
     for (const e of v.enemies) {
       const g = enemyGround.get(e.id);
@@ -638,8 +661,8 @@ export class MapRenderer {
     }
 
     const warehouse = hexCenter(layout, v.warehouse);
-    drawWarehouse(ctx, warehouse, s, v.warehouseHits, v.warehouseMaxHits, v.fleet.idle);
     const num = (id: number): number | null => frame.labels?.get(id)?.n ?? null;
+    const nameOf = (id: number, kind: string): string => frame.labels?.name(id) ?? shortKind(kind);
     const pc = {
       size: s,
       phase: v.phase,
@@ -652,27 +675,62 @@ export class MapRenderer {
       if (w.fresh && lost.hexes.has(w.hex)) continue; // not destroyed yet
       drawWreck(ctx, w, hexCenter(layout, w.hex), s, reduced ? null : now);
     }
+    for (const m of v.lastSeen) {
+      if (!visible.has(m.hex)) continue;
+      drawLastSeen(ctx, m, hexCenter(layout, m.hex), s, enemyLetter(m.enemyKind, v.rules));
+    }
+    // Pieces stand up from their bases, so everything on the ground is drawn
+    // from the back of the map to the front, and all tags after it.
+    const pieces: { y: number; body: () => void; tags: () => void }[] = [];
+    pieces.push({
+      y: warehouse.y,
+      body: () => {
+        drawWarehouse(ctx, warehouse, s);
+      },
+      tags: () => {
+        drawWarehouseTags(ctx, warehouse, s, v.warehouseHits, v.warehouseMaxHits, v.fleet.idle);
+      },
+    });
     for (const u of units) {
       const p = unitPos.get(u.id);
       if (!p) continue;
-      drawUnit(ctx, u, p, { ...pc, num: num(u.id) });
+      const paint = { ...pc, num: num(u.id), name: nameOf(u.id, u.kind) };
+      pieces.push({
+        y: p.y,
+        body: () => {
+          drawUnit(ctx, u, p, paint);
+        },
+        tags: () => {
+          drawUnitTags(ctx, u, p, paint);
+        },
+      });
       // A ready unit with a move order (planning): a ghost on its destination.
       if (u.deploy === 'ready' && u.destination !== null && u.destination !== v.warehouse) {
-        drawTile(ctx, hexCenter(layout, u.destination), k, {
-          glyph: u.kind,
-          look: 'ghost',
-          num: num(u.id),
-          compact: s < 15,
+        const to = hexCenter(layout, u.destination);
+        pieces.push({
+          y: to.y,
+          body: () => {
+            drawPlannedUnit(ctx, u, to, s);
+          },
+          tags: () => {
+            drawPlannedTag(ctx, to, paint);
+          },
         });
       }
     }
     for (const t of trucks) {
       const pos = truckPos.get(t.id);
-      if (pos) drawTruck(ctx, t, pos.p, s, num(t.id), sel?.kind === 'truck' && sel.id === t.id);
-    }
-    for (const m of v.lastSeen) {
-      if (!visible.has(m.hex)) continue;
-      drawLastSeen(ctx, m, hexCenter(layout, m.hex), s, enemyLetter(m.enemyKind, v.rules));
+      if (!pos) continue;
+      const picked = sel?.kind === 'truck' && sel.id === t.id;
+      pieces.push({
+        y: pos.p.y + (pos.shared ? s : 0),
+        body: () => {
+          drawTruck(ctx, t, pos.p, s, pos.dir, picked);
+        },
+        tags: () => {
+          drawTruckTags(ctx, t, pos.p, s, num(t.id), nameOf(t.id, 'truck'));
+        },
+      });
     }
     // Ground enemy units, then revealed mines (on top, so a unit standing on
     // a mine does not hide it), then airborne enemy units above everything.
@@ -681,25 +739,46 @@ export class MapRenderer {
       if (choosing && !inReach.some((t) => t.kind === 'enemy' && t.id === id)) return 'dim';
       return 'muted';
     };
-    const paintEnemy = (e: (typeof v.enemies)[number], airborne: boolean): void => {
+    const enemyPaint = (e: (typeof v.enemies)[number]): EnemyPaint => ({
+      size: s,
+      letter: enemyLetter(e.kind, v.rules),
+      name: enemyKindName(e.kind, v.rules),
+      look: lookOf(e.id),
+      airborne: flies(v, e.kind),
+      paired: paired.has(e.id),
+      dir: enemyDir.get(e.id) ?? null,
+      minelayer: v.rules.enemies[e.kind].minelayer !== null,
+    });
+    for (const e of enemies) {
       const p = enemyGround.get(e.id);
-      if (!p) return;
-      drawEnemy(ctx, e, p, {
-        size: s,
-        letter: enemyLetter(e.kind, v.rules),
-        look: lookOf(e.id),
-        airborne,
-        minelayer: v.rules.enemies[e.kind].minelayer !== null,
+      if (!p || flies(v, e.kind)) continue;
+      const paint = enemyPaint(e);
+      pieces.push({
+        y: p.y,
+        body: () => {
+          drawEnemy(ctx, e, p, paint);
+        },
+        tags: () => {
+          drawEnemyTags(ctx, e, p, paint);
+        },
       });
-    };
-    for (const e of enemies) if (!flies(v, e.kind)) paintEnemy(e, false);
+    }
+    pieces.sort((a, b) => a.y - b.y);
+    for (const piece of pieces) piece.body();
     for (const m of v.mines) {
       drawMine(ctx, hexCenter(layout, m.hex), {
         size: s,
         dim: choosing && !inReach.some((t) => t.kind === 'mine' && t.hex === m.hex),
       });
     }
-    for (const e of enemies) if (flies(v, e.kind)) paintEnemy(e, true);
+    for (const piece of pieces) piece.tags();
+    for (const e of enemies) {
+      const p = enemyGround.get(e.id);
+      if (!p || !flies(v, e.kind)) continue;
+      const paint = enemyPaint(e);
+      drawEnemy(ctx, e, p, paint);
+      drawEnemyTags(ctx, e, p, paint);
+    }
     if (wing) drawMissionPoints(ctx, layout, v, wing);
     drawUavs(ctx, layout, v, now, reduced, {
       num,
@@ -715,7 +794,10 @@ export class MapRenderer {
       const to = chosen.kind === 'enemy' ? enemyAt.get(chosen.id) : mineAt.get(chosen.hex);
       if (from && to) {
         drawActionLine(ctx, from, to, k);
-        brackets(ctx, to, (chosen.kind === 'enemy' ? 21 : 15) * k, k);
+        const r = baseRadius(s);
+        if (chosen.kind === 'mine') brackets(ctx, to, 15 * k, k);
+        else if (paired.has(chosen.id)) brackets(ctx, to, r * PAIR_SCALE * 1.1, k * PAIR_SCALE);
+        else brackets(ctx, { x: to.x, y: to.y - r * 0.16 }, r * 1.12, k);
       }
     }
 
@@ -738,7 +820,7 @@ export class MapRenderer {
       viewport: this.#vp,
       free,
       layout,
-      k,
+      k: pieceSize(s) / 26,
       half: tokenHalf(s),
       units: unitPos,
       enemies: enemyAt,
@@ -784,7 +866,7 @@ export class MapRenderer {
     for (const u of v.units) {
       const p = at(unitMapHex(u));
       roundRectPath(ctx, p.x - dot, p.y - dot, dot * 2, dot * 2, 1);
-      ctx.fillStyle = u.deploy === 'ready' ? MAP.tileLight : MAP.tileIdle;
+      ctx.fillStyle = u.deploy === 'ready' ? MAP.tileLight : MAP.bases.idle.light;
       ctx.fill();
     }
     const w = at(v.warehouse);
@@ -822,14 +904,18 @@ export class MapRenderer {
 
   // ---- positions -----------------------------------------------------------
 
-  /** Where each truck in transit is drawn. */
+  /**
+   * Where each truck in transit is drawn and which way it drives on the
+   * screen. One that shares its hex with a unit (`shared`) stands low in it, in
+   * front of the pieces of the next row.
+   */
   #truckPositions(
     v: PlayerView,
     trucks: readonly TruckView[],
     layout: HexLayout,
     now: number,
-  ): Map<number, { p: Point }> {
-    const out = new Map<number, { p: Point }>();
+  ): Map<number, { p: Point; dir: Point | null; shared: boolean }> {
+    const out = new Map<number, { p: Point; dir: Point | null; shared: boolean }>();
     const k = tokenScale(layout.size);
     const occupied = new Set<HexIndex>(v.units.map(unitMapHex));
     occupied.add(v.warehouse);
@@ -838,7 +924,11 @@ export class MapRenderer {
       const move = this.#o.effects.movement(truckKey(t.id), now);
       if (t.status === 'idle' && !move) continue;
       if (move) {
-        out.set(t.id, { p: alongPath(layout, move.path, move.t) ?? hexCenter(layout, t.hex) });
+        out.set(t.id, {
+          p: alongPath(layout, move.path, move.t) ?? hexCenter(layout, t.hex),
+          dir: pathDirection(layout, move.path, move.t),
+          shared: false,
+        });
         continue;
       }
       const n = perHex.get(t.hex) ?? 0;
@@ -847,22 +937,28 @@ export class MapRenderer {
       const shift = occupied.has(t.hex) ? 1 : n > 0 ? 0.6 : 0;
       out.set(t.id, {
         p: { x: c.x + 14 * k * shift + n * 10 * k, y: c.y + 18 * k * shift - n * 8 * k },
+        dir: pathDirection(layout, [t.hex, ...(t.route ?? [])], 0),
+        shared: shift === 1,
       });
     }
     return out;
   }
 
   /**
-   * The ground point of each detected enemy unit. Two ground units on a hex
-   * sit side by side; airborne ones fan out sideways and are lifted when drawn.
+   * The ground point of each detected enemy unit, those that share a hex with
+   * another ground unit (drawn smaller), and the direction of those that move.
+   * A pair stands side by side, the second one nearer; airborne units fan out
+   * sideways and are lifted when drawn.
    */
   #enemyPositions(
     v: PlayerView,
     enemies: readonly EnemyView[],
     layout: HexLayout,
     now: number,
-  ): Map<number, Point> {
-    const out = new Map<number, Point>();
+  ): { at: Map<number, Point>; paired: Set<number>; dir: Map<number, Point> } {
+    const at = new Map<number, Point>();
+    const paired = new Set<number>();
+    const dir = new Map<number, Point>();
     const key = (hex: HexIndex, air: boolean): string => `${hex}${air ? 'a' : 'g'}`;
     const counts = new Map<string, number>();
     for (const e of enemies) {
@@ -870,21 +966,26 @@ export class MapRenderer {
       counts.set(kk, (counts.get(kk) ?? 0) + 1);
     }
     const seen = new Map<string, number>();
+    const size = pieceSize(layout.size);
     for (const e of enemies) {
+      const air = flies(v, e.kind);
+      const kk = key(e.hex, air);
+      const total = counts.get(kk) ?? 1;
+      if (total > 1 && !air) paired.add(e.id);
       const move = this.#o.effects.movement(enemyKey(e.id), now);
       if (move) {
-        out.set(e.id, alongPath(layout, move.path, move.t) ?? hexCenter(layout, e.hex));
+        const d = pathDirection(layout, move.path, move.t);
+        if (d) dir.set(e.id, d);
+        at.set(e.id, alongPath(layout, move.path, move.t) ?? hexCenter(layout, e.hex));
         continue;
       }
       const c = hexCenter(layout, e.hex);
-      const kk = key(e.hex, flies(v, e.kind));
-      const total = counts.get(kk) ?? 1;
       const i = seen.get(kk) ?? 0;
       seen.set(kk, i + 1);
-      const dx = total > 1 ? (i - (total - 1) / 2) * layout.size * 0.68 : 0;
-      out.set(e.id, { x: c.x + dx, y: c.y });
+      const side = total > 1 ? i - (total - 1) / 2 : 0;
+      at.set(e.id, { x: c.x + side * size * 0.8, y: c.y + (air ? 0 : side * size * 0.4) });
     }
-    return out;
+    return { at, paired, dir };
   }
 }
 

@@ -431,7 +431,7 @@ bar, an event feed, one bottom sheet at a time (a right-side panel from
 | `render/camera.ts` | Pure camera maths for maps of any size: fit, zoom limits, zoom around a point, clamping inside the free part of the screen (the chrome's insets), revealing a hex with the least pan, the opening view (whole map if readable, else centred on the warehouse), the range of hexes on screen, where the approach glow goes. |
 | `render/terrain-cache.ts` | Terrain painted lazily in 512 px tiles at a few zoom levels (LRU cache, a paint budget per frame, none while zooming; the last complete level is shown meanwhile), backed by a small overview that is also the minimap image. |
 | `render/frame-stats.ts` | Frame times of the last second for the Speed readout. |
-| `render/` (others) | `layout.ts` hex <-> pixel maths; `draw.ts` shared primitives; `terrain.ts` terrain painting; `symbols.ts` tokens (tiles with glyphs and pips, enemy diamonds, trucks, mines) scaled with the zoom; `overlays.ts` reach, threat rings, UAV areas, routes, fog, the action line, the approach glow; `fx.ts` result chips and movement; `renderer.ts` the `MapRenderer` (camera with tweens, layer order, culling to the hexes on screen, hit testing, minimap) which reports a `MapScene` after every frame. |
+| `render/` (others) | `layout.ts` hex <-> pixel maths; `draw.ts` shared primitives; `terrain.ts` terrain painting; `pieces.ts` the picture sheet (loading, smooth shrinking, grey, burnt and red tints, shadows, round bases) with `piece-frames.ts` and `pieces.webp`, both made by `tools/art/pieces/build.py`; `symbols.ts` tokens (piece on a base, then tags and pips in a second pass; trucks, wrecks, mines) scaled with the zoom; `overlays.ts` reach, threat rings, UAV areas, routes, fog, the action line, the approach glow; `fx.ts` result chips and movement; `renderer.ts` the `MapRenderer` (camera with tweens, layer order, culling to the hexes on screen, hit testing, minimap) which reports a `MapScene` after every frame. |
 | `ui/` | DOM chrome built with the tiny `dom.ts` helper: `app.ts` the shell (top bar, event feed, sheet, dock, map popover, keyboard), `sheet-units.ts` sheets for what is selected on the map, `sheet-panels.ts` the trucks overview, field log, wave intel brief, menu and build bar, `sheet-kit.ts` and `widgets.ts` building blocks (three button tiers, option rows with timing tags), `icons.ts` line icons, `map-layer.ts` the DOM layer over the canvas (hit-chance chips with 40 px touch targets, timing badges, off-screen arrows), `overlay.ts` the game-over screen. |
 
 **Data flow.** A click becomes a controller command; the controller calls
@@ -459,9 +459,11 @@ merge ("WAREHOUSE HIT ×3") and texts stack above earlier ones. Reduced motion
 drops tweens and drift. A later turn-replay milestone can slow or sequence
 this timeline without touching the renderer.
 
-**Adding a unit or enemy kind.** Unknown kinds already render as a tile
+**Adding a unit or enemy kind.** Unknown kinds already render as a base
 with their first letter, and get generic names from the rules data. For a
-proper look add a case to `glyph` (`render/symbols.ts`), an entry to
+proper look add a picture to the sheet (`tools/art/pieces`) and to
+`UNIT_PIECES` or `ENEMY_PIECES`, a case to `glyph` (`render/symbols.ts`,
+shown until the pictures have loaded), an entry to
 `GLYPHS` (`ui/icons.ts`) and a case to the `unitSheet` switch
 (`ui/sheet-units.ts`); enemies take `name`, `letter`, `description`,
 `antiAir`/`jammer` from data. A new enemy kind fails to compile until

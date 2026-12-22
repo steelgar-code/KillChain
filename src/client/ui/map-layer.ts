@@ -31,6 +31,7 @@ import type { Point } from '../render/layout.ts';
 import type { Rect } from '../render/camera.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
 import { hexCenter } from '../render/layout.ts';
+import { NAME_SIZE } from '../render/symbols.ts';
 import { enemyLetter, moveTimingText, pct, readyBadgeText, returnTimingText } from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond } from './icons.ts';
@@ -133,7 +134,7 @@ function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] 
   const out: Item[] = [];
   // Chips keep clear of other enemy tokens and of each other.
   const tokens: { id: number; r: Rect }[] = [];
-  const tk = 14 * scene.k;
+  const tk = 18 * scene.k;
   for (const [id, p] of scene.enemies) {
     tokens.push({ id, r: { x: p.x - tk, y: p.y - tk, w: 2 * tk, h: 2 * tk } });
   }
@@ -146,7 +147,7 @@ function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] 
       (t.kind === 'enemy'
         ? chosen.kind === 'enemy' && chosen.id === t.id
         : chosen.kind === 'mine' && chosen.hex === t.hex);
-    const reach = (t.kind === 'enemy' ? 16 : 9) * scene.k + 4 + CHIP_VISIBLE;
+    const reach = (t.kind === 'enemy' ? 24 : 9) * scene.k + 4 + CHIP_VISIBLE;
     const above = { x: at.x, y: at.y - reach };
     const below = { x: at.x, y: at.y + reach };
     const width = 64;
@@ -236,9 +237,9 @@ function badgeBox(at: Point, text: string): Rect {
 }
 
 /**
- * Where a unit's timing badge goes: under its tile and pips, or above the
- * tile when the space under it covers another token or badge (and above is
- * clear).
+ * Where a unit's timing badge goes: under its base, tags and pips (`under`,
+ * in token units), or above the piece when the space under it covers another
+ * token or badge (and above is clear).
  */
 export function badgeSpot(
   p: Point,
@@ -246,10 +247,11 @@ export function badgeSpot(
   text: string,
   tokens: readonly Point[],
   placed: readonly Rect[] = [],
+  under = 33,
 ): Point {
-  const below = { x: p.x, y: p.y + 33 * k + 4 };
-  const above = { x: p.x, y: p.y - 15 * k - 16 };
-  const t = 15 * k;
+  const below = { x: p.x, y: p.y + under * k + 4 };
+  const above = { x: p.x, y: p.y - 24 * k - 16 };
+  const t = 17 * k;
   const clear = (at: Point): boolean => {
     const b = badgeBox(at, text);
     return (
@@ -264,6 +266,8 @@ function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
   const sel = c.selection;
   const selId = sel?.kind === 'unit' ? sel.id : null;
   const all = scene.camera.size >= BADGE_ZOOM;
+  // Names take more room under a base than numbers do.
+  const under = scene.layout.size >= NAME_SIZE ? 40 : 33;
   const out: Item[] = [];
   const placed: Rect[] = [];
   for (const u of v.units) {
@@ -274,7 +278,7 @@ function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
     const others: Point[] = [];
     for (const [id, q] of scene.units) if (id !== u.id) others.push(q);
     others.push(...scene.enemies.values(), ...scene.trucks.values(), scene.warehouse);
-    const at = badgeSpot(p, scene.k, text, others, placed);
+    const at = badgeSpot(p, scene.k, text, others, placed, under);
     if (!inside(scene.free, at)) continue;
     placed.push(badgeBox(at, text));
     out.push({
