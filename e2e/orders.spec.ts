@@ -112,14 +112,14 @@ test('a UAV mission: planned by hand, launched, flown and steered', async ({ pag
   await startWave(page);
   await untilReady(page);
 
-  // By hand: the UAV waits; the button above the dock opens its wing.
+  // Wait for order: the UAV waits; the button above the dock opens its wing.
   await page.keyboard.press('Escape');
   await keyed(page, 'uav-waiting').click();
   await keyed(page, 'launch-mission').click();
   // Launched: the sheet closes by itself. Opened again, it shows the order.
   expect(await selection(page)).toBeNull();
   await selectUnit(page, wingOf(await view(page)).id);
-  await expect(sheet(page)).toContainText('Launch ordered: carried out next turn');
+  await expect(sheet(page)).toContainText('Launch ordered');
   let v = await view(page);
   expect(wingOf(v)).toMatchObject({
     uav: { status: 'ready' },
@@ -152,12 +152,12 @@ test('a UAV mission: planned by hand, launched, flown and steered', async ({ pag
   // The sheet closes by itself; opened again, it shows the order.
   expect(await selection(page)).toBeNull();
   await selectUnit(page, wingOf(await view(page)).id);
-  await expect(sheet(page)).toContainText('New spot ordered: carried out next turn');
+  await expect(sheet(page)).toContainText('New spot ordered');
   await endTurn(page);
   v = await view(page);
   if (v.phase === 'wave' && wingOf(v).uav.status === 'flying') {
     expect(wingOf(v)).toMatchObject({ uav: { center: retask }, plan: { kind: 'paused' } });
-    await keyed(page, 'continue-route').click();
+    await keyed(page, 'resume-mission').click();
     expect(wingOf(await view(page)).plan).toEqual({ kind: 'move', hex: mission[1] });
   }
   expect(errors).toEqual([]);

@@ -22,6 +22,7 @@
 import { emit, type Ctx } from './context.ts';
 import type { HexIndex } from './hex.ts';
 import { endFlight, missionPlans } from './mission.ts';
+import type { ReconDef } from '../data/index.ts';
 import type { ReconWing, UavOrder, UavState } from './state.ts';
 
 /**
@@ -44,8 +45,8 @@ export function cancelUavOrder(ctx: Ctx, wing: ReconWing): void {
 
 /**
  * Orders a replacement for a wing's lost UAV: a truck request now exists
- * (DESIGN.md 2.3). `auto` marks an order placed by Auto-order UAV
- * (DESIGN.md 6.9).
+ * (DESIGN.md 2.3). `auto` marks an order that places itself at End turn
+ * ({@link placeAutoOrders}).
  */
 export function orderReplacementUav(ctx: Ctx, wing: ReconWing, auto: boolean): void {
   wing.uav = { status: 'lost', ordered: true };
@@ -53,13 +54,13 @@ export function orderReplacementUav(ctx: Ctx, wing: ReconWing, auto: boolean): v
 }
 
 /**
- * Auto-order UAV (DESIGN.md 6.10): orders the replacement of every lost UAV
- * whose wing has the setting on. Runs when the player ends the turn or starts
- * the wave, so until then the setting can be changed freely.
+ * Orders the replacement of every lost UAV that has none on the way yet
+ * (DESIGN.md 6.10, 6.15). Runs when the player ends the turn or starts the
+ * wave.
  */
 export function placeAutoOrders(ctx: Ctx): void {
   for (const u of ctx.s.units) {
-    if (u.kind === 'recon' && u.autoOrder && u.uav.status === 'lost' && !u.uav.ordered) {
+    if (u.kind === 'recon' && u.uav.status === 'lost' && !u.uav.ordered) {
       orderReplacementUav(ctx, u, true);
     }
   }
@@ -74,8 +75,11 @@ export function isLastFlightTurn(uav: UavState): boolean {
 }
 
 /** Recharge turns after a recall with `turnsLeft` of battery (original spec, "Recon wing"). */
-export function recallRechargeTurns(ctx: Ctx, turnsLeft: number): number {
-  const r = ctx.rules.units.recon.recallRecharge;
+export function recallRechargeTurns(
+  recon: Pick<ReconDef, 'recallRecharge'>,
+  turnsLeft: number,
+): number {
+  const r = recon.recallRecharge;
   return Math.max(r.min, r.base - Math.floor(turnsLeft / r.divisor));
 }
 
@@ -125,7 +129,7 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
       case 'mission':
         if (uav.status !== 'ready') break;
         launch(u, order.hex);
-        // Sent elsewhere by hand: the mission waits for Continue route.
+        // Sent elsewhere by hand: the mission waits for Resume mission.
         if (order.kind === 'mission') u.lastPoint = order.hex;
         else u.paused = u.mission.length > 0;
         break;
@@ -138,7 +142,7 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
         break;
       case 'recall': {
         if (uav.status !== 'flying') break;
-        const rechargeTurns = recallRechargeTurns(ctx, uav.turnsLeft);
+        const rechargeTurns = recallRechargeTurns(recon, uav.turnsLeft);
         u.uav = { status: 'recharging', turnsLeft: rechargeTurns };
         endFlight(u);
         emit(ctx, { type: 'uavRecalled', unitId: u.id, rechargeTurns });

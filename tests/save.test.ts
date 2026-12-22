@@ -19,6 +19,7 @@ import {
   migrateV5ToV6,
   migrateV6ToV7,
   migrateV7ToV8,
+  migrateV8ToV9,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -152,9 +153,9 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 8 with migrations from versions 1 to 7', () => {
-    expect(STATE_VERSION).toBe(8);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+  it('is at version 9 with migrations from versions 1 to 8', () => {
+    expect(STATE_VERSION).toBe(9);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
@@ -162,13 +163,14 @@ describe('migrations', () => {
     expect(MIGRATIONS[5]).toBe(migrateV5ToV6);
     expect(MIGRATIONS[6]).toBe(migrateV6ToV7);
     expect(MIGRATIONS[7]).toBe(migrateV7ToV8);
+    expect(MIGRATIONS[8]).toBe(migrateV8ToV9);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(8);
+    expect(s.version).toBe(9);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -191,7 +193,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(8);
+    expect(next.version).toBe(9);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -335,6 +337,23 @@ describe('migrations', () => {
           passed: [],
         },
         { id: 2, kind: 'fpv' },
+      ],
+    });
+  });
+
+  it('version 9 drops the auto-order setting, also where it was off (DESIGN.md 6.15)', () => {
+    const v9 = migrateV8ToV9({
+      version: 8,
+      units: [
+        { id: 1, kind: 'recon', autoOrder: false, supplyWait: true },
+        { id: 2, kind: 'fpv', stock: 3 },
+      ],
+    });
+    expect(v9).toEqual({
+      version: 9,
+      units: [
+        { id: 1, kind: 'recon', supplyWait: true },
+        { id: 2, kind: 'fpv', stock: 3 },
       ],
     });
   });

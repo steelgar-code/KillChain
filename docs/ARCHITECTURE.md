@@ -158,10 +158,10 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'recallUav', unitId }` | any | Order: land a flying UAV early (recharge `max(1, 3 - floor(left / 2))`). |
 | `{ type: 'cancelUavOrder', unitId }` | any | Cancels the wing's pending UAV order. |
 | `{ type: 'addMissionPoint', unitId, hex }`, `removeMissionPoint`, `{ type: 'clearMission', unitId }` | any | Edits the wing's mission (DESIGN.md 6.15). |
-| `{ type: 'launchMission', unitId }` | any | Launch on By hand: orders the launch to the first point. |
+| `{ type: 'launchMission', unitId }` | any | When ready on Wait for order (`autoLaunch` off): orders the launch to the first point. |
 | `{ type: 'toggleMissionHold', unitId }` | wave | Holds the mission where the UAV is, or continues it. |
 | `{ type: 'toggleAutoLaunch', unitId }`, `toggleWatchContacts` | any | The mission's two settings. |
-| `{ type: 'orderUav', unitId }` | any | Lost UAV: creates a truck request. |
+| `{ type: 'orderUav', unitId }` | any | Lost UAV: creates a truck request now. Used by the bots only: End turn and Start wave do it by themselves, with the same result. |
 | `{ type: 'toggleHold', unitId }` | any | Outpost hold fire. |
 | `{ type: 'togglePriority', unitId }` | any | Truck priority of an FPV spot or recon wing. |
 | `{ type: 'buyTruck' }` | any | Ready at once in planning, next turn during a wave. |
@@ -192,7 +192,7 @@ validates the action, runs it, and returns the copy and its events.
 
 | Step | Function |
 | --- | --- |
-| 1b. Auto-order UAV places replacement orders (DESIGN.md 6.10), then UAV orders: launch, re-task, recall (6.3), and missions (6.15) | `placeAutoOrders`, `executeUavOrders` (`uav.ts`) |
+| 1b. Lost UAVs are ordered again (DESIGN.md 6.10, 6.15), then UAV orders: launch, re-task, recall (6.3), and missions (6.15) | `placeAutoOrders`, `executeUavOrders` (`uav.ts`) |
 | 2. AA fire | `aaFire` (`combat.ts`) |
 | 3. Enemy movement, in spawn order (scouts reveal outposts, sappers plant mines) | `moveEnemies` (`ai.ts`, `planner.ts`, `scout.ts`, `mines.ts`) |
 | 4. Outpost combat | `outpostCombat` (`combat.ts`) |
@@ -336,12 +336,13 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 8 (version 4 added timed deployment: every unit of an
+  current version is 9 (version 4 added timed deployment: every unit of an
   older save is ready, with no order; version 5 added auto-order UAV, on for
   old wings; version 6 limits outposts to 2 HP and turns Hold fire off on
   revealed ones; version 7 added `Outpost.attacked`, `Enemy.targetId` and
   `wrecks`, all empty in an older save; version 8 added UAV missions: empty,
-  Launch on Auto, Watch on contact).
+  Launch on Auto, Watch on contact; version 9 dropped the auto-order setting:
+  a lost UAV is always ordered again).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an
@@ -356,7 +357,7 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
 | `detection`, `combat`, `ai`, `logistics`, `turn` | Every rule of the original spec and DESIGN.md, on hand-made maps. |
 | `planner`, `perf` | Lane spread and planner caches; a micro-benchmark of enemy movement (40 enemies on 11 × 15, 80 on 21 × 29) with generous time bounds. |
 | `scout`, `mines` | Scout drone and sapper / mine rules, including their hidden-information cases. |
-| `missions` | UAV missions: choosing points, the route, Launch Auto or By hand, watching, holds, and `legalActions` against `checkAction`. |
+| `missions` | UAV missions: choosing points, the route, launching by itself or by order, watching, holds, and `legalActions` against `checkAction`. |
 | `uav-orders` | UAV orders: execution before AA fire and at wave start, first sight in the next detection step, flight time from arrival, recall recharge, wave clear, view. |
 | `deploy` | Timed deployment: orders and their checks, turn counting, travel like a truck, idle units, ambushes, mines, overruns and hunters, wave clear, view. |
 | `actions` | Every reject reason, action effects, immutability, `legalActions` vs `checkAction` in both directions. |

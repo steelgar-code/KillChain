@@ -758,6 +758,19 @@ svg.mini.target .mini-letter {
   color: var(--quiet);
 }
 
+.sh-title.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  row-gap: 3px;
+  padding: 4px 0 2px;
+}
+
+.sh-title.stacked .frag {
+  flex-wrap: wrap;
+  gap: 4px 7px;
+}
+
 .sh-title .frag code {
   font: 700 14px var(--cond);
   color: var(--ink);
@@ -855,37 +868,54 @@ svg.mini.target .mini-letter {
   border-color: rgba(212, 160, 57, 0.6);
 }
 
-.lastturn .tag {
-  color: var(--orange);
-  border-color: var(--orange);
-}
-
-/* Recharging UAV: a progress bar instead of the Launch button. */
-.recharge {
+/* A UAV's battery: one bar per turn, then the turns left. */
+.battery {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 36px;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.recharge .rbar {
-  flex: 0 0 96px;
+.turnbar {
+  display: flex;
+  gap: 5px;
+}
+
+.turnbar i {
+  flex: 1;
   height: 8px;
   border-radius: 4px;
-  background: rgba(244, 241, 232, 0.14);
-  overflow: hidden;
+  border: 1px solid var(--hairline-btn);
 }
 
-.recharge .rbar i {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
+.turnbar i.full {
+  border-color: transparent;
+  background: var(--blue-light);
+}
+
+.turnbar.last i.full {
+  background: var(--orange);
+}
+
+.turnbar.charge i.full {
   background: var(--green);
 }
 
-.recharge .rtxt {
+.btxt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
   font: 700 14px/1.2 var(--cond);
   letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.btxt svg {
+  color: var(--quiet);
+}
+
+.bnote {
+  margin-left: auto;
   color: var(--quiet);
 }
 
@@ -1032,6 +1062,30 @@ svg.mini.target .mini-letter {
 
 .btnrow > .btn {
   flex: 1 1 auto;
+}
+
+/* Two buttons side by side; a single last one takes the whole row. */
+.btngrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.btngrid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.btngrid .btn.secondary svg {
+  color: var(--brass);
+}
+
+/* Settings under the orders, set apart by a line. */
+.setblock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
 }
 
 .chip {

@@ -46,7 +46,6 @@ import {
   textContext,
   truckStatusText,
   turnLabel,
-  uavStatusText,
   unitDescription,
   unitKindName,
   intelLine,
@@ -194,10 +193,6 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   uavOrdered: [
     { type: 'uavOrdered', unitId: 2, auto: false },
     { type: 'uavOrdered', unitId: 2, auto: true },
-  ],
-  autoOrderToggled: [
-    { type: 'autoOrderToggled', unitId: 2, autoOrder: true },
-    { type: 'autoOrderToggled', unitId: 2, autoOrder: false },
   ],
   uavOrderWaiting: [{ type: 'uavOrderWaiting', unitId: 2, cost: 4 }],
   holdFireToggled: [
@@ -527,7 +522,7 @@ describe('field log', () => {
         'mineRevealed',
         // A new UAV waits for supply.
         'uavOrderWaiting',
-        // A UAV watches enemy units; launch switched to By hand (DESIGN.md 6.15).
+        // A UAV watches enemy units; a new one that waits for an order (DESIGN.md 6.15).
         'uavWatching',
         'autoLaunchSet',
         // The wave starting and ending.
@@ -618,12 +613,12 @@ describe('notice popups (DESIGN.md 6.9)', () => {
         enemyKind: 'infantry',
       },
     ];
-    expect(alertTexts(events, { ...CTX, autoOrders: (id) => id === 2 })).toEqual([
+    expect(alertTexts(events, CTX)).toEqual([
       {
         title: 'Losses this turn',
         lines: [
           `UAV of ${CTX.unit(2)} (AA fire), ${CTX.truck(5)} (overrun), ${CTX.unit(1)} (ambushed).`,
-          `Auto-order asks for a new UAV at End turn: ${CTX.unit(2)}.`,
+          `A new UAV is ordered at End turn: ${CTX.unit(2)}.`,
         ],
         tone: 'loss',
       },
@@ -740,14 +735,7 @@ describe('names and status texts', () => {
     );
   });
 
-  it('describes UAV, truck and supply states', () => {
-    expect(uavStatusText({ status: 'ready' })).toBe('UAV ready');
-    expect(uavStatusText({ status: 'flying', center: 3, turnsLeft: 1 })).toBe(
-      'UAV up · 1 turn left',
-    );
-    expect(uavStatusText({ status: 'recharging', turnsLeft: 2 })).toBe('UAV recharging · 2 turns');
-    expect(uavStatusText({ status: 'lost', ordered: true })).toBe('UAV down · new one ordered');
-
+  it('describes truck and supply states', () => {
     const truck = (t: Partial<TruckView>): TruckView => ({
       id: 4,
       hex: 0,
@@ -866,10 +854,8 @@ describe('UAV state visibility', () => {
     expect(rechargeProgress(1, 3)).toEqual({ step: 3, total: 3 });
     // A longer recharge stretches the whole.
     expect(rechargeProgress(4, 3)).toEqual({ step: 1, total: 4 });
-    expect(rechargeText(2, 3, 2, { phase: 'wave', turn: 17 })).toBe(
-      'Recharging · 2 of 3 · ready T19',
-    );
-    expect(rechargeText(1, 3, 3, { phase: 'planning', turn: 0 })).toBe('Recharging · 1 of 3');
+    expect(rechargeText(2, 3, 2, { phase: 'wave', turn: 17 })).toBe('Turn 2 of 3 · ready T19');
+    expect(rechargeText(1, 3, 3, { phase: 'planning', turn: 0 })).toBe('Turn 1 of 3');
   });
 });
 

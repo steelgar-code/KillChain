@@ -127,11 +127,10 @@ export type GameEvent =
   | { type: 'uavRetasked'; unitId: number; center: HexIndex; mission: boolean }
   | { type: 'uavRecalled'; unitId: number; rechargeTurns: number }
   /**
-   * A replacement UAV was ordered: by the player, or by Auto-order UAV when
-   * the player ended the turn or started the wave (`auto`; DESIGN.md 6.9, 6.10).
+   * A replacement UAV was ordered: by itself when the player ended the
+   * turn or started the wave (`auto`; DESIGN.md 6.10, 6.15), or by an action.
    */
   | { type: 'uavOrdered'; unitId: number; auto: boolean }
-  | { type: 'autoOrderToggled'; unitId: number; autoOrder: boolean }
   // UAV missions (DESIGN.md 6.15).
   /** The route changed; `points` is its new length. */
   | { type: 'missionChanged'; unitId: number; points: number }

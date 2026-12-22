@@ -26,6 +26,8 @@ export interface HeadOptions {
   readonly title: Child;
   /** One-line stat fragment after the title. */
   readonly frag?: Child;
+  /** The fragment on a line of its own under the title. */
+  readonly stacked?: boolean;
   /** (i) popover: title and rule text. */
   readonly info?: readonly [string, string] | null;
   /** Extra controls before the (i) button. */
@@ -42,7 +44,7 @@ export function sheetHead(o: HeadOptions): HTMLElement {
     o.glyph ?? null,
     h(
       'div',
-      { class: 'sh-title' },
+      { class: o.stacked === true ? 'sh-title stacked' : 'sh-title' },
       h('h2', null, o.title),
       o.frag !== undefined && o.frag !== null ? h('span', { class: 'frag' }, o.frag) : null,
     ),

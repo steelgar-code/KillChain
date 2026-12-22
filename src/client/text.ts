@@ -59,8 +59,6 @@ export interface TextContext {
   enemy(kind: string): string;
   /** Display name of a unit kind, e.g. "Recon wing". */
   unitKind(kind: string): string;
-  /** The recon wing's Auto-order UAV is on (it orders a lost UAV at End turn). */
-  autoOrders(id: number): boolean;
   /** Drones per crate, to turn delivered crates into drones. */
   readonly dronesPerCrate: number;
   /** The game is in planning (UAV orders then fly when the wave starts). */
@@ -186,8 +184,6 @@ export function textContext(views: readonly PlayerView[], labels?: Labels): Text
     truck: (id) => names.name(id, `Truck ${id}`),
     enemy: (kind) => (rules ? enemyKindName(kind, rules) : capitalize(kind)),
     unitKind: (kind) => (rules ? unitKindName(kind, rules) : capitalize(kind)),
-    autoOrders: (id) =>
-      last?.units.some((u) => u.id === id && u.kind === 'recon' && u.autoOrder) === true,
     dronesPerCrate: rules?.logistics.dronesPerCrate ?? 1,
     planning: last?.phase === 'planning',
   };
@@ -291,24 +287,20 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
         ? `UAV of ${c.unit(e.unitId)} will stay: mission on hold.`
         : `UAV of ${c.unit(e.unitId)} will continue its route.`,
     ),
-  autoLaunchSet: (e, c) => {
-    const mode = e.autoLaunch ? 'Auto' : 'By hand';
-    return neutral(
+  autoLaunchSet: (e, c) =>
+    neutral(
       e.cause === 'uavDown'
-        ? `${c.unit(e.unitId)}: launch switched to ${mode} after the loss.`
-        : `${c.unit(e.unitId)}: launch set to ${mode}.`,
-    );
-  },
+        ? `${c.unit(e.unitId)}: after the loss the new UAV waits for your order.`
+        : `${c.unit(e.unitId)}: a ready UAV ${e.autoLaunch ? 'launches by itself' : 'waits for your order'}.`,
+    ),
   watchContactsToggled: (e, c) =>
     neutral(
-      `UAV of ${c.unit(e.unitId)} will ${e.watchContacts ? 'watch enemy units it finds' : 'keep flying on contact'}.`,
+      `UAV of ${c.unit(e.unitId)} will ${e.watchContacts ? 'hold and spot enemy units it finds' : 'fly through on contact'}.`,
     ),
   uavWatching: (e, c) =>
     neutral(
       `UAV of ${c.unit(e.unitId)} is watching ${plural(e.enemies, 'enemy unit')}: mission on hold.`,
     ),
-  autoOrderToggled: (e, c) =>
-    neutral(`Auto-order UAV ${e.autoOrder ? 'on' : 'off'} for ${c.unit(e.unitId)}.`),
   holdFireToggled: (e, c) =>
     neutral(`${c.unit(e.unitId)} ${e.holdFire ? 'holds fire' : 'is cleared to fire'}.`),
   priorityToggled: (e, c) =>
@@ -459,7 +451,6 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   uavRetasked: false,
   uavRecalled: false,
   uavOrdered: false,
-  autoOrderToggled: false,
   missionChanged: false,
   missionHoldToggled: false,
   autoLaunchSet: (e) => e.cause === 'uavDown',
@@ -568,25 +559,25 @@ function lossText(ev: GameEvent, ctx: TextContext): string | null {
 /**
  * Notice popups for the visible events of one action (DESIGN.md 6.9): every
  * UAV shot down and every game unit or truck destroyed, merged into one
- * `Losses this turn` notice (with the UAVs Auto-order UAV will order), then
+ * `Losses this turn` notice (with the wings a new UAV is ordered for), then
  * one notice per new UAV that starts waiting for supply.
  */
 export function alertTexts(events: readonly GameEvent[], ctx: TextContext): AlertText[] {
   const losses: string[] = [];
-  const autoOrders: string[] = [];
+  const reorders: string[] = [];
   const out: AlertText[] = [];
   for (const ev of events) {
     const loss = lossText(ev, ctx);
     if (loss !== null) losses.push(loss);
-    if (ev.type === 'uavDown' && ctx.autoOrders(ev.unitId)) autoOrders.push(ctx.unit(ev.unitId));
+    if (ev.type === 'uavDown') reorders.push(ctx.unit(ev.unitId));
   }
   if (losses.length > 0) {
     out.push({
       title: 'Losses this turn',
       lines: [
         `${losses.join(', ')}.`,
-        ...(autoOrders.length > 0
-          ? [`Auto-order asks for a new UAV at End turn: ${autoOrders.join(', ')}.`]
+        ...(reorders.length > 0
+          ? [`A new UAV is ordered at End turn: ${reorders.join(', ')}.`]
           : []),
       ],
       tone: 'loss',
@@ -819,22 +810,6 @@ export function streakStatusText(
   return null;
 }
 
-/** UAV state as a sheet fragment: `UAV up · 4 turns left`. */
-export function uavStatusText(uav: UavState): string {
-  switch (uav.status) {
-    case 'ready':
-      return 'UAV ready';
-    case 'flying':
-      return `UAV up · ${plural(uav.turnsLeft, 'turn')} left`;
-    case 'recharging':
-      return `UAV recharging · ${plural(uav.turnsLeft, 'turn')}`;
-    case 'lost':
-      return uav.ordered ? 'UAV down · new one ordered' : 'UAV down';
-    default:
-      return 'UAV';
-  }
-}
-
 /**
  * True on a flying UAV's last turn of flight: it returns to recharge after
  * this turn (presentation only; the battery count is in the view).
@@ -881,8 +856,8 @@ export function rechargeProgress(
 }
 
 /**
- * The recharge bar of a recon wing's sheet: `Recharging · 1 of 3 · ready
- * T19` (step 1 is the first recharge turn; `ready` only during a wave).
+ * The recharge bar of a recon wing's sheet: `Turn 1 of 3 · ready T19` (step 1
+ * is the first recharge turn; `ready` only during a wave).
  */
 export function rechargeText(
   step: number,
@@ -891,7 +866,7 @@ export function rechargeText(
   view: Pick<PlayerView, 'phase' | 'turn'>,
 ): string {
   const ready = view.phase === 'wave' ? ` · ready T${view.turn + turnsLeft}` : '';
-  return `Recharging · ${step} of ${total}${ready}`;
+  return `Turn ${step} of ${total}${ready}`;
 }
 
 /** Status of a truck, e.g. "To FPV 4, 2 crates". */
@@ -1062,7 +1037,7 @@ export function ruleText(topic: RuleTopic, rules: PlayerRules): string {
     case 'strike':
       return `An FPV spot reaches targets within ${plural(fpv.range, 'hex', 'hexes')}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${plural(sp.duds, 'miss', 'misses')} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone.`;
     case 'recon':
-      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. Launch on Auto repeats it after every recharge; By hand waits for you. On contact, Watch keeps the UAV over enemy units it sees until they are gone. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
+      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. When ready, Auto-launch repeats it after every recharge; Wait for order leaves the launch to you. On contact, Hold & spot keeps the UAV over enemy units it sees until they are gone. A lost UAV is ordered again by itself. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
     case 'outpost':
       return `Always spots adjacent enemy units. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`;
     case 'deploy':
@@ -1163,7 +1138,7 @@ export function howToPlay(
     },
     {
       term: 'Recon wing',
-      text: `Select it, press Plan mission and tap up to ${recon.missionPoints} points (within ${recon.uavRange} hexes). The UAV flies from one to the next, one turn each, for ${recon.flightTurns} turns, recharges ${recon.rechargeTurns} and starts again; the mission is kept for the next waves. When it sees enemy units it stays to watch them until they are gone, or until you press Continue route. Change area sends it anywhere in range; you can change or cancel an order until End turn. A ! marks a UAV in range of a spotted AA team: move it, or take the risk. If AA fire downs it, launch switches to By hand and a truck brings a new one: Auto-order UAV asks for it at End turn, or order it yourself.`,
+      text: `Select it, press Plan mission and tap up to ${recon.missionPoints} points (within ${recon.uavRange} hexes). The UAV flies from one to the next, one turn each, for ${recon.flightTurns} turns, recharges ${recon.rechargeTurns} and starts again; the mission is kept for the next waves. When it sees enemy units it stays to watch them until they are gone, or until you press Resume mission. Go to spot sends it anywhere in range; you can change or cancel an order until End turn. A ! marks a UAV in range of a spotted AA team: move it, or take the risk. If AA fire downs it, a new one is ordered by itself at End turn, a truck brings it, and it waits for your order to launch.`,
     },
     {
       term: 'Outpost',

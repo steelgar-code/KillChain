@@ -233,7 +233,6 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'toggleAutoLaunch',
   'toggleWatchContacts',
   'orderUav',
-  'toggleAutoOrder',
   'toggleHold',
   'togglePriority',
   'buyTruck',

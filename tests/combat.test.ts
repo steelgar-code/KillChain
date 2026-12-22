@@ -414,6 +414,7 @@ describe('AA fire (turn step 2)', () => {
     };
     const down = createCtx(scenario(spec), scripted([justUnder(0.3)]));
     aaFire(down);
+    // The new one is ordered at the next End turn (DESIGN.md 6.10).
     expect(down.s.units[0]).toMatchObject({ uav: { status: 'lost', ordered: false } });
     expect(down.events).toEqual([
       { type: 'uavDown', unitId: 1, center: hexOf(base, 5, 5), enemyId: 3 },
@@ -423,24 +424,6 @@ describe('AA fire (turn step 2)', () => {
     const safe = createCtx(scenario(spec), scripted([justOver(0.3)]));
     aaFire(safe);
     expect(safe.s.units[0]).toMatchObject({ uav: { status: 'flying' } });
-  });
-
-  it('with Auto-order UAV on, the replacement waits for the next End turn (DESIGN.md 6.10)', () => {
-    const base = scenario();
-    const ctx = createCtx(
-      scenario({
-        units: [{ kind: 'recon', at: [5, 10], uav: flying(base, 5, 5), autoOrder: true }],
-        enemies: [{ kind: 'aa', at: [5, 2] }],
-      }),
-      scripted([justUnder(0.3)]),
-    );
-    aaFire(ctx);
-    expect(ctx.s.units[0]).toMatchObject({ uav: { status: 'lost', ordered: false } });
-    expect(ctx.events).toEqual([
-      { type: 'uavDown', unitId: 1, center: hexOf(base, 5, 5), enemyId: 3 },
-      // The launch switches to By hand (DESIGN.md 6.15).
-      { type: 'autoLaunchSet', unitId: 1, autoLaunch: false, cause: 'uavDown' },
-    ]);
   });
 
   it('rolls once per AA team in range; the first success downs it', () => {

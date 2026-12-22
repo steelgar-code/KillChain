@@ -670,7 +670,8 @@ These supersede the sections above where they conflict.
      player had pressed Order new UAV. If the pool cannot pay for the
      crates when a truck would load, the request waits in the queue as
      usual and the player is told so with a notice. Turned off, the
-     player orders by hand.
+     player orders by hand. (From Build 19 it is always on, without a
+     switch or an order by hand: item 15.)
    - **Loss notices.** A notice tells the player when a UAV is shot down or
      a game unit or truck is destroyed. When a hidden outpost is discovered
      and attacked, the notice comes *before* the fight is shown; the fight
@@ -810,6 +811,17 @@ These supersede the sections above where they conflict.
     - **After Build 16** (built): Change area is now called **Go to spot**, and
       the wing's sheet closes once the new spot is chosen. The order stays
       visible on the map (`Next turn`).
+    - **After Build 18** (built): a lost UAV is always ordered again, at End
+      turn or Start wave. The Auto-order UAV switch and the Order new UAV
+      button are gone; a save with the switch off is changed to the new rule.
+      As before, the new UAV waits for the player's order (When ready changes
+      to Wait for order). The wing's sheet follows the owner's mock-up: what
+      the UAV does now with a small tag (`Paused`), the battery as one
+      bar per turn with when a recall would have it ready, orders in two
+      columns, then the settings. New names: Continue route is **Resume
+      mission**; On contact is **Hold & spot** (was Watch) or **Fly through**
+      (was Keep flying); Launch is **When ready: Auto-launch** (was Auto) or
+      **Wait for order** (was By hand).
     - Later (section 7, item 6): following a target, two UAVs taking turns, a
       stay time per point.
 

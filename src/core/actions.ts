@@ -97,12 +97,10 @@ export type Action =
   | { readonly type: 'toggleMissionHold'; readonly unitId: number }
   /** Toggle a recon wing's Launch between Auto and By hand. */
   | { readonly type: 'toggleAutoLaunch'; readonly unitId: number }
-  /** Toggle what the UAV does on contact: watch or keep flying. */
+  /** Toggle what the UAV does on contact: hold and spot, or fly through. */
   | { readonly type: 'toggleWatchContacts'; readonly unitId: number }
   /** Order a replacement for a lost UAV (creates a truck request). */
   | { readonly type: 'orderUav'; readonly unitId: number }
-  /** Toggle a recon wing's Auto-order UAV (DESIGN.md 6.9). */
-  | { readonly type: 'toggleAutoOrder'; readonly unitId: number }
   /** Toggle an outpost's hold fire. */
   | { readonly type: 'toggleHold'; readonly unitId: number }
   /** Toggle truck priority of an FPV spot or recon wing. */
@@ -217,7 +215,6 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   toggleAutoLaunch: ['unitId'],
   toggleWatchContacts: ['unitId'],
   orderUav: ['unitId'],
-  toggleAutoOrder: ['unitId'],
   toggleHold: ['unitId'],
   togglePriority: ['unitId'],
   buyTruck: [],
@@ -413,8 +410,7 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       return canToggleHold(missionPlanOf(state, rules, grid, u)) ? null : 'missionNotFlying';
     }
     case 'toggleAutoLaunch':
-    case 'toggleWatchContacts':
-    case 'toggleAutoOrder': {
+    case 'toggleWatchContacts': {
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
       return u.kind === 'recon' ? null : 'wrongUnitKind';
@@ -582,13 +578,6 @@ function perform(ctx: Ctx, action: Action): void {
       const u = findUnit(s, action.unitId);
       if (u?.kind !== 'recon') return;
       orderReplacementUav(ctx, u, false);
-      return;
-    }
-    case 'toggleAutoOrder': {
-      const u = findUnit(s, action.unitId);
-      if (u?.kind !== 'recon') return;
-      u.autoOrder = !u.autoOrder;
-      emit(ctx, { type: 'autoOrderToggled', unitId: u.id, autoOrder: u.autoOrder });
       return;
     }
     case 'toggleHold': {

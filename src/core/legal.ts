@@ -118,7 +118,6 @@ export function legalActions(state: GameState): Action[] {
         out.push({ type: 'cancelUavOrder', unitId: u.id });
       }
       out.push({ type: 'togglePriority', unitId: u.id });
-      out.push({ type: 'toggleAutoOrder', unitId: u.id });
       // UAV missions (DESIGN.md 6.15).
       const base = missionBase(state, u);
       if (base !== null && u.mission.length < recon.missionPoints) {

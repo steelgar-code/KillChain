@@ -6,7 +6,7 @@
  * `endTurn` runs exactly these steps, in this order:
  *
  * 1. Player phase (the actions before `endTurn`).
- * 1b. Auto-order UAV orders replacements (DESIGN.md 6.10); then UAV orders:
+ * 1b. Lost UAVs are ordered again (DESIGN.md 6.10); then UAV orders:
  *     every standing launch / re-task / recall order is carried
  *     out (DESIGN.md 6.3), so AA fire already sees the new loiter centres.
  * 2. AA fire.

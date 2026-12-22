@@ -176,6 +176,21 @@ export function migrateV7ToV8(raw: Record<string, unknown>): Record<string, unkn
 }
 
 /**
+ * Version 8 to version 9 (DESIGN.md 6.15): a lost UAV is always ordered
+ * again, so recon wings lose their auto-order setting.
+ */
+export function migrateV8ToV9(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 9,
+    units: mapRecords(raw['units'], (u) => {
+      const { autoOrder: _autoOrder, ...rest } = u;
+      return rest;
+    }),
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -187,6 +202,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   5: migrateV5ToV6,
   6: migrateV6ToV7,
   7: migrateV7ToV8,
+  8: migrateV8ToV9,
 };
 
 /**

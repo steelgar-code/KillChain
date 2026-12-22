@@ -153,7 +153,6 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
         uav: { status: 'ready' },
         order: null,
         priority: false,
-        autoOrder: true,
         supplyWait: false,
         mission: [],
         autoLaunch: true,

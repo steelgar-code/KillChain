@@ -666,11 +666,11 @@ describe('wave', () => {
     expect(buttonNamed('END TURN')).toBeDefined();
     expect(sheet()).toContain('Launches to point 1 of 2');
     expect(text('.aawarn')).toBe('Danger: next area in AA range · 30% a turn');
-    expect(buttonNamed('Auto').getAttribute('aria-checked')).toBe('true');
+    expect(buttonNamed('Auto-launch').getAttribute('aria-checked')).toBe('true');
 
-    // By hand: nothing flies until Launch mission.
-    buttonNamed('By hand').click();
-    expect(sheet()).toContain('The mission waits for your launch');
+    // Wait for order: nothing flies until Launch mission.
+    buttonNamed('Wait for order').click();
+    expect(sheet()).toContain('Waits for your order');
     c.select(null);
     expect(text('.waiting')).toBe('Wing 1: UAV waits for launch');
     c.select({ kind: 'unit', id: 2 });
@@ -679,9 +679,9 @@ describe('wave', () => {
     expect(c.selection).toBeNull();
     expect(text('.waiting')).toBe('');
     c.select({ kind: 'unit', id: 2 });
-    expect(sheet()).toContain('Launch ordered: carried out next turn');
+    expect(text('.frag')).toBe('Launch orderedNext turn');
     buttonNamed('Cancel order').click();
-    expect(sheet()).not.toContain('ordered');
+    expect(text('.frag')).toBe('UAV readyWaits for your order');
     expect(() => buttonNamed('Cancel order')).toThrow();
   });
 
@@ -703,6 +703,27 @@ describe('wave', () => {
     mount(wave);
     wave.select(null);
     expect(text('.waiting')).toBe('Wing 1: UAV waits for launch');
+  });
+
+  it('shows the next step and the mission settings in planning too', () => {
+    const c = fromScenario({
+      phase: 'planning',
+      units: [
+        { kind: 'recon', at: [5, 11], mission: [[5, 8]] },
+        { kind: 'recon', at: [3, 11], uav: { status: 'lost', ordered: false } },
+      ],
+      queue: later,
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(text('.frag')).toBe('Launches to point 1 of 1Wave start');
+    buttonNamed('Wait for order').click();
+    expect(c.view.units[0]).toMatchObject({ autoLaunch: false });
+    expect(text('.frag')).toBe('UAV readyWaits for your order');
+    buttonNamed('Fly through').click();
+    expect(c.view.units[0]).toMatchObject({ watchContacts: false });
+    c.select({ kind: 'unit', id: 2 });
+    expect(sheet()).toContain('A new UAV is ordered at Start wave · 4 supply.');
   });
 
   it('closes the sheet of a wing on Auto when End turn launches its UAV', () => {
@@ -729,7 +750,7 @@ describe('wave', () => {
     expect(c.selection).toEqual({ kind: 'unit', id: 1 });
   });
 
-  it('a watching UAV: says so, and Continue route and Stay here steer it', () => {
+  it('a watching UAV: says so, and Resume mission and Stay here steer it', () => {
     const at = (col: number, row: number): number => row * 11 + col;
     const c = fromScenario({
       units: [
@@ -748,19 +769,18 @@ describe('wave', () => {
     });
     mount(c);
     c.select({ kind: 'unit', id: 1 });
-    expect(sheet()).toContain('Watching 1 enemy unit · 5 turns left');
-    expect(sheet()).toContain('On hold');
-    buttonNamed('Continue route').click();
-    expect(sheet()).toContain('Flies on to point 2 of 2');
+    expect(text('.frag')).toBe('Watching 1 enemy unitPaused');
+    buttonNamed('Resume mission').click();
+    expect(text('.frag')).toBe('Flies to point 2 of 2Next turn');
     buttonNamed('Stay here').click();
-    expect(sheet()).toContain('Stays here until you continue the route');
-    buttonNamed('Continue route').click();
+    expect(text('.frag')).toBe('Stays at this spotPaused');
+    buttonNamed('Resume mission').click();
     c.undo();
     c.undo();
     c.undo();
-    buttonNamed('Keep flying').click();
-    expect(buttonNamed('Watch').getAttribute('aria-checked')).toBe('false');
-    expect(sheet()).toContain('Flies on to point 2 of 2');
+    buttonNamed('Fly through').click();
+    expect(buttonNamed('Hold & spot').getAttribute('aria-checked')).toBe('false');
+    expect(sheet()).toContain('Flies to point 2 of 2');
     buttonNamed('Go to spot').click();
     expect(text('.modebar')).toContain('Tap the new spot');
     buttonNamed('Cancel').click();
@@ -787,7 +807,7 @@ describe('wave', () => {
     expect(sheet()).toContain('Launches to point 1 of 2');
   });
 
-  it('a UAV that stays in AA range is marked in danger; a loss switches to By hand', () => {
+  it('a UAV that stays in AA range is marked in danger; a lost one is ordered by itself', () => {
     const at = (col: number, row: number): number => row * 11 + col;
     const c = fromScenario({
       units: [
@@ -807,13 +827,22 @@ describe('wave', () => {
         },
       ],
       enemies: [{ kind: 'aa', at: [5, 6], detected: true }],
+      queue: later,
     });
     mount(c);
     c.select({ kind: 'unit', id: 1 });
     expect(text('.aawarn')).toBe('UAV in danger: in AA range · 30% a turn');
     c.select({ kind: 'unit', id: 2 });
-    expect(sheet()).toContain('UAV shot down: a new one waits for your launch');
-    expect(buttonNamed('By hand').getAttribute('aria-checked')).toBe('true');
+    expect(text('.frag')).toBe('UAV shot down');
+    expect(sheet()).toContain('A new UAV is ordered at End turn · 4 supply.');
+    expect(buttonNamed('Wait for order').getAttribute('aria-checked')).toBe('true');
+    // No switch and no button: it is always ordered (DESIGN.md 6.15).
+    expect(() => buttonNamed(/order UAV/i)).toThrow();
+    expect(() => buttonNamed('Order new UAV')).toThrow();
+    c.dispatch({ type: 'endTurn' });
+    c.select({ kind: 'unit', id: 2 });
+    // The truck brought it; it waits, although the mission is kept.
+    expect(text('.frag')).toBe('UAV readyWaits for your order');
   });
 
   it('a flying UAV: Go to spot and Recall, a second Recall explains itself', () => {
@@ -829,8 +858,12 @@ describe('wave', () => {
     });
     mount(c);
     c.select({ kind: 'unit', id: 1 });
-    expect(sheet()).toContain('UAV up · 4 turns left');
-    expect(sheet()).toContain('New spot ordered: carried out next turn');
+    expect(text('.frag')).toBe('New spot orderedNext turn');
+    // The battery, and what a recall would bring: 1 turn of recharge, not 3.
+    expect(text('.battery')).toBe('4/6 turns leftRecall: ready in 1 turn');
+    expect(root.querySelectorAll('.turnbar i')).toHaveLength(6);
+    expect(root.querySelectorAll('.turnbar i.full')).toHaveLength(4);
+    expect(buttonNamed('Recall').textContent).toContain('saves 2 turns');
     buttonNamed('Recall').click();
     expect(sheet()).toContain('Recall ordered');
     buttonNamed('Recall').click();
@@ -880,8 +913,9 @@ describe('UAV states (docs/UI.md section 4)', () => {
     });
     mount(c);
     c.select({ kind: 'unit', id: 1 });
-    expect(text('.recharge')).toBe('Recharging · 2 of 3 · ready T18');
-    expect(root.querySelector('.recharge')?.getAttribute('aria-valuenow')).toBe('2');
+    expect(text('.frag')).toBe('UAV recharging');
+    expect(text('.battery')).toBe('Turn 2 of 3 · ready T18');
+    expect(root.querySelector('.turnbar')?.getAttribute('aria-valuenow')).toBe('2');
     expect(() => buttonNamed('Launch mission')).toThrow();
     expect(() => buttonNamed('Order new UAV')).toThrow();
   });
@@ -899,7 +933,8 @@ describe('UAV states (docs/UI.md section 4)', () => {
     expect(warn[0]?.important).toBe(true);
     expect(text('.feedlines')).toContain('UAV returns to recharge after this turn');
     c.select({ kind: 'unit', id: 1 });
-    expect(sheet()).toContain('Last turn');
+    expect(text('.frag')).toBe('Returns to rechargeLast turn');
+    expect(text('.battery')).toBe('1/6 turns left');
     // Nothing left to order: both buttons are off and say why (DESIGN.md 6.11).
     for (const label of ['Go to spot', 'Recall']) {
       expect(buttonNamed(label).getAttribute('aria-disabled')).toBe('true');

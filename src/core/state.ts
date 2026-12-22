@@ -29,9 +29,10 @@ import type { Seed } from './rng.ts';
  * Version 5 added the auto-order setting and the supply wait flag of recon
  * wings (DESIGN.md 6.9). Version 7 added custom map sizes, enemy targets,
  * wreck marks and the surprise attack flag of outposts (DESIGN.md 6.14).
- * Version 8 added UAV missions (DESIGN.md 6.15).
+ * Version 8 added UAV missions (DESIGN.md 6.15). Version 9 dropped the
+ * auto-order setting: a lost UAV is always ordered again (DESIGN.md 6.15).
  */
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -148,11 +149,6 @@ export interface ReconWing extends UnitBase {
   order: UavOrder | null;
   /** Served first by trucks (DESIGN.md 2.3). */
   priority: boolean;
-  /**
-   * Auto-order UAV (DESIGN.md 6.9, 6.10): a lost UAV is ordered again when
-   * the player ends the turn or starts the wave. On by default.
-   */
-  autoOrder: boolean;
   /**
    * The wing's replacement request is waiting because the pool could not pay
    * for its crates when a truck would load; cleared when a truck loads for

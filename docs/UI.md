@@ -107,8 +107,8 @@ explanations sit behind an (i) popover.
   Escape and blocks the other shortcuts and map taps. At most one is open;
   the rest queue (`1 more notice` beside OK). Used after an action resolves
   for losses, merged per turn into one card (`LOSSES THIS TURN` · `UAV of
-  Wing 2 (AA fire), Truck 1 (overrun).` and, when Auto-order UAV is on,
-  `Auto-order asks for a new UAV at End turn: Wing 2.`; Threat Brick accent), and for a new UAV
+  Wing 2 (AA fire), Truck 1 (overrun).` and `A new UAV is ordered at End
+  turn: Wing 2.`; Threat Brick accent), and for a new UAV
   that starts waiting for supply (`NEW UAV WAITS FOR SUPPLY`; Alert Orange
   accent). The menu's `Pause on alerts` toggle (on by default, saved with
   the client's settings) turns them off.
@@ -122,14 +122,20 @@ explanations sit behind an (i) popover.
   `Wing 2: UAV has no mission` or `2 UAVs wait for you`, during a wave while
   nothing is selected; it opens the wing. The sheet of a wing closes when its
   mission is launched or a new spot is chosen for its UAV (Go to spot).
-- **Recon wing sheet (DESIGN.md 6.15):** what the UAV does next (`Launches to
-  point 1 of 3`, `Flies on to point 2 of 3`, `On hold`), the AA warning, then
-  one primary button when the player is needed (Launch mission or Continue
-  route), Plan or Edit mission, Go to spot, Stay here, Recall and Cancel
-  order, and two settings with the choices side by side: Launch (Auto, By
-  hand) and On contact (Watch, Keep flying). Below them an `Auto-order UAV`
-  toggle (on by default; DESIGN.md 6.9) whose sub-line says what it does or
-  that the new UAV waits for supply.
+- **Recon wing sheet (DESIGN.md 6.15),** from top to bottom:
+  - *Head:* the wing's name, and under it what the UAV does now or next with a
+    small tag: `Watching 2 enemy units` `Paused`, `Flies to point 2 of
+    3` `Next turn`, `UAV ready` `Waits for your order`, `Returns to recharge`
+    `Last turn`.
+  - *Battery:* one bar per turn (light blue; orange on the last turn; green
+    while recharging), `3/6 turns left` and `Recall: ready in 2 turns`.
+  - The AA warning.
+  - *Orders* in two columns, a single last one across the row: Launch mission
+    or Resume mission (brass) or Stay here, Cancel order, Go to spot, Plan or
+    Edit mission, Recall with what it saves.
+  - *Settings* under a line: On contact (Hold & spot, Fly through) and When
+    ready (Auto-launch, Wait for order), then one line on the new UAV that is
+    ordered by itself after a loss.
 - **Wave intel brief (DESIGN.md 6.8):** from the `W3/10` pill, the regular
   intel sheet: the estimated count, the enemy kinds and the likely approach
   sides; kinds met for the first time are marked NEW with one line on what
@@ -224,7 +230,8 @@ explanations sit behind an (i) popover.
   disc and its area is brass, tagged `WATCHING`. A Threat Brick triangle with
   `!` marks a UAV, and each point of the selected mission, in range of a
   spotted AA team. The wing's base shows how it launches at its lower left: a
-  loop (Auto), a hand (By hand) or a brass play sign (waits for the player).
+  loop (Auto-launch), a hand (Wait for order) or a brass play sign (waits for
+  the player).
 - **UAV recharging:** the wing is grey (no hourglass) with a Field
   Green progress ring around its base and a turns-left pip (`2t`). A wing whose
   UAV is ready shows it on the runway; one that lost it has a struck-out plane. Its

@@ -97,7 +97,6 @@ function candidateActions(s: GameState): Action[] {
       { type: 'recallUav', unitId },
       { type: 'cancelUavOrder', unitId },
       { type: 'orderUav', unitId },
-      { type: 'toggleAutoOrder', unitId },
       { type: 'toggleHold', unitId },
       { type: 'togglePriority', unitId },
     );
@@ -517,62 +516,38 @@ describe('recon UAV actions (DESIGN 2.4)', () => {
   });
 });
 
-describe('Auto-order UAV (DESIGN.md 6.9)', () => {
-  it('is on for a newly placed recon wing', () => {
-    const s = scenario({ phase: 'planning', supply: 30 });
-    const r = act(s, { type: 'place', unit: 'recon', hex: hexOf(s, 3, 12) });
-    expect(r.state.units.find((u) => u.kind === 'recon')).toMatchObject({
-      autoOrder: true,
-      supplyWait: false,
-    });
-  });
+describe('a lost UAV is ordered again by itself (DESIGN.md 6.10, 6.15)', () => {
+  const ordered = (s: GameState, type: 'endTurn' | 'startWave') =>
+    eventsOf(act(s, { type }).events, 'uavOrdered');
+  const lost = { status: 'lost', ordered: false } as const;
 
-  it('toggles in planning and during a wave; recon wings only', () => {
+  it('at End turn, for every wing that lost its UAV', () => {
     const s = scenario({
       units: [
-        { kind: 'recon', at: [5, 12], autoOrder: true },
-        { kind: 'fpv', at: [8, 12] },
+        { kind: 'recon', at: [5, 12], uav: lost },
+        { kind: 'recon', at: [7, 12] },
+        { kind: 'recon', at: [3, 12], uav: lost },
       ],
     });
-    const off = act(s, { type: 'toggleAutoOrder', unitId: 1 });
-    expect(unitAt(off.state, 5, 12)).toMatchObject({ autoOrder: false });
-    expect(off.events).toEqual([{ type: 'autoOrderToggled', unitId: 1, autoOrder: false }]);
-    const on = act(
-      { ...off.state, phase: 'planning', turn: 0 },
-      {
-        type: 'toggleAutoOrder',
-        unitId: 1,
-      },
-    );
-    expect(unitAt(on.state, 5, 12)).toMatchObject({ autoOrder: true });
-    expect(reason(s, { type: 'toggleAutoOrder', unitId: 2 })).toBe('wrongUnitKind');
-    expect(reason(s, { type: 'toggleAutoOrder', unitId: 40 })).toBe('unknownUnit');
+    expect(ordered(s, 'endTurn')).toEqual([
+      { type: 'uavOrdered', unitId: 1, auto: true },
+      { type: 'uavOrdered', unitId: 3, auto: true },
+    ]);
   });
 
-  it('turned on while the UAV is lost, it orders only at End turn (DESIGN.md 6.10)', () => {
+  it('in planning, when the wave starts', () => {
     const s = scenario({
-      units: [{ kind: 'recon', at: [5, 12], uav: { status: 'lost', ordered: false } }],
-    });
-    const r = act(s, { type: 'toggleAutoOrder', unitId: 1 });
-    expect(unitAt(r.state, 5, 12)).toMatchObject({
-      autoOrder: true,
-      uav: { status: 'lost', ordered: false },
-    });
-    expect(r.events).toEqual([{ type: 'autoOrderToggled', unitId: 1, autoOrder: true }]);
-    // Switched off again before the turn ends: nothing is ordered.
-    const off = act(r.state, { type: 'toggleAutoOrder', unitId: 1 }).state;
-    const ordered = (s2: GameState, type: 'endTurn' | 'startWave') =>
-      eventsOf(act(s2, { type }).events, 'uavOrdered');
-    expect(ordered(off, 'endTurn')).toEqual([]);
-    expect(ordered(r.state, 'endTurn')).toEqual([{ type: 'uavOrdered', unitId: 1, auto: true }]);
-    // In planning it is placed when the wave starts.
-    const planned = scenario({
       phase: 'planning',
-      units: [
-        { kind: 'recon', at: [5, 12], uav: { status: 'lost', ordered: false }, autoOrder: true },
-      ],
+      units: [{ kind: 'recon', at: [5, 12], uav: lost }],
     });
-    expect(ordered(planned, 'startWave')).toHaveLength(1);
+    expect(ordered(s, 'startWave')).toEqual([{ type: 'uavOrdered', unitId: 1, auto: true }]);
+  });
+
+  it('once: a UAV already ordered is not ordered twice', () => {
+    const s = scenario({
+      units: [{ kind: 'recon', at: [5, 12], uav: { status: 'lost', ordered: true } }],
+    });
+    expect(ordered(s, 'endTurn')).toEqual([]);
   });
 });
 

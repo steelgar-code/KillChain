@@ -67,6 +67,7 @@ export {
 } from './save.ts';
 export type { Migration } from './save.ts';
 export { STATE_VERSION } from './state.ts';
+export { recallRechargeTurns } from './uav.ts';
 export type {
   DeployStatus,
   Enemy,

@@ -46,6 +46,9 @@ language needs only a new text file.
 | Hit chance | Шанс влучання | Revealed / hidden | Виявлено / приховано |
 | Launch | Запуск | Recall | Повернути |
 | Go to spot | Летіти в точку | Area cleared | Район зачищено |
+| Resume mission | Продовжити місію | Edit mission | Змінити місію |
+| Hold & spot | Стежити | Fly through | Летіти далі |
+| Auto-launch | Автозапуск | Wait for order | Чекати наказу |
 
 Decided by the owner: **Outpost** is `СП`, with the full name `Спостережний
 Пункт` where it fits (sheet titles, How to play); **Hold fire** is `Тільки
