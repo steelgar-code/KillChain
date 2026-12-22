@@ -143,12 +143,12 @@ for (const [name, size] of [
     expect(scroll.h).toBeLessThanOrEqual(size.height);
     const canvas = await page.locator('canvas.map').boundingBox();
     expect(canvas).toMatchObject({ x: 0, y: 0, width: size.width, height: size.height });
-    // A new game opens on the WAVE 1 BRIEF card; "Plan wave 1" shows the
+    // A new game opens on the briefing; "Deploy forces" shows the
     // Orders rail. Both times every visible button is inside the screen and
     // at least 36 px tall (the top bar pills are 38 px, as in the mockups).
     const card = page.getByTestId('brief-card');
-    await expect(card).toContainText('WAVE 1 BRIEF');
-    await expect(card).toContainText('NEW');
+    await expect(card).toContainText('Defend your land!');
+    await expect(card).toContainText('Main enemy forces');
     await checkTargets(page, size);
     await keyed(page, 'plan-wave').click();
     await expect(card).toHaveCount(0);
@@ -168,7 +168,7 @@ test('the map pans, zooms and fits', async ({ page }) => {
   const errors = trackErrors(page);
   await page.setViewportSize(PHONE);
   await freshGame(page, 'e2e-camera');
-  // The WAVE 1 BRIEF card covers the map until it is closed.
+  // The briefing covers the map until it is closed.
   await keyed(page, 'plan-wave').click();
   const start = await camera(page);
   if (!start) throw new Error('no camera');
@@ -209,7 +209,7 @@ test('Escape leaves build mode and clears the selection; Ctrl+Z undoes an order'
   const errors = trackErrors(page);
   await page.setViewportSize(DESKTOP);
   await freshGame(page, 'e2e-escape');
-  // Escape closes the WAVE 1 BRIEF card a new game opens on.
+  // Escape closes the briefing a new game opens on.
   expect(await panel(page)).toBe('brief');
   await page.keyboard.press('Escape');
   expect(await panel(page)).toBe('none');

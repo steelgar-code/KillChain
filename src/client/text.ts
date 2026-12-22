@@ -757,6 +757,87 @@ export function unitDescription(kind: string, rules: PlayerRules): string {
   }
 }
 
+/** One entry of the briefing: the kind it describes, its heading and what it does. */
+export interface BriefingEntry {
+  readonly kind: 'outpost' | 'recon' | 'fpv' | 'truck' | 'infantry' | 'raider' | 'armor';
+  readonly name: string;
+  readonly text: string;
+}
+
+/** The texts of the briefing a new game opens with (DESIGN.md 6.16). */
+export interface Briefing {
+  readonly ribbon: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly lead: string;
+  readonly ownTitle: string;
+  readonly own: readonly BriefingEntry[];
+  readonly enemyTitle: string;
+  readonly enemies: readonly BriefingEntry[];
+  readonly strategyTitle: string;
+  readonly strategy: string;
+  readonly start: string;
+  readonly footer: string;
+}
+
+/** The briefing, with the numbers of the rules. */
+export function briefing(rules: PlayerRules): Briefing {
+  const { fpv } = rules.units;
+  const hits = Math.ceil(rules.enemies.armor.maxHp / fpv.damage);
+  return {
+    ribbon: 'New campaign',
+    title: 'Defend your land!',
+    subtitle: 'Command briefing · Operation Kill Chain',
+    lead: 'Three links hold the chain: spotting sensors, striking units, and truck-delivered supply.',
+    ownTitle: 'Your defensive forces',
+    own: [
+      {
+        kind: 'outpost',
+        name: 'Outposts',
+        text: 'Observe, pin, and hold ground. They are your only tough obstacle, but become visible once they open fire.',
+      },
+      {
+        kind: 'recon',
+        name: 'Recon UAVs',
+        text: 'Reveal enemy units in the fog of war. Circle areas you choose to spot them before they reach your lines.',
+      },
+      {
+        kind: 'fpv',
+        name: 'FPV drones',
+        text: `Destroy spotted targets up to ${plural(fpv.range, 'hex', 'hexes')} away. Trucks bring them new drones from the warehouse.`,
+      },
+      {
+        kind: 'truck',
+        name: 'Trucks',
+        text: 'Carry drones and new UAVs. Protect their routes: they are fragile and can be ambushed on the road.',
+      },
+    ],
+    enemyTitle: 'Main enemy forces',
+    enemies: [
+      {
+        kind: 'infantry',
+        name: 'Infantry',
+        text: 'Slips past outposts through forests and ruins to your warehouse and FPV spots.',
+      },
+      {
+        kind: 'raider',
+        name: 'Raiders',
+        text: 'Fast hunters that bypass your lines to destroy trucks, FPV spots and recon wings.',
+      },
+      {
+        kind: 'armor',
+        name: 'Armor',
+        text: `Heavy, hunts down and crushes revealed outposts. Takes ${plural(hits, 'FPV hit')} to destroy.`,
+      },
+    ],
+    strategyTitle: 'The strategy',
+    strategy:
+      'Spot targets with UAVs, hold choke points with outposts, strike with FPV drones, and keep your trucks moving. Defend your warehouse!',
+    start: 'Deploy forces',
+    footer: 'Full rules at any time: Menu, How to play',
+  };
+}
+
 /** Description of an enemy kind (from the rules data), with its attack on outposts. */
 export function enemyDescription(kind: string, rules: PlayerRules): string {
   const def = (rules.enemies as Readonly<Partial<Record<string, EnemyDef>>>)[kind];

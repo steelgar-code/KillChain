@@ -21,6 +21,7 @@ import {
   EVENT_IMPORTANT,
   EVENT_TEXT,
   alertTexts,
+  briefing,
   REJECT_TEXT,
   isImportant,
   enemyDescription,
@@ -590,6 +591,21 @@ describe('field log', () => {
     check('text-random', randomPolicy(5, { strikeBias: 0.6, buildBias: 0.5 }));
     // The games exercise most of the event vocabulary.
     expect(seen.size).toBeGreaterThan(20);
+  });
+});
+
+describe('the briefing of a new game (DESIGN.md 6.16)', () => {
+  it('takes its numbers from the rules', () => {
+    const line = (rules: typeof RULES, kind: string): string => {
+      const b = briefing(rules);
+      return [...b.own, ...b.enemies].find((e) => e.kind === kind)?.text ?? '';
+    };
+    expect(line(RULES, 'fpv')).toContain('up to 4 hexes away');
+    expect(line(RULES, 'armor')).toContain('Takes 3 FPV hits');
+    const { fpv } = RULES.units;
+    const other = { ...RULES, units: { ...RULES.units, fpv: { ...fpv, range: 5, damage: 2 } } };
+    expect(line(other, 'fpv')).toContain('up to 5 hexes away');
+    expect(line(other, 'armor')).toContain('Takes 2 FPV hits');
   });
 });
 

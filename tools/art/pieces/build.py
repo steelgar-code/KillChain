@@ -89,7 +89,8 @@ def main():
     lines = [f'  {n}: {{ x: {px}, y: {py}, w: {w}, h: {h} }},' for n, px, py, w, h, _ in found]
     with open(os.path.join(RENDER, 'piece-frames.ts'), 'w') as f:
         f.write(
-            '/** Where each piece is in pieces.webp. Written by tools/art/pieces/build.py. */\n'
+            '/** Size of pieces.webp, and where each piece is in it. Written by tools/art/pieces/build.py. */\n'
+            f'export const PIECES_SHEET = {{ w: {out.shape[1]}, h: {out.shape[0]} }} as const;\n\n'
             'export const PIECE_FRAMES = {\n' + '\n'.join(lines) + '\n} as const;\n'
         )
     print(out.shape, *lines, sep='\n')

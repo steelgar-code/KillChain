@@ -128,7 +128,7 @@ export interface LogEntry extends LogLine {
  * overview (dock), the field log (event feed), wave info (top bar) or the
  * menu (and How to play, opened from it). `brief` is the centred card that
  * opens on its own at the start of a planning phase: `Area cleared` with
- * the next wave's intel, or the first wave's brief. `none` lets the
+ * the next wave's intel, or the briefing of a new game. `none` lets the
  * selection decide the bottom sheet.
  */
 export type Panel = 'none' | 'trucks' | 'log' | 'wave' | 'brief' | 'menu' | 'help' | 'newGame';
@@ -579,7 +579,7 @@ export class GameController {
 
   /**
    * The report of the wave just cleared for the `Area cleared` card, or
-   * `null` before the first wave (the card is then the first wave's brief).
+   * `null` before the first wave (the card is then the briefing of a new game).
    */
   get report(): WaveReport | null {
     return this.#report;

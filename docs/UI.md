@@ -156,8 +156,15 @@ explanations sit behind an (i) popover.
   NEW kinds with their one-line role, and known kinds listed compactly.
   Buttons: `Field log` (secondary) and `Plan wave 2` (primary brass; also
   Enter, Escape or a tap on the dimmed map), which closes the card and shows
-  the Orders rail. No sheet shows under the card. A new game opens the same
-  card titled `WAVE 1 BRIEF` (no rewards).
+  the Orders rail. No sheet shows under the card.
+- **Briefing of a new game (DESIGN.md 6.16):** a tall card with brass corner
+  brackets and a `New campaign` ribbon; the title `Defend your land!`; a blue
+  group `Your defensive forces` (outposts, recon UAVs, FPV drones, trucks) and
+  a red group `Main enemy forces` (infantry, raiders, armor), each row a drawn
+  piece on its base with one short text; `The strategy`. The foot always
+  stays in view: wave 1's intel in one line, `Deploy forces` (primary; also
+  Enter, Escape or a tap beside the card) and where the full rules are. On a
+  short screen the middle scrolls.
 
 ## 4. Map tokens and overlays
 

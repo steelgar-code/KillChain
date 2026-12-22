@@ -829,6 +829,14 @@ These supersede the sections above where they conflict.
     - Later (section 7, item 6): following a target, two UAVs taking turns, a
       stay time per point.
 
+16. **Briefing of a new game** (built after Build 20, from the owner's mock-up).
+    A new game opens with a briefing instead of the plain wave 1 brief:
+    `Defend your land!`, the player's defensive forces and the main enemy
+    forces with their drawn pieces and one short text each, the strategy
+    (`Defend your warehouse!`) and the first wave's intel in one line. Its one
+    button, **Deploy forces**, opens planning; it does not start the wave,
+    since nothing is on the map yet. Numbers in the texts come from the rules.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:

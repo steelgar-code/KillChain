@@ -1914,7 +1914,259 @@ svg.mini.target .mini-letter {
   display: grid;
 }
 
-/* Area cleared card and the first wave's brief (docs/UI.md section 3). */
+/* A drawn piece on its round base, in panels. */
+.piecepic {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.piecepic::before {
+  content: '';
+  position: absolute;
+  inset: 48% 2% 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #3f6f9c, #234766);
+  border: 1px solid #8fb6d8;
+  box-shadow: 0 2px 0 #16304a;
+}
+
+.piecepic.enemy::before {
+  background: linear-gradient(180deg, #a8403b, #6f2421);
+  border-color: #e08a84;
+  box-shadow: 0 2px 0 #451412;
+}
+
+.piecepic i {
+  position: relative;
+  margin-bottom: 9%;
+}
+
+/* The briefing of a new game: head and foot stay, the middle scrolls. */
+.over:has(.introcard) {
+  padding: 22px 10px calc(10px + var(--safe-bottom));
+}
+
+.introcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));
+  border: 1px solid rgba(212, 160, 57, 0.65);
+  border-radius: 4px;
+  background: var(--surface-solid);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+}
+
+/* Brass brackets on the four corners. */
+.introcard::after {
+  --c: linear-gradient(var(--brass), var(--brass));
+  content: '';
+  position: absolute;
+  inset: -3px;
+  pointer-events: none;
+  background:
+    var(--c) 0 0 / 26px 3px,
+    var(--c) 0 0 / 3px 26px,
+    var(--c) 100% 0 / 26px 3px,
+    var(--c) 100% 0 / 3px 26px,
+    var(--c) 0 100% / 26px 3px,
+    var(--c) 0 100% / 3px 26px,
+    var(--c) 100% 100% / 26px 3px,
+    var(--c) 100% 100% / 3px 26px;
+  background-repeat: no-repeat;
+}
+
+.in-ribbon {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 20px;
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 50%,
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 50%
+  );
+  background: #57502f;
+  color: #f0dfb0;
+  font: 700 13px/1 var(--cond);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.in-head {
+  padding: 18px 14px 8px;
+  text-align: center;
+}
+
+.in-head h2 {
+  margin: 0;
+  font: 700 31px/1 var(--cond);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #e6c47c;
+}
+
+.in-head small {
+  display: block;
+  margin-top: 4px;
+  font: 600 13px/1.2 var(--cond);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.in-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid rgba(212, 160, 57, 0.35);
+}
+
+.in-body > * {
+  flex: none;
+}
+
+.in-lead {
+  margin: 0;
+  text-align: center;
+  font: italic 500 13px/1.3 var(--font);
+  color: #dccba3;
+}
+
+.in-group {
+  border: 1px solid #44708f;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(63, 111, 156, 0.13);
+}
+
+.in-group h3 {
+  margin: 0;
+  padding: 6px 10px;
+  font: 700 15px/1.1 var(--cond);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #d5e4f1;
+  background: rgba(63, 111, 156, 0.42);
+}
+
+.in-group.enemy {
+  border-color: #8f3a36;
+  background: rgba(143, 58, 54, 0.15);
+}
+
+.in-group.enemy h3 {
+  color: #f3d3cf;
+  background: rgba(143, 58, 54, 0.5);
+}
+
+.in-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 0 8px;
+}
+
+.in-group li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.in-group li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+.in-group p,
+.in-plan {
+  margin: 0;
+  font: 500 13px/1.28 var(--font);
+  color: var(--ink);
+}
+
+.in-group b,
+.in-plan b {
+  font: 700 14px/1 var(--cond);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.in-group.own b {
+  color: #b9d5ec;
+}
+
+.in-group.enemy b {
+  color: #f0a9a3;
+}
+
+.in-plan {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(212, 160, 57, 0.4);
+  border-radius: 8px;
+  background: rgba(212, 160, 57, 0.1);
+}
+
+.in-plan svg {
+  flex: none;
+}
+
+.in-plan svg,
+.in-plan b {
+  color: var(--brass);
+}
+
+.in-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px 10px;
+  border-top: 1px solid rgba(212, 160, 57, 0.35);
+  box-shadow: 0 -10px 14px -8px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+
+.in-foot .btn {
+  min-height: 48px;
+  font-size: 18px;
+  text-transform: uppercase;
+}
+
+.in-foot small {
+  font: 500 12px/1.2 var(--font);
+  color: var(--dim);
+}
+
+.in-intel {
+  margin: 0;
+  font: 500 13px/1.25 var(--font);
+  color: var(--quiet);
+}
+
+.in-intel b {
+  color: var(--ink);
+}
+
+/* Area cleared card (docs/UI.md section 3). */
 .over.brief {
   background: rgba(10, 13, 11, 0.45);
 }
@@ -1959,7 +2211,7 @@ svg.mini.target .mini-letter {
   color: #5d4d2c;
 }
 
-.briefcard.cleared .bc-head h2 {
+.bc-head h2 {
   color: #24361f;
 }
 

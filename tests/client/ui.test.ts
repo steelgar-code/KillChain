@@ -70,23 +70,29 @@ function press(ui: UiShell, key: string, mods: Partial<KeyboardEvent> = {}): boo
 }
 
 describe('shell', () => {
-  it('opens on the WAVE 1 BRIEF card with the new enemy kinds marked', () => {
+  it('opens on the briefing: game units, main enemy units and the first intel', () => {
     const c = fresh('ui-test', true);
     const ui = mount(c);
     expect(c.panel).toBe('brief');
     // The card stands alone: no sheet under it.
     expect(sheetKind()).toBeUndefined();
-    const card = () => text('[data-testid="brief-card"]');
-    expect(text('.bc-head h2')).toBe('WAVE 1 BRIEF');
-    expect(card()).toMatch(/~\d+ enemy units/);
-    // Every kind of the first wave is new, with one line on what it does.
-    const rows = [...root.querySelectorAll('.bc-new')];
-    expect(rows.length).toBe(c.view.intel.kinds.length);
-    for (const r of rows) expect(r.textContent).toContain('NEW');
-    expect(card()).toContain('walks to the warehouse');
-    expect(root.querySelectorAll('.bc-sides li').length).toBe(c.view.intel.sectors.length);
-    expect(root.querySelector('.bc-rewards')).toBeNull();
-    // Enter means "Plan wave 1" here, not START WAVE.
+    expect(text('#brief-title')).toBe('Defend your land!');
+    const names = (side: string) =>
+      [...root.querySelectorAll(`.in-group.${side} li b`)].map((b) => b.textContent);
+    expect(names('own')).toEqual(['Outposts:', 'Recon UAVs:', 'FPV drones:', 'Trucks:']);
+    expect(text('.in-group.enemy h3')).toBe('Main enemy forces');
+    expect(names('enemy')).toEqual(['Infantry:', 'Raiders:', 'Armor:']);
+    // A drawn piece beside each, blue or red.
+    expect(root.querySelectorAll('.in-group.own .piecepic.own')).toHaveLength(4);
+    expect(root.querySelectorAll('.in-group.enemy .piecepic.enemy')).toHaveLength(3);
+    expect(text('.in-plan')).toMatch(/Defend your warehouse!$/);
+    expect(text('.in-intel')).toMatch(/^Wave 1: ~\d+ enemy units · /);
+    // "Deploy forces" opens planning: the wave does not start with an empty map.
+    buttonNamed('Deploy forces').click();
+    expect(c.panel).toBe('none');
+    expect(c.view.phase).toBe('planning');
+    c.newGame('ui-test-2');
+    // Enter does the same, not START WAVE.
     press(ui, 'Enter');
     expect(c.panel).toBe('none');
     expect(c.view.phase).toBe('planning');
@@ -1069,8 +1075,8 @@ describe('game over', () => {
     buttonNamed('START').click();
     expect(c.seed).toBe('again');
     expect(c.view.phase).toBe('planning');
-    // The new game opens on the WAVE 1 BRIEF card instead of the result.
-    expect(root.querySelector('.over [role="dialog"]')?.textContent).toContain('WAVE 1 BRIEF');
+    // The new game opens on the briefing instead of the result.
+    expect(root.querySelector('.over [role="dialog"]')?.textContent).toContain('Defend your land!');
   });
 });
 

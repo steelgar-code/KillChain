@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { view } from '../../src/core/index.ts';
 import { ENEMIES, UNITS } from '../../src/data/index.ts';
-import { PIECE_FRAMES } from '../../src/client/render/piece-frames.ts';
+import { PIECE_FRAMES, PIECES_SHEET } from '../../src/client/render/piece-frames.ts';
 import {
   halvings,
   pieceSize,
@@ -24,6 +24,7 @@ function webpSize(file: string): { w: number; h: number } {
 describe('the picture sheet', () => {
   it('holds every piece inside its borders, none over another', () => {
     const sheet = webpSize('src/client/render/pieces.webp');
+    expect(PIECES_SHEET).toEqual(sheet);
     const frames = Object.values(PIECE_FRAMES);
     for (const f of frames) {
       expect(f.x + f.w).toBeLessThanOrEqual(sheet.w);

@@ -6,26 +6,33 @@
  *   header band in a brass double hairline frame) with the rewards from the
  *   wave-clear events and a stats line, then the next wave's intel (count,
  *   approach sides, NEW kinds with their role, known kinds), and the buttons
- *   `Field log` and `Plan wave N`. A new game opens the same card as the
- *   first wave's brief (`WAVE 1 BRIEF`).
+ *   `Field log` and `Plan wave N`.
+ * - The briefing a new game opens with (DESIGN.md 6.16): the player's game
+ *   units and the main enemy units with their pictures, the strategy, the
+ *   first wave's intel in one line and `Deploy forces`, which opens planning.
  * - The game-over overlay: result, statistics and New game.
  *
  * @module
  */
 import type { GameController, WaveReport } from '../controller.ts';
+import type { PieceName } from '../render/pieces.ts';
 import {
+  briefing,
   capitalize,
   enemyKindName,
   enemyLetter,
   enemyRole,
+  intelLine,
   outcomeSummary,
   outcomeTitle,
   plural,
   sectorName,
   statLines,
+  type BriefingEntry,
 } from '../text.ts';
 import { h, type Child } from './dom.ts';
-import { miniDiamond } from './icons.ts';
+import { icon, miniDiamond } from './icons.ts';
+import { piecePicture } from './piece-picture.ts';
 import { button } from './widgets.ts';
 
 /** Renders the overlay content (empty while the game runs). */
@@ -86,44 +93,115 @@ export function reportStats(r: WaveReport): string | null {
   return `Enemy units stopped: ${r.stopped} · Your losses: ${r.losses}`;
 }
 
-/** The `Area cleared` card, or the first wave's brief (shown while the panel is `brief`). */
+/** The picture of each kind in the briefing. */
+const BRIEFING_PIECES = {
+  outpost: 'outpost',
+  recon: 'uav',
+  fpv: 'fpvFlying',
+  truck: 'truck',
+  infantry: 'infantry',
+  raider: 'raider',
+  armor: 'armor',
+} as const satisfies Record<BriefingEntry['kind'], PieceName>;
+
+/** The briefing a new game opens with: who fights for whom, and the plan. */
+function renderIntro(c: GameController): Child {
+  const v = c.view;
+  const t = briefing(v.rules);
+  const group = (side: 'own' | 'enemy', title: string, entries: readonly BriefingEntry[]): Child =>
+    h(
+      'section',
+      { class: `in-group ${side}` },
+      h('h3', null, title),
+      h(
+        'ul',
+        null,
+        entries.map((e) =>
+          h(
+            'li',
+            null,
+            piecePicture(BRIEFING_PIECES[e.kind], side),
+            h('p', null, h('b', null, `${e.name}:`), ` ${e.text}`),
+          ),
+        ),
+      ),
+    );
+  return h(
+    'div',
+    {
+      class: 'introcard',
+      attrs: { role: 'dialog', 'aria-labelledby': 'brief-title', 'data-testid': 'brief-card' },
+    },
+    h('div', { class: 'in-ribbon' }, icon('star', 12), t.ribbon, icon('star', 12)),
+    h(
+      'header',
+      { class: 'in-head' },
+      h('h2', { attrs: { id: 'brief-title' } }, t.title),
+      h('small', null, t.subtitle),
+    ),
+    h(
+      'div',
+      { class: 'in-body' },
+      h('p', { class: 'in-lead' }, t.lead),
+      group('own', t.ownTitle, t.own),
+      group('enemy', t.enemyTitle, t.enemies),
+      h(
+        'p',
+        { class: 'in-plan' },
+        icon('target', 18),
+        h('span', null, h('b', null, `${t.strategyTitle}:`), ` ${t.strategy}`),
+      ),
+    ),
+    h(
+      'footer',
+      { class: 'in-foot' },
+      h('p', { class: 'in-intel' }, h('b', null, `Wave ${v.wave}:`), ` ${intelLine(v)}`),
+      button(t.start, {
+        key: 'plan-wave',
+        tier: 'primary',
+        icon: 'play',
+        onClick: () => {
+          c.closePanel();
+        },
+      }),
+      h('small', null, t.footer),
+    ),
+  );
+}
+
+/** The `Area cleared` card, or the briefing of a new game (shown while the panel is `brief`). */
 export function renderBriefCard(c: GameController): Child[] {
   const v = c.view;
   if (c.panel !== 'brief' || v.phase !== 'planning') return [];
   const r = c.report;
+  if (r === null) return [renderIntro(c)];
   const wave = v.wave;
   const it = v.intel;
   const fresh = new Set<string>(c.newKinds);
   const known = it.kinds.filter((k) => !fresh.has(k));
-  const title = r ? `AREA CLEARED · WAVE ${r.wave}` : `WAVE ${wave} BRIEF`;
-  const stats = r ? reportStats(r) : null;
+  const stats = reportStats(r);
   return [
     h(
       'div',
       {
-        class: `briefcard${r ? ' cleared' : ''}`,
+        class: 'briefcard',
         attrs: { role: 'dialog', 'aria-labelledby': 'brief-title', 'data-testid': 'brief-card' },
       },
       h(
         'header',
         { class: 'bc-head' },
-        h('h2', { attrs: { id: 'brief-title' } }, title),
-        r ? null : h('small', null, `of ${v.totalWaves} · plan your defence`),
+        h('h2', { attrs: { id: 'brief-title' } }, `AREA CLEARED · WAVE ${r.wave}`),
       ),
       h(
         'div',
         { class: 'bc-body' },
-        r
-          ? [
-              h(
-                'ul',
-                { class: 'bc-rewards', attrs: { 'aria-label': 'Rewards' } },
-                rewardPills(r).map((p) => h('li', null, p)),
-              ),
-              stats ? h('p', { class: 'bc-stats' }, stats) : null,
-              h('hr', { class: 'bc-rule' }),
-            ]
-          : null,
+        h(
+          'ul',
+          { class: 'bc-rewards', attrs: { 'aria-label': 'Rewards' } },
+          rewardPills(r).map((p) => h('li', null, p)),
+        ),
+        stats ? h('p', { class: 'bc-stats' }, stats) : null,
+        h('hr', { class: 'bc-rule' }),
         h('div', { class: 'bc-label' }, `Wave ${wave} intel`),
         h(
           'p',

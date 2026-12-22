@@ -1,4 +1,6 @@
-/** Where each piece is in pieces.webp. Written by tools/art/pieces/build.py. */
+/** Size of pieces.webp, and where each piece is in it. Written by tools/art/pieces/build.py. */
+export const PIECES_SHEET = { w: 866, h: 771 } as const;
+
 export const PIECE_FRAMES = {
   fpv: { x: 0, y: 0, w: 184, h: 172 },
   recon: { x: 184, y: 0, w: 232, h: 173 },

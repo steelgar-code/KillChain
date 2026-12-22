@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 20),
+This is the complete description of the game **as it works today** (Build 21),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1054,8 +1054,13 @@ hit is seen (a tap or Enter skips the pause); then a card opens above the
 dimmed map: `AREA CLEARED · WAVE n`, reward pills (`+5 supply`, drones
 restocked, outposts healed, trucks back, UAVs ready), a stats line (`Enemy
 units stopped: 3 · Your losses: 0`), and the next wave's intel (count, approach sides, NEW kinds, known kinds).
-`Plan wave n+1` closes it and opens the planning orders. A new game opens the
-same card as `WAVE 1 BRIEF` (no rewards).
+`Plan wave n+1` closes it and opens the planning orders.
+
+A new game opens on a **briefing** instead: `Defend your land!`, the player's
+game units and the main enemy units (infantry, raiders, armor) with pictures
+and one short text each, the strategy, and wave 1's estimated count and
+approach sides. `Deploy forces` opens the planning orders; it does not start
+the wave.
 
 ## 11. Turn resolution order
 
