@@ -164,9 +164,9 @@ if (target && target.strikers[0] !== undefined) {
 `destinationTaken`, `notDeployed`, `noUnitOrder`, `enemyNotVisible`,
 `mineNotVisible`, `unknownTruck`, `invalidHex`, `notBuildable`, `hexOccupied`,
 `notEnoughSupply`, `outOfRange`, `noDrones`, `alreadyLaunched`,
-`uavNotReady`, `uavNotFlying`, `orderUnchanged`, `noUavOrder`,
-`sameLoiterCenter`, `uavNotLost`, `uavAlreadyOrdered`, `fleetFull`,
-`truckNotOutbound`.
+`uavNotReady`, `uavNotFlying`, `uavReturning`, `orderUnchanged`,
+`noUavOrder`, `sameLoiterCenter`, `uavNotLost`, `uavAlreadyOrdered`,
+`outpostRevealed`, `fleetFull`, `truckNotOutbound`.
 A strike on a hidden enemy and on a non-existent one both give
 `enemyNotVisible`, and a mine strike on a hidden mine and on an empty hex
 both give `mineNotVisible`, so rejections leak nothing.
@@ -323,9 +323,10 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 5 (version 4 added timed deployment: every unit of an
+  current version is 6 (version 4 added timed deployment: every unit of an
   older save is ready, with no order; version 5 added auto-order UAV, on for
-  old wings).
+  old wings; version 6 limits outposts to 2 HP and turns Hold fire off on
+  revealed ones).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an

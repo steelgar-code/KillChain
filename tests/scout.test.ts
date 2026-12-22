@@ -180,7 +180,11 @@ describe('scout reveals outposts (spec "(v1)")', () => {
       enemies: [{ kind: 'scout', at: [5, 1] }],
     });
     const [near, far, known] = ctx.s.units;
-    expect(near).toMatchObject({ revealed: true, holdFire: true });
+    // A revealed outpost cannot hold fire (DESIGN.md 6.11).
+    expect(near).toMatchObject({ revealed: true, holdFire: false });
+    expect(eventsOf(ctx.events, 'holdFireToggled')).toEqual([
+      { type: 'holdFireToggled', unitId: 1, holdFire: false },
+    ]);
     expect(far).toMatchObject({ revealed: false });
     expect(known).toMatchObject({ revealed: true });
     expect(eventsOf(ctx.events, 'outpostRevealed')).toEqual([

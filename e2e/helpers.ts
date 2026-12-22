@@ -198,6 +198,10 @@ export async function dismissAlerts(page: Page): Promise<void> {
 
 /** Starts the wave (the dock's START WAVE), then closes any notice popup. */
 export async function startWave(page: Page): Promise<void> {
+  // After a cleared wave the Area cleared card covers the dock (DESIGN.md 6.11).
+  if ((await page.evaluate(() => window.__KILLCHAIN__?.panel())) === 'brief') {
+    await keyed(page, 'plan-wave').click();
+  }
   await expect(mainButton(page)).toContainText('START WAVE');
   await mainButton(page).click();
   await dismissAlerts(page);

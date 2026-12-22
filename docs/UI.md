@@ -110,8 +110,10 @@ explanations sit behind an (i) popover.
   intel sheet: the estimated count, the enemy kinds and the likely approach
   sides; kinds met for the first time are marked NEW with one line on what
   they do.
-- **Area cleared card:** when a wave is cleared, a centred card opens above
-  the dimmed map, styled unlike the regular sheets so it stands out: a warm
+- **Area cleared card:** when a wave is cleared, the map stays clear for
+  about 1.4 seconds so the last hit is seen (a tap or Enter skips the
+  pause; other keys do nothing), then a centred card opens above the dimmed
+  map, styled unlike the regular sheets so it stands out: a warm
   parchment-tinted header band in a brass double hairline frame with the
   title `AREA CLEARED · WAVE 1`; reward pills from the wave-clear events
   (`+5 supply`, drones restocked, outposts healed, trucks back, UAVs ready)
@@ -154,7 +156,10 @@ explanations sit behind an (i) popover.
   important feed line `Wing 2: UAV returns to recharge after this turn`; its
   area ring turns dashed Alert Orange with a `LAST TURN` tag, and the wing's
   tile gets a small battery-low glyph (Alert Orange) at its upper left. The
-  sheet shows a `Last turn` tag.
+  sheet shows a `Last turn` tag, and Change area and Recall are disabled
+  (DESIGN.md 6.11).
+- **Revealed outpost:** the Hold fire switch is disabled and says that moving
+  the outpost hides it again (DESIGN.md 6.11).
 - **UAV areas and markers:** every UAV marker carries its wing's number in
   a small dark disc. While a recon wing is selected, its area ring is solid
   and brighter with a light fill, a thin tether runs from the wing's tile to

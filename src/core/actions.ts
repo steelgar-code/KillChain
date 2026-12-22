@@ -30,7 +30,7 @@ import type { RandomFn } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState, PlayerUnit } from './state.ts';
 import { endCheck, endTurn, startWave } from './turn.ts';
-import { cancelUavOrder, orderReplacementUav, placeUavOrder } from './uav.ts';
+import { cancelUavOrder, isLastFlightTurn, orderReplacementUav, placeUavOrder } from './uav.ts';
 
 /** Every player action (JSON-serializable; a replay is a list of these). */
 export type Action =
@@ -129,6 +129,8 @@ export type RejectReason =
   | 'alreadyLaunched'
   | 'uavNotReady'
   | 'uavNotFlying'
+  /** The UAV's last turn of flight: it returns to recharge anyway (DESIGN.md 6.11). */
+  | 'uavReturning'
   /** The pending order (UAV or deployment) is already exactly this one. */
   | 'orderUnchanged'
   /** The wing has no pending UAV order to cancel. */
@@ -136,6 +138,8 @@ export type RejectReason =
   | 'sameLoiterCenter'
   | 'uavNotLost'
   | 'uavAlreadyOrdered'
+  /** A revealed outpost cannot hold fire (DESIGN.md 6.11). */
+  | 'outpostRevealed'
   | 'fleetFull'
   | 'truckNotOutbound';
 
@@ -278,6 +282,7 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
         if (u.uav.status !== 'ready') return 'uavNotReady';
       } else {
         if (u.uav.status !== 'flying') return 'uavNotFlying';
+        if (isLastFlightTurn(u.uav)) return 'uavReturning';
         if (u.uav.center === action.hex) return 'sameLoiterCenter';
       }
       if (hexDistance(grid, u.hex, action.hex) > rules.units.recon.uavRange) return 'outOfRange';
@@ -290,6 +295,7 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       if (u.kind !== 'recon') return 'wrongUnitKind';
       if (!canFly(u)) return 'unitNotReady';
       if (u.uav.status !== 'flying') return 'uavNotFlying';
+      if (isLastFlightTurn(u.uav)) return 'uavReturning';
       return u.order?.kind === 'recall' ? 'orderUnchanged' : null;
     }
     case 'cancelUavOrder': {
@@ -313,7 +319,8 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
     case 'toggleHold': {
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
-      return u.kind === 'outpost' ? null : 'wrongUnitKind';
+      if (u.kind !== 'outpost') return 'wrongUnitKind';
+      return u.revealed ? 'outpostRevealed' : null;
     }
     case 'togglePriority': {
       const u = needUnit(state, action.unitId);

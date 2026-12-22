@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameController } from '../../src/client/controller.ts';
 import { MemoryStore } from '../../src/client/save.ts';
-import { mountUi, NOTICE_MS, type UiShell } from '../../src/client/ui/app.ts';
+import { CLEARED_DELAY_MS, mountUi, NOTICE_MS, type UiShell } from '../../src/client/ui/app.ts';
 import { badgeSpot, edgeOf, pillText } from '../../src/client/ui/map-layer.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
@@ -98,6 +98,7 @@ describe('shell', () => {
   });
 
   it('shows the Area cleared card when a wave is cleared', () => {
+    vi.useFakeTimers();
     const c = fromScenario({
       phase: 'wave',
       turn: 4,
@@ -111,6 +112,7 @@ describe('shell', () => {
     mount(c);
     c.dispatch({ type: 'endTurn' });
     expect(c.panel).toBe('brief');
+    vi.advanceTimersByTime(CLEARED_DELAY_MS);
     expect(text('.bc-head h2')).toBe('AREA CLEARED · WAVE 1');
     const pills = [...root.querySelectorAll('.bc-rewards li')].map((li) => li.textContent);
     expect(pills[0]).toBe('+5 supply');
@@ -124,6 +126,45 @@ describe('shell', () => {
     buttonNamed('Plan wave 2').click();
     expect(c.panel).toBe('none');
     expect(sheetKind()).toBe('planning');
+  });
+
+  it('waits a moment before the Area cleared card; a tap or a key shows it at once', () => {
+    vi.useFakeTimers();
+    const clear = () => {
+      const c = fromScenario({ phase: 'wave', turn: 4, enemies: [], queue: [] });
+      root.replaceChildren();
+      const ui = mount(c);
+      c.dispatch({ type: 'endTurn' });
+      return { c, ui };
+    };
+    const card = () => root.querySelector('[data-testid="brief-card"]');
+    const over = () => root.querySelector<HTMLElement>('.over');
+
+    const { c } = clear();
+    // The map stays clear, with a layer over it that takes the taps.
+    expect(card()).toBeNull();
+    expect(sheetKind()).toBeUndefined();
+    expect([...(over()?.classList ?? [])]).toEqual(['over', 'show', 'pausing']);
+    vi.advanceTimersByTime(CLEARED_DELAY_MS - 1);
+    expect(card()).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(card()).not.toBeNull();
+    expect(over()?.classList.contains('pausing')).toBe(false);
+    expect(c.view.phase).toBe('planning');
+
+    // A tap shows the card instead of closing it.
+    const tapped = clear();
+    over()?.click();
+    expect(card()).not.toBeNull();
+    expect(tapped.c.panel).toBe('brief');
+
+    // Enter shows it too (it does not start the next wave); other keys wait.
+    const keyed = clear();
+    expect(press(keyed.ui, 't')).toBe(true);
+    expect(card()).toBeNull();
+    expect(press(keyed.ui, 'Enter')).toBe(true);
+    expect(card()).not.toBeNull();
+    expect(keyed.c.view.phase).toBe('planning');
   });
 
   it('marks only kinds met for the first time, and reopens the brief when a wave ends', () => {
@@ -580,6 +621,24 @@ describe('UAV states (docs/UI.md section 4)', () => {
     expect(text('.feedlines')).toContain('UAV returns to recharge after this turn');
     c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('Last turn');
+    // Nothing left to order: both buttons are off and say why (DESIGN.md 6.11).
+    for (const label of ['Change area', 'Recall']) {
+      expect(buttonNamed(label).getAttribute('aria-disabled')).toBe('true');
+    }
+    buttonNamed('Recall').click();
+    expect(text('.toast')).toContain('the UAV returns to recharge after this turn');
+    expect(c.view.units[0]).toMatchObject({ order: null });
+  });
+
+  it('Hold fire is off for a revealed outpost and says why (DESIGN.md 6.11)', () => {
+    const c = fromScenario({ units: [{ kind: 'outpost', at: [5, 9], revealed: true }] });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    const hold = buttonNamed('Hold fire');
+    expect(hold.getAttribute('aria-disabled')).toBe('true');
+    hold.click();
+    expect(c.view.units[0]).toMatchObject({ holdFire: false });
+    expect(text('.toast')).toContain('can’t hold fire');
   });
 });
 

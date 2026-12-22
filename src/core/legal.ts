@@ -16,6 +16,7 @@ import { fleetSize } from './logistics.ts';
 import { canFly, isReady } from './queries.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState } from './state.ts';
+import { isLastFlightTurn } from './uav.ts';
 
 /** Every legal action in `state`, in a deterministic order. */
 export function legalActions(state: GameState): Action[] {
@@ -86,7 +87,7 @@ export function legalActions(state: GameState): Action[] {
             out.push({ type: 'launchUav', unitId: u.id, hex });
           }
         }
-      } else if (flies && uav.status === 'flying') {
+      } else if (flies && uav.status === 'flying' && !isLastFlightTurn(uav)) {
         for (const hex of hexesWithin(grid, u.hex, recon.uavRange)) {
           if (hex !== uav.center && !(order?.kind === 'retask' && order.hex === hex)) {
             out.push({ type: 'retaskUav', unitId: u.id, hex });
@@ -106,7 +107,7 @@ export function legalActions(state: GameState): Action[] {
       out.push({ type: 'toggleAutoOrder', unitId: u.id });
     } else if (u.kind === 'fpv') {
       out.push({ type: 'togglePriority', unitId: u.id });
-    } else {
+    } else if (!u.revealed) {
       out.push({ type: 'toggleHold', unitId: u.id });
     }
   }

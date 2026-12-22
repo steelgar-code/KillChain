@@ -308,6 +308,11 @@ function returnHome(ctx: Ctx, unit: PlayerUnit): void {
   emit(ctx, { type: 'unitReturned', unitId: unit.id, unitKind: unit.kind, refund });
 }
 
+/** The enemy loses track of an outpost that moved to a new hex (DESIGN.md 6.10). */
+function hideAgain(unit: PlayerUnit): void {
+  if (unit.kind === 'outpost') unit.revealed = false;
+}
+
 /** A unit reaching its destination: home for a refund, or digging in on its hex. */
 function arrive(ctx: Ctx, unit: PlayerUnit): void {
   if (unit.destination === ctx.s.map.warehouse) {
@@ -316,6 +321,7 @@ function arrive(ctx: Ctx, unit: PlayerUnit): void {
   }
   unit.deploy = 'diggingIn';
   unit.destination = null;
+  hideAgain(unit);
   emit(ctx, { type: 'unitArrived', unitId: unit.id, unitKind: unit.kind, hex: unit.hex });
 }
 
@@ -406,7 +412,10 @@ export function completeDeployments(ctx: Ctx): void {
       returnHome(ctx, u);
       continue;
     }
-    if (u.destination !== null) u.hex = u.destination;
+    if (u.destination !== null) {
+      u.hex = u.destination;
+      hideAgain(u);
+    }
     u.deploy = 'ready';
     u.destination = null;
     emit(ctx, { type: 'unitReady', unitId: u.id, unitKind: u.kind, hex: u.hex });

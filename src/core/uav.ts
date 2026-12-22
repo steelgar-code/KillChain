@@ -17,7 +17,7 @@
  * @module
  */
 import { emit, type Ctx } from './context.ts';
-import type { ReconWing, UavOrder } from './state.ts';
+import type { ReconWing, UavOrder, UavState } from './state.ts';
 
 /**
  * Gives a wing a standing order, replacing any pending one. The caller has
@@ -45,6 +45,14 @@ export function cancelUavOrder(ctx: Ctx, wing: ReconWing): void {
 export function orderReplacementUav(ctx: Ctx, wing: ReconWing, auto: boolean): void {
   wing.uav = { status: 'lost', ordered: true };
   emit(ctx, { type: 'uavOrdered', unitId: wing.id, auto });
+}
+
+/**
+ * True on a flying UAV's last turn of flight: it lands at the next upkeep, so
+ * it can no longer be re-tasked or recalled (DESIGN.md 6.11).
+ */
+export function isLastFlightTurn(uav: UavState): boolean {
+  return uav.status === 'flying' && uav.turnsLeft <= 1;
 }
 
 /** Recharge turns after a recall with `turnsLeft` of battery (original spec, "Recon wing"). */

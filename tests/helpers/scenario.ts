@@ -197,7 +197,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
         return {
           ...base,
           kind: 'outpost',
-          hp: u.hp ?? 3,
+          hp: u.hp ?? 2,
           holdFire: u.holdFire ?? false,
           revealed: u.revealed ?? false,
         };

@@ -32,8 +32,9 @@ deploys every push to the work branch).
 | 4 | Implement the game screen per docs/UI.md, including the deployment orders from 2b | After 2b |
 | 5 | Wave progression (DESIGN 6.8), feed and log filter, Orders rail, UAV last-turn and recharge states, area cleared card | Done (Build 6) |
 | 6 | Pick a recon wing by tapping a hex it observes; one target panel; auto-order UAV; notices | Done (Build 7) |
-| 7 | DESIGN 6.10: auto-order at End turn, hidden and revealed outpost looks, surprise attack from the target panel, infantry attacking nearby units, AA and EW escorting armor; notice before a discovered outpost's fight, wreck marks | After the weekly usage reset |
-| 8 | Balance pass (the new waves made the early game much easier; balanced bot won 28 of 30 quick games), full e2e run | After the weekly usage reset |
+| 7a | DESIGN 6.11: pause before the Area cleared card, no UAV orders on the last turn, revealed outposts cannot hold fire (a moved one hides again), outposts 2 HP, harder waves 1 and 2 | Done (Build 8) |
+| 7 | Rest of DESIGN 6.10: auto-order at End turn, hidden and revealed outpost looks, surprise attack from the target panel, infantry attacking nearby units, AA and EW escorting armor; notice before a discovered outpost's fight, wreck marks (fire and smoke on the first turn) | After the weekly usage reset |
+| 8 | Balance pass (balanced bot at 52% of 200 quick games after 7a, but 31 of the losses are in waves 1 and 2, and wave 3 is easier than wave 2), full e2e run | After the weekly usage reset |
 | Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, animations and sound, tutorial, menus (difficulty, map size, seeds); backlog in DESIGN.md section 7 | Planned |
 
 Status is tracked in the commit history; this table is updated when a

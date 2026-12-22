@@ -1697,6 +1697,11 @@ svg.mini.target .mini-letter {
   background: rgba(10, 13, 11, 0.45);
 }
 
+/* The pause before the Area cleared card: the map stays clear. */
+.over.pausing {
+  background: none;
+}
+
 .briefcard {
   width: min(380px, 100%);
   max-height: calc(100dvh - 140px);

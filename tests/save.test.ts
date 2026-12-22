@@ -16,6 +16,7 @@ import {
   migrateV2ToV3,
   migrateV3ToV4,
   migrateV4ToV5,
+  migrateV5ToV6,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -113,11 +114,14 @@ describe('rejecting bad saves', () => {
 /**
  * Fields version 2 (M3a), version 3 (Slice 2: `order`) and version 4 (Slice
  * 2b: `deploy`, `destination`) and version 5 (`autoOrder`, `supplyWait`)
- * added, and the ones version 3 removed
+ * added, the outpost fields version 6 limits (`hp`, `holdFire`), and the ones
+ * version 3 removed
  * (`raided`, `taskedTurn`); everything else must survive the migrations as
  * is.
  */
 const MIGRATED_FIELDS = [
+  'hp',
+  'holdFire',
   'autoOrder',
   'supplyWait',
   'deploy',
@@ -136,20 +140,21 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 5 with migrations from versions 1 to 4', () => {
-    expect(STATE_VERSION).toBe(5);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4']);
+  it('is at version 6 with migrations from versions 1 to 5', () => {
+    expect(STATE_VERSION).toBe(6);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
     expect(MIGRATIONS[4]).toBe(migrateV4ToV5);
+    expect(MIGRATIONS[5]).toBe(migrateV5ToV6);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(5);
+    expect(s.version).toBe(6);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -172,7 +177,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(5);
+    expect(next.version).toBe(6);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -267,6 +272,29 @@ describe('migrations', () => {
       expect('autoOrder' in u).toBe(false);
     }
     expect(migrateV4ToV5({ version: 4, units: 'nope' })['units']).toBe('nope');
+  });
+
+  it('version 5 to 6: outposts have at most 2 HP, revealed ones do not hold fire (6.11)', () => {
+    const outpost = (hp: number, revealed: boolean) => ({
+      kind: 'outpost',
+      hp,
+      revealed,
+      holdFire: true,
+    });
+    const fpv = { kind: 'fpv', stock: 3 };
+    const v6 = migrateV5ToV6({
+      version: 5,
+      units: [outpost(3, false), outpost(1, true), fpv],
+    });
+    expect(v6).toEqual({
+      version: 6,
+      units: [
+        { kind: 'outpost', hp: 2, revealed: false, holdFire: true },
+        { kind: 'outpost', hp: 1, revealed: true, holdFire: false },
+        fpv,
+      ],
+    });
+    expect(migrateV5ToV6({ version: 5, units: 'nope' })['units']).toBe('nope');
   });
 
   it('runs one migration per version step, in order', () => {

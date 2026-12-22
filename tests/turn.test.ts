@@ -100,7 +100,7 @@ describe('economy (original spec, "Supply and economy"; DESIGN.md 6.1)', () => {
     ).toMatchObject({ kind: 'fpv', stock: 2, launches: 0 });
     expect(
       act(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 9) }).state.units[0],
-    ).toMatchObject({ kind: 'outpost', hp: 3, holdFire: false, revealed: false });
+    ).toMatchObject({ kind: 'outpost', hp: 2, holdFire: false, revealed: false });
   });
 });
 
@@ -108,7 +108,7 @@ describe('waves, spawning and intel', () => {
   it('builds the queue from the wave table, shuffled, from 1 or 2 sectors', () => {
     for (let seed = 0; seed < 40; seed++) {
       const s = newGame(seed);
-      expect(s.queue).toHaveLength(3);
+      expect(s.queue).toHaveLength(5);
       expect(s.queue.every((q) => q.kind === 'infantry')).toBe(true);
       const sectors = new Set(s.queue.map((q) => q.sector));
       expect(sectors.size).toBeLessThanOrEqual(2);
@@ -126,7 +126,7 @@ describe('waves, spawning and intel', () => {
       const order = s.intel.sectors.map((id) => SECTOR_IDS.indexOf(id));
       expect(order).toEqual([...order].sort((a, b) => a - b));
     }
-    expect([...counts].sort()).toEqual([2, 3, 4]);
+    expect([...counts].sort()).toEqual([4, 5, 6]);
   });
 
   it('with one real sector, adds a false second sector 60% of the time', () => {
@@ -164,6 +164,7 @@ describe('waves, spawning and intel', () => {
 
   it('spawns up to 2 per turn in the enemy sector, skipping full hexes', () => {
     const s = scenario({
+      turn: 2,
       queue: [
         { kind: 'infantry', sector: 'W' },
         { kind: 'raider', sector: 'W' },
@@ -180,6 +181,18 @@ describe('waves, spawning and intel', () => {
     const next = createCtx(ctx.s, scripted([0]));
     spawnEnemies(next);
     expect(next.s.enemies[2]?.hex).toBe(hexOf(s, 0, 4));
+  });
+
+  it('wave 1 opens with 3 enemy units, then 2 a turn; other waves 2 (DESIGN.md 6.11)', () => {
+    const spawned = (wave: number, turn: number): number => {
+      const queue = Array.from({ length: 5 }, () => ({ kind: 'infantry', sector: 'W' }) as const);
+      const ctx = createCtx(scenario({ wave, turn, queue }));
+      spawnEnemies(ctx);
+      return ctx.s.enemies.length;
+    };
+    expect(spawned(1, 1)).toBe(3);
+    expect(spawned(1, 2)).toBe(2);
+    expect(spawned(2, 1)).toBe(2);
   });
 
   it('stops spawning when the head of the queue has no free hex', () => {
@@ -220,8 +233,8 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
     const r = act(s, { type: 'startWave' }, ALWAYS);
     expect(r.state.phase).toBe('wave');
     expect(r.state.turn).toBe(1);
-    expect(r.state.enemies.length).toBe(2);
-    expect(r.state.queue.length).toBe(1);
+    expect(r.state.enemies.length).toBe(3);
+    expect(r.state.queue.length).toBe(2);
     expect(r.events.slice(0, 2)).toEqual([
       { type: 'waveStarted', wave: 1 },
       { type: 'turnStarted', wave: 1, turn: 1 },
@@ -366,7 +379,7 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
       { type: 'truckReturned', truckId: 5, refund: 4 },
     ]);
     expect(st.supply).toBe(20);
-    expect(unitAt(st, 5, 5)).toMatchObject({ hp: 3 });
+    expect(unitAt(st, 5, 5)).toMatchObject({ hp: 2 });
     expect(st.units.map((u) => (u.kind === 'recon' ? u.uav.status : null))).toEqual([
       null,
       'ready',
@@ -375,8 +388,8 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
     ]);
     expect(st.danger[hexOf(st, 4, 4)]).toBeCloseTo(1.7);
     expect(st.intel.wave).toBe(2);
-    expect(st.intel.kinds).toEqual(['infantry']);
-    expect(st.queue).toHaveLength(5);
+    expect(st.intel.kinds).toEqual(['infantry', 'raider']);
+    expect(st.queue).toHaveLength(7);
   });
 
   it('defeat when the warehouse takes its third hit', () => {

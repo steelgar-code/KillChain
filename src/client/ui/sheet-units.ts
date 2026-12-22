@@ -588,9 +588,11 @@ function autoOrderToggle(c: GameController, u: UnitOf<'recon'>): HTMLButtonEleme
 function holdToggle(c: GameController, u: UnitOf<'outpost'>): HTMLButtonElement {
   return toggle('Hold fire', u.holdFire, {
     key: 'hold',
-    sub: u.holdFire
-      ? 'watches quietly · enemy units walk past'
-      : 'pins and shoots adjacent enemy units · reveals itself',
+    sub: u.revealed
+      ? 'not while revealed · move it to hide it again'
+      : u.holdFire
+        ? 'watches quietly · enemy units walk past'
+        : 'pins and shoots adjacent enemy units · reveals itself',
     disabledReason: c.reasonText({ type: 'toggleHold', unitId: u.id }),
     onClick: () => c.dispatch({ type: 'toggleHold', unitId: u.id }),
   });

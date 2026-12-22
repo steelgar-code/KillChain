@@ -616,7 +616,7 @@ describe('reject reasons', () => {
 
   it('covers every reason the engine can return', () => {
     // Compile-time list: adding a reason to the engine breaks REJECT_TEXT's type.
-    expect(reasons).toHaveLength(29);
+    expect(reasons).toHaveLength(31);
     expect(new Set(Object.values(REJECT_TEXT)).size).toBe(reasons.length);
   });
 

@@ -286,7 +286,7 @@ describe('outpost combat (turn step 4)', () => {
     };
     const hit = combat(spec, scripted([justUnder(0.55)]));
     expect(hit.s.enemies).toHaveLength(0);
-    expect(hit.s.units[0]).toMatchObject({ revealed: true, hp: 3 });
+    expect(hit.s.units[0]).toMatchObject({ revealed: true, hp: 2 });
     expect(eventsOf(hit.events, 'outpostRevealed')).toEqual([
       {
         type: 'outpostRevealed',
@@ -305,10 +305,10 @@ describe('outpost combat (turn step 4)', () => {
     expect(miss.s.enemies).toHaveLength(1);
     expect(eventsOf(miss.events, 'outpostFired')[0]).toMatchObject({ outcome: 'miss' });
     // The surviving infantry hits back for 1.
-    expect(miss.s.units[0]).toMatchObject({ hp: 2 });
+    expect(miss.s.units[0]).toMatchObject({ hp: 1 });
   });
 
-  it('hits armor at 30%, and armor hits back for 2', () => {
+  it('hits armor at 30%, and armor hits back for 2: a full outpost is destroyed', () => {
     const spec: ScenarioSpec = {
       units: [{ kind: 'outpost', at: [5, 5] }],
       enemies: [{ kind: 'armor', at: [6, 5] }],
@@ -316,7 +316,8 @@ describe('outpost combat (turn step 4)', () => {
     const hit = combat(spec, scripted([justUnder(0.3)]));
     expect(hit.s.enemies[0]?.hp).toBe(2);
     expect(eventsOf(hit.events, 'outpostFired')[0]).toMatchObject({ outcome: 'hit', chance: 0.3 });
-    expect(hit.s.units[0]).toMatchObject({ hp: 1 });
+    expect(hit.s.units).toHaveLength(0);
+    expect(eventsOf(hit.events, 'outpostDamaged')[0]).toMatchObject({ hp: 0 });
     const miss = combat(spec, scripted([justOver(0.3)]));
     expect(miss.s.enemies[0]?.hp).toBe(3);
   });
@@ -345,7 +346,7 @@ describe('outpost combat (turn step 4)', () => {
       scripted([]),
     );
     expect(ctx.events).toEqual([]);
-    expect(ctx.s.units[0]).toMatchObject({ hp: 3, revealed: false });
+    expect(ctx.s.units[0]).toMatchObject({ hp: 2, revealed: false });
   });
 
   it('is destroyed at 0 HP; enemies with 0 damage do not hurt it', () => {
@@ -376,7 +377,7 @@ describe('outpost combat (turn step 4)', () => {
       },
       scripted([justOver(0.55), justOver(0.55)]),
     );
-    expect(ctx.s.units.map((u) => (u.kind === 'outpost' ? u.hp : 0))).toEqual([2, 3]);
+    expect(ctx.s.units.map((u) => (u.kind === 'outpost' ? u.hp : 0))).toEqual([1, 2]);
   });
 });
 

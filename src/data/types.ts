@@ -326,6 +326,11 @@ export interface WaveDef {
    * {@link SpawnRules.twoSectorChance}.
    */
   readonly sectors?: number;
+  /**
+   * Most enemies that appear in the wave's first turn (DESIGN.md 6.11).
+   * Omitted: {@link SpawnRules.maxSpawnsPerTurn}, as in every later turn.
+   */
+  readonly firstTurnSpawns?: number;
 }
 
 /** Spawning rules (original spec, "Waves, intel and progression"). */

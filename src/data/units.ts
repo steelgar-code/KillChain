@@ -46,7 +46,7 @@ export const UNITS: UnitDefs = {
     cost: 6,
     overrunnable: false,
     travelMovePoints: 3,
-    maxHp: 3,
+    maxHp: 2,
     hitChance: 0.55,
     armoredHitChance: 0.3,
     damage: 1,

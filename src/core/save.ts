@@ -115,6 +115,26 @@ export function migrateV4ToV5(raw: Record<string, unknown>): Record<string, unkn
 }
 
 /**
+ * Version 5 to version 6 (DESIGN.md 6.11): outposts have at most 2 HP, and a
+ * revealed outpost cannot hold fire.
+ */
+export function migrateV5ToV6(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 6,
+    units: mapRecords(raw['units'], (u) => {
+      if (u['kind'] !== 'outpost') return u;
+      const hp = u['hp'];
+      return {
+        ...u,
+        hp: typeof hp === 'number' ? Math.min(hp, 2) : hp,
+        holdFire: u['revealed'] === true ? false : u['holdFire'],
+      };
+    }),
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -123,6 +143,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   2: migrateV2ToV3,
   3: migrateV3ToV4,
   4: migrateV4ToV5,
+  5: migrateV5ToV6,
 };
 
 /**

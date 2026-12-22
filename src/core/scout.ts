@@ -109,7 +109,8 @@ export function markSwept(state: GameState, rules: Rules, enemy: Enemy): void {
 /**
  * Reveals every hidden standing outpost (not travelling; DESIGN.md 5.35)
  * within the enemy's reveal radius of its hex (in unit order), emitting
- * `outpostRevealed` with cause `scouted`.
+ * `outpostRevealed` with cause `scouted`. A revealed outpost cannot hold
+ * fire, so Hold fire switches off (DESIGN.md 6.11).
  *
  * @returns true if any outpost was newly revealed (enemy path costs change).
  */
@@ -135,6 +136,10 @@ export function revealAround(ctx: Ctx, enemy: Enemy): boolean {
         cause: 'scouted',
         enemyId: enemy.id,
       });
+      if (u.holdFire) {
+        u.holdFire = false;
+        emit(ctx, { type: 'holdFireToggled', unitId: u.id, holdFire: false });
+      }
     }
   }
   return any;

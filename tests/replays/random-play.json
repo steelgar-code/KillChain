@@ -4,12 +4,12 @@
   "seed": "golden-4",
   "options": {},
   "expected": {
-    "hash": "fade4a8c5b670279",
+    "hash": "12453e89edff27b7",
     "outcome": "defeat",
     "wave": 1,
-    "turn": 16,
+    "turn": 15,
     "kills": 0,
-    "actions": 27
+    "actions": 25
   },
   "actions": [
     {"type":"startWave"},
@@ -36,8 +36,6 @@
     {"type":"endTurn"},
     {"type":"toggleHoldConvoy"},
     {"type":"endTurn"},
-    {"type":"endTurn"},
-    {"type":"toggleHoldConvoy"},
     {"type":"endTurn"}
   ]
 }

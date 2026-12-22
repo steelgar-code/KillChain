@@ -29,6 +29,7 @@ import {
   hexOf,
   openMap,
   scenario,
+  unitAt,
   type At,
   type ScenarioSpec,
 } from './helpers/scenario.ts';
@@ -474,7 +475,7 @@ describe('6.6 a unit that is not ready is idle', () => {
     const ctx = createCtx(s, ALWAYS);
     outpostCombat(ctx);
     expect(ctx.events).toEqual([]);
-    expect(ctx.s.units[0]).toMatchObject({ hp: 3, revealed: false });
+    expect(ctx.s.units[0]).toMatchObject({ hp: 2, revealed: false });
     const moved = createCtx(s, NEVER);
     moveEnemies(moved);
     expect(moved.s.enemies[0]?.hex).not.toBe(s.enemies[0]?.hex);
@@ -677,6 +678,36 @@ describe('6.6 wave cleared', () => {
     expect(eventsOf(r.events, 'unitReturned')).toEqual([
       { type: 'unitReturned', unitId: 4, unitKind: 'recon', refund: 10 },
     ]);
+  });
+});
+
+describe('6.10 a moved outpost arrives hidden again', () => {
+  const to = [5, 9] as const;
+  const units = (deploy: 'ready' | 'travelling'): NonNullable<ScenarioSpec['units']> => [
+    { kind: 'outpost', at: [5, 10], revealed: true, deploy, to },
+  ];
+
+  it('on arrival, so it may hold fire again; not while it packs up', () => {
+    const s = act(planning({ units: units('ready') }), { type: 'startWave' }, NEVER).state;
+    expect(unitAt(s, 5, 10)).toMatchObject({ deploy: 'packing', revealed: true });
+    const r = act(wave({ units: units('travelling') }), { type: 'endTurn' }, NEVER);
+    expect(unitAt(r.state, 5, 9)).toMatchObject({ deploy: 'diggingIn', revealed: false });
+    expect(act(r.state, { type: 'toggleHold', unitId: 1 }).state.units[0]).toMatchObject({
+      holdFire: true,
+    });
+  });
+
+  it('when the wave ends on its way; one that stays put is still revealed', () => {
+    const s = scenario({
+      units: [
+        { kind: 'outpost', at: [5, 10], revealed: true, deploy: 'packing', to },
+        { kind: 'outpost', at: [8, 10], revealed: true },
+      ],
+    });
+    const r = act(s, { type: 'endTurn' });
+    expect(r.state.phase).toBe('planning');
+    expect(unitAt(r.state, 5, 9)).toMatchObject({ deploy: 'ready', revealed: false });
+    expect(unitAt(r.state, 8, 10)).toMatchObject({ revealed: true });
   });
 });
 

@@ -2,9 +2,9 @@
  * The 10-wave campaign, spawning and intel (original spec, "Waves, intel and
  * progression" incl. "(v1) Campaign").
  *
- * Gradual progression (DESIGN.md 6.8): waves 1 and 2 are infantry only,
- * raiders join in wave 3, then at most one new enemy kind per wave (AA team,
- * armor, EW team, scout, sapper), and wave 10 attacks from 3 sectors.
+ * Gradual progression (DESIGN.md 6.8, 6.11): wave 1 is infantry only, raiders
+ * join in wave 2, then at most one new enemy kind per wave (AA team, armor,
+ * EW team, scout, sapper), and wave 10 attacks from 3 sectors.
  *
  * @module
  */
@@ -12,9 +12,9 @@ import type { IntelRules, SpawnRules, WaveDef } from './types.ts';
 
 /** Campaign waves; each adds one new threat or more pressure. */
 export const WAVES: readonly WaveDef[] = [
-  { composition: { infantry: 3 }, note: 'Basics' },
-  { composition: { infantry: 5 }, note: 'More infantry' },
-  { composition: { infantry: 4, raider: 1 }, note: 'Raiders hunt support units' },
+  { composition: { infantry: 5 }, note: 'Basics', firstTurnSpawns: 3 },
+  { composition: { infantry: 5, raider: 2 }, note: 'Raiders hunt support units' },
+  { composition: { infantry: 4, raider: 1 }, note: 'Practice' },
   { composition: { infantry: 5, raider: 2 }, note: 'More raiders' },
   { composition: { infantry: 5, raider: 2, aa: 1 }, note: 'Anti-air' },
   { composition: { infantry: 5, raider: 2, aa: 1, armor: 1 }, note: 'Armor' },

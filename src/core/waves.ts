@@ -81,7 +81,8 @@ export function prepareWave(ctx: Ctx): void {
 }
 
 /**
- * Turn step 7: up to `maxSpawnsPerTurn` queued enemies appear on a random hex
+ * Turn step 7: up to `maxSpawnsPerTurn` queued enemies (in turn 1 the wave's
+ * own `firstTurnSpawns`, if set; DESIGN.md 6.11) appear on a random hex
  * of their sector holding fewer than 2 ground enemies. If the head of the
  * queue has no free hex, spawning stops for this turn. Spawning onto a truck
  * destroys it (DESIGN.md 5.14). A flying enemy may spawn on any hex of its
@@ -90,7 +91,12 @@ export function prepareWave(ctx: Ctx): void {
  */
 export function spawnEnemies(ctx: Ctx): void {
   const { s, rules, rng } = ctx;
-  for (let k = 0; k < rules.spawning.maxSpawnsPerTurn; k++) {
+  const { maxSpawnsPerTurn } = rules.spawning;
+  const limit =
+    s.turn === 1
+      ? (rules.waves[s.wave - 1]?.firstTurnSpawns ?? maxSpawnsPerTurn)
+      : maxSpawnsPerTurn;
+  for (let k = 0; k < limit; k++) {
     const head = s.queue[0];
     if (!head) {
       return;

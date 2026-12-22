@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 7) on top of the deterministic
+Status: playable one-screen game (Build 8) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -55,7 +55,7 @@ Enemy units (red diamonds with a map letter):
 | Letter | Enemy | From wave | What it does |
 | --- | --- | ---: | --- |
 | I | Infantry | 1 | Slow, prefers forest and ruins, heads for the warehouse. |
-| R | Raider | 3 | Fast; hunts FPV spots, recon wings and trucks within 6 hexes. |
+| R | Raider | 2 | Fast; hunts FPV spots, recon wings and trucks within 6 hexes. |
 | T | Armor | 6 | 3 HP; hunts revealed outposts. |
 | A | AA team | 5 | Escorts infantry; shoots down UAVs within 3 hexes. |
 | E | EW truck | 7 | Escorts infantry; jams FPV strikes within 3 hexes. |

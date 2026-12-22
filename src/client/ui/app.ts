@@ -50,6 +50,12 @@ export interface Insets {
   readonly left: number;
 }
 
+/**
+ * Pause between the end of a wave and its Area cleared card, in ms, so the
+ * last hit is seen on the map first (docs/UI.md section 3).
+ */
+export const CLEARED_DELAY_MS = 1400;
+
 /** Handles of the mounted shell. */
 export interface UiShell {
   /** The full-bleed map stage (input listens here). */
@@ -121,9 +127,12 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   alertLayer.addEventListener('click', (ev) => {
     if (ev.target === alertLayer) c.dismissAlert();
   });
-  // A tap on the dimmed map around the brief card closes it.
+  // A tap on the dimmed map around the brief card closes it; during the pause
+  // before the Area cleared card it shows the card at once.
   over.addEventListener('click', (ev) => {
-    if (ev.target === over && c.panel === 'brief') c.closePanel();
+    if (ev.target !== over || c.panel !== 'brief') return;
+    if (clearedTimer !== null) endClearedPause();
+    else c.closePanel();
   });
   renderInto(root, stage, top, feed, mapPop, col, over, alertLayer);
   root.classList.add('kc');
@@ -135,6 +144,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const menu: MenuState = { confirmNew: false };
   let confirmTimer: ReturnType<typeof setTimeout> | null = null;
   let lastSheet = '';
+  /** Runs during the pause before the Area cleared card. */
+  let clearedTimer: ReturnType<typeof setTimeout> | null = null;
 
   root.addEventListener(BLOCKED_EVENT, (ev) => {
     if (ev instanceof CustomEvent && typeof ev.detail === 'string') c.explain(ev.detail);
@@ -542,15 +553,39 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     renderInto(toast, renderToast());
     renderInto(dock, renderDock());
     const showOver = v.phase === 'over' && c.panel === 'none';
-    const card = renderBriefCard(c);
+    const pausing = clearedTimer !== null && c.panel === 'brief';
+    const card = pausing ? [] : renderBriefCard(c);
     renderInto(over, showOver ? renderOverlay(c) : card);
-    over.classList.toggle('show', showOver || card.length > 0);
+    // During the pause the layer is clear but still takes taps, so a quick tap
+    // neither starts the next wave nor skips the card.
+    over.classList.toggle('show', showOver || pausing || card.length > 0);
+    over.classList.toggle('pausing', pausing);
     over.classList.toggle('brief', card.length > 0);
     renderInto(alertLayer, renderAlert());
     alertLayer.hidden = c.alert === null;
     root.classList.toggle('aiming', c.mode.kind !== 'none');
     root.dataset['phase'] = v.phase;
   }
+
+  // ---- the pause before the Area cleared card -----------------------------
+
+  function stopClearedPause(): void {
+    if (clearedTimer !== null) clearTimeout(clearedTimer);
+    clearedTimer = null;
+  }
+
+  function endClearedPause(): void {
+    stopClearedPause();
+    render();
+  }
+
+  // Runs before the change listener, so the first render already pauses.
+  c.onEvents((events) => {
+    stopClearedPause();
+    if (c.panel === 'brief' && events.some((e) => e.type === 'waveCleared')) {
+      clearedTimer = setTimeout(endClearedPause, CLEARED_DELAY_MS);
+    }
+  });
 
   // ---- layout ------------------------------------------------------------
 
@@ -584,6 +619,11 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     // blocks the other shortcuts until it is closed.
     if (c.alert !== null) {
       if (k === 'Enter' || k === ' ' || k === 'Escape') c.dismissAlert();
+      return true;
+    }
+    // The pause before the Area cleared card: the same keys show it at once.
+    if (clearedTimer !== null && c.panel === 'brief') {
+      if (k === 'Enter' || k === ' ' || k === 'Escape') endClearedPause();
       return true;
     }
     const onButton =

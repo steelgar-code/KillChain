@@ -576,7 +576,7 @@ describe('2.6 between waves', () => {
       { type: 'lullRestock', unitId: 1, drones: 4, cost: 8 },
     ]);
     expect(r.state.supply).toBe(5);
-    expect(unitAt(r.state, 8, 8)).toMatchObject({ hp: 3 });
+    expect(unitAt(r.state, 8, 8)).toMatchObject({ hp: 2 });
   });
 
   it('lull restock stops when the pool runs dry, priority spots first', () => {

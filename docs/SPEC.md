@@ -186,7 +186,7 @@ sectors (section 10.2).
 | --- | --- | --- | --- | --- |
 | FPV spot | 8 | Destroyed by the first enemy unit entering its hex | Strikes within 4 hexes | Starts with 2 drones, holds up to 4; 1 launch per turn; hit chance 75%, 40% when jammed; 1 damage; streak bonus +15% after 2 duds in a row (max 95%) |
 | Recon wing | 10 | Destroyed by the first enemy unit entering its hex | UAV loiter centre within 6 hexes of the wing | One UAV; loiter radius 2; 6 turns of flight; 3 turns of recharge; early recall recharge `max(1, 3 − floor(turns left / 2))`; replacement UAV = 2 crates (4 supply) |
-| Outpost | 6 | 3 HP; blocks its hex | Spots enemy units within 2 hexes; fires at adjacent ones | Hit chance 55%, 30% against armor; 1 damage; Hold fire toggle; pins adjacent enemy units while firing |
+| Outpost | 6 | 2 HP; blocks its hex | Spots enemy units within 2 hexes; fires at adjacent ones | Hit chance 55%, 30% against armor; 1 damage; Hold fire toggle; pins adjacent enemy units while firing |
 | Warehouse | — | 3 hits | Spots enemy units within 2 hexes | Fixed; loading point; safe hex |
 | Truck | 6 | Destroyed by an enemy unit entering its hex (except at the warehouse) | — | Carries 2 crates; 3 move points per turn; start with 1, at most 4 |
 
@@ -225,13 +225,14 @@ on the screen: `FPV 4`, `Wing 1`, `Outpost 2`, `Truck 1`.
 ### 3.4 Outpost
 
 - The only game unit that blocks its hex and can stop enemy units.
-- **3 HP**; heals to full between waves; takes no supply.
+- **2 HP**; heals to full between waves; takes no supply.
 - A ground sensor: sure spot at 1 hex, a roll at 2 hexes (section 7.1).
 - **Firing** (the default) or **Hold fire** (section 8.4). A firing outpost
   shoots an adjacent enemy unit every turn, pins adjacent enemy units and is
   shot at by them.
 - **Hidden** until it fires, is bumped into or is flown over by a scout
-  drone; after that it is **revealed** for the rest of the game.
+  drone; after that it is **revealed** until it moves to a new hex, where it
+  arrives hidden again. A revealed outpost cannot hold fire (section 8.4).
 
 ### 3.5 Warehouse
 
@@ -697,8 +698,10 @@ The player sees only what their sensors know. The engine's player view
 - **Recall:** the UAV lands at the start of the enemy turn and recharges for
   `max(1, 3 − floor(turns left / 2))` turns; that recharge already ticks at
   the same turn's upkeep.
-- **Last turn of flight:** the screen marks a UAV with 1 turn left (orange
-  dashed area, `LAST TURN` tag, battery glyph, an important feed line).
+- **Last turn of flight:** a UAV with 1 turn left takes no re-task or recall:
+  it returns to recharge at the end of the turn. The screen marks it (orange
+  dashed area, `LAST TURN` tag, battery glyph, an important feed line) and
+  disables Change area and Recall.
 - **AA fire** (step 2): each flying UAV is checked against every AA team,
   spotted or not, within 3 hexes of its loiter centre, 30% each; the first
   success shoots it down (`UAV down`), and the UAV is **lost**.
@@ -720,16 +723,20 @@ The player sees only what their sensors know. The engine's player view
   - After the outposts fire, every ground enemy unit next to a firing outpost
     hits the first such outpost (unit order) for its damage value (9.1). An
     outpost at 0 HP is destroyed.
-- **Hold fire** (toggle, any time): the outpost does not shoot, does not pin
+- **Hold fire** (toggle, any time while the outpost is hidden): the outpost does not shoot, does not pin
   and is not shot at; enemy units walk past it. It stays hidden unless an
   enemy unit bumps into it or a scout drone finds it.
+- **A revealed outpost cannot hold fire:** being revealed switches Hold fire
+  off, and the switch stays disabled until the outpost moves to a new hex
+  (it is hidden again when it arrives).
 - **Bump:** a ground enemy unit whose next step enters a standing outpost's
   hex bumps into it: the outpost is revealed, Hold fire switches off, and the
   enemy unit stops for the turn with no move points left. This also happens
   to outposts that are packing or digging in.
 - Outposts never engage scout drones, and scout drones never bump into
   outposts.
-- Outposts heal to 3 HP between waves.
+- Outposts heal to 2 HP between waves. Armor (2 damage) destroys a full
+  outpost in one hit.
 
 ### 8.5 Trucks
 
@@ -827,8 +834,7 @@ to the lowest id (the oldest). Every goal falls back to the warehouse.
   truck in transit or travelling game unit within 6; it enters the target's
   hex, which destroys it, and then picks the next target.
 - **Armor:** hunts the nearest revealed, standing outpost within 6. It ends
-  up next to the outpost: pinned if the outpost fires, or bumping into it if
-  it holds fire (which turns Hold fire off).
+  up next to the outpost, pinned while the outpost is ready and fires.
 - **AA team and EW truck (escorts):** pick the nearest infantry within 6 and
   move until within 1 hex of it. An escort next to its leader waits for it
   (also while the leader is pinned) and trails it as it moves on, so it ends
@@ -883,8 +889,8 @@ effect.
   never hits the warehouse. Outposts never engage it, and truck routing
   ignores it.
 - **Reveals:** every hidden outpost standing within 2 hexes of a hex it
-  spawns on or enters is revealed (Hold fire does not help), so armor can
-  hunt it from that turn on.
+  spawns on or enters is revealed (Hold fire does not help, and is switched
+  off), so armor can hunt it from that turn on.
 - **Sweep:** its goal is the nearest FPV spot or recon wing standing on a hex
   it has not flown over yet (ties: lowest id); then the warehouse (flying
   over it does nothing); then the nearest spawn hex of any sector, where it
@@ -931,9 +937,9 @@ reproducible from its seed and actions.
 
 | Wave | Infantry | Raider | AA team | Armor | EW truck | Scout | Sapper | Total | Sectors | New kind | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 3 | | | | | | | 3 | 1–2 | Infantry | Basics |
-| 2 | 5 | | | | | | | 5 | 1–2 | | More infantry |
-| 3 | 4 | 1 | | | | | | 5 | 1–2 | Raider | Raiders hunt support units |
+| 1 | 5 | | | | | | | 5 | 1–2 | Infantry | Basics; 3 appear in turn 1 |
+| 2 | 5 | 2 | | | | | | 7 | 1–2 | Raider | Raiders hunt support units |
+| 3 | 4 | 1 | | | | | | 5 | 1–2 | | Practice |
 | 4 | 5 | 2 | | | | | | 7 | 1–2 | | More raiders |
 | 5 | 5 | 2 | 1 | | | | | 8 | 1–2 | AA team | Anti-air |
 | 6 | 5 | 2 | 1 | 1 | | | | 9 | 1–2 | Armor | Armor |
@@ -942,9 +948,9 @@ reproducible from its seed and actions.
 | 9 | 7 | 3 | 2 | 2 | 1 | 1 | 1 | 17 | 1–2 | Sapper | Sappers mine truck routes |
 | 10 | 8 | 4 | 2 | 3 | 2 | 2 | 2 | 23 | 3 | | Three-sector assault |
 
-The progression teaches one threat at a time: waves 1 and 2 are infantry
-only, raiders join in wave 3, then at most one new kind per wave, and wave
-10 is the finale from three sectors.
+The progression teaches one threat at a time: wave 1 is infantry only,
+raiders join in wave 2, then at most one new kind per wave, and wave 10 is
+the finale from three sectors.
 
 ### 10.2 Sectors and spawning
 
@@ -953,7 +959,7 @@ only, raiders join in wave 3, then at most one new kind per wave, and wave
 - The wave's enemy units are **shuffled** into a queue, and each is assigned
   one of the wave's sectors at random.
 - **Spawning** (step 7 of every turn, and at wave start): up to **2** queued
-  enemy units appear, each on a random hex of its sector holding fewer than
+  enemy units (3 in turn 1 of wave 1) appear, each on a random hex of its sector holding fewer than
   2 ground enemy units (a scout drone may use any hex of its sector). If the
   head of the queue has no free hex, spawning stops for this turn.
 - Spawning onto a hex overruns what is there (9.7); a scout drone spawning
@@ -975,7 +981,9 @@ At the start of every planning phase the wave intel opens on its own:
 
 ### 10.4 Area cleared card
 
-When a wave is cleared a card opens above the dimmed map: `AREA CLEARED ·
+When a wave is cleared the map stays clear for about 1.4 seconds, so the last
+hit is seen (a tap or Enter skips the pause); then a card opens above the
+dimmed map: `AREA CLEARED ·
 WAVE n`, reward pills (`+5 supply`, drones restocked, outposts healed, trucks
 back, UAVs ready), a stats line (`Enemy units stopped: 3 · Your losses: 0`),
 and the next wave's intel (count, approach sides, NEW kinds, known kinds).
@@ -1030,7 +1038,7 @@ When the end check finds the wave cleared:
      destination).
   3. Every mine is removed and truck traffic is forgotten.
   4. +5 wave bonus (capped).
-  5. Outposts heal to 3 HP; FPV launch counts reset; flying and recharging
+  5. Outposts heal to 2 HP; FPV launch counts reset; flying and recharging
      UAVs are ready (lost UAVs stay lost).
   6. Pending UAV orders are dropped.
   7. Danger memory decays to 85%.
@@ -1151,9 +1159,8 @@ order is placed at once when the UAV is shot down or the switch is turned on;
 
 - Two looks: **hidden** (Hold fire on and not revealed) and **not hidden**
   (firing, or revealed).
-- An outpost that moves to a new hex **arrives hidden again**: enemy units
-  lose track of it, and with Hold fire on it keeps the hidden look until it
-  fires or is found.
+- An outpost that moves to a new hex already arrives hidden again (3.4); with
+  Hold fire on it keeps the hidden look until it fires or is found.
 
 ### 15.3 Surprise attack
 
@@ -1191,7 +1198,9 @@ order is placed at once when the UAV is shot down or the switch is turned on;
   *before* the fight is shown; the fight and the return fire play out after
   the player closes it. This applies only to the first discovery.
 - Destroyed game units and trucks **leave a mark** on their hex until the
-  wave ends.
+  wave ends. On the first turn the mark is a fresh one that stands out (fire
+  and smoke), to show what was just lost; from the next turn on it is the
+  regular destroyed icon.
 
 (Notices for UAVs shot down and for destroyed game units and trucks already
 exist; 13.)
@@ -1200,11 +1209,13 @@ exist; 13.)
 
 - Targets: **waves last 10 to 16 turns**; the **balanced bot wins 40 to 55%**
   of games; **no strategy wins over 60%**.
-- Current state: the gradual wave table made the early game much easier (the
-  balanced bot won 28 of 30 quick games), so the pass is due after 15.1 to
-  15.6. Levers, in the order to try them: supply cap, drone cost and wave
-  bonus; FPV hit chance and range; UAV flight and recharge turns and the AA
-  chance; wave sizes and spawn rate; danger memory weights and decay.
+- Current state (200 quick games, balanced bot): it wins 52%, down from 83%
+  before the 2 HP outposts and the harder first waves. Waves 1 and 2 now
+  cost it 31 of 200 games (none before), and wave 3 (5 enemy units) is easier
+  than wave 2 (7). The pass is due after 15.1 to 15.6.
+- Levers, in the order to try them: supply cap, drone cost and wave bonus; FPV
+  hit chance and range; UAV flight and recharge turns and the AA chance; wave
+  sizes and spawn rate; danger memory weights and decay.
 - Then a full end-to-end test run.
 
 ### 15.8 Open questions
@@ -1242,7 +1253,7 @@ Pick 1 of 3 global upgrades after waves 3, 6 and 9:
 | Hardened datalinks | FPV jammed hit chance 40% → 55% |
 | Long-range batteries | UAV flight 6 → 9 turns |
 | Extended FPV range | FPV range 4 → 5 |
-| Fortified outposts | Outpost HP 3 → 4 |
+| Fortified outposts | Outpost HP 2 → 3 |
 | Motor pool | +1 maximum fleet size; trucks get 4 move points |
 | Armored cabs | Each truck survives its first ambush or overrun per wave, turning back at once |
 | Decoys | Unlocks the decoy unit (16.3) |
@@ -1287,7 +1298,20 @@ its own sight and lowers its chance to spot enemy units; ruins and villages
 give protection (fewer hits taken) but are easier to find; open fields give
 the best sight and no cover.
 
-### 16.8 Other backlog (not prioritized)
+### 16.8 EW trucks and AA teams as support only
+
+EW trucks and AA teams do not count as enemy units present on their own:
+
+- when their leader (infantry or armor) is destroyed, they look for another
+  leader to follow;
+- when no possible leader is left in the wave, on the map or still to arrive,
+  the wave is over, even with EW trucks or AA teams still on the map.
+
+This would replace "heads for the warehouse when there is none" in 15.5. To
+decide then: whether raiders, scouts and sappers keep a wave going, as they do
+today.
+
+### 16.9 Other backlog (not prioritized)
 
 From the roadmap and the original pitch: combat changes after an owner
 discussion (outposts and enemy units exchanging fire), crowded unit markers

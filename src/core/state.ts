@@ -29,7 +29,7 @@ import type { Seed } from './rng.ts';
  * Version 5 added the auto-order setting and the supply wait flag of recon
  * wings (DESIGN.md 6.9).
  */
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 /** Options a game is created with. */
 export interface GameOptions {

@@ -627,17 +627,17 @@ These supersede the sections above where they conflict.
 
 8. **Gradual wave progression.** The campaign teaches one threat at a
    time so the player can build up their defence:
-   - waves 1 and 2 are infantry only (few, then more);
-   - raiders (bikes) join from wave 3;
+   - wave 1 is infantry only;
+   - raiders (bikes) join from wave 2 (changed by 6.11; was wave 3);
    - at most one new enemy kind per wave, first met in small numbers, and
      followed by a wave without a new kind where the pace allows;
    - wave 10 is the finale from three sectors.
 
    | Wave | Composition | New |
    | --- | --- | --- |
-   | 1 | infantry 3 | infantry |
-   | 2 | infantry 5 | |
-   | 3 | infantry 4, raider 1 | raider |
+   | 1 | infantry 5 (3 appear in the first turn) | infantry |
+   | 2 | infantry 5, raider 2 | raider |
+   | 3 | infantry 4, raider 1 | |
    | 4 | infantry 5, raider 2 | |
    | 5 | infantry 5, raider 2, AA 1 | AA team |
    | 6 | infantry 5, raider 2, AA 1, armor 1 | armor |
@@ -675,7 +675,10 @@ These supersede the sections above where they conflict.
      a game unit or truck is destroyed. When a hidden outpost is discovered
      and attacked, the notice comes *before* the fight is shown; the fight
      plays out after the player closes it (only the first discovery).
-     Destroyed units leave a mark on their hex until the wave ends.
+     Destroyed units leave a mark on their hex until the wave ends. For
+     the first turn the mark is a fresh one that stands out (fire and
+     smoke), so the player sees what was just lost; from the next turn on
+     it is the regular destroyed icon.
 
 10. **Next changes noted after Build 7** (not built yet).
     - **Auto-order timing.** An automatic UAV order is placed when the
@@ -686,7 +689,8 @@ These supersede the sections above where they conflict.
       (Hold fire on and not revealed) and not hidden (firing, or revealed).
       An outpost that moves to a new hex arrives hidden again: enemy units
       lose track of it, and with Hold fire on it keeps the hidden look
-      until it fires or is found.
+      until it fires or is found. (*Arriving hidden is built with 6.11; the
+      two looks are not.*)
     - **Surprise attack.** When a hidden outpost attacks an adjacent enemy
       unit, that first attack gets a surprise bonus to its hit chance
       *(tunable, e.g. +20 points)*. The owner chose a direct attack in
@@ -707,6 +711,23 @@ These supersede the sections above where they conflict.
       EW team: an AA or EW team whose nearest leader already has an
       escort of its kind looks for the nearest free leader, and heads for
       the warehouse when there is none.
+
+11. **Changes after the Build 7 playtest** (built).
+    - **Pause before the Area cleared card.** The card waits about 1.4
+      seconds after the wave ends, so the last hit is seen on the map. A tap
+      or Enter shows it at once.
+    - **No UAV orders on the last turn of flight.** A UAV with 1 turn left
+      returns to recharge anyway, so Change area and Recall are refused.
+      It therefore cannot be pulled out of AA range on that turn.
+    - **A revealed outpost cannot hold fire.** The switch is disabled while
+      the outpost is revealed, and being revealed (also by a scout) turns
+      Hold fire off. Moving the outpost hides it again (6.10), which makes
+      Hold fire available again.
+    - **Outposts have 2 HP** (was 3): fragile once discovered. Armor (2
+      damage) destroys one in a single hit.
+    - **Harder first waves.** Wave 1: 5 infantry, 3 of them in the first
+      turn (then the usual 2 a turn). Wave 2: 5 infantry and 2 raiders. The
+      table in 6.8 is updated; waves 3 to 10 are unchanged.
 
 ## 7. Future ideas (backlog, not scheduled)
 
@@ -747,3 +768,10 @@ In priority order:
    unit harder to spot but shortens its own sight and lowers its chance to
    spot enemy units; ruins and villages give protection (fewer hits taken)
    but are easier to find; open fields give the best sight and no cover.
+8. **EW and AA teams are support only.** They do not count as enemy units
+   present on their own: when their leader (infantry or armor) is
+   destroyed they look for another leader to follow, and when no possible
+   leader is left in the wave (on the map or still to arrive) the wave is
+   over, even with EW or AA teams still on the map. This would replace
+   "heads for the warehouse when there is none" in 6.10. To decide then:
+   whether raiders, scouts and sappers keep a wave going (they do today).

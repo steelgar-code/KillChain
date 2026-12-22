@@ -606,11 +606,13 @@ export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
   alreadyLaunched: 'This FPV spot already launched this turn.',
   uavNotReady: 'The UAV is not ready to launch.',
   uavNotFlying: 'The UAV is not in the air.',
+  uavReturning: 'Last turn of flight: the UAV returns to recharge after this turn.',
   orderUnchanged: 'That order is already planned.',
   noUavOrder: 'No UAV order to cancel.',
   sameLoiterCenter: 'The UAV is already circling there.',
   uavNotLost: 'The UAV is not lost.',
   uavAlreadyOrdered: 'A replacement UAV is already on order.',
+  outpostRevealed: 'A revealed outpost can’t hold fire. Move it to hide it again.',
   fleetFull: 'The truck fleet is at its maximum size.',
   truckNotOutbound: 'Only a truck on its way out can be recalled.',
 };
@@ -1058,7 +1060,7 @@ export function howToPlay(rules: PlayerRules, totalWaves: number): HelpItem[] {
     },
     {
       term: 'Outpost',
-      text: `Always spots adjacent enemy units. Firing, it pins them in place (an easy FPV target) but reveals itself. On Hold fire it stays hidden and watches. ${outpost.maxHp} HP, heals between waves.`,
+      text: `Always spots adjacent enemy units. Firing, it pins them in place (an easy FPV target) but reveals itself. On Hold fire it stays hidden and watches; once revealed it can’t hold fire until it moves to a new hex. ${outpost.maxHp} HP, heals between waves.`,
     },
     {
       term: 'Trucks',

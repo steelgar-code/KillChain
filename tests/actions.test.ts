@@ -456,6 +456,22 @@ describe('recon UAV actions (DESIGN 2.4)', () => {
     expect(reason(s, { type: 'recallUav', unitId: 1 })).toBe('uavNotFlying');
   });
 
+  it('on its last turn of flight a UAV takes no re-task or recall (DESIGN.md 6.11)', () => {
+    const wing = (turnsLeft: number) =>
+      scenario({
+        units: [{ kind: 'recon', at: [5, 12], uav: { status: 'flying', center: 93, turnsLeft } }],
+      });
+    const uavActions = (s: ReturnType<typeof wing>) =>
+      legalActions(s).filter((a) => a.type === 'retaskUav' || a.type === 'recallUav');
+    expect(reason(wing(1), { type: 'retaskUav', unitId: 1, hex: 94 })).toBe('uavReturning');
+    expect(reason(wing(1), { type: 'recallUav', unitId: 1 })).toBe('uavReturning');
+    expect(uavActions(wing(1))).toEqual([]);
+    expect(uavActions(wing(2)).length).toBeGreaterThan(1);
+    expect(act(wing(2), { type: 'recallUav', unitId: 1 }).state.units[0]).toMatchObject({
+      order: { kind: 'recall' },
+    });
+  });
+
   it('cancelUavOrder: reasons and effect', () => {
     const s = scenario({
       units: [
@@ -566,6 +582,12 @@ describe('toggles', () => {
     });
     expect(reason(s, { type: 'toggleHold', unitId: 2 })).toBe('wrongUnitKind');
     expect(reason(s, { type: 'toggleHold', unitId: 9 })).toBe('unknownUnit');
+  });
+
+  it('a revealed outpost cannot hold fire (DESIGN.md 6.11)', () => {
+    const seen = scenario({ units: [{ kind: 'outpost', at: [5, 10], revealed: true }] });
+    expect(reason(seen, { type: 'toggleHold', unitId: 1 })).toBe('outpostRevealed');
+    expect(legalActions(seen).some((a) => a.type === 'toggleHold')).toBe(false);
   });
 
   it('priority toggles on FPV spots and recon wings only', () => {

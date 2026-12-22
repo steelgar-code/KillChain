@@ -25,20 +25,20 @@ function prepared(wave: number, seed: number) {
 }
 
 describe('campaign wave table', () => {
-  it('has 10 waves and follows the gradual table (DESIGN.md 6.8)', () => {
+  it('has 10 waves and follows the gradual table (DESIGN.md 6.8, 6.11)', () => {
     expect(WAVES).toHaveLength(10);
     expect(BASE_RULES.waves).toBe(WAVES);
     expect(WAVES.slice(0, 5).map((w) => w.composition)).toEqual([
-      { infantry: 3 },
       { infantry: 5 },
+      { infantry: 5, raider: 2 },
       { infantry: 4, raider: 1 },
       { infantry: 5, raider: 2 },
       { infantry: 5, raider: 2, aa: 1 },
     ]);
   });
 
-  it('grows from 3 enemies in wave 1 to 23 in wave 10', () => {
-    expect(WAVES.map((_, i) => total(i))).toEqual([3, 5, 5, 7, 8, 9, 11, 14, 17, 23]);
+  it('goes from 5 enemies in wave 1 to 23 in wave 10', () => {
+    expect(WAVES.map((_, i) => total(i))).toEqual([5, 7, 5, 7, 8, 9, 11, 14, 17, 23]);
   });
 
   it('introduces at most one new kind per wave, in the decided order', () => {
@@ -47,8 +47,8 @@ describe('campaign wave table', () => {
     );
     expect(firsts).toEqual([
       ['infantry'],
-      [],
       ['raider'],
+      [],
       [],
       ['aa'],
       ['armor'],
