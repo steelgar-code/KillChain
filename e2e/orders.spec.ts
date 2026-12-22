@@ -274,11 +274,11 @@ test.describe('touch', () => {
     const onMap = await pinch(PHONE.width / 2, PHONE.height / 3);
     expect(onMap.page).toBe(1);
     expect(onMap.map).toBeGreaterThan(1.2);
-    // The dock, the top bar, then the menu sheet.
+    // The dock, the top bar, then the menu.
     expect(await over('.dock')).toEqual(still);
     expect(await over('[data-key="menu"]')).toEqual(still);
     await keyed(page, 'menu').click();
-    await expect(sheet(page)).toBeVisible();
-    expect(await over('.sheet')).toEqual(still);
+    await expect(page.locator('.modalcard')).toBeVisible();
+    expect(await over('.modalcard')).toEqual(still);
   });
 });

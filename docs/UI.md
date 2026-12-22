@@ -54,11 +54,26 @@ explanations sit behind an (i) popover.
   surprise`). It is never previewed on its own, because the attack reveals
   the outpost; once chosen, the button reads `ATTACK 75%`, `surprise attack ·
   reveals Outpost 2` (DESIGN.md 6.10).
-- **New game sheet (DESIGN.md 6.14):** opened by New game in the menu and on
-  the game over screen. Six buttons: the five map sizes with their hexes, and
-  Custom, which adds two sliders (columns, rows). The current game's size is
-  preselected. The start button is crimson and says `ends the current game`
-  while a game is running.
+- **Modal cards (DESIGN.md 6.17):** Menu, New game, How to play and the reopened
+  briefing open as centred cards above the dimmed map, not as bottom sheets.
+  Nothing under a card takes taps, keys or focus. The head (title, back arrow,
+  cross) and the foot stay; only the middle scrolls, and only when the screen is
+  too short. Escape and the back arrow go to the card before, the cross and a tap
+  beside the card close everything.
+- **Menu:** four large buttons in two columns, New game (primary brass, first),
+  How to play, Glossary, Briefing; then the switches under `On the map` (Enemy
+  memory, Event feed) and `Settings` (Pause on alerts, Animations, Speed
+  readout). It fits 360 x 640 without scrolling.
+- **New game (DESIGN.md 6.14):** opened by New game in the menu and on the game
+  over screen, and by Map size on the briefing. Six buttons: the five map sizes
+  with their hexes, and Custom, which adds two sliders (columns, rows). The
+  current game's size is preselected. The start button is crimson and says `ends
+  the current game` when there is something to lose, brass otherwise.
+- **How to play:** a tall card with four tabs, Rules, Your units, Enemies and
+  Terrain (the menu's Glossary opens Your units). An entry of the glossary has
+  the drawn piece on its base, or one hex of the terrain painted as on the map;
+  the name (enemy units with their map letter); a short text; and its numbers as
+  small plates (`Reach 4 hexes`, `UAV spots 40%`).
 - **Recon wing selected:** current area, the planned area for next turn
   (dashed, tagged `Next turn`), a warning when it lies inside a known AA
   range, and Go to spot / Cancel order / Recall (DESIGN.md 6.3).
@@ -153,7 +168,8 @@ explanations sit behind an (i) popover.
   in Field Green; one stats line (`Enemy units stopped: 3 · Your losses:
   0`; left out when the wave began before a reload). Below a divider, the
   next wave's intel: the estimated count, approach chips (Crimson outline),
-  NEW kinds with their one-line role, and known kinds listed compactly.
+  NEW kinds with their drawn piece and one line on what they do, and known kinds
+  listed compactly.
   Buttons: `Field log` (secondary) and `Plan wave 2` (primary brass; also
   Enter, Escape or a tap on the dimmed map), which closes the card and shows
   the Orders rail. No sheet shows under the card.
@@ -163,8 +179,9 @@ explanations sit behind an (i) popover.
   a red group `Main enemy forces` (infantry, raiders, armor), each row a drawn
   piece on its base with one short text; `The strategy`. The foot always
   stays in view: wave 1's intel in one line, `Deploy forces` (primary; also
-  Enter, Escape or a tap beside the card) and where the full rules are. On a
-  short screen the middle scrolls.
+  Enter, Escape or a tap beside the card), `Map size` and `How to play`. On a
+  short screen the middle scrolls. From the second game on, the card is short:
+  title, wave 1's intel, `Deploy forces`, `Map size` and `Full briefing`.
 
 ## 4. Map tokens and overlays
 
@@ -286,16 +303,11 @@ App background `#141A15`.
 
 ## 7. Map art
 
-Terrain is drawn in code, with no pictures. The menu's **Map look** (saved) has
-two looks, for the owner to compare:
-
-- **Landscape** (default, `landscape.ts`): one continuous ground that varies
-  over the map, meadows and crop fields, a winding river between sandy banks,
-  plank bridges at the fords, fir forests, broken walls and red-roofed villages
-  with shadows, thin hex lines on top. Hexes out of sight are darker than on the
-  classic look, since the ground itself varies more.
-- **Classic** (`terrain.ts`): every hex in the color of its terrain, with round
-  trees, stepping stones and simple houses.
+Terrain is drawn in code, with no pictures (`landscape.ts`): one continuous
+ground that varies over the map, meadows and crop fields, a winding river between
+sandy banks, plank bridges at the fords, fir forests, broken walls and red-roofed
+villages with shadows, thin hex lines on top. Hexes out of sight are darkened. The
+earlier look with a flat color per hex was removed in Build 22.
 
 Units are pictures drawn with the owner's image tool; bases,
 shadows, tags and all other looks are drawn by the game. Until the pictures have

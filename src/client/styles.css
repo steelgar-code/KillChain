@@ -1291,6 +1291,144 @@ svg.mini.target .mini-letter {
   outline-offset: -3px;
 }
 
+/* A modal card: Menu, New game, How to play. Only its middle scrolls. */
+.over:has(.modalcard) {
+  padding: calc(var(--safe-top) + 12px) 10px calc(var(--safe-bottom) + 12px);
+}
+
+.modalcard {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+  border: 1px solid rgba(212, 160, 57, 0.55);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+}
+
+.modalcard:focus,
+.introcard:focus {
+  outline: none;
+}
+
+.modalcard[data-modal='help'] {
+  width: min(560px, 100%);
+  height: min(860px, calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom)));
+}
+
+.m-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.m-head .ibtn[data-key='modal-back'] {
+  margin-left: -8px;
+}
+
+.m-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-title h2 {
+  margin: 0;
+  font: 700 21px/1.1 var(--cond);
+  letter-spacing: 0.02em;
+}
+
+.m-title small {
+  display: block;
+  margin-top: 2px;
+  font: 500 13px/1.2 var(--font);
+  color: var(--quiet);
+}
+
+.m-title code {
+  font: 700 14px var(--cond);
+  color: var(--ink);
+  user-select: text;
+}
+
+.m-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 14px;
+}
+
+.m-body > * + * {
+  margin-top: 10px;
+}
+
+.m-foot {
+  flex: none;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.m-foot .btn {
+  width: 100%;
+}
+
+.btn.big {
+  min-height: 50px;
+  font-size: 18px;
+}
+
+/* Menu: the four large buttons. */
+.menugrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.btn.menubtn {
+  min-height: 58px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.btn.menubtn .lbl {
+  font-size: 17px;
+}
+
+/* Tabs of How to play. */
+.tabs {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.tabs button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--quiet);
+  cursor: pointer;
+  font: 700 15px/1.1 var(--cond);
+  letter-spacing: 0.02em;
+}
+
+.tabs button.on {
+  color: var(--ink);
+  border-bottom-color: var(--brass);
+}
+
+.tabs button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+}
+
 /* New game: map sizes. */
 .sizegrid {
   display: grid;
@@ -1299,10 +1437,14 @@ svg.mini.target .mini-letter {
 }
 
 .btn.sizebtn {
-  min-height: 52px;
+  min-height: 60px;
   padding: 4px 6px;
   justify-content: center;
   text-align: center;
+}
+
+.btn.sizebtn .txt {
+  align-items: center;
 }
 
 .sizesliders {
@@ -1740,24 +1882,103 @@ svg.mini.target .mini-letter {
   border-color: var(--brass);
 }
 
-/* How to play. */
+/* How to play: the rules. */
 .help {
   margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   font: 500 14px/1.4 var(--font);
   color: var(--quiet);
   user-select: text;
 }
 
-.help b {
+.help dt {
+  font: 700 15px/1.2 var(--cond);
+  letter-spacing: 0.02em;
   color: var(--ink);
 }
 
-.sheet[data-sheet='help'] {
-  max-height: min(70dvh, 560px);
+.help dd {
+  margin: 2px 0 11px;
+}
+
+/* How to play: the glossary. */
+.glossary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: text;
+}
+
+.glossary > li {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 8px 11px;
+  align-items: start;
+  padding: 10px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: rgba(244, 241, 232, 0.035);
+}
+
+.glossary h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 3px;
+  font: 700 17px/1.1 var(--cond);
+  letter-spacing: 0.02em;
+}
+
+/* The letter an enemy unit has on the map. */
+.glossary h3 i {
+  min-width: 18px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: #8d2b22;
+  color: #fff;
+  font: 700 13px/1 var(--cond);
+  text-align: center;
+}
+
+.glossary p {
+  margin: 0;
+  font: 500 14px/1.36 var(--font);
+  color: var(--quiet);
+}
+
+.glossary .facts {
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.facts li {
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(244, 241, 232, 0.07);
+  font: 500 13px/1.2 var(--font);
+  color: var(--quiet);
+}
+
+.facts b {
+  color: var(--ink);
+}
+
+.terrainpic {
+  display: block;
+  justify-self: center;
+  width: 48px;
+  height: 62px;
+}
+
+.terrainpic img {
+  display: block;
 }
 
 /* ---- E. Dock ---------------------------------------------------------------- */
@@ -2145,15 +2366,26 @@ svg.mini.target .mini-letter {
   text-align: center;
 }
 
-.in-foot .btn {
-  min-height: 48px;
-  font-size: 18px;
+.in-foot .btn.big {
   text-transform: uppercase;
 }
 
-.in-foot small {
-  font: 500 12px/1.2 var(--font);
-  color: var(--dim);
+.in-foot .btnrow {
+  flex-wrap: nowrap;
+}
+
+.in-foot .btnrow .btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* The short briefing: only the first wave's intel. */
+.in-forecast {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 0;
 }
 
 .in-intel {
@@ -2283,7 +2515,7 @@ svg.mini.target .mini-letter {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 6px 8px;
+  padding: 6px 9px 6px 6px;
   border-radius: 9px;
   border: 1px solid var(--hairline);
   background: rgba(212, 160, 57, 0.08);
@@ -2297,7 +2529,7 @@ svg.mini.target .mini-letter {
 }
 
 .bc-new .ktxt small {
-  font: 500 12px/1.2 var(--font);
+  font: 500 13px/1.25 var(--font);
   color: var(--quiet);
 }
 
@@ -2388,8 +2620,7 @@ svg.mini.target .mini-letter {
   }
 
   .sheet,
-  .sheet[data-sheet='log'],
-  .sheet[data-sheet='help'] {
+  .sheet[data-sheet='log'] {
     flex: 0 1 auto;
     max-height: none;
   }

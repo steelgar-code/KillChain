@@ -834,8 +834,24 @@ These supersede the sections above where they conflict.
     `Defend your land!`, the player's defensive forces and the main enemy
     forces with their drawn pieces and one short text each, the strategy
     (`Defend your warehouse!`) and the first wave's intel in one line. Its one
-    button, **Deploy forces**, opens planning; it does not start the wave,
+    main button, **Deploy forces**, opens planning; it does not start the wave,
     since nothing is on the map yet. Numbers in the texts come from the rules.
+    After the player has closed the full briefing once, later games open on a
+    short one (title, wave 1's intel, the button) with **Full briefing**; the
+    menu shows the full one at any time. Both lead to the map size picker.
+17. **Menu cards and glossary** (owner, after Build 21; built in Build 22).
+    - **Menu, New game, How to play and the reopened briefing are modal
+      cards:** the map is dimmed and nothing under a card reacts, by touch,
+      mouse or keyboard, until it is closed. They use the height of the screen;
+      the menu and New game fit a small phone without scrolling.
+    - **New game comes first:** the brass button at the top of the menu.
+    - **Glossary:** How to play has four tabs: Rules, Your units, Enemies and
+      Terrain. Every game unit, enemy unit and terrain has its picture, what it
+      does and its numbers, all taken from the rules.
+    - **New enemy units are introduced** on the Area cleared card with their
+      picture and one line on what they do.
+    - **The landscape look stays;** the Classic look and its menu switch are
+      gone.
 
 ## 7. Future ideas (backlog, not scheduled)
 

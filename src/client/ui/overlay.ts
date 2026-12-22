@@ -5,34 +5,29 @@
  *   a centred card styled unlike the regular sheets (a parchment-tinted
  *   header band in a brass double hairline frame) with the rewards from the
  *   wave-clear events and a stats line, then the next wave's intel (count,
- *   approach sides, NEW kinds with their role, known kinds), and the buttons
+ *   approach sides, NEW kinds with their picture, known kinds), and the buttons
  *   `Field log` and `Plan wave N`.
- * - The briefing a new game opens with (DESIGN.md 6.16): the player's game
- *   units and the main enemy units with their pictures, the strategy, the
- *   first wave's intel in one line and `Deploy forces`, which opens planning.
+ * - The briefing a new game opens with (`briefing.ts`).
  * - The game-over overlay: result, statistics and New game.
  *
  * @module
  */
 import type { GameController, WaveReport } from '../controller.ts';
-import type { PieceName } from '../render/pieces.ts';
 import {
-  briefing,
   capitalize,
+  enemyIntro,
   enemyKindName,
   enemyLetter,
-  enemyRole,
-  intelLine,
   outcomeSummary,
   outcomeTitle,
   plural,
   sectorName,
   statLines,
-  type BriefingEntry,
 } from '../text.ts';
 import { h, type Child } from './dom.ts';
-import { icon, miniDiamond } from './icons.ts';
-import { piecePicture } from './piece-picture.ts';
+import { newGameBriefing } from './briefing.ts';
+import { miniDiamond } from './icons.ts';
+import { enemyPicture } from './piece-picture.ts';
 import { button } from './widgets.ts';
 
 /** Renders the overlay content (empty while the game runs). */
@@ -93,88 +88,12 @@ export function reportStats(r: WaveReport): string | null {
   return `Enemy units stopped: ${r.stopped} · Your losses: ${r.losses}`;
 }
 
-/** The picture of each kind in the briefing. */
-const BRIEFING_PIECES = {
-  outpost: 'outpost',
-  recon: 'uav',
-  fpv: 'fpvFlying',
-  truck: 'truck',
-  infantry: 'infantry',
-  raider: 'raider',
-  armor: 'armor',
-} as const satisfies Record<BriefingEntry['kind'], PieceName>;
-
-/** The briefing a new game opens with: who fights for whom, and the plan. */
-function renderIntro(c: GameController): Child {
-  const v = c.view;
-  const t = briefing(v.rules);
-  const group = (side: 'own' | 'enemy', title: string, entries: readonly BriefingEntry[]): Child =>
-    h(
-      'section',
-      { class: `in-group ${side}` },
-      h('h3', null, title),
-      h(
-        'ul',
-        null,
-        entries.map((e) =>
-          h(
-            'li',
-            null,
-            piecePicture(BRIEFING_PIECES[e.kind], side),
-            h('p', null, h('b', null, `${e.name}:`), ` ${e.text}`),
-          ),
-        ),
-      ),
-    );
-  return h(
-    'div',
-    {
-      class: 'introcard',
-      attrs: { role: 'dialog', 'aria-labelledby': 'brief-title', 'data-testid': 'brief-card' },
-    },
-    h('div', { class: 'in-ribbon' }, icon('star', 12), t.ribbon, icon('star', 12)),
-    h(
-      'header',
-      { class: 'in-head' },
-      h('h2', { attrs: { id: 'brief-title' } }, t.title),
-      h('small', null, t.subtitle),
-    ),
-    h(
-      'div',
-      { class: 'in-body' },
-      h('p', { class: 'in-lead' }, t.lead),
-      group('own', t.ownTitle, t.own),
-      group('enemy', t.enemyTitle, t.enemies),
-      h(
-        'p',
-        { class: 'in-plan' },
-        icon('target', 18),
-        h('span', null, h('b', null, `${t.strategyTitle}:`), ` ${t.strategy}`),
-      ),
-    ),
-    h(
-      'footer',
-      { class: 'in-foot' },
-      h('p', { class: 'in-intel' }, h('b', null, `Wave ${v.wave}:`), ` ${intelLine(v)}`),
-      button(t.start, {
-        key: 'plan-wave',
-        tier: 'primary',
-        icon: 'play',
-        onClick: () => {
-          c.closePanel();
-        },
-      }),
-      h('small', null, t.footer),
-    ),
-  );
-}
-
 /** The `Area cleared` card, or the briefing of a new game (shown while the panel is `brief`). */
 export function renderBriefCard(c: GameController): Child[] {
   const v = c.view;
   if (c.panel !== 'brief' || v.phase !== 'planning') return [];
   const r = c.report;
-  if (r === null) return [renderIntro(c)];
+  if (r === null) return [newGameBriefing(c)];
   const wave = v.wave;
   const it = v.intel;
   const fresh = new Set<string>(c.newKinds);
@@ -222,12 +141,12 @@ export function renderBriefCard(c: GameController): Child[] {
             h(
               'div',
               { class: 'bc-new' },
-              miniDiamond(enemyLetter(k, v.rules), 24),
+              enemyPicture(k, v.rules),
               h(
                 'span',
                 { class: 'ktxt' },
                 h('b', null, enemyKindName(k, v.rules)),
-                h('small', null, enemyRole(k) ?? ''),
+                h('small', null, enemyIntro(k, v.rules)),
               ),
               h('span', { class: 'newtag' }, 'NEW'),
             ),

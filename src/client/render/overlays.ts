@@ -38,7 +38,6 @@ import { hexCenter, SQRT3, type HexLayout, type Point } from './layout.ts';
 import type { Rect } from './camera.ts';
 import { pieceSize } from './pieces.ts';
 import { MAP_FONT, uavShape } from './symbols.ts';
-import type { MapLook } from './terrain-cache.ts';
 
 /** A dark halo under a line, then the line itself. */
 function haloStroke(ctx: Ctx2D, color: string, width: number, dash: readonly number[]): void {
@@ -196,7 +195,6 @@ export function drawFog(
   view: PlayerView,
   hatch: CanvasPattern | null,
   hexes: readonly HexIndex[],
-  look: MapLook = 'landscape',
 ): void {
   const s = layout.size;
   ctx.beginPath();
@@ -215,9 +213,7 @@ export function drawFog(
     ctx.closePath();
   }
   if (!any) return;
-  const [wave, planning] =
-    look === 'classic' ? [MAP.fogWave, MAP.fogPlanning] : [LAND.fogWave, LAND.fogPlanning];
-  ctx.fillStyle = view.phase === 'wave' ? wave : planning;
+  ctx.fillStyle = view.phase === 'wave' ? LAND.fogWave : LAND.fogPlanning;
   ctx.fill();
   if (hatch && view.phase === 'wave') {
     ctx.fillStyle = hatch;

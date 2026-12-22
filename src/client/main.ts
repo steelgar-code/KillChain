@@ -114,7 +114,6 @@ function boot(): void {
       target: controller.target,
       labels: controller.labels,
       showMemory: controller.showMemory,
-      mapLook: controller.mapLook,
       showSapperRisk: controller.showSapperRisk,
       targets: controller.targets(),
       hover,
@@ -252,7 +251,9 @@ function boot(): void {
 
   window.addEventListener('keydown', (ev) => {
     const t = ev.target;
-    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+    // A slider keeps its own keys; Escape still closes its panel.
+    const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
+    if (typing && ev.key !== 'Escape') return;
     if (ui.key(ev)) ev.preventDefault();
   });
   window.addEventListener('resize', () => {

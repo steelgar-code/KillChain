@@ -64,7 +64,7 @@ describe('SaveSlot', () => {
       logShowAll: false,
       pauseOnAlerts: true,
       animation: 'normal',
-      mapLook: 'landscape',
+      briefed: false,
     });
     expect(loaded.data.labels).toEqual([[4, 'fpv', 1]]);
   });
@@ -89,7 +89,7 @@ describe('SaveSlot', () => {
       logShowAll: false,
       pauseOnAlerts: true,
       animation: 'normal',
-      mapLook: 'landscape',
+      briefed: false,
     });
     expect(loaded.data.labels).toBeNull();
   });
@@ -121,7 +121,7 @@ describe('SaveSlot', () => {
       logShowAll: false,
       pauseOnAlerts: true,
       animation: 'normal',
-      mapLook: 'landscape',
+      briefed: false,
     });
   });
 

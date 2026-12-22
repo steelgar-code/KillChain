@@ -65,6 +65,13 @@ const sheet = (): string => text('.sheet');
 const sheetKind = (): string | undefined =>
   root.querySelector<HTMLElement>('.sheet')?.dataset['sheet'];
 
+/** The open modal card (Menu, New game, How to play), and its text. */
+const modalKind = (): string | undefined =>
+  root.querySelector<HTMLElement>('.modalcard')?.dataset['modal'];
+const modal = (): string => text('.modalcard');
+const keyed = (key: string): HTMLButtonElement | null =>
+  root.querySelector<HTMLButtonElement>(`[data-key="${key}"]`);
+
 function press(ui: UiShell, key: string, mods: Partial<KeyboardEvent> = {}): boolean {
   return ui.key({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
 }
@@ -87,6 +94,14 @@ describe('shell', () => {
     expect(root.querySelectorAll('.in-group.enemy .piecepic.enemy')).toHaveLength(3);
     expect(text('.in-plan')).toMatch(/Defend your warehouse!$/);
     expect(text('.in-intel')).toMatch(/^Wave 1: ~\d+ enemy units · /);
+    // New game and the rules are one tap away, and lead back here.
+    keyed('brief-new-game')?.click();
+    expect(modalKind()).toBe('newGame');
+    keyed('modal-back')?.click();
+    keyed('brief-help')?.click();
+    expect(modal()).toContain('How to play');
+    press(ui, 'Escape');
+    expect(c.panel).toBe('brief');
     // "Deploy forces" opens planning: the wave does not start with an empty map.
     buttonNamed('Deploy forces').click();
     expect(c.panel).toBe('none');
@@ -174,6 +189,34 @@ describe('shell', () => {
     expect(keyed.c.view.phase).toBe('planning');
   });
 
+  it('opens later games on a short briefing; the full one stays one tap away', () => {
+    const store = new MemoryStore();
+    const c = new GameController({ store, makeSeed: () => 'short' });
+    const ui = mount(c);
+    // Another map size before the first deployment: still the full briefing.
+    c.togglePanel('newGame');
+    buttonNamed('START ·').click();
+    expect(root.querySelectorAll('.in-group')).toHaveLength(2);
+    buttonNamed('Deploy forces').click();
+    c.newGame('short-2');
+    expect(text('#brief-title')).toBe('Defend your land!');
+    expect(root.querySelectorAll('.in-group')).toHaveLength(0);
+    expect(text('.in-forecast')).toMatch(/^Wave 1 of 10~\d+ enemy units likely from/);
+    expect(root.querySelectorAll('.in-forecast li')).toHaveLength(c.view.intel.sectors.length);
+    keyed('brief-full')?.click();
+    expect(root.querySelectorAll('.in-group')).toHaveLength(2);
+    buttonNamed('Back').click();
+    expect(c.panel).toBe('brief');
+    press(ui, 'Enter');
+    expect(c.panel).toBe('none');
+    // The menu shows the full one at any time.
+    keyed('menu')?.click();
+    buttonNamed('Briefing').click();
+    expect(text('.in-plan')).toContain('Defend your warehouse!');
+    // It is remembered with the saved game.
+    expect(new GameController({ store }).briefed).toBe(true);
+  });
+
   it('marks only kinds met for the first time, and reopens the brief when a wave ends', () => {
     const c = fromScenario({ phase: 'planning', wave: 2 });
     mount(c);
@@ -217,21 +260,81 @@ describe('shell', () => {
     expect(c.panel).toBe('trucks');
     expect(sheetKind()).toBe('trucks');
     root.querySelector<HTMLButtonElement>('[data-key="menu"]')?.click();
-    expect(sheetKind()).toBe('menu');
+    // The menu is a card of its own: no sheet under it.
+    expect(modalKind()).toBe('menu');
+    expect(sheetKind()).toBeUndefined();
     expect(text('[data-testid="seed"]')).toBe('ui-test');
-    buttonNamed('How to play').click();
-    expect(sheetKind()).toBe('help');
-    expect(sheet()).toContain('Scout drones');
-    // Sappers are in no wave for now (DESIGN.md 6.12).
-    expect(sheet()).not.toContain('Sappers and mines');
-    c.select({ kind: 'warehouse' });
+    keyed('modal-close')?.click();
     expect(c.panel).toBe('none');
+    c.select({ kind: 'warehouse' });
     expect(sheetKind()).toBe('warehouse');
     root.querySelector<HTMLButtonElement>('[data-key="wave"]')?.click();
     expect(sheetKind()).toBe('wave');
     expect(c.selection).toBeNull();
     root.querySelector<HTMLButtonElement>('[data-key="sheet-close"]')?.click();
     expect(sheetKind()).toBe('planning');
+  });
+
+  it('blocks the game under a modal card, and Back returns to the card before', () => {
+    const c = fresh();
+    const ui = mount(c);
+    let zoomed = 0;
+    ui.map = { ...ui.map, zoom: () => (zoomed += 1), fit: () => (zoomed += 1) };
+    keyed('menu')?.click();
+    const under = ['.stage', '.topbar', '.dock'].map((s) => root.querySelector(s));
+    for (const el of under) expect(el?.closest('[inert]')).not.toBeNull();
+    expect(root.querySelector('.modalcard')?.contains(document.activeElement)).toBe(true);
+    // No key ends the turn, starts the wave, zooms or opens another panel.
+    for (const k of ['Enter', '+', '-', 'f', 'm', 't', 'l', 'z']) press(ui, k);
+    expect(c.view.phase).toBe('planning');
+    expect(zoomed).toBe(0);
+    expect(c.panel).toBe('menu');
+    buttonNamed('New game').click();
+    expect(modalKind()).toBe('newGame');
+    keyed('modal-back')?.click();
+    expect(modalKind()).toBe('menu');
+    buttonNamed('Glossary').click();
+    press(ui, 'Escape');
+    expect(modalKind()).toBe('menu');
+    // The menu has nothing before it: Escape closes it.
+    expect(keyed('modal-back')).toBeNull();
+    press(ui, 'Escape');
+    expect(c.panel).toBe('none');
+    for (const el of under) expect(el?.closest('[inert]')).toBeNull();
+    // A tap beside a card closes it, with all cards before it.
+    keyed('menu')?.click();
+    buttonNamed('New game').click();
+    root.querySelector<HTMLElement>('.over')?.click();
+    expect(c.panel).toBe('none');
+  });
+
+  it('shows the rules and the glossary of units, enemy units and terrain', () => {
+    const c = fresh();
+    mount(c);
+    const entries = () =>
+      [...root.querySelectorAll<HTMLElement>('.glossary > li')].map((e) => e.dataset['entry']);
+    keyed('menu')?.click();
+    buttonNamed('How to play').click();
+    expect(modalKind()).toBe('help');
+    expect(modal()).toContain('Hold the warehouse for 10 waves');
+    // Sappers are in no wave for now (DESIGN.md 6.12).
+    expect(modal()).not.toContain('Mines');
+    buttonNamed('Your units').click();
+    expect(entries()).toEqual(['fpv', 'recon', 'outpost', 'truck', 'warehouse']);
+    expect(root.querySelectorAll('.glossary .piecepic.own')).toHaveLength(5);
+    buttonNamed('Enemies').click();
+    expect(new Set(entries())).toEqual(c.kindsInPlay);
+    expect(entries()).not.toContain('sapper');
+    expect(root.querySelectorAll('.glossary .piecepic.enemy')).toHaveLength(entries().length);
+    buttonNamed('Terrain').click();
+    expect(entries()).toEqual(['field', 'forest', 'ruins', 'river', 'ford', 'village']);
+    // The menu's Glossary opens on the units; How to play opens on the rules again.
+    keyed('modal-back')?.click();
+    buttonNamed('Glossary').click();
+    expect(entries()).toContain('fpv');
+    keyed('modal-back')?.click();
+    buttonNamed('How to play').click();
+    expect(entries()).toEqual([]);
   });
 
   it('hides and shows the event feed and opens the field log from it', () => {
@@ -294,11 +397,16 @@ describe('shell', () => {
     c.togglePanel('menu');
     buttonNamed('New game').click();
     expect(c.seed).toBe('first');
-    expect(sheetKind()).toBe('newGame');
+    expect(modalKind()).toBe('newGame');
     expect(buttonNamed('Standard').getAttribute('aria-pressed')).toBe('true');
+    // Nothing has been done in this game yet, so nothing would be lost.
+    expect(modal()).not.toContain('ends the current game');
+    c.closePanel();
+    c.dispatch({ type: 'place', unit: 'outpost', hex: c.view.buildable[0] ?? 0 });
+    c.togglePanel('newGame');
     buttonNamed('Large').click();
     expect(c.seed).toBe('first');
-    expect(sheet()).toContain('ends the current game');
+    expect(modal()).toContain('ends the current game');
     buttonNamed('START · 15 × 20').click();
     expect([c.view.width, c.view.height]).toEqual([15, 20]);
     expect(c.mapSize).toBe('large');
@@ -319,18 +427,6 @@ describe('shell', () => {
     expect(buttonNamed('Normal').getAttribute('aria-checked')).toBe('false');
     buttonNamed('Off').click();
     expect(c.animation).toBe('off');
-  });
-
-  it('the menu switches the map look, and it is saved', () => {
-    const c = fresh();
-    mount(c);
-    expect(c.mapLook).toBe('landscape');
-    c.togglePanel('menu');
-    buttonNamed('Classic').click();
-    expect(c.mapLook).toBe('classic');
-    expect(buttonNamed('Classic').getAttribute('aria-checked')).toBe('true');
-    buttonNamed('Landscape').click();
-    expect(c.mapLook).toBe('landscape');
   });
 
   it('the menu turns the Speed readout on and off (docs/RENDERING.md)', () => {
@@ -1071,7 +1167,7 @@ describe('game over', () => {
     expect(root.querySelector('.over')?.classList.contains('show')).toBe(true);
     expect(buttonNamed('NEW GAME')).toBeDefined();
     buttonNamed('New game').click();
-    expect(sheetKind()).toBe('newGame');
+    expect(modalKind()).toBe('newGame');
     buttonNamed('START').click();
     expect(c.seed).toBe('again');
     expect(c.view.phase).toBe('planning');

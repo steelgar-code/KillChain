@@ -1,5 +1,5 @@
 /**
- * The landscape look of the terrain layer (docs/RENDERING.md section 4): one
+ * The terrain layer (docs/RENDERING.md section 4): one
  * continuous ground instead of single hexes, with meadows and crop fields, a
  * curved river between sandy banks, plank bridges at the fords, fir forests,
  * ruins and red-roofed villages. Thin hex lines stay on top.
@@ -24,7 +24,18 @@ import {
   type Ctx2D,
 } from './draw.ts';
 import { edgeNeighbour, hexCenter, SQRT3, type HexLayout, type Point } from './layout.ts';
-import type { TerrainInput, TerrainOptions } from './terrain.ts';
+
+/** The map facts the terrain layer needs. */
+export interface TerrainInput {
+  readonly terrain: readonly string[];
+  readonly seed: string;
+}
+
+/** What part of the map to paint. */
+export interface TerrainOptions {
+  /** Hexes to paint (default: all). */
+  readonly hexes?: readonly number[];
+}
 
 type Rgb = readonly [number, number, number];
 type V3 = readonly [number, number, number];
@@ -805,7 +816,7 @@ const addHexes = (ctx: Ctx2D, layout: HexLayout, hexes: readonly number[], grow:
 
 /**
  * Paints the landscape into `ctx` in the layout's coordinates: the whole map, or
- * only `options.hexes`. Takes the same arguments as `drawTerrain`.
+ * only `options.hexes`.
  */
 export function drawLandscape(
   ctx: Ctx2D,

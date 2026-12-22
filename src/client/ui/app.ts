@@ -27,7 +27,8 @@ import { plural, turnLabel, waveLabel } from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { renderBriefCard, renderOverlay } from './overlay.ts';
-import { panelSheet, planningSheet, type MenuState } from './sheet-panels.ts';
+import { renderModal, type MenuState } from './modals.ts';
+import { panelSheet, planningSheet } from './sheet-panels.ts';
 import type { SheetContent } from './sheet-kit.ts';
 import { selectionSheet } from './sheet-units.ts';
 import { BLOCKED_EVENT, INFO_EVENT, button, iconButton, type InfoDetail } from './widgets.ts';
@@ -140,10 +141,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     if (playTimer !== null) skipPlay();
     else c.dismissAlert();
   });
-  // A tap on the dimmed map around the brief card closes it; during the pause
+  // A tap on the dimmed map around a card closes it; during the pause
   // before the Area cleared card it shows the card at once.
   over.addEventListener('click', (ev) => {
-    if (ev.target !== over || c.panel !== 'brief') return;
+    if (ev.target !== over || (c.panel !== 'brief' && !c.modal)) return;
     if (clearedTimer !== null) endClearedPause();
     else c.closePanel();
   });
@@ -159,8 +160,11 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     size: null,
     custom: { width: MAP_SIZES.standard.width, height: MAP_SIZES.standard.height },
     readout: false,
+    tab: 'rules',
   };
   let lastSheet = '';
+  /** The modal card of the last render ({@link ModalContent.id}). */
+  let lastModal: string | null = null;
   /** Runs during the pause before the Area cleared card. */
   let clearedTimer: ReturnType<typeof setTimeout> | null = null;
   /** Runs while the turn plays on the map and a popup waits for it. */
@@ -272,7 +276,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         }),
         iconButton('menu', 'Menu', {
           key: 'menu',
-          pressed: c.panel === 'menu' || c.panel === 'help',
+          pressed: c.modal,
           onClick: () => {
             c.togglePanel('menu');
           },
@@ -377,12 +381,14 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   // ---- sheet -------------------------------------------------------------
 
   function currentSheet(): SheetContent | null {
-    if (c.panel !== 'newGame') menu.size = null; // reopened: the current game's size again
+    // Reopened, New game shows the current game's size again and How to play the rules.
+    if (c.panel !== 'newGame') menu.size = null;
+    if (c.panel !== 'help') menu.tab = 'rules';
     if (c.mode.kind !== 'none' && c.mode.kind !== 'build') return null; // the mode bar
-    const panel = panelSheet(c, menu, render);
+    // Cards stand alone: no sheet under them.
+    if (c.panel === 'brief' || c.modal) return null;
+    const panel = panelSheet(c);
     if (panel) return panel;
-    // The brief card stands alone: no sheet under it.
-    if (c.panel === 'brief') return null;
     const sel = selectionSheet(c);
     if (sel) return sel;
     return c.view.phase === 'planning' ? planningSheet(c) : null;
@@ -684,13 +690,27 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     const playing = playTimer !== null;
     const showOver = v.phase === 'over' && c.panel === 'none' && !playing;
     const pausing = clearedTimer !== null && c.panel === 'brief';
-    const card = pausing ? [] : renderBriefCard(c);
+    const modal = renderModal(c, menu, render);
+    const card = modal ? [modal.card] : pausing ? [] : renderBriefCard(c);
+    // The same card again (a setting was switched): keep its place.
+    const kept = modal?.id === lastModal ? over.querySelector('[data-scroll]') : null;
+    const scrolled = kept?.scrollTop ?? 0;
     renderInto(over, showOver ? renderOverlay(c) : card);
     // During the pause the layer is clear but still takes taps, so a quick tap
     // neither starts the next wave nor skips the card.
     over.classList.toggle('show', showOver || pausing || card.length > 0);
     over.classList.toggle('pausing', pausing);
     over.classList.toggle('brief', card.length > 0);
+    // Under a card nothing takes focus, keys or taps.
+    for (const el of [stage, top, feed, mapPop, col]) {
+      el.toggleAttribute('inert', card.length > 0);
+    }
+    if (modal !== null) {
+      const scroller = over.querySelector('[data-scroll]');
+      if (scroller && scrolled > 0) scroller.scrollTop = scrolled;
+      if (!over.contains(document.activeElement)) modal.card.focus({ preventScroll: true });
+    }
+    lastModal = modal?.id ?? null;
     renderInto(alertLayer, playing ? [] : renderAlert());
     alertLayer.hidden = c.alert === null && !playing;
     alertLayer.classList.toggle('pausing', playing);
@@ -787,11 +807,19 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       if (info !== null) {
         info = null;
         render();
-      } else if (mapOpen) {
+      } else if (mapOpen && !c.modal && c.panel !== 'brief') {
         toggleMap();
       } else {
         c.escape();
       }
+      return true;
+    }
+    // Under a card the map and the turn stay as they are. On the brief card
+    // Enter means "Plan wave N"; New game starts only with its own button.
+    if (c.modal) return false;
+    if (c.panel === 'brief') {
+      if (k !== 'Enter' || onButton) return false;
+      c.closePanel();
       return true;
     }
     if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (k === 'z' || k === 'Z')) {
@@ -801,11 +829,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
     if (k === 'Enter') {
       if (onButton) return false;
-      // On the brief card, Enter means "Plan wave N" (not START WAVE).
-      // The New game sheet starts only with its own button.
       if (c.mode.kind !== 'none' && c.mode.kind !== 'build') c.cancelMode();
-      else if (c.panel === 'brief') c.closePanel();
-      else if (c.panel !== 'newGame') mainAction();
+      else mainAction();
       return true;
     }
     if (k === ' ') {

@@ -54,7 +54,6 @@ import {
   type UnitView,
 } from '../core/index.ts';
 import type { AnimationSpeed } from './effects.ts';
-import type { MapLook } from './render/terrain-cache.ts';
 import { Labels } from './labels.ts';
 import { reconWing } from './missions.ts';
 import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
@@ -130,8 +129,15 @@ export interface LogEntry extends LogLine {
  * opens on its own at the start of a planning phase: `Area cleared` with
  * the next wave's intel, or the briefing of a new game. `none` lets the
  * selection decide the bottom sheet.
+ *
+ * `menu`, `help`, `newGame` and `intro` (the briefing, reopened) are modal
+ * cards: nothing under them can be used until they are closed.
  */
-export type Panel = 'none' | 'trucks' | 'log' | 'wave' | 'brief' | 'menu' | 'help' | 'newGame';
+export type Panel =
+  'none' | 'trucks' | 'log' | 'wave' | 'brief' | 'menu' | 'help' | 'newGame' | 'intro';
+
+/** The panels that open as a modal card. */
+const MODAL_PANELS: ReadonlySet<Panel> = new Set<Panel>(['menu', 'help', 'newGame', 'intro']);
 
 /**
  * What the `Area cleared` card reports about the wave just cleared: its
@@ -417,7 +423,10 @@ export class GameController {
   /** "Pause on alerts": losses and supply waits open notice popups (a saved preference). */
   #pauseOnAlerts = true;
   #animation: AnimationSpeed = 'normal';
-  #mapLook: MapLook = 'landscape';
+  /** The full briefing has been closed once (saved): later games open on the short one. */
+  #briefed = false;
+  /** The panels Back returns to from the open modal card, the last one first. */
+  #trail: Panel[] = [];
   readonly #slot: SaveSlot;
   readonly #makeSeed: () => string;
   readonly #maxLog: number;
@@ -446,7 +455,7 @@ export class GameController {
       this.#logShowAll = loaded.data.prefs.logShowAll === true;
       this.#pauseOnAlerts = loaded.data.prefs.pauseOnAlerts !== false;
       this.#animation = loaded.data.prefs.animation ?? 'normal';
-      this.#mapLook = loaded.data.prefs.mapLook ?? 'landscape';
+      this.#briefed = loaded.data.prefs.briefed === true;
       for (const l of loaded.data.log) {
         this.#log.push({
           id: this.#nextId++,
@@ -651,9 +660,19 @@ export class GameController {
     return this.#animation;
   }
 
-  /** How the terrain looks. */
-  get mapLook(): MapLook {
-    return this.#mapLook;
+  /** True once the player has closed the full briefing: later games open on the short one. */
+  get briefed(): boolean {
+    return this.#briefed;
+  }
+
+  /** The open panel is a modal card: nothing under it can be used. */
+  get modal(): boolean {
+    return MODAL_PANELS.has(this.#panel);
+  }
+
+  /** The open modal card was opened from another card, which {@link backPanel} shows again. */
+  get canGoBack(): boolean {
+    return this.modal && this.#trail.length > 0;
   }
 
   /** True if a tap on the hex would select something other than the terrain. */
@@ -1051,6 +1070,10 @@ export class GameController {
       this.closePanel();
       return;
     }
+    const from = this.#panel;
+    if (!MODAL_PANELS.has(panel)) this.#trail = [];
+    else if (from === 'brief' || MODAL_PANELS.has(from)) this.#trail.unshift(from);
+    else this.#trail = [];
     this.#panel = panel;
     if (panel === 'log') this.#feedSeen = this.#nextId - 1;
     this.#pill = null;
@@ -1063,7 +1086,21 @@ export class GameController {
   /** Closes the open panel. @returns true if one was open. */
   closePanel(): boolean {
     if (this.#panel === 'none') return false;
+    if (this.#panel === 'brief' && this.#report === null && !this.#briefed) {
+      this.#briefed = true;
+      this.#save();
+    }
     this.#panel = 'none';
+    this.#trail = [];
+    this.#emitChange();
+    return true;
+  }
+
+  /** Returns to the card the open modal card was opened from, or closes it. */
+  backPanel(): boolean {
+    const back = this.modal ? this.#trail.shift() : undefined;
+    if (back === undefined) return this.closePanel();
+    this.#panel = back;
     this.#emitChange();
     return true;
   }
@@ -1095,13 +1132,6 @@ export class GameController {
   /** Sets how fast turns and strikes play on the map (saved with the game). */
   setAnimation(speed: AnimationSpeed): void {
     this.#animation = speed;
-    this.#save();
-    this.#emitChange();
-  }
-
-  /** Sets how the terrain looks (saved with the game). */
-  setMapLook(look: MapLook): void {
-    this.#mapLook = look;
     this.#save();
     this.#emitChange();
   }
@@ -1263,10 +1293,11 @@ export class GameController {
 
   /**
    * Escape key: hide the terrain pill, else drop a chosen target, else leave
-   * the current mode, else close the open panel, else clear the selection.
+   * the current mode, else close the open panel (or go back to the card it
+   * was opened from), else clear the selection.
    */
   escape(): void {
-    if (this.closePill() || this.clearTarget() || this.cancelMode() || this.closePanel()) return;
+    if (this.closePill() || this.clearTarget() || this.cancelMode() || this.backPanel()) return;
     if (this.#selection !== null) this.select(null);
   }
 
@@ -1471,7 +1502,7 @@ export class GameController {
         logShowAll: this.#logShowAll,
         pauseOnAlerts: this.#pauseOnAlerts,
         animation: this.#animation,
-        mapLook: this.#mapLook,
+        briefed: this.#briefed,
       },
       this.#labels.toSaved(),
     );

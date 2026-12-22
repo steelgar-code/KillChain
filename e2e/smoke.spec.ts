@@ -203,6 +203,44 @@ test('the map pans, zooms and fits', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the menu cards cover the game: nothing under them reacts, and they fit', async ({ page }) => {
+  const errors = trackErrors(page);
+  const small = { width: 360, height: 640 };
+  await page.setViewportSize(small);
+  await freshGame(page, 'e2e-modal');
+  await keyed(page, 'plan-wave').click();
+  const start = await camera(page);
+  await keyed(page, 'menu').click();
+  const card = page.locator('.modalcard');
+  await expect(card).toHaveAttribute('data-modal', 'menu');
+  const fits = () => page.locator('.m-body').evaluate((e) => e.scrollHeight <= e.clientHeight + 1);
+  expect(await fits()).toBe(true);
+  await checkTargets(page, small);
+  // The wheel over the dimmed map, map keys and Enter do nothing.
+  await page.mouse.move(180, 10);
+  await page.mouse.wheel(0, -400);
+  for (const k of ['+', 'f', 'm', 't', 'Enter']) await page.keyboard.press(k);
+  await page.waitForTimeout(300);
+  expect(await camera(page)).toEqual(start);
+  expect((await view(page)).phase).toBe('planning');
+  expect(await panel(page)).toBe('menu');
+  // New game with its sliders fits too, and starts from its own button only.
+  await keyed(page, 'new-game').click();
+  await keyed(page, 'size-custom').click();
+  expect(await fits()).toBe(true);
+  await checkTargets(page, small);
+  await keyed(page, 'size-small').click();
+  await keyed(page, 'start-new-game').click();
+  expect((await view(page)).width).toBe(9);
+  // The second game opens on the short briefing; the full one is a tap away.
+  await expect(page.getByTestId('brief-card')).not.toContainText('Main enemy forces');
+  await keyed(page, 'brief-full').click();
+  await expect(page.getByTestId('intro-card')).toContainText('Main enemy forces');
+  await page.keyboard.press('Escape');
+  expect(await panel(page)).toBe('brief');
+  expect(errors).toEqual([]);
+});
+
 test('Escape leaves build mode and clears the selection; Ctrl+Z undoes an order', async ({
   page,
 }) => {

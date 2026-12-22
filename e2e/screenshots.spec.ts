@@ -6,6 +6,7 @@
  * - `planning-*.png`: planning with deployment orders and the Orders rail
  *   confirming the last one;
  * - `brief-phone.png`: the wave intel brief with NEW enemy kinds;
+ * - `menu-phone.png`, `glossary-phone.png`: the menu and the glossary's terrain;
  * - `trucks-phone.png`: the trucks overview;
  * - `log-phone.png`: the field log;
  * - `new-enemies.png`: a late wave with a scout drone (desktop).
@@ -127,6 +128,15 @@ for (const [name, size] of [
       await expect(sheet(page)).toContainText('intel');
       await settle(page);
       await page.screenshot({ path: `${OUT}/brief-phone.png` });
+      await page.keyboard.press('Escape');
+      await keyed(page, 'menu').click();
+      await settle(page);
+      await page.screenshot({ path: `${OUT}/menu-phone.png` });
+      await keyed(page, 'glossary').click();
+      await keyed(page, 'tab-terrain').click();
+      await settle(page);
+      await page.screenshot({ path: `${OUT}/glossary-phone.png` });
+      await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
     }
     const v = await view(page);

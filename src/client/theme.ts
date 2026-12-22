@@ -53,34 +53,7 @@ export type UiToken = keyof typeof UI;
 export const MAP = {
   /** Behind the hex field. */
   backdrop: '#101511',
-  /** Base fill per terrain id; unknown ids use `terrainFallback`. */
-  terrain: {
-    field: '#b9b388',
-    forest: '#58763f',
-    ruins: '#9f998c',
-    river: '#3f78a0',
-    ford: '#7fa9c0',
-    village: '#c9ad76',
-  } as Readonly<Record<string, string>>,
-  terrainFallback: '#9a9a80',
-  hexEdge: 'rgba(24, 28, 16, 0.30)',
-  treeShadow: 'rgba(18, 28, 10, 0.45)',
-  treeCrown: ['#3f5f2b', '#4a6b32', '#557a3a', '#456530'] as readonly string[],
-  treeLight: 'rgba(196, 220, 140, 0.30)',
-  rubble: ['#7b766b', '#8a8579', '#6c675d'] as readonly string[],
-  rubbleDark: 'rgba(40, 36, 30, 0.45)',
-  water: '#3f78a0',
-  waterDeep: '#33658a',
-  waterLight: 'rgba(225, 240, 255, 0.35)',
-  bank: '#a89a6c',
-  bankDark: 'rgba(60, 52, 30, 0.55)',
-  fordStone: '#d8d2bc',
-  roof: ['#8a5a32', '#7a4e2c', '#94643a'] as readonly string[],
-  roofLight: 'rgba(255, 236, 200, 0.28)',
-  wall: '#e2d4b0',
-  /** Fog of war over unobserved hexes (planning, wave). */
-  fogPlanning: 'rgba(14, 17, 10, 0.18)',
-  fogWave: 'rgba(14, 17, 10, 0.34)',
+  /** Hatching of unobserved hexes during a wave. */
   fogHatch: 'rgba(0, 0, 0, 0.12)',
 
   /** The player's game units on the minimap. */
@@ -203,7 +176,7 @@ export function applyCssVariables(el: HTMLElement): void {
   }
 }
 
-/** Colours of the landscape look of the terrain (`render/landscape.ts`). */
+/** Colours of the terrain (`render/landscape.ts`). */
 export const LAND = {
   grassDark: '#727f42',
   grassLight: '#a0a457',
@@ -244,7 +217,7 @@ export const LAND = {
   hexEdge: 'rgba(22, 28, 12, 0.42)',
   hexEdgeTop: 'rgba(14, 20, 8, 0.2)',
   border: 'rgba(12, 15, 8, 0.85)',
-  /** Darker than on the classic look: the ground itself varies more. */
+  /** Fog of war over unobserved hexes (planning, wave). */
   fogPlanning: 'rgba(12, 18, 12, 0.24)',
   fogWave: 'rgba(12, 18, 14, 0.5)',
 } as const;

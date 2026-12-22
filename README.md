@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 21) on top of the deterministic
+Status: playable one-screen game (Build 22) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -22,7 +22,7 @@ bar shows the wave, supply and the warehouse, the latest events show at the
 top left (tap them for the field log), and details open in one sheet at a
 time above the dock (on a desktop, in a panel on the right).
 
-New game in the menu lets you pick the map size: Small, Standard (the
+New game, the first button of the menu, lets you pick the map size: Small, Standard (the
 default, and the only one the game is tuned for), Large, Very large, Huge or a
 custom size.
 
@@ -46,16 +46,17 @@ wing and press Plan mission: tap a few points and its UAV flies between them
 by itself, one turn each, and stops to watch enemy units it finds. Trucks carry supply from the warehouse to your game
 units on their own; the Trucks button shows idle and total trucks and opens
 the fleet, the request queue and `+ Truck`. Press END TURN. Hold the
-warehouse for all 10 waves. The full rules are under Menu, How to play.
+warehouse for all 10 waves. The full rules, and a glossary
+of every game unit, enemy unit and terrain, are under Menu, How to play.
 Progress autosaves in the browser.
 
 Keys on a desktop: Enter (START WAVE / END TURN), 1 to 9 (choose a target),
 Space (STRIKE), Esc (back), Z or Ctrl+Z (undo), T (trucks), L (field log),
 M (map), F (fit), + and - (zoom).
 
-| Wave intel | Planning orders | Trucks | Field log |
-| --- | --- | --- | --- |
-| <img src="docs/screenshots/brief-phone.png" alt="The wave intel brief with new enemy kinds marked NEW" width="180"> | <img src="docs/screenshots/planning-phone.png" alt="Planning: a placement order with its timing tag and route" width="180"> | <img src="docs/screenshots/trucks-phone.png" alt="The trucks overview with the request queue" width="180"> | <img src="docs/screenshots/log-phone.png" alt="The field log, newest first" width="180"> |
+| Wave intel | Planning orders | Trucks | Field log | Glossary |
+| --- | --- | --- | --- | --- |
+| <img src="docs/screenshots/brief-phone.png" alt="The wave intel brief with new enemy kinds marked NEW" width="180"> | <img src="docs/screenshots/planning-phone.png" alt="Planning: a placement order with its timing tag and route" width="180"> | <img src="docs/screenshots/trucks-phone.png" alt="The trucks overview with the request queue" width="180"> | <img src="docs/screenshots/log-phone.png" alt="The field log, newest first" width="180"> | <img src="docs/screenshots/glossary-phone.png" alt="The glossary: terrain and its effects" width="180"> |
 
 Enemy units (pieces on red bases with a map letter; names show when zoomed in):
 

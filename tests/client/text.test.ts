@@ -25,6 +25,7 @@ import {
   REJECT_TEXT,
   isImportant,
   enemyDescription,
+  enemyIntro,
   enemyKindName,
   enemyLetter,
   enemyTip,
@@ -804,41 +805,29 @@ describe('names and status texts', () => {
 
   it('explains the rules with numbers from the data', () => {
     const items = howToPlay(RULES, 8, new Set(ENEMY_KINDS));
+    const byTerm = new Map(items.map((i) => [i.term, i.text]));
     const text = items.map((i) => `${i.term}: ${i.text}`).join('\n');
     expect(text).not.toMatch(BROKEN);
-    expect(text).toContain('Hold the warehouse for 8 waves');
-    expect(text).toContain('A truck carries 2 crates');
-    expect(text).toContain('up to 4');
-    expect(text).toContain('A AA team');
     expect(new Set(items.map((i) => i.term)).size).toBe(items.length);
-  });
-
-  it('explains scout drones, sappers, mines and streak protection', () => {
-    const items = howToPlay(RULES, 10, new Set(ENEMY_KINDS));
-    const byTerm = new Map(items.map((i) => [i.term, i.text]));
-    expect(byTerm.get('Goal')).toContain('for 10 waves');
-    expect(byTerm.get('Scout drones')).toContain('within 2 hexes');
-    expect(byTerm.get('Scout drones')).toContain('over a shadow');
-    expect(byTerm.get('Sappers and mines')).toContain('in the last 5 turns');
-    expect(byTerm.get('Sappers and mines')).toContain('An FPV strike clears a mine');
-    expect(byTerm.get('FPV spot')).toContain('Select an FPV spot first');
-    expect(byTerm.get('FPV spot')).toContain('then press STRIKE');
-    expect(byTerm.get('Recon wing')).toContain('until End turn');
+    expect(byTerm.get('Goal')).toContain('Hold the warehouse for 8 waves');
     expect(byTerm.get('Supply')).toContain('+5 every wave turn');
     expect(byTerm.get('Keys')).toContain('Enter: End turn');
-    expect([...byTerm.values()].join(' ')).not.toMatch(/village|raided|raids/i);
+    expect(byTerm.get('Mines')).toContain('in the last 5 turns');
+    expect(byTerm.get('Mines')).toContain('An FPV strike clears a mine');
     expect(ruleText('strike', RULES)).toContain('After 2 misses in a row a spot gets +15%');
-    expect(byTerm.get('Enemy types')).toContain('S scout drone:');
-    expect(byTerm.get('Enemy types')).toContain('P sapper:');
-    expect(byTerm.get('Outpost')).toContain('each hits 65% of the time for 1 damage, armor for 2');
   });
 
   it('leaves out enemy kinds that no wave has (DESIGN.md 6.12)', () => {
     const items = howToPlay(RULES, 10, kindsIn(WAVES));
-    const byTerm = new Map(items.map((i) => [i.term, i.text]));
-    expect(byTerm.has('Sappers and mines')).toBe(false);
-    expect(byTerm.get('Enemy types')).toContain('S scout drone:');
-    expect(byTerm.get('Enemy types')).not.toContain('sapper');
+    expect(items.map((i) => i.term)).not.toContain('Mines');
+    expect(items.map((i) => i.text).join(' ')).not.toMatch(/sapper/i);
+  });
+
+  it('introduces every enemy kind with its numbers (DESIGN.md 6.17)', () => {
+    for (const kind of ENEMY_KINDS) expect(enemyIntro(kind, RULES)).not.toMatch(BROKEN);
+    expect(enemyIntro('aa', RULES)).toContain('within 3 hexes, 30% a turn');
+    expect(enemyIntro('ew', RULES)).toContain('to 40% within 3 hexes');
+    expect(enemyIntro('armor', RULES)).toContain('Takes 3 FPV hits');
   });
 
   it('gives an enemy unit’s attack on outposts, if it has one', () => {

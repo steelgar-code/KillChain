@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 21),
+This is the complete description of the game **as it works today** (Build 22),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1053,14 +1053,17 @@ When a wave is cleared the map stays clear for about 1.4 seconds, so the last
 hit is seen (a tap or Enter skips the pause); then a card opens above the
 dimmed map: `AREA CLEARED · WAVE n`, reward pills (`+5 supply`, drones
 restocked, outposts healed, trucks back, UAVs ready), a stats line (`Enemy
-units stopped: 3 · Your losses: 0`), and the next wave's intel (count, approach sides, NEW kinds, known kinds).
+units stopped: 3 · Your losses: 0`), and the next wave's intel (count, approach
+sides, NEW kinds with their picture and what they do, known kinds).
 `Plan wave n+1` closes it and opens the planning orders.
 
 A new game opens on a **briefing** instead: `Defend your land!`, the player's
 game units and the main enemy units (infantry, raiders, armor) with pictures
 and one short text each, the strategy, and wave 1's estimated count and
 approach sides. `Deploy forces` opens the planning orders; it does not start
-the wave.
+the wave. `Map size` opens New game and `How to play` the rules. Once the full
+briefing has been closed, later games open on a short one with only wave 1's
+intel, and `Full briefing`; the menu's Briefing shows the full one again.
 
 ## 11. Turn resolution order
 
@@ -1161,10 +1164,17 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   Wing 2.`), and a new UAV waiting for supply gets its own
   card. At most one is open; the rest queue. The menu's **Pause on alerts**
   (on by default) turns them off.
-- **Menu:** How to play, Enemy memory overlay, Pause on alerts, Event feed,
-  Animations, Map look (Landscape or Classic), Speed readout (off by default;
-  frame times of the map), New game (opens the map size picker: five sizes and Custom with two sliders);
-  the seed and the map size are shown.
+- **Menu:** New game, How to play, Glossary and Briefing as large buttons, then
+  the settings: Enemy memory overlay, Event feed, Pause on alerts,
+  Animations, Speed readout (off by default; frame times of the map); the seed
+  and the map size are shown.
+- **Modal cards:** the menu, New game, How to play and the briefing dim the map,
+  and nothing under them can be used until they are closed. Escape and the back
+  arrow return to the card before; the cross and a tap beside the card close all.
+- **New game:** the map size picker, five sizes and Custom with two sliders.
+- **How to play:** four tabs. Rules; Your units (FPV spot, recon wing, outpost,
+  truck, warehouse); Enemies (every kind the waves can bring); Terrain (all six).
+  Each entry of the last three has a picture, what it does and its numbers.
 - **Map language:** player game units are drawn pieces on blue round bases
   with a number and stock or HP pips; enemy units are pieces on red bases with
   their letter (a brighter base when targeted; two in one hex are smaller, side
