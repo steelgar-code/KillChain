@@ -1356,6 +1356,8 @@ the last resort for recon when no UAV is available.
 
 ### 16.10 Other backlog (not prioritized)
 
+At most one armor per hex (DESIGN.md section 7, item 12).
+
 From the roadmap and the original pitch: combat changes after an owner
 discussion (outposts and enemy units exchanging fire), crowded unit markers
 near the warehouse, turn-replay animations and sound, a tutorial, menus for

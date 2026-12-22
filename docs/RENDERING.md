@@ -98,6 +98,22 @@ decided.
 | **3D models built by script and rendered to pictures** (Blender runs from Python) | Consistent pieces, one light and angle, easy to change; simpler than the mock-ups | Approve a sample |
 | Made with the image tool used for the mock-ups | Closest to the mock-ups; hard to keep one style and angle over all units | Pictures on a plain background, and the right to use them |
 
+**If the owner's image tool draws the pieces,** the sheet needs:
+
+- 16 separate pieces in a 4 x 4 grid, at least 2048 x 2048 (the closest zoom
+  shows a piece about 250 pixels wide), transparent or on one flat color that no
+  piece uses, without bases, text, shadows or overlaps;
+- one style, light from the upper left, about 45 degrees from above, facing
+  lower left; mirrored in code for lower right;
+- the three pieces that turn in flight (UAV, FPV drone, scout drone) seen
+  straight from above, so that they can be rotated;
+- the truck twice: from the front and from behind, since it drives both ways.
+
+Made in code from the same pieces: two enemy units in one hex (both pieces
+smaller, side by side, each on its own base), bases, labels, pips, shadows,
+planned, not ready, dimmed, selected, hit and destroyed looks, and later the
+ranks.
+
 Recommendation: terrain in code, units from 3D models. Pictures from an image
 tool can replace single pieces later, since the renderer only sees an atlas.
 

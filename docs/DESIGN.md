@@ -895,6 +895,12 @@ In priority order:
 11. **Camouflaged infantry** (owner, Dec 22). A new enemy kind: the same as
     infantry but harder to discover. Later, once thermal cameras are an
     upgrade, infantry in anti-thermal covers that they do not see better.
+12. **At most one armor per hex** (owner, Dec 22). Two ground enemy units may
+    still share a hex, but only one of them may be armor. Today two armor units
+    in one hex destroy a full outpost in one turn in about 88% of cases (two
+    attacks at 65%, 2 damage each). To be built with the balance pass, since it
+    slows down big waves; it applies to steps, to making way and to entry
+    hexes.
 
 ### 7.1 Finding enemy units: chances per terrain
 
