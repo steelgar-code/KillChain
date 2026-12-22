@@ -109,6 +109,8 @@ docs         design, architecture, roadmap, original spec and prototype
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): module map, engine API,
   turn pipeline, determinism, hidden information, saves and replays, tests,
   and the browser client.
+- [`docs/RENDERING.md`](docs/RENDERING.md): map performance findings and the
+  graphics plan (proposal).
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): milestones.
 - [`docs/spec/original-spec.md`](docs/spec/original-spec.md) and
   [`docs/prototype/index.html`](docs/prototype/index.html): the starting

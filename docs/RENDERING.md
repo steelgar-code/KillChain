@@ -1,0 +1,105 @@
+# Map renderer: performance findings and graphics plan
+
+Status: **proposal, not built.** Written on Dec 22 after the owner reported
+lagging zoom on large maps and asked for more polished graphics. Work starts
+after the weekly usage reset, once the open decisions below are answered.
+
+## 1. Why zooming lags
+
+Measured on Build 10 with a phone-sized page (390 × 844, 3 device pixels per
+CSS pixel) and the CPU slowed 4 times. The test machine has no graphics chip,
+so absolute times are worse than on a phone; compare rows with each other.
+
+| Huge map (25 × 34) | Median frame | Worst frame |
+| --- | ---: | ---: |
+| Small zoom steps, terrain already painted | 77 ms | 82 ms |
+| Zoom out and back in (52 terrain tiles painted) | 153 ms | 291 ms |
+| Zoom out and back in at 2 device pixels per CSS pixel | 48 ms | 209 ms |
+| Small zoom steps at 2 / 1 device pixels per CSS pixel | 31 / 17 ms | 38 / 18 ms |
+
+1. **Terrain is repainted while zooming (main cause).** `TerrainCache` keeps
+   painted tiles per zoom level, and a new level starts every 1.4× of zoom.
+   Crossing one repaints the 15 to 24 tiles on screen, 60 to 90 ms each, on the
+   same thread that draws the frame. The 10 ms budget does not help, because at
+   least one tile is painted per frame. Larger maps are worse: one level costs
+   0.9 to 1.6 s on Huge and 0.2 to 1.3 s on Standard, there are more levels
+   between the closest and the widest zoom, and the cache (40 tiles) holds only
+   about two of them, so zooming back repaints again.
+2. **Every frame redraws the whole screen at full resolution.** Cost follows the
+   number of pixels (77, 31 and 17 ms at 3, 2 and 1 device pixels per CSS pixel).
+3. **Anything that moves redraws everything.** A flying UAV, a burning mark or a
+   pulsing rim triggers a full redraw on every frame, terrain and fog included.
+
+Not the cause: the rules engine (under 1 ms per turn), the fog (about 6 ms on
+Huge) and the panels' blur (no difference here; to be checked on a phone).
+
+## 2. Options
+
+| Option | Fixes the lag | Polished graphics | Effort |
+| --- | --- | --- | --- |
+| A. Tune the current Canvas 2D renderer: paint no tiles during a gesture, scale the ones there are, limit to 2 device pixels per CSS pixel | Mostly | No: more detail makes painting slower again | Small |
+| **B. GPU renderer with PixiJS** (WebGL) | Yes: zoom only changes the camera; the terrain is painted once | Yes: many sprites, soft shadows, moving water, smoke, smooth fog | Large |
+| C. Full 3D with three.js | Yes | Yes, with real 3D models and a tilted camera | Largest; harder to read on a phone |
+
+**Recommendation: A first as a quick fix, then B.** B keeps the flat top-down
+hex grid, with trees, buildings and units drawn at a slight angle, as in the
+owner's mock-ups. Tapping, camera limits, rules and saves stay as they are.
+
+What B changes: only `src/client/render` (about 4,000 lines). The rules engine,
+controller, panels, texts and on-map chips stay. PixiJS adds up to about 180 kB
+compressed to today's 78 kB (code and styles), plus the pictures.
+
+## 3. Graphics target
+
+From the owner's mock-ups and UI specification v1 (section "visual direction"):
+
+- terrain as one continuous painted landscape instead of separate hexes:
+  conifer forests with cast shadows, soft hills, farmland, a river that flows
+  through the hexes with sandy banks and moving light, bridges at the fords;
+- thin hex lines over the landscape;
+- units as small sculpted pieces on round bases with a faction outline; number,
+  HP and stock pips stay under them;
+- glowing range rings and dashed lines; framed brass panels for the main cards.
+
+Not included unless decided: **roads**. Trucks do not use them, so drawing them
+would promise a rule that does not exist.
+
+## 4. Where the pictures come from
+
+| Source | Result | Needs from the owner |
+| --- | --- | --- |
+| Drawn in code (today's decision), painted once in more detail | Good terrain; units stay simple | Nothing |
+| **3D models built by script and rendered to pictures** (Blender runs from Python) | Consistent pieces, one light and angle, easy to change; simpler than the mock-ups | Approve a sample |
+| Made with the image tool used for the mock-ups | Closest to the mock-ups; hard to keep one style and angle over all units | Pictures on a plain background, and the right to use them |
+
+Recommendation: terrain in code, units from 3D models. Pictures from an image
+tool can replace single pieces later, since the renderer only sees an atlas.
+
+## 5. Steps
+
+Each step ends with a playable build.
+
+1. **Quick fix (A)** and a frame-time readout (`?perf=1`) to measure on the
+   owner's phone.
+2. **Style sample:** one still scene (terrain, river, forest, an outpost, an
+   FPV spot, a truck, two enemy units) for approval before the rest is made.
+3. **GPU renderer with today's look**, next to the old one behind a switch, so
+   speed is compared on the phone with nothing else changed. The old renderer
+   goes once the new one is confirmed.
+4. **New terrain**, then **new units**, then **effects** (water, smoke, fog).
+5. **Panels** in the framed brass style.
+
+Targets, measured on the owner's phone on Huge: zoom and pan at 60 frames per
+second (worst frame under 33 ms), no full redraw while nothing moves, a new
+Huge map ready in under 1 second.
+
+Risks: phones without WebGL (keep a plain fallback or show a message), memory on
+the largest custom maps (terrain split into chunks), browser tests that compare
+positions (they use the camera interface, which stays).
+
+## 6. Decisions needed
+
+1. Picture source: 3D models (recommended), code only, or an image tool.
+2. Camera: top-down grid with pieces at a slight angle (recommended) or a fully
+   tilted 3D view.
+3. Order against the gameplay list (DESIGN.md section 7).
