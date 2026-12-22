@@ -102,6 +102,8 @@ Each step ends with a playable build.
    Built, see 1.1.
 2. **Style sample:** one still scene (terrain, river, forest, an outpost, an
    FPV spot, a truck, two enemy units) for approval before the rest is made.
+   Made, waiting for the owner's approval: `tools/art/style-sample` (`phone.jpg`
+   next to today's look, `close.jpg`, and the script that renders it).
 3. **GPU renderer with today's look**, next to the old one behind a switch, so
    speed is compared on the phone with nothing else changed. The old renderer
    goes once the new one is confirmed.
