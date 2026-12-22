@@ -1329,8 +1329,11 @@ recharge); a stay time per mission point.
 Forest hides units and blocks sight (an outpost sees one hex into it, two over
 open land); ruins and villages hide and protect; hills add range to FPV spots,
 UAVs and outposts and make them easier to discover; outposts see well at one
-hex and less at two, mainly for infantry. Proposed chances for all of it, with
-FPV scouting and camouflaged infantry, are in DESIGN.md section 7.1.
+hex and less at two, mainly for infantry. Forest protects a little and villages
+and ruins more, for both sides: an FPV strike hits at 75%, 65% in forest and 55%
+in a village; an enemy attack on an outpost at 65%, 55% and 45%. All numbers,
+with FPV scouting and camouflaged infantry, are in DESIGN.md sections 7.1 to
+7.3 (agreed in outline, not built).
 
 ### 16.8 EW trucks and AA teams as support only
 
@@ -1344,8 +1347,9 @@ the last resort for recon when no UAV is available.
 
 - Finding an enemy unit is a dice roll, always below a UAV's chance on the same
   terrain, and higher where a last-seen marker shows it was spotted before.
-  Proposed: 70% of the UAV's chance with a marker, 40% without (in the open 63%
-  and 36%, in forest 28% and 16%).
+  With and without a marker: 65% and 50% in the open, 50% and 35% in villages
+  and ruins, 35% and 20% in forest (DESIGN.md 7.1 and 7.3).
+- The strike after finding has the same hit chance as any other strike.
 - Proposed: it uses the spot's launch and one drone even when nothing is found,
   has the strike range of 4 hexes, and strikes the found unit nearest to the
   chosen hex at the normal hit chance.

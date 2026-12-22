@@ -852,7 +852,9 @@ In priority order:
    - **Forest** makes a unit harder to discover. It also blocks sight: an
      outpost in the forest or next to it sees only one hex into the forest,
      but two hexes over open land.
-   - **Ruins and villages** help to hide and give protection (fewer hits taken).
+   - **Ruins and villages** help to hide and give protection; forest protects
+     too, but less. Both sides: enemy units under fire and outposts under
+     attack. Numbers in sections 7.1 and 7.2.
    - **Hills** (new terrain) add range to FPV spots, UAVs and outposts on them,
      and make them easier to discover.
    - **Outpost sight:** high, not sure, one hex away and lower on the second
@@ -866,9 +868,8 @@ In priority order:
    - Finding is a dice roll per hidden enemy unit in the area, always lower
      than a UAV's chance on the same terrain; higher where a last-seen
      marker shows the unit was spotted before.
-   - Numbers: the owner thinks of 66% with a marker and 50% without in the
-     open, 40% and 20% in forest, to be compared with the other chances (table
-     in section 7.1). EW lowers it like any spotting.
+   - Numbers: sections 7.1 to 7.3. The strike after finding has the same hit
+     chance as any other strike. EW lowers finding like any spotting.
    - Proposed rules: it uses the spot's launch for the turn and one drone,
      also when nothing is found; range as for a strike (4 hexes); of several
      units found it strikes the one nearest to the chosen hex at the normal
@@ -895,30 +896,95 @@ In priority order:
     infantry but harder to discover. Later, once thermal cameras are an
     upgrade, infantry in anti-thermal covers that they do not see better.
 
-### 7.1 Discovery chances compared (proposed, to confirm)
+### 7.1 Finding enemy units: chances per terrain
 
-All chances to find an enemy unit side by side, so that FPV scouting (item 9),
-terrain (item 7) and camouflaged infantry (item 11) fit together. Per enemy
-unit; *now* is today's rule where it differs.
+The owner's numbers of Dec 22, second round. **Not built**; more notes from the
+owner are expected. All chances to find an enemy unit stand side by side, so
+that FPV scouting (item 9), terrain (item 7) and camouflaged infantry (item 11)
+fit together. Per enemy unit; *now* is today's rule where it differs.
 
 | Infantry in | UAV, every turn | Outpost, 1 hex | Outpost, 2 hexes | FPV scouting, marker | FPV scouting, no marker |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Open field | 90% | 90% (now sure) | 50% (now 60%) | 65% | 50% |
-| Ruins, village | 60% (village now 75%) | 75% (now sure) | 40% (now 60%) | 45% | 30% |
-| Forest | 40% | 60% (now sure) | 25% (now 30%) | 35% | 20% |
+| Open field, ford | 90% | 90% (now sure) | 60% | 65% | 50% |
+| Village, ruins | 60% (village now 75%) | 75% (now sure) | 45% (now 60%) | 50% | 35% |
+| Forest | 55% (now 40%) | 60% (now sure) | 25% (now 30%) | 35% | 20% |
 
-- **Camouflaged infantry:** 0.6 times these chances (open field: UAV 54%,
-  outpost 54% and 30%, scouting 39% and 30%).
-- **Raiders and armor:** sure at 1 hex; at 2 hexes 90%, 80% and 50%; UAV 95%,
-  80% and 60%; scouting 10 points more than infantry.
+**Camouflaged infantry:** 0.7 times these chances (0.6 would make them too hard
+to find). A UAV over the same area for two turns still finds one in 86% of
+cases in the open, 66% in a village and 62% in forest.
+
+| Camouflaged infantry in | UAV | Outpost, 1 hex | Outpost, 2 hexes | FPV scouting, marker | FPV scouting, no marker |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Open field, ford | 63% | 63% | 42% | 46% | 35% |
+| Village, ruins | 42% | 53% | 32% | 35% | 25% |
+| Forest | 39% | 42% | 18% | 25% | 14% |
+
+- **Raiders and armor** (loud and fast): sure at 1 hex; at 2 hexes 90% in the
+  open, 80% in villages and ruins, 50% in forest; UAV 95%, 80% and 70%;
+  scouting 10 points more than infantry.
 - **Forest blocks sight:** an outpost sees a hex 2 away only if at least one of
   the hexes between them is not forest.
-- **Why not 40% in forest with a marker** (the owner's first number): it would
-  equal a UAV, which should stay the better scout. In the open the owner's 66%
-  and 50% fit as they are.
-- **What a drone achieves:** finding and then hitting (75%). In the open 49%
-  with a marker and 38% without, in forest 26% and 15%, against 75% for a
-  strike on a unit in view. It costs one drone and the spot's launch; the
-  UAV's search is free, repeats every turn and covers 19 hexes instead of 7.
-- An outpost would no longer be sure to notice infantry next to it. An enemy
-  unit that bumps into an outpost or attacks it is still discovered.
+- An outpost is no longer sure to notice infantry next to it. An enemy unit
+  that bumps into an outpost or attacks it is still discovered.
+- EW trucks lower all of these as they lower spotting today (0.6 times).
+- **To confirm:** FPV scouting in forest with a marker. It was lowered from the
+  owner's 40% to 35% only because a UAV had 40% there. With the UAV at 55% that
+  reason is gone, so 40% is possible again.
+- **Follow-up:** the upgrade Thermal cameras (UAV in forest 40% to 65%) needs a
+  new value when forest starts at 55%, for example 75%.
+
+### 7.2 Hitting units in cover: chances per terrain
+
+Decided on the owner's request of Dec 22 (*"Forest or village will give extra
+protection"*). **Not built.** One rule for both sides: the terrain of the hex
+where the **target** stands lowers every hit roll against it.
+
+| Hit roll | Open field, ford | Forest | Village, ruins |
+| --- | ---: | ---: | ---: |
+| FPV strike | 75% | 65% | 55% |
+| FPV strike, jammed by an EW truck | 40% | 35% | 30% |
+| Outpost on infantry, raiders and others | 55% | 45% | 35% |
+| Outpost on armor | 30% | 25% | 20% |
+| Outpost's surprise attack | 75% | 65% | 55% |
+| Outpost's surprise attack on armor | 50% | 40% | 30% |
+| Enemy unit on an outpost | 65% | 55% | 45% |
+
+- **The rule behind it:** forest takes 10 points, villages and ruins 20; half of
+  that where the chance in the open is 40% or less, so that no roll becomes
+  hopeless.
+- **Each terrain has its role:** forest mainly hides and protects a little;
+  villages and ruins mainly protect and hide a little.
+- **Order:** base chance (or jammed), then cover, then the FPV spot's streak
+  bonus (+15 points, never above 95%). The panel shows the final chance and
+  names the reason, for example `55% · village`.
+- **No cover:** a flying scout drone, a mine, and everything that is decided
+  without a dice roll (FPV spots, recon wings and trucks that an enemy unit
+  enters, hits on the warehouse).
+- **Effect on strikes:** 1.3 drones per hit in the open, 1.5 in forest, 1.8 in
+  a village. Around 25% of the passable hexes in the middle rows are forest and
+  8% are villages or ruins, so the average strike drops from 75% to about 71%
+  if enemy units stand anywhere equally often.
+- **Effect on outposts:** infantry needs on average 3.1 attacks to destroy a
+  full outpost in the open, 3.6 in forest and 4.4 in a village; one armor
+  attack does it in 65%, 55% and 45% of cases.
+
+### 7.3 FPV scouting: two separate rolls
+
+First the roll to **find** (7.1); only if that succeeds, the drone strikes with
+the **same hit chance as any strike** on that hex (7.2): how the enemy unit was
+spotted never changes the hit chance. A found unit stays spotted for the turn
+also when the strike misses, so other FPV spots can strike it.
+
+| Infantry in | Find, marker | Find, no marker | Then hit | Both, marker | Both, no marker |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Open field, ford | 65% | 50% | 75% | 49% | 38% |
+| Village, ruins | 50% | 35% | 55% | 28% | 19% |
+| Forest | 35% | 20% | 65% | 23% | 13% |
+
+The screen shows the two rolls apart (`FIND 65%`, then `HIT 75%`), not the
+combined number. Scouting costs one drone and the spot's launch; a UAV's search
+is free, repeats every turn and covers 19 hexes instead of 7, so scouting stays
+the last resort.
+
+Cover on both sides and less certain outposts change the difficulty in both
+directions, so these rules need a balance run once they are built.
