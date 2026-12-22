@@ -40,6 +40,21 @@ export function nextArea(u: ReconView): HexIndex | null {
   return u.uav.status === 'flying' ? u.uav.center : null;
 }
 
+/**
+ * How the map shows where a wing's UAV goes next: `full` (line, area and tag)
+ * for an order of the player and for the selected wing, `small` (thin line and
+ * ring) for the missions of the other wings during a wave. During planning
+ * nothing flies yet, so those are not shown.
+ */
+export function nextAreaMark(
+  v: Pick<PlayerView, 'phase'>,
+  u: ReconView,
+  selectedWing: number | null,
+): 'full' | 'small' | null {
+  if (u.order !== null || u.id === selectedWing) return 'full';
+  return v.phase === 'planning' ? null : 'small';
+}
+
 /** The highest AA chance of spotted enemy units whose AA range covers `hex`, or `null`. */
 export function aaThreatAt(v: PlayerView, hex: HexIndex): number | null {
   const grid = getGrid(v.width, v.height);

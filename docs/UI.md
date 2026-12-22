@@ -208,7 +208,7 @@ explanations sit behind an (i) popover.
   which UAV belongs to which wing.
 - **UAV missions (DESIGN.md 6.15):** the selected wing's points are numbered
   discs joined by a dashed line, the next one Signal Brass; other wings show
-  only a small ring on their next point. A watching UAV has an eye on a brass
+  only a small ring on their next point, and nothing during planning. A watching UAV has an eye on a brass
   disc and its area is brass, tagged `WATCHING`. A Threat Brick triangle with
   `!` marks a UAV, and each point of the selected mission, in range of a
   spotted AA team. The wing's tile shows how it launches at its lower left: a

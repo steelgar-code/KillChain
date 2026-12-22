@@ -83,6 +83,13 @@ From the owner's mock-ups and UI specification v1 (section "visual direction"):
 Not included unless decided: **roads**. Trucks do not use them, so drawing them
 would promise a rule that does not exist.
 
+**Direction after the style sample (owner, Dec 22, open):** the owner showed a
+picture closer to what they want: the terrain stays as bright, clear hexes much
+like today's; the change is in the units: detailed miniatures in natural colors
+on blue and red round bases, a name label under each piece (enemy units keep
+their letter), pips below, soft shadows. How the miniatures are made is being
+decided.
+
 ## 4. Where the pictures come from
 
 | Source | Result | Needs from the owner |

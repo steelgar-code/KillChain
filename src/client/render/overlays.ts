@@ -24,7 +24,7 @@ import {
   type UnitView,
 } from '../../core/index.ts';
 import type { FlightEffect } from '../effects.ts';
-import { aaThreatAt, nextArea, uavReach, type ReconView } from '../missions.ts';
+import { aaThreatAt, nextArea, nextAreaMark, uavReach, type ReconView } from '../missions.ts';
 import { MAP } from '../theme.ts';
 import {
   addHex,
@@ -437,7 +437,7 @@ export function drawUavAreas(
  * tagged `Next turn` (or `Wave start` in planning), with a dashed line from
  * where the UAV is now. A planned recall tags the current area `Recall`.
  * The next area of a mission is drawn the same way for the selected wing and
- * as a small ring for the others (DESIGN.md 6.15). `danger` lists the wings
+ * as a small ring for the others during a wave (DESIGN.md 6.15). `danger` lists the wings
  * whose next area lies in a known AA range: it is light brick instead.
  */
 export function drawPlannedUavAreas(
@@ -460,11 +460,12 @@ export function drawPlannedUavAreas(
       continue;
     }
     const hex = nextArea(u);
-    if (hex === null || hex === now) continue;
+    const mark = nextAreaMark(view, u, selectedWing);
+    if (hex === null || hex === now || mark === null) continue;
     const color = danger.has(u.id) ? MAP.threat : MAP.ink;
     const c = hexCenter(layout, hex);
     const from = hexCenter(layout, now ?? u.hex);
-    if (u.order === null && u.id !== selectedWing) {
+    if (mark === 'small') {
       ctx.save();
       if (selectedWing !== null) ctx.globalAlpha = 0.45;
       ctx.beginPath();
