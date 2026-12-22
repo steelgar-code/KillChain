@@ -61,7 +61,7 @@ explanations sit behind an (i) popover.
   while a game is running.
 - **Recon wing selected:** current area, the planned area for next turn
   (dashed, tagged `Next turn`), a warning when it lies inside a known AA
-  range, and Change area / Cancel order / Recall (DESIGN.md 6.3).
+  range, and Go to spot / Cancel order / Recall (DESIGN.md 6.3).
 - **Truck selected (tap on the map):** route, cargo, ETA, Recall.
 - **Trucks overview (Trucks button):** each truck's state and cargo, the
   request queue in dispatch order with tap-to-prioritise stars, units with
@@ -112,20 +112,20 @@ explanations sit behind an (i) popover.
   that starts waiting for supply (`NEW UAV WAITS FOR SUPPLY`; Alert Orange
   accent). The menu's `Pause on alerts` toggle (on by default, saved with
   the client's settings) turns them off.
-- **Choosing hexes (DESIGN.md 6.15):** mission points, Change area and Move are
+- **Choosing hexes (DESIGN.md 6.15):** mission points, Go to spot and Move are
   modes. A slim bar with a Signal Brass rim takes the place of the dock, and
-  the sheet is hidden: `Tap point 2` (Undo, Clear, Done), `Tap the new area`
+  the sheet is hidden: `Tap point 2` (Undo, Clear, Done), `Tap the new spot`
   (Cancel) or `Tap a hex for FPV 3` (Cancel). Enter is Done, Escape leaves.
   For UAV hexes the map outside the wing's range is dimmed and the camera
   shows the whole range. A tap on a mission point removes it.
 - **Waiting UAV:** a button above the dock, `Wing 2: UAV waits for launch`,
   `Wing 2: UAV has no mission` or `2 UAVs wait for you`, during a wave while
   nothing is selected; it opens the wing. The sheet of a wing closes when its
-  mission is launched.
+  mission is launched or a new spot is chosen for its UAV (Go to spot).
 - **Recon wing sheet (DESIGN.md 6.15):** what the UAV does next (`Launches to
   point 1 of 3`, `Flies on to point 2 of 3`, `On hold`), the AA warning, then
   one primary button when the player is needed (Launch mission or Continue
-  route), Plan or Edit mission, Change area, Stay here, Recall and Cancel
+  route), Plan or Edit mission, Go to spot, Stay here, Recall and Cancel
   order, and two settings with the choices side by side: Launch (Auto, By
   hand) and On contact (Watch, Keep flying). Below them an `Auto-order UAV`
   toggle (on by default; DESIGN.md 6.9) whose sub-line says what it does or
@@ -203,7 +203,7 @@ explanations sit behind an (i) popover.
   important feed line `Wing 2: UAV returns to recharge after this turn`; its
   area ring turns dashed Alert Orange with a `LAST TURN` tag, and the wing's
   piece gets a small battery-low glyph (Alert Orange) at its upper left. The
-  sheet shows a `Last turn` tag, and Change area and Recall are disabled
+  sheet shows a `Last turn` tag, and Go to spot and Recall are disabled
   (DESIGN.md 6.11).
 - **Outpost looks (DESIGN.md 6.10):** hidden (Hold fire, not revealed) stands
   under a net on a dark base with a dashed light rim; firing or revealed is open,
@@ -256,7 +256,7 @@ App background `#141A15`.
   (END TURN in Signal Brass with dark label; STRIKE in Crimson with white
   label); while STRIKE is shown, END TURN drops to the secondary tier.
   Secondary: Smoked Slate with a brass hairline (Trucks, Move,
-  Change area, chips). Quiet: transparent with a faint hairline (Undo,
+  Go to spot, chips). Quiet: transparent with a faint hairline (Undo,
   Recall, Cancel order).
 - **Type:** Barlow and Barlow Condensed; `font-variant-numeric: tabular-nums`
   for counters, supply, hit chances and timing tags; no interface text below

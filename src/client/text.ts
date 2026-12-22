@@ -266,7 +266,7 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
   uavLaunched: (e, c) => neutral(`${c.unit(e.unitId)} launched its UAV.`),
   // Flying from point to point is the routine of a mission: the map shows it.
   uavRetasked: (e, c) =>
-    e.mission ? null : neutral(`UAV of ${c.unit(e.unitId)} moved to its new area.`),
+    e.mission ? null : neutral(`UAV of ${c.unit(e.unitId)} moved to its new spot.`),
   uavRecalled: (e, c) =>
     neutral(
       e.rechargeTurns > 0

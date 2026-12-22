@@ -13,7 +13,7 @@
  *   wide it is docked as a right-side panel.
  * - E. Dock: Trucks (idle/total, with a dot when a game unit has no truck
  *   route), Undo and the primary END TURN / START WAVE. While the map waits
- *   for a tap (Change area, mission points, a move) a slim bar takes its place.
+ *   for a tap (Go to spot, mission points, a move) a slim bar takes its place.
  *
  * Also here: notices (toasts), the (i) rule popover, the game-over overlay
  * and the desktop keyboard shortcuts. The page never scrolls.
@@ -391,7 +391,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   // ---- dock --------------------------------------------------------------
 
   /**
-   * While the map waits for a tap (Change area, mission points, a move), a
+   * While the map waits for a tap (Go to spot, mission points, a move), a
    * slim bar takes the dock's place and the sheet is hidden. The button that
    * started the mode is gone, so pressing it twice cannot switch it off.
    */
@@ -417,7 +417,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     const range = plural(c.view.rules.units.recon.uavRange, 'hex', 'hexes');
     if (mode.kind === 'aim') {
       return [
-        text('Tap the new area', `${c.name(mode.unitId)} · within ${range}`),
+        text('Tap the new spot', `${c.name(mode.unitId)} · within ${range}`),
         button('Cancel', { key: 'mode-cancel', icon: 'close', shortcut: 'Esc', onClick: leave }),
       ];
     }

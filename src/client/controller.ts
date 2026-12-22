@@ -84,7 +84,7 @@ export type UiMode =
   | { readonly kind: 'none' }
   /** Tapping a hex places a unit of this kind. */
   | { readonly kind: 'build'; readonly unit: UnitKind }
-  /** Change area: tapping a hex sends this recon wing's flying UAV there. */
+  /** Go to spot: tapping a hex sends this recon wing's flying UAV there. */
   | { readonly kind: 'aim'; readonly unitId: number }
   /** Tapping hexes adds and removes points of this wing's mission (DESIGN.md 6.15). */
   | { readonly kind: 'plan'; readonly unitId: number }
@@ -816,11 +816,13 @@ export class GameController {
     if (before.phase === 'planning' && BACK_TO_RAIL.has(action.type)) {
       this.#selection = null;
     }
-    // A launched mission needs nothing more: the wing's sheet closes, at once
-    // for Launch mission and when the UAV takes off for Launch on Auto.
+    // A launched mission or a new spot for the UAV needs nothing more: the
+    // wing's sheet closes, at once for Launch mission and Go to spot, and when
+    // the UAV takes off for Launch on Auto.
     const selected = this.#selection;
     if (
       action.type === 'launchMission' ||
+      action.type === 'retaskUav' ||
       (selected?.kind === 'unit' &&
         events.some((e) => e.type === 'uavLaunched' && e.unitId === selected.id))
     ) {
@@ -1168,7 +1170,7 @@ export class GameController {
   }
 
   /**
-   * Enters aim mode for a recon wing (Change area): the next tap sends its
+   * Enters aim mode for a recon wing (Go to spot): the next tap sends its
    * flying UAV there. Explains why if the engine does not allow it now.
    */
   beginAim(unitId: number): void {

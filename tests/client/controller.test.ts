@@ -463,7 +463,7 @@ describe('UAV orders on the map', () => {
     return u;
   };
 
-  it('Change area sends the UAV where the player taps, at End turn (DESIGN.md 6.3)', () => {
+  it('Go to spot sends the UAV where the player taps, at End turn (DESIGN.md 6.3)', () => {
     const c = controllerFor(spec);
     c.beginAim(1);
     expect(c.mode).toEqual({ kind: 'aim', unitId: 1 });
@@ -475,6 +475,12 @@ describe('UAV orders on the map', () => {
     expect(c.mode.kind).toBe('none');
     expect(wingOf(c).order).toEqual({ kind: 'retask', hex: at(c, 5, 6) });
     expect(c.log.at(-1)?.text).toBe('Wing 1 will move its UAV at End turn (planned).');
+    // Nothing more to do here: the wing's sheet closes. Undo opens it again.
+    expect(c.selection).toBeNull();
+    c.undo();
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+    c.beginAim(1);
+    c.tapHex(at(c, 5, 6));
 
     // The plan can be changed: aiming again excludes the planned hex.
     c.beginAim(1);

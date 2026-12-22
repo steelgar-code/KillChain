@@ -8,7 +8,7 @@
  *   the STRIKE button naming the previewed spot.
  * - Recon wing: UAV status, what the UAV does next with a warning when that
  *   area lies in a known AA range, Plan / Edit mission, Launch mission or
- *   Continue route, Change area, Recall, and the mission's settings
+ *   Continue route, Go to spot, Recall, and the mission's settings
  *   (DESIGN.md 6.3, 6.15).
  * - Outpost: Hold fire. Truck: route, cargo, ETA, Recall.
  * - Planning, a game unit or order selected: Move / Change hex, Cancel order
@@ -437,7 +437,7 @@ function nextStepLine(c: GameController, u: ReconView): Child {
     const what = {
       launch: 'Launch ordered',
       mission: 'Launch ordered',
-      retask: 'New area ordered',
+      retask: 'New spot ordered',
       recall: 'Recall ordered',
     }[u.order.kind];
     return line(next, 'warn', `${what}: carried out ${when}`);
@@ -591,7 +591,7 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
   );
   if (uav.status === 'flying') {
     btns.push(
-      button('Change area', {
+      button('Go to spot', {
         key: 'retask',
         icon: 'edit',
         disabledReason: c.legalActions().some((a) => a.type === 'retaskUav' && a.unitId === u.id)

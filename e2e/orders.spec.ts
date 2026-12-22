@@ -6,7 +6,7 @@
  *   a full refund; a new unit drives out when the wave starts and gets ready;
  * - UAV missions (DESIGN.md 6.15): points are tapped while the slim bar
  *   replaces the dock, the UAV launches and flies between them by itself, and
- *   Change area is an order that puts the mission on hold;
+ *   Go to spot is an order that puts the mission on hold;
  * - touch: one tap on a game unit opens its sheet and presses nothing in it;
  * - strikes: tapping an enemy unit opens the target panel with the best FPV
  *   spot previewed; selecting a spot shows hit-chance chips, a chip chooses
@@ -140,7 +140,7 @@ test('a UAV mission: planned by hand, launched, flown and steered', async ({ pag
   expect(wingOf(v)).toMatchObject({ uav: { status: 'flying', center: mission[0] }, order: null });
   expect(wingOf(v).plan).toEqual({ kind: 'move', hex: mission[1] });
 
-  // Change area: one tap, carried out at End turn, and the mission waits there.
+  // Go to spot: one tap, carried out at End turn, and the mission waits there.
   await selectUnit(page, wingOf(v).id);
   await keyed(page, 'retask').click();
   const retask = nearest(await targets(page), v.width, 7, 9);
@@ -149,7 +149,10 @@ test('a UAV mission: planned by hand, launched, flown and steered', async ({ pag
     uav: { status: 'flying', center: mission[0] },
     order: { kind: 'retask', hex: retask },
   });
-  await expect(sheet(page)).toContainText('New area ordered: carried out next turn');
+  // The sheet closes by itself; opened again, it shows the order.
+  expect(await selection(page)).toBeNull();
+  await selectUnit(page, wingOf(await view(page)).id);
+  await expect(sheet(page)).toContainText('New spot ordered: carried out next turn');
   await endTurn(page);
   v = await view(page);
   if (v.phase === 'wave' && wingOf(v).uav.status === 'flying') {

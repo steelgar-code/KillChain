@@ -45,7 +45,7 @@ language needs only a new text file.
 | STRIKE | УДАР | Hold fire | Тільки розвідка |
 | Hit chance | Шанс влучання | Revealed / hidden | Виявлено / приховано |
 | Launch | Запуск | Recall | Повернути |
-| Change area | Змінити район | Area cleared | Район зачищено |
+| Go to spot | Летіти в точку | Area cleared | Район зачищено |
 
 Decided by the owner: **Outpost** is `СП`, with the full name `Спостережний
 Пункт` where it fits (sheet titles, How to play); **Hold fire** is `Тільки

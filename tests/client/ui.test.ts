@@ -749,8 +749,8 @@ describe('wave', () => {
     buttonNamed('Keep flying').click();
     expect(buttonNamed('Watch').getAttribute('aria-checked')).toBe('false');
     expect(sheet()).toContain('Flies on to point 2 of 2');
-    buttonNamed('Change area').click();
-    expect(text('.modebar')).toContain('Tap the new area');
+    buttonNamed('Go to spot').click();
+    expect(text('.modebar')).toContain('Tap the new spot');
     buttonNamed('Cancel').click();
     expect(c.mode.kind).toBe('none');
   });
@@ -804,7 +804,7 @@ describe('wave', () => {
     expect(buttonNamed('By hand').getAttribute('aria-checked')).toBe('true');
   });
 
-  it('a flying UAV: Change area and Recall, a second Recall explains itself', () => {
+  it('a flying UAV: Go to spot and Recall, a second Recall explains itself', () => {
     const c = fromScenario({
       units: [
         {
@@ -818,7 +818,7 @@ describe('wave', () => {
     mount(c);
     c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('UAV up · 4 turns left');
-    expect(sheet()).toContain('New area ordered: carried out next turn');
+    expect(sheet()).toContain('New spot ordered: carried out next turn');
     buttonNamed('Recall').click();
     expect(sheet()).toContain('Recall ordered');
     buttonNamed('Recall').click();
@@ -889,7 +889,7 @@ describe('UAV states (docs/UI.md section 4)', () => {
     c.select({ kind: 'unit', id: 1 });
     expect(sheet()).toContain('Last turn');
     // Nothing left to order: both buttons are off and say why (DESIGN.md 6.11).
-    for (const label of ['Change area', 'Recall']) {
+    for (const label of ['Go to spot', 'Recall']) {
       expect(buttonNamed(label).getAttribute('aria-disabled')).toBe('true');
     }
     buttonNamed('Recall').click();

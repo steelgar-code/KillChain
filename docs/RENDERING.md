@@ -121,6 +121,17 @@ planned, not ready, dimmed, selected, hit and destroyed looks, and later the
 ranks.
 
 
+**Terrain objects (proposed, waits for the owner's sheet and approval).** The
+hexes, their colors and the river stay drawn in code. A second sheet in the
+style of the pieces replaces the simple trees, houses and rubble: 16 small
+separate objects (tree clumps, single trees, bushes, houses, broken walls,
+rubble, hay bales, fence, crop patch, rocks, reeds, stepping stones),
+transparent, same angle and light as the pieces, no ground under them. Code
+scatters them near the edges of a hex, since a unit's base covers its middle
+and the terrain must stay readable there (more so once terrain gives cover).
+They are painted into the cached terrain layer, so panning should cost the same.
+Without a sheet, code can draw better trees and houses; that is a smaller step.
+
 ## 5. Steps
 
 Each step ends with a playable build.

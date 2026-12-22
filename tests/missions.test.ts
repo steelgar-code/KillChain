@@ -296,7 +296,7 @@ describe('on contact', () => {
     expect(planOf(s)).toEqual({ kind: 'move', hex: at(...B) });
   });
 
-  it('Change area puts the mission on hold there until the player continues it', () => {
+  it('Go to spot puts the mission on hold there until the player continues it', () => {
     const s = act(contact(), { type: 'retaskUav', unitId: 1, hex: at(5, 10) }).state;
     expect(planOf(s)).toEqual({ kind: 'none' });
     const there = end(s).state;

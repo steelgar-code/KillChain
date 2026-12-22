@@ -724,7 +724,7 @@ These supersede the sections above where they conflict.
       seconds after the wave ends, so the last hit is seen on the map. A tap
       or Enter shows it at once.
     - **No UAV orders on the last turn of flight.** A UAV with 1 turn left
-      returns to recharge anyway, so Change area and Recall are refused.
+      returns to recharge anyway, so Go to spot and Recall are refused.
       It therefore cannot be pulled out of AA range on that turn.
     - **A revealed outpost cannot hold fire.** The switch is disabled while
       the outpost is revealed, and being revealed (also by a scout) turns
@@ -792,7 +792,7 @@ These supersede the sections above where they conflict.
       by itself once none is left. Two UAVs never hold their missions for the
       same enemy unit. After Continue route it does not stop again for the
       enemy units it saw, on that flight.
-    - **The player's orders go first.** Change area sends the UAV to a hex and
+    - **The player's orders go first.** Go to spot sends the UAV to a hex and
       holds the mission there; Stay here holds it where it is; Continue route
       ends either.
     - **AA is the player's decision.** Nothing is avoided automatically: a UAV
@@ -802,11 +802,14 @@ These supersede the sections above where they conflict.
     - **Choosing hexes is a mode of its own:** a slim bar (`Tap point 2`, Undo,
       Clear, Done) takes the place of END TURN and the sheet, and the map is
       dimmed outside the wing's range. The button that starts the mode is
-      gone, so a second tap cannot switch it off. Change area and Move use
+      gone, so a second tap cannot switch it off. Go to spot and Move use
       the same bar.
     - **After Build 12** (built): the reminder that a UAV waits shows only
       during a wave, not in planning; a wing's sheet closes when its mission
       is launched (Launch mission, or End turn and Start wave on Auto).
+    - **After Build 16** (built): Change area is now called **Go to spot**, and
+      the wing's sheet closes once the new spot is chosen. The order stays
+      visible on the map (`Next turn`).
     - Later (section 7, item 6): following a target, two UAVs taking turns, a
       stay time per point.
 

@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 16),
+This is the complete description of the game **as it works today** (Build 17),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -720,7 +720,7 @@ The player sees only what their sensors know. The engine's player view
 - **Last turn of flight:** a UAV with 1 turn left takes no re-task or recall:
   it returns to recharge at the end of the turn. The screen marks it (orange
   dashed area, `LAST TURN` tag, battery glyph, an important feed line) and
-  disables Change area and Recall.
+  disables Go to spot and Recall.
 - **AA fire** (step 2): each flying UAV is checked against every AA team,
   spotted or not, within 3 hexes of its loiter centre, 30% each; the first
   success shoots it down (`UAV down`), and the UAV is **lost**.
@@ -752,7 +752,7 @@ The player sees only what their sensors know. The engine's player view
   unit order. The player is told once when a UAV starts to watch.
 - **Continue route** ends a hold: the UAV flies on at End turn and does not
   stop again for the enemy units it saw, until it lands. **Stay here** puts
-  the mission on hold where the UAV is. A re-task (Change area), or a launch
+  the mission on hold where the UAV is. A re-task (Go to spot), or a launch
   to another hex, puts the mission on hold there.
 - **Shot down:** Launch switches to By hand. After a flight, a recall or the
   end of the wave, the next flight starts at point 1 with no hold.
@@ -1141,7 +1141,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   next areas (`Next turn`), an AA warning, the orders, the mission settings
   and the Auto-order UAV toggle; its area is highlighted, tethered to the
   wing and the other wings dimmed. While hexes are chosen (mission points,
-  Change area, Move) a slim bar replaces the dock and the sheet. `Wing 2: UAV
+  Go to spot, Move) a slim bar replaces the dock and the sheet. `Wing 2: UAV
   waits for launch` above the dock (during a wave) opens a wing that waits for
   the player. Tapping terrain shows a one-line pill
   with observer chips for the recon wings watching that hex.
