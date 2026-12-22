@@ -66,6 +66,8 @@ export interface UiShell {
   readonly chips: HTMLElement;
   /** DOM layer for the off-screen arrows at the screen edges. */
   readonly edges: HTMLElement;
+  /** Frame times of the map; hidden unless the menu's Speed readout is on. */
+  readonly readout: HTMLElement;
   /** The minimap canvas inside the Map popover. */
   readonly minimap: HTMLCanvasElement;
   /** The minimap popover is open. */
@@ -134,7 +136,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     if (clearedTimer !== null) endClearedPause();
     else c.closePanel();
   });
-  renderInto(root, stage, top, feed, mapPop, col, over, alertLayer);
+  const readout = h('div', { class: 'readout', attrs: { hidden: true, 'aria-hidden': 'true' } });
+  renderInto(root, stage, top, feed, mapPop, col, readout, over, alertLayer);
   root.classList.add('kc');
 
   let mapOpen = false;
@@ -144,6 +147,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const menu: MenuState = {
     size: null,
     custom: { width: MAP_SIZES.standard.width, height: MAP_SIZES.standard.height },
+    readout: false,
   };
   let lastSheet = '';
   /** Runs during the pause before the Area cleared card. */
@@ -165,6 +169,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     canvas,
     chips,
     edges,
+    readout,
     minimap,
     get minimapOpen() {
       return mapOpen;
@@ -528,6 +533,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     feed.classList.toggle('hidden', c.feedHidden);
     const wasHidden = mapPop.hidden;
     mapPop.hidden = !mapOpen;
+    readout.hidden = !menu.readout;
     if (mapOpen) renderInto(mapPop, renderMapPop());
     if (mapOpen && wasHidden) shell.map.minimap();
     const content = currentSheet();

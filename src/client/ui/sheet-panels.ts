@@ -53,6 +53,8 @@ export interface MenuState {
   size: MapSizeId | 'custom' | null;
   /** The custom size of the two sliders. */
   custom: { width: number; height: number };
+  /** The Speed readout is shown. */
+  readout: boolean;
 }
 
 /** The sheet of an open panel, or `null` for none. */
@@ -69,7 +71,7 @@ export function panelSheet(
     case 'wave':
       return waveSheet(c);
     case 'menu':
-      return menuSheet(c);
+      return menuSheet(c, menu, onChange);
     case 'newGame':
       return newGameSheet(c, menu, onChange);
     case 'help':
@@ -424,7 +426,7 @@ function waveSheet(c: GameController): SheetContent {
 // Menu and How to play
 // ---------------------------------------------------------------------------
 
-function menuSheet(c: GameController): SheetContent {
+function menuSheet(c: GameController, menu: MenuState, onChange: () => void): SheetContent {
   return {
     kind: 'menu',
     head: sheetHead({
@@ -478,6 +480,14 @@ function menuSheet(c: GameController): SheetContent {
           sub: 'latest events at the top left',
           onClick: () => {
             c.toggleFeed();
+          },
+        }),
+        toggle('Speed readout', menu.readout, {
+          key: 'readout',
+          sub: 'how smoothly the map runs on this device',
+          onClick: () => {
+            menu.readout = !menu.readout;
+            onChange();
           },
         }),
         button('New game', {

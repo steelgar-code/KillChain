@@ -230,6 +230,12 @@ function boot(): void {
   });
 
   renderer.start();
+  // The Speed readout (Menu): the last second, twice a second.
+  setInterval(() => {
+    if (ui.readout.hidden) return;
+    const s = renderer.stats.summary();
+    ui.readout.textContent = `${s.fps} fps · worst ${s.worstMs} ms · draw ${s.drawMs} ms · tiles ${s.tiles}`;
+  }, 500);
   // Canvas text needs the bundled fonts: redraw once they are ready.
   void document.fonts.ready.then(() => {
     renderer.invalidate();

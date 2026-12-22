@@ -20,9 +20,11 @@ import {
   hashString,
   hexPath,
   hexSetOutline,
+  offscreenCanvas,
   roundRectPath,
   seededRandom,
   shade,
+  type AnyCanvas,
   type Ctx2D,
 } from './draw.ts';
 import { edgeNeighbour, hexCenter, hexCorner, type HexLayout, type Point } from './layout.ts';
@@ -39,11 +41,39 @@ export interface TerrainOptions {
   readonly hexes?: readonly number[];
   /** Darken the corners of the drawing area (default: true). */
   readonly vignette?: boolean;
-  /** Seed of the paper grain (default: from the game seed). */
-  readonly grainSeed?: number;
 }
 
 const isWater = (t: string | undefined): boolean => t === 'river' || t === 'ford';
+
+/** True for a hex in the first or last column or row. */
+function onBorder(layout: HexLayout, hex: number): boolean {
+  const col = hex % layout.cols;
+  return (
+    col === 0 ||
+    col === layout.cols - 1 ||
+    hex < layout.cols ||
+    hex >= layout.cols * (layout.rows - 1)
+  );
+}
+
+/** Edge of the grain image in px; terrain tiles are a multiple of it, so it joins. */
+const GRAIN = 256;
+let grainImage: AnyCanvas | null = null;
+
+/** Faint paper grain as a repeating fill (one image, not thousands of dots per tile). */
+function grainPattern(ctx: Ctx2D): CanvasPattern | null {
+  if (!grainImage) {
+    const { canvas, ctx: g } = offscreenCanvas(GRAIN, GRAIN);
+    if (!g) return null;
+    const rnd = seededRandom(0x5bd1e995);
+    for (let i = 0; i < (GRAIN * GRAIN) / 90; i++) {
+      g.fillStyle = rnd() < 0.5 ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 240, 0.04)';
+      g.fillRect(rnd() * GRAIN, rnd() * GRAIN, 1.2, 1.2);
+    }
+    grainImage = canvas;
+  }
+  return ctx.createPattern(grainImage, 'repeat');
+}
 
 /** Base colour of a terrain id. */
 export function terrainColor(id: string): string {
@@ -70,12 +100,14 @@ export function drawTerrain(
 
   ctx.clearRect(0, 0, layout.width, layout.height);
 
-  // Drop shadow under the hex field.
+  // Drop shadow around the hex field. Blurring is slow, and only the shadow of
+  // the hexes on the map's border shows.
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
   ctx.shadowBlur = size * 0.8;
   ctx.fillStyle = MAP.backdrop;
   for (const h of list) {
+    if (!onBorder(layout, h)) continue;
     hexPath(ctx, hexCenter(layout, h), size + 0.5);
     ctx.fill();
   }
@@ -187,7 +219,6 @@ export function drawTerrain(
   hexSetOutline(ctx, layout, all, 0, list);
 
   // 7. Paper grain and vignette over the field.
-  ctx.save();
   ctx.beginPath();
   for (const h of list) {
     const c = hexCenter(layout, h);
@@ -198,17 +229,14 @@ export function drawTerrain(
     }
     ctx.closePath();
   }
+  const grain = grainPattern(ctx);
+  if (grain) {
+    ctx.fillStyle = grain;
+    ctx.fill();
+  }
+  if (options.vignette === false) return;
+  ctx.save();
   ctx.clip();
-  const grain = seededRandom(options.grainSeed ?? base ^ 0x5bd1e995);
-  const dots = Math.round((layout.width * layout.height) / 90);
-  for (let i = 0; i < dots; i++) {
-    ctx.fillStyle = grain() < 0.5 ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 240, 0.04)';
-    ctx.fillRect(grain() * layout.width, grain() * layout.height, 1.2, 1.2);
-  }
-  if (options.vignette === false) {
-    ctx.restore();
-    return;
-  }
   const g = ctx.createRadialGradient(
     layout.width / 2,
     layout.height / 2,

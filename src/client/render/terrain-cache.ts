@@ -9,9 +9,14 @@
  * overview of the whole map backs the tiles while they are painted and
  * when zoomed far out, and is also the minimap image.
  *
+ * Painting a tile takes longer than a frame may, so the renderer limits how
+ * many are painted per frame, down to none while the player zooms
+ * (`maxPaint`). Until a zoom level's tiles are painted, the tiles of the last
+ * complete level are shown, scaled (docs/RENDERING.md).
+ *
  * @module
  */
-import { hash32, hashString, offscreenCanvas, type AnyCanvas, type Ctx2D } from './draw.ts';
+import { hashString, offscreenCanvas, type AnyCanvas, type Ctx2D } from './draw.ts';
 import { visibleRange, hexesInRange, type Camera } from './camera.ts';
 import { fieldSize, SQRT3, type HexLayout } from './layout.ts';
 import { drawTerrain } from './terrain.ts';
@@ -30,6 +35,43 @@ export interface TerrainSource {
   readonly terrain: readonly string[];
   readonly seed: string;
 }
+
+/** How much {@link TerrainCache.draw} may paint in one frame. */
+export interface PaintLimits {
+  /** Most tiles to paint (default: as many as the budget allows). */
+  readonly maxPaint?: number;
+  /** Time after which no further tile is started, in ms. */
+  readonly budgetMs?: number;
+  readonly now?: () => number;
+}
+
+/** The camera and drawing area in device px. */
+interface TileView {
+  readonly ox: number;
+  readonly oy: number;
+  readonly devSize: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Tile columns and rows, both ends included. */
+interface TileRange {
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+}
+
+interface PlacedTile {
+  readonly tile: AnyCanvas;
+  readonly tx: number;
+  readonly ty: number;
+}
+
+const tileKey = (level: number, tx: number, ty: number): string => `${level}:${tx}:${ty}`;
+
+const tilesIn = (r: TileRange): number =>
+  Math.max(0, r.x1 - r.x0 + 1) * Math.max(0, r.y1 - r.y0 + 1);
 
 /** The zoom level used for a hex radius in device px. */
 export function levelFor(devSize: number): number {
@@ -51,12 +93,21 @@ export class TerrainCache {
   readonly key: string;
   readonly #src: TerrainSource;
   readonly #tiles = new Map<string, AnyCanvas>();
+  readonly #minTiles: number;
   readonly #maxTiles: number;
+  /** The last zoom level shown with all its tiles. */
+  #complete: number | null = null;
+  #painted = 0;
   #overview: { canvas: AnyCanvas; size: number } | null = null;
 
-  constructor(src: TerrainSource, maxTiles = 40) {
+  /**
+   * Keeps three screens full of tiles, at least `minTiles` and at most
+   * `maxTiles` (1 MB each).
+   */
+  constructor(src: TerrainSource, minTiles = 40, maxTiles = 96) {
     this.#src = src;
     this.key = sourceKey(src);
+    this.#minTiles = minTiles;
     this.#maxTiles = maxTiles;
   }
 
@@ -88,7 +139,8 @@ export class TerrainCache {
   /**
    * Draws the terrain for a camera into `ctx` (device px, identity
    * transform). Paints missing tiles until `budgetMs` is used up (at least
-   * one); the rest show the overview for now.
+   * one, at most `maxPaint`); where tiles are missing, the last complete zoom
+   * level is shown, and the overview below it.
    *
    * @returns true if every visible tile was ready.
    */
@@ -98,8 +150,7 @@ export class TerrainCache {
     width: number,
     height: number,
     dpr: number,
-    budgetMs = 10,
-    now: () => number = () => performance.now(),
+    { maxPaint = Infinity, budgetMs = 10, now = () => performance.now() }: PaintLimits = {},
   ): boolean {
     const devSize = cam.size * dpr;
     const ov = this.overview();
@@ -121,43 +172,82 @@ export class TerrainCache {
       return true;
     }
     const level = levelFor(devSize);
-    const ls = levelSize(level);
-    const k = devSize / ls;
-    const span = TILE * k;
-    const { cols, rows } = this.#src;
-    const f = fieldSize(cols, rows, ls);
-    const fx0 = (-SQRT3 / 2) * ls;
-    const fy0 = -ls;
-    const tx0 = Math.max(Math.floor(fx0 / TILE), Math.floor(-ox / span));
-    const tx1 = Math.min(Math.floor((fx0 + f.w) / TILE), Math.floor((width * dpr - ox) / span));
-    const ty0 = Math.max(Math.floor(fy0 / TILE), Math.floor(-oy / span));
-    const ty1 = Math.min(Math.floor((fy0 + f.h) / TILE), Math.floor((height * dpr - oy) / span));
+    const view: TileView = { ox, oy, devSize, width: width * dpr, height: height * dpr };
     const start = now();
-    const ready: { tile: AnyCanvas; tx: number; ty: number }[] = [];
+    const ready: PlacedTile[] = [];
     let missing = false;
     let painted = 0;
-    for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = tx0; tx <= tx1; tx++) {
-        const key = `${level}:${tx}:${ty}`;
-        let tile = this.#tiles.get(key);
-        if (tile) {
-          this.#tiles.delete(key);
-          this.#tiles.set(key, tile);
-        } else if (painted === 0 || now() - start < budgetMs) {
-          tile = this.#paint(level, tx, ty) ?? undefined;
+    const range = this.#range(level, view);
+    const keep = Math.min(this.#maxTiles, Math.max(this.#minTiles, 3 * tilesIn(range)));
+    for (let ty = range.y0; ty <= range.y1; ty++) {
+      for (let tx = range.x0; tx <= range.x1; tx++) {
+        let tile = this.#cached(level, tx, ty);
+        if (!tile && painted < maxPaint && (painted === 0 || now() - start < budgetMs)) {
+          tile = this.#paint(level, tx, ty);
           painted++;
-          if (tile) this.#store(key, tile);
+          if (tile) this.#store(tileKey(level, tx, ty), tile, keep);
         }
         if (tile) ready.push({ tile, tx, ty });
         else missing = true;
       }
     }
-    if (missing) drawOverview();
-    for (const r of ready) {
-      // Half a pixel of overlap hides seams between scaled tiles.
-      ctx.drawImage(r.tile, ox + r.tx * span, oy + r.ty * span, span + 0.5, span + 0.5);
+    this.#painted += painted;
+    if (missing) {
+      drawOverview();
+      if (this.#complete !== null && this.#complete !== level) {
+        this.#place(ctx, this.#complete, view, this.#allCached(this.#complete, view));
+      }
+    } else {
+      this.#complete = level;
     }
+    this.#place(ctx, level, view, ready);
     return !missing;
+  }
+
+  /** The tiles of a level that the view shows. */
+  #range(level: number, v: TileView): TileRange {
+    const ls = levelSize(level);
+    const span = (TILE * v.devSize) / ls;
+    const f = fieldSize(this.#src.cols, this.#src.rows, ls);
+    const fx0 = (-SQRT3 / 2) * ls;
+    const fy0 = -ls;
+    return {
+      x0: Math.max(Math.floor(fx0 / TILE), Math.floor(-v.ox / span)),
+      x1: Math.min(Math.floor((fx0 + f.w) / TILE), Math.floor((v.width - v.ox) / span)),
+      y0: Math.max(Math.floor(fy0 / TILE), Math.floor(-v.oy / span)),
+      y1: Math.min(Math.floor((fy0 + f.h) / TILE), Math.floor((v.height - v.oy) / span)),
+    };
+  }
+
+  /** The cached tiles of a level that the view shows. */
+  #allCached(level: number, v: TileView): PlacedTile[] {
+    const out: PlacedTile[] = [];
+    const r = this.#range(level, v);
+    for (let ty = r.y0; ty <= r.y1; ty++) {
+      for (let tx = r.x0; tx <= r.x1; tx++) {
+        const tile = this.#cached(level, tx, ty);
+        if (tile) out.push({ tile, tx, ty });
+      }
+    }
+    return out;
+  }
+
+  #place(ctx: Ctx2D, level: number, v: TileView, tiles: readonly PlacedTile[]): void {
+    const span = (TILE * v.devSize) / levelSize(level);
+    for (const t of tiles) {
+      // Half a pixel of overlap hides seams between scaled tiles.
+      ctx.drawImage(t.tile, v.ox + t.tx * span, v.oy + t.ty * span, span + 0.5, span + 0.5);
+    }
+  }
+
+  /** A painted tile, marked as just used. */
+  #cached(level: number, tx: number, ty: number): AnyCanvas | null {
+    const key = tileKey(level, tx, ty);
+    const tile = this.#tiles.get(key);
+    if (!tile) return null;
+    this.#tiles.delete(key);
+    this.#tiles.set(key, tile);
+    return tile;
   }
 
   /** Number of cached tiles (tests and diagnostics). */
@@ -165,9 +255,14 @@ export class TerrainCache {
     return this.#tiles.size;
   }
 
-  #store(key: string, tile: AnyCanvas): void {
+  /** Number of tiles painted so far (tests and diagnostics). */
+  get paintedCount(): number {
+    return this.#painted;
+  }
+
+  #store(key: string, tile: AnyCanvas, keep: number): void {
     this.#tiles.set(key, tile);
-    while (this.#tiles.size > this.#maxTiles) {
+    while (this.#tiles.size > keep) {
       const oldest = this.#tiles.keys().next().value;
       if (oldest === undefined) break;
       this.#tiles.delete(oldest);
@@ -194,7 +289,6 @@ export class TerrainCache {
     drawTerrain(ctx, layout, this.#src, {
       hexes,
       vignette: false,
-      grainSeed: hash32(hashString(this.#src.seed), tx * 7919 + level, ty),
     });
     return canvas;
   }

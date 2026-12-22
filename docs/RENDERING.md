@@ -1,8 +1,9 @@
 # Map renderer: performance findings and graphics plan
 
-Status: **proposal, not built.** Written on Dec 22 after the owner reported
-lagging zoom on large maps and asked for more polished graphics. Work starts
-after the weekly usage reset, once the open decisions below are answered.
+Status: **step 1 (quick fix) is built** in Build 11; the rest is a proposal.
+Written on Dec 22 after the owner reported lagging zoom on large maps and asked
+for more polished graphics. Work on the rest starts after the weekly usage
+reset, once the open decisions below are answered.
 
 ## 1. Why zooming lags
 
@@ -33,6 +34,24 @@ so absolute times are worse than on a phone; compare rows with each other.
 Not the cause: the rules engine (under 1 ms per turn), the fog (about 6 ms on
 Huge) and the panels' blur (no difference here; to be checked on a phone).
 
+### 1.1 The quick fix (built)
+
+- No terrain is painted while the player zooms, and at most one tile every 90 ms
+  while they pan. Until the camera has settled (140 ms) the last complete zoom
+  level is shown, scaled, so it can look soft for a moment.
+- The cache holds about three screens of tiles (40 to 96) instead of 40.
+- Painting a tile is 2 to 4 times faster: the blurred shadow is drawn only for
+  hexes on the map's border, and the paper grain is one repeating image instead
+  of about 2,900 dots per tile. The look is the same.
+- At most 2 device pixels per CSS pixel are drawn.
+- When only fires, pulses or orbiting UAVs move, the map redraws about 30 times
+  a second instead of 60.
+- Menu, Speed readout shows the last second: frames per second, the longest gap
+  between frames, the longest map drawing time, and tiles painted.
+
+Same measurement as above, Huge map, zooming out and back in: median frame 153
+to 51 ms, worst frame 291 to 67 ms.
+
 ## 2. Options
 
 | Option | Fixes the lag | Polished graphics | Effort |
@@ -41,7 +60,7 @@ Huge) and the panels' blur (no difference here; to be checked on a phone).
 | **B. GPU renderer with PixiJS** (WebGL) | Yes: zoom only changes the camera; the terrain is painted once | Yes: many sprites, soft shadows, moving water, smoke, smooth fog | Large |
 | C. Full 3D with three.js | Yes | Yes, with real 3D models and a tilted camera | Largest; harder to read on a phone |
 
-**Recommendation: A first as a quick fix, then B.** B keeps the flat top-down
+**Recommendation: A first as a quick fix (done), then B.** B keeps the flat top-down
 hex grid, with trees, buildings and units drawn at a slight angle, as in the
 owner's mock-ups. Tapping, camera limits, rules and saves stay as they are.
 
@@ -79,8 +98,8 @@ tool can replace single pieces later, since the renderer only sees an atlas.
 
 Each step ends with a playable build.
 
-1. **Quick fix (A)** and a frame-time readout (`?perf=1`) to measure on the
-   owner's phone.
+1. **Quick fix (A)** and a frame-time readout to measure on the owner's phone.
+   Built, see 1.1.
 2. **Style sample:** one still scene (terrain, river, forest, an outpost, an
    FPV spot, a truck, two enemy units) for approval before the rest is made.
 3. **GPU renderer with today's look**, next to the old one behind a switch, so

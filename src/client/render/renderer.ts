@@ -23,7 +23,8 @@
  * through a callback; it never sees the engine state. It redraws only when
  * marked dirty, while effects or a camera move run, while terrain tiles are
  * still being painted, or while something pulses (unless reduced motion is
- * on).
+ * on; at a lower frame rate). Terrain is not painted while the player zooms,
+ * and little while they pan, so the camera stays smooth (docs/RENDERING.md).
  *
  * @module
  */
@@ -99,6 +100,7 @@ import {
   tokenScale,
   type EnemyLook,
 } from './symbols.ts';
+import { FrameStats } from './frame-stats.ts';
 import { TerrainCache } from './terrain-cache.ts';
 
 /** Everything the renderer draws in one frame. */
@@ -163,6 +165,15 @@ interface CameraTween {
   readonly ms: number;
 }
 
+/** Most device pixels per CSS pixel drawn; more costs time and is hard to see. */
+export const MAX_DPR = 2;
+/** The camera counts as moving until this long after its last change, in ms. */
+export const SETTLE_MS = 140;
+/** While panning, a terrain tile is painted at most this often, in ms. */
+const PAN_PAINT_MS = 90;
+/** Time between frames when only pulses, fires or orbiting UAVs move, in ms. */
+const AMBIENT_MS = 30;
+
 /** Draws the map; see the module comment. */
 export class MapRenderer {
   readonly #o: RendererOptions;
@@ -178,6 +189,12 @@ export class MapRenderer {
   #raf = 0;
   #observer: ResizeObserver | null = null;
   #scene: MapScene | null = null;
+  readonly #stats = new FrameStats();
+  /** When the camera last zoomed and panned, a tile was last painted, a frame drawn. */
+  #zoomedAt = -Infinity;
+  #pannedAt = -Infinity;
+  #paintedAt = -Infinity;
+  #drawnAt = -Infinity;
 
   constructor(options: RendererOptions) {
     this.#o = options;
@@ -212,6 +229,11 @@ export class MapRenderer {
     return this.#terrain;
   }
 
+  /** Frame times of the last second (the menu's Speed readout). */
+  get stats(): FrameStats {
+    return this.#stats;
+  }
+
   /** Starts observing the stage and the animation loop. */
   start(): void {
     if (typeof ResizeObserver !== 'undefined') {
@@ -223,6 +245,7 @@ export class MapRenderer {
     this.resize();
     const loop = (): void => {
       this.#raf = requestAnimationFrame(loop);
+      this.#stats.tick(this.#now());
       this.#tick();
     };
     this.#raf = requestAnimationFrame(loop);
@@ -244,7 +267,7 @@ export class MapRenderer {
     const el = this.#o.container;
     const width = Math.max(1, el.clientWidth || window.innerWidth);
     const height = Math.max(1, el.clientHeight || window.innerHeight);
-    const dpr = Math.max(1, Math.min(3, globalThis.devicePixelRatio || 1));
+    const dpr = Math.max(1, Math.min(MAX_DPR, globalThis.devicePixelRatio || 1));
     const canvas = this.#o.canvas;
     const w = Math.round(width * dpr);
     const h = Math.round(height * dpr);
@@ -320,8 +343,22 @@ export class MapRenderer {
 
   #set(cam: Camera): void {
     if (this.#cam && sameCamera(this.#cam, cam)) return;
+    this.#moved(this.#cam, cam);
     this.#cam = cam;
     this.#dirty = true;
+  }
+
+  /** Notes a camera change: terrain painting waits until the camera settles. */
+  #moved(from: Camera | null, to: Camera): void {
+    if (from && from.size !== to.size) this.#zoomedAt = this.#now();
+    else this.#pannedAt = this.#now();
+  }
+
+  /** Terrain tiles that may be painted in this frame. */
+  #maxPaint(now: number): number {
+    if (now - this.#zoomedAt < SETTLE_MS) return 0;
+    if (now - this.#pannedAt < SETTLE_MS) return now - this.#paintedAt < PAN_PAINT_MS ? 0 : 1;
+    return Infinity;
   }
 
   #moveTo(cam: Camera): void {
@@ -391,6 +428,7 @@ export class MapRenderer {
     if (tw) {
       const t = Math.min(1, (now - tw.start) / tw.ms);
       const e = 1 - (1 - t) ** 3;
+      const from = this.#cam;
       this.#cam = {
         size: tw.from.size + (tw.to.size - tw.from.size) * e,
         x: tw.from.x + (tw.to.x - tw.from.x) * e,
@@ -400,12 +438,14 @@ export class MapRenderer {
         this.#cam = tw.to;
         this.#tween = null;
       }
+      this.#moved(from, this.#cam);
       this.#dirty = true;
     }
     const v = frame.view;
     const animating =
       this.#o.effects.busy(now) ||
       (!reduced &&
+        now - this.#drawnAt >= AMBIENT_MS &&
         (v.wrecks.some((w) => w.fresh) ||
           v.units.some(
             (u) =>
@@ -413,9 +453,12 @@ export class MapRenderer {
               (!u.reachable && u.deploy === 'ready'),
           )));
     if (!this.#dirty && !animating) return;
+    this.#drawnAt = now;
     this.#dirty = false;
     this.#refreshViewport();
+    const start = this.#now();
     this.draw(frame, now);
+    this.#stats.drew(this.#now() - start, this.#terrain?.paintedCount ?? 0);
   }
 
   /** Draws one frame. */
@@ -451,8 +494,13 @@ export class MapRenderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = MAP.backdrop;
     ctx.fillRect(0, 0, this.#o.canvas.width, this.#o.canvas.height);
-    const terrainDone = this.#terrain?.draw(ctx, cam, width, height, dpr) ?? true;
-    if (!terrainDone) this.#dirty = true;
+    const terrain = this.#terrain;
+    if (terrain) {
+      const before = terrain.paintedCount;
+      const maxPaint = this.#maxPaint(now);
+      if (!terrain.draw(ctx, cam, width, height, dpr, { maxPaint })) this.#dirty = true;
+      if (terrain.paintedCount > before) this.#paintedAt = now;
+    }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.#hatch ??= makeHatchPattern(ctx, dpr);

@@ -302,6 +302,20 @@ describe('shell', () => {
     expect(text('[data-testid="seed"]')).toBe('first');
   });
 
+  it('the menu turns the Speed readout on and off (docs/RENDERING.md)', () => {
+    const c = fresh();
+    const ui = mount(c);
+    c.togglePanel('menu');
+    expect(ui.readout.hidden).toBe(true);
+    buttonNamed('Speed readout').click();
+    expect(ui.readout.hidden).toBe(false);
+    c.closePanel();
+    expect(ui.readout.hidden).toBe(false);
+    c.togglePanel('menu');
+    buttonNamed('Speed readout').click();
+    expect(ui.readout.hidden).toBe(true);
+  });
+
   it('starts a game on a custom size set with the sliders', () => {
     const c = fresh('first');
     mount(c);
