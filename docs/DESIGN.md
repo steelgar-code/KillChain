@@ -807,9 +807,24 @@ In priority order:
    anti-air units (for example FPV spots with an interceptor
    specialization). Sappers become air units that drop mines on truck
    roads, countered by interceptors, and mines can be detected by UAVs.
-6. **UAV mission planning.** The player sets several waypoints for a recon
-   wing's UAV; each turn it moves on to the next one by itself instead of
-   being re-tasked by hand.
+6. **UAV mission planning.** Next priority (owner, Dec 22): steering UAVs by
+   hand is most of the play time and feels like grinding. Proposed, to confirm:
+   - A recon wing has a **mission**: 1 to 4 areas within its range, in order,
+     and how long to stay at each (1 to 3 turns, one setting). The UAV moves
+     on by itself and starts over after the last area; one area means it stays.
+   - **It repeats:** after recharging, the UAV launches again by itself, and
+     missions are kept between waves and start with START WAVE. A replacement
+     UAV takes over the mission. Recall lands the UAV and pauses the mission.
+   - **AA:** areas in range of a spotted AA team are skipped (a switch, on by
+     default); with no safe area left the UAV stays home and the player is
+     told.
+   - **Placing areas:** a "Plan mission" button turns the sheet into a slim bar
+     (`Tap area 2 of 4`, Undo, Done) in place of END TURN. The button that was
+     tapped is gone, so a second tap cannot switch the mode off; the map dims
+     outside the range and shows numbered areas joined by a line. Move uses
+     the same bar.
+   - Engine: a `mission` on the wing that gives its order in step 1b; today's
+     launch, re-task and recall orders stay (the simulator's bots use them).
 7. **Terrain for the player's units.** Terrain affects the player's game
    units as well as enemy units, with balanced trade-offs: forest makes a
    unit harder to spot but shortens its own sight and lowers its chance to
@@ -830,3 +845,17 @@ In priority order:
      also when nothing is found; range as for a strike (4 hexes); of several
      units found it strikes the one nearest to the chosen hex at the normal
      hit chance, and all of them are spotted for the turn.
+10. **Faster, livelier animations** (owner, Dec 22). Proposed, to confirm:
+   - Today only enemy units and trucks slide (140 ms a hex), a strike is a thin
+     line of 0.3 seconds, UAVs and travelling game units jump, and a destroyed
+     unit disappears before the strike reaches it, because the map already
+     shows the state after the action.
+   - **Playback:** after END TURN the visible events play as one short sequence
+     of at most about 1.5 seconds whatever the number of units; units that were
+     lost stay until their moment comes. A tap skips it, and no button waits
+     for it. A strike takes about 0.5 seconds: the drone flies to its target,
+     then a flash and the mark, or a miss.
+   - A setting: Normal, Fast, Off (reduced motion already turns it off).
+   - The sequence is kept when the renderer changes (docs/RENDERING.md); smoke,
+     flashes and shadows get richer with the new one. The notice before a
+     discovered outpost's fight (6.9) becomes a pause in the sequence.
