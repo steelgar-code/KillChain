@@ -640,7 +640,7 @@ export function railStatus(c: GameController): string {
   const note = c.railNote;
   if (note !== null) {
     const u = note.unitId !== null ? v.units.find((x) => x.id === note.unitId) : undefined;
-    if (u && note.action !== 'launchUav' && note.action !== 'cancelUavOrder') {
+    if (u && note.action !== 'launchMission' && note.action !== 'cancelUavOrder') {
       const turns = unitTravelTurns(v, u.kind, u.route);
       const name = c.name(u.id);
       if (u.deploy === 'reserve') return `${name} ordered · ${moveTimingText(turns, false)}`;

@@ -103,6 +103,8 @@ export interface ReconDef extends UnitDefBase {
   readonly uavRange: number;
   /** Hexes around the loiter centre the UAV observes. */
   readonly loiterRadius: number;
+  /** Most points a mission can have (DESIGN.md 6.15). */
+  readonly missionPoints: number;
   /** Turns of flight per launch. */
   readonly flightTurns: number;
   /** Recharge turns after the battery runs out. */

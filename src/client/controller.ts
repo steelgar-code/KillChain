@@ -54,6 +54,7 @@ import {
   type UnitView,
 } from '../core/index.ts';
 import { Labels } from './labels.ts';
+import { reconWing } from './missions.ts';
 import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
 import { randomSeed } from './seed.ts';
 import {
@@ -82,8 +83,10 @@ export type UiMode =
   | { readonly kind: 'none' }
   /** Tapping a hex places a unit of this kind. */
   | { readonly kind: 'build'; readonly unit: UnitKind }
-  /** Tapping a hex sends this recon wing's UAV there. */
-  | { readonly kind: 'aim'; readonly unitId: number; readonly action: 'launchUav' | 'retaskUav' }
+  /** Change area: tapping a hex sends this recon wing's flying UAV there. */
+  | { readonly kind: 'aim'; readonly unitId: number }
+  /** Tapping hexes adds and removes points of this wing's mission (DESIGN.md 6.15). */
+  | { readonly kind: 'plan'; readonly unitId: number }
   /** Planning: tapping a hex orders this unit there (DESIGN.md 6.6). */
   | { readonly kind: 'move'; readonly unitId: number };
 
@@ -220,6 +223,13 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'retaskUav',
   'recallUav',
   'cancelUavOrder',
+  'addMissionPoint',
+  'removeMissionPoint',
+  'clearMission',
+  'launchMission',
+  'toggleMissionHold',
+  'toggleAutoLaunch',
+  'toggleWatchContacts',
   'orderUav',
   'toggleAutoOrder',
   'toggleHold',
@@ -257,7 +267,7 @@ const RAIL_ACTIONS: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'returnUnit',
   'cancelUnitOrder',
   'buyTruck',
-  'launchUav',
+  'launchMission',
   'cancelUavOrder',
 ]);
 
@@ -266,7 +276,7 @@ const BACK_TO_RAIL: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'moveUnit',
   'returnUnit',
   'cancelUnitOrder',
-  'launchUav',
+  'launchMission',
   'cancelUavOrder',
 ]);
 
@@ -401,6 +411,8 @@ export class GameController {
   #logShowAll = false;
   /** Notice popups waiting to be shown, the open one first. */
   #alerts: Alert[] = [];
+  /** Mission changes made since plan mode began (what its Undo can take back). */
+  #planSteps = 0;
   /** "Pause on alerts": losses and supply waits open notice popups (a saved preference). */
   #pauseOnAlerts = true;
   readonly #slot: SaveSlot;
@@ -585,8 +597,9 @@ export class GameController {
     return found ? { unitId: sel.id, target: found } : null;
   }
 
-  /** True if the last undoable action can be undone now. */
+  /** True if the last undoable action can be undone now (while planning a mission: its points). */
   get canUndo(): boolean {
+    if (this.#mode.kind === 'plan' && this.#planSteps === 0) return false;
     return this.#undo.length > 0;
   }
 
@@ -666,7 +679,9 @@ export class GameController {
     for (const a of this.legalActions()) {
       if (mode.kind === 'build' && a.type === 'place' && a.unit === mode.unit) {
         set.add(a.hex);
-      } else if (mode.kind === 'aim' && a.type === mode.action && a.unitId === mode.unitId) {
+      } else if (mode.kind === 'aim' && a.type === 'retaskUav' && a.unitId === mode.unitId) {
+        set.add(a.hex);
+      } else if (mode.kind === 'plan' && a.type === 'addMissionPoint' && a.unitId === mode.unitId) {
         set.add(a.hex);
       } else if (mode.kind === 'move' && a.type === 'moveUnit' && a.unitId === mode.unitId) {
         set.add(a.hex);
@@ -780,7 +795,9 @@ export class GameController {
         text: lines[0]?.text ?? '',
       };
     }
-    if (action.type === 'launchUav' || action.type === 'retaskUav' || action.type === 'moveUnit') {
+    if (this.#mode.kind === 'plan') {
+      this.#planSteps++;
+    } else if (action.type === 'retaskUav' || action.type === 'moveUnit') {
       this.#mode = NO_MODE;
     }
     if (before.phase === 'planning' && BACK_TO_RAIL.has(action.type)) {
@@ -824,7 +841,7 @@ export class GameController {
   }
 
   /**
-   * Handles a tap on a map hex: acts in build / aim / move mode; with an FPV
+   * Handles a tap on a map hex: acts in build / aim / plan / move mode; with an FPV
    * spot selected, chooses a target it can reach there (DESIGN.md 6.2; the
    * STRIKE button confirms); else selects (cycling stacks).
    */
@@ -843,7 +860,13 @@ export class GameController {
       return;
     }
     if (mode.kind === 'aim') {
-      this.dispatch({ type: mode.action, unitId: mode.unitId, hex });
+      this.dispatch({ type: 'retaskUav', unitId: mode.unitId, hex });
+      return;
+    }
+    if (mode.kind === 'plan') {
+      const { unitId } = mode;
+      const placed = reconWing(this.#view, unitId)?.mission.includes(hex) === true;
+      this.dispatch({ type: placed ? 'removeMissionPoint' : 'addMissionPoint', unitId, hex });
       return;
     }
     if (mode.kind === 'move') {
@@ -1052,6 +1075,8 @@ export class GameController {
    * @returns true if something was undone.
    */
   undo(): boolean {
+    const plan = this.#mode.kind === 'plan' ? this.#mode : null;
+    if (plan && !this.canUndo) return false;
     const step = this.#undo.pop();
     if (!step) {
       this.#setNotice(
@@ -1069,7 +1094,8 @@ export class GameController {
     this.#log = [...step.log];
     this.#selection = step.selection;
     this.#target = step.target;
-    this.#mode = NO_MODE;
+    if (plan) this.#planSteps--;
+    this.#mode = plan ?? NO_MODE;
     this.#notice = null;
     this.#pill = null;
     this.#railNote = null;
@@ -1112,25 +1138,40 @@ export class GameController {
   }
 
   /**
-   * Enters aim mode for a recon wing: launch if its UAV is ready, re-task if
-   * it is flying. Explains why if the engine allows neither now.
+   * Enters aim mode for a recon wing (Change area): the next tap sends its
+   * flying UAV there. Explains why if the engine does not allow it now.
    */
   beginAim(unitId: number): void {
-    const unit = this.#view.units.find((u) => u.id === unitId);
-    if (unit?.kind !== 'recon') {
-      this.#setNotice(rejectText(unit ? 'wrongUnitKind' : 'unknownUnit'), 'bad');
-      this.#emitChange();
-      return;
-    }
-    const action = unit.uav.status === 'flying' ? 'retaskUav' : 'launchUav';
-    const legal = this.legalActions().some((a) => a.type === action && a.unitId === unitId);
+    this.#beginUavMode({ kind: 'aim', unitId }, 'retaskUav');
+  }
+
+  /**
+   * Enters plan mode for a recon wing: every tap adds a point to its mission,
+   * or removes the point on that hex, until the mode is left with Done
+   * (DESIGN.md 6.15).
+   */
+  beginPlan(unitId: number): void {
+    this.#planSteps = 0;
+    this.#beginUavMode({ kind: 'plan', unitId }, 'addMissionPoint', 'removeMissionPoint');
+  }
+
+  /** Enters a recon wing's map mode if one of the actions it uses is legal, else says why not. */
+  #beginUavMode(
+    mode: Extract<UiMode, { kind: 'aim' | 'plan' }>,
+    ...types: ('retaskUav' | 'addMissionPoint' | 'removeMissionPoint')[]
+  ): void {
+    const { unitId } = mode;
+    const legal = this.legalActions().some(
+      (a) => types.some((t) => t === a.type) && 'unitId' in a && a.unitId === unitId,
+    );
     if (!legal) {
-      const probe: Action = { type: action, unitId, hex: unit.hex };
-      this.#setNotice(this.reasonText(probe) ?? 'The UAV cannot be tasked now.', 'bad');
+      const hex = this.#view.units.find((u) => u.id === unitId)?.hex ?? this.#view.warehouse;
+      const probe: Action = { type: types[0] ?? 'retaskUav', unitId, hex };
+      this.#setNotice(this.reasonText(probe) ?? 'The UAV can’t be sent now.', 'bad');
       this.#emitChange();
       return;
     }
-    this.#mode = { kind: 'aim', unitId, action };
+    this.#mode = mode;
     this.#selection = { kind: 'unit', id: unitId };
     this.#pill = null;
     this.#notice = null;
@@ -1166,7 +1207,7 @@ export class GameController {
     this.#emitChange();
   }
 
-  /** Leaves build, aim or move mode. @returns true if a mode was active. */
+  /** Leaves build, aim, plan or move mode. @returns true if a mode was active. */
   cancelMode(): boolean {
     if (this.#mode.kind === 'none') return false;
     this.#mode = NO_MODE;
@@ -1315,7 +1356,14 @@ export class GameController {
       if (!legal) this.#mode = NO_MODE;
     } else if (mode.kind === 'aim') {
       const legal = this.legalActions().some(
-        (a) => a.type === mode.action && a.unitId === mode.unitId,
+        (a) => a.type === 'retaskUav' && a.unitId === mode.unitId,
+      );
+      if (!legal) this.#mode = NO_MODE;
+    } else if (mode.kind === 'plan') {
+      const legal = this.legalActions().some(
+        (a) =>
+          (a.type === 'addMissionPoint' || a.type === 'removeMissionPoint') &&
+          a.unitId === mode.unitId,
       );
       if (!legal) this.#mode = NO_MODE;
     } else if (mode.kind === 'move') {

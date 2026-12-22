@@ -151,6 +151,31 @@ export function migrateV6ToV7(raw: Record<string, unknown>): Record<string, unkn
 }
 
 /**
+ * Version 7 to version 8 (DESIGN.md 6.15): recon wings get an empty UAV
+ * mission with Auto launch and Watch on contact.
+ */
+export function migrateV7ToV8(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 8,
+    units: mapRecords(raw['units'], (u) =>
+      u['kind'] === 'recon'
+        ? {
+            ...u,
+            mission: [],
+            autoLaunch: true,
+            watchContacts: true,
+            lastPoint: null,
+            paused: false,
+            watching: false,
+            passed: [],
+          }
+        : u,
+    ),
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -161,6 +186,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   4: migrateV4ToV5,
   5: migrateV5ToV6,
   6: migrateV6ToV7,
+  7: migrateV7ToV8,
 };
 
 /**

@@ -32,9 +32,14 @@ export function offscreenCanvas(
   return { canvas, ctx: canvas.getContext('2d') };
 }
 
-/** Adds a pointy-top hex path (radius = centre to corner). */
+/** Starts a path with one pointy-top hex (radius = centre to corner). */
 export function hexPath(ctx: Ctx2D, c: Point, radius: number): void {
   ctx.beginPath();
+  addHex(ctx, c, radius);
+}
+
+/** Adds a pointy-top hex to the current path. */
+export function addHex(ctx: Ctx2D, c: Point, radius: number): void {
   for (let k = 0; k < 6; k++) {
     const p = hexCorner(c, radius, k);
     if (k === 0) ctx.moveTo(p.x, p.y);

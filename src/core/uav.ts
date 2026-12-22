@@ -14,9 +14,14 @@
  * does not lose battery at that turn's upkeep, so it watches its area on
  * `flightTurns` turns, like a UAV launched when the wave starts.
  *
+ * A wing without an order flies its mission, if it has one (`mission.ts`,
+ * DESIGN.md 6.15).
+ *
  * @module
  */
 import { emit, type Ctx } from './context.ts';
+import type { HexIndex } from './hex.ts';
+import { endFlight, missionPlans } from './mission.ts';
 import type { ReconWing, UavOrder, UavState } from './state.ts';
 
 /**
@@ -75,7 +80,8 @@ export function recallRechargeTurns(ctx: Ctx, turnsLeft: number): number {
 }
 
 /**
- * Carries out every pending UAV order, in unit order, and clears it. An order
+ * Carries out every pending UAV order, in unit order, and clears it; wings
+ * without one do what their mission plans (DESIGN.md 6.15). An order
  * that no longer fits the UAV's status, or whose wing is not ready, is
  * dropped silently (cannot happen in normal play: nothing changes a UAV
  * between the order and its execution, and UAV orders are refused for wings
@@ -87,9 +93,28 @@ export function recallRechargeTurns(ctx: Ctx, turnsLeft: number): number {
 export function executeUavOrders(ctx: Ctx): Set<number> {
   const launched = new Set<number>();
   const recon = ctx.rules.units.recon;
+  const plans = missionPlans(ctx.s, ctx.rules, ctx.grid);
+  const launch = (u: ReconWing, center: HexIndex): void => {
+    u.uav = { status: 'flying', center, turnsLeft: recon.flightTurns };
+    launched.add(u.id);
+    emit(ctx, { type: 'uavLaunched', unitId: u.id, center });
+  };
   for (const u of ctx.s.units) {
-    if (u.kind !== 'recon' || u.order === null) continue;
+    if (u.kind !== 'recon') continue;
     const order = u.order;
+    if (order === null) {
+      const plan = plans.get(u.id);
+      if (plan?.kind === 'launch') {
+        launch(u, plan.hex);
+        u.lastPoint = plan.hex;
+      } else if (plan?.kind === 'move' && u.uav.status === 'flying') {
+        u.uav = { ...u.uav, center: plan.hex };
+        u.lastPoint = plan.hex;
+        u.watching = false;
+        emit(ctx, { type: 'uavRetasked', unitId: u.id, center: plan.hex, mission: true });
+      }
+      continue;
+    }
     u.order = null;
     // A wing that is not ready does not fly (DESIGN.md 6.6); orders are
     // refused for it, so this only guards against odd states.
@@ -97,20 +122,25 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
     const uav = u.uav;
     switch (order.kind) {
       case 'launch':
+      case 'mission':
         if (uav.status !== 'ready') break;
-        u.uav = { status: 'flying', center: order.hex, turnsLeft: recon.flightTurns };
-        launched.add(u.id);
-        emit(ctx, { type: 'uavLaunched', unitId: u.id, center: order.hex });
+        launch(u, order.hex);
+        // Sent elsewhere by hand: the mission waits for Continue route.
+        if (order.kind === 'mission') u.lastPoint = order.hex;
+        else u.paused = u.mission.length > 0;
         break;
       case 'retask':
         if (uav.status !== 'flying') break;
         u.uav = { ...uav, center: order.hex };
-        emit(ctx, { type: 'uavRetasked', unitId: u.id, center: order.hex });
+        u.paused = u.mission.length > 0;
+        u.watching = false;
+        emit(ctx, { type: 'uavRetasked', unitId: u.id, center: order.hex, mission: false });
         break;
       case 'recall': {
         if (uav.status !== 'flying') break;
         const rechargeTurns = recallRechargeTurns(ctx, uav.turnsLeft);
         u.uav = { status: 'recharging', turnsLeft: rechargeTurns };
+        endFlight(u);
         emit(ctx, { type: 'uavRecalled', unitId: u.id, rechargeTurns });
         break;
       }

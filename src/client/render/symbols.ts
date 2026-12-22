@@ -58,6 +58,9 @@ const PLANE =
   'M0,-8.5L1.2,-4.2L8.5,-1L8.5,0.8L1.2,-0.4L1,4.8L3.8,6.8L3.8,8L0,7.2L-3.8,8L-3.8,6.8L-1,4.8L-1.2,-0.4L-8.5,0.8L-8.5,-1L-1.2,-4.2Z';
 const D = {
   plane: PLANE,
+  play: 'M-2.4,-3.6L3.8,0L-2.4,3.6Z',
+  loop: 'M3.6,1.4A3.9,3.9 0 1 1 2.6,-2.9M3,-5.2V-2.6H0.4',
+  hand: 'M-1.8,4.6L-4.4,1.2L-3.5,0.4L-2.3,1.4V-3.2H-1.1V-0.8H-0.8V-4.4H0.4V-0.8H0.7V-4H1.9V-0.6H2.2V-2.8H3.4V2.2L2.2,4.6Z',
   fpvArms: 'M-5.5,-5.5L5.5,5.5M5.5,-5.5L-5.5,5.5',
   outpostDome: 'M-7.5,4A7.5,7.5 0 0 1 7.5,4M-9,4.2H9',
   outpostSlit: 'M-3,0H3',
@@ -449,13 +452,57 @@ export function drawUnit(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaintCont
       ctx.strokeStyle = MAP.edge;
       ctx.stroke();
     }
-  } else if (unit.uav.status === 'recharging') {
+    return;
+  }
+  if (unit.kind !== 'recon') return;
+  launchBadge(ctx, p, k, unit, alpha);
+  if (unit.uav.status === 'recharging') {
     const r = rechargeProgress(unit.uav.turnsLeft, pc.rechargeTurns ?? 3);
     rechargeArc(ctx, p, k, r.step / r.total);
     turnsPip(ctx, p, k, `${unit.uav.turnsLeft}t`);
   } else if (unit.uav.status === 'flying' && pc.phase === 'wave' && unit.uav.turnsLeft === 1) {
     batteryLow(ctx, p, k);
   }
+}
+
+/**
+ * How the wing's mission launches, at the tile's lower left: a loop for Auto,
+ * a hand for By hand, and a brass play sign while a ready UAV waits for the
+ * player (DESIGN.md 6.15). Nothing without a mission.
+ */
+function launchBadge(
+  ctx: Ctx2D,
+  p: Point,
+  k: number,
+  wing: Extract<UnitView, { kind: 'recon' }>,
+  alpha: number,
+): void {
+  if (wing.mission.length === 0) return;
+  const waits = wing.plan.kind === 'await';
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(p.x - 14 * k, p.y + 14 * k);
+  ctx.scale(k, k);
+  ctx.beginPath();
+  ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+  ctx.fillStyle = waits ? MAP.brass : MAP.badge;
+  ctx.fill();
+  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = waits ? MAP.brassInk : MAP.uavRing;
+  ctx.stroke();
+  if (waits) {
+    ctx.fillStyle = MAP.brassInk;
+    ctx.fill(p2d(D.play));
+  } else if (wing.autoLaunch) {
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = MAP.ink;
+    ctx.stroke(p2d(D.loop));
+  } else {
+    ctx.fillStyle = MAP.ink;
+    ctx.fill(p2d(D.hand));
+  }
+  ctx.restore();
 }
 
 /** A circular progress arc around a tile (Field Green over a faint track). */

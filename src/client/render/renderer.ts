@@ -28,10 +28,11 @@
  *
  * @module
  */
-import { getGrid, hexesWithin, type HexIndex, type PlayerView } from '../../core/index.ts';
+import type { HexIndex, PlayerView } from '../../core/index.ts';
 import { unitMapHex, type ChosenTarget, type Selection, type UiMode } from '../controller.ts';
 import { enemyKey, truckKey, type EffectQueue } from '../effects.ts';
 import type { Labels } from '../labels.ts';
+import { uavReach, uavsInDanger } from '../missions.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
 import { enemyLetter, sectorName } from '../text.ts';
 import { MAP } from '../theme.ts';
@@ -49,6 +50,7 @@ import {
   openingCamera,
   revealHex,
   sameCamera,
+  showHexes,
   toWorld,
   viewCentre,
   visibleRange,
@@ -71,6 +73,8 @@ import {
   drawHexSelection,
   drawMemory,
   drawNoRouteRim,
+  drawMissionLine,
+  drawMissionPoints,
   drawPlannedUavAreas,
   drawReach,
   drawRoutes,
@@ -80,6 +84,7 @@ import {
   drawTargets,
   drawThreats,
   drawUavAreas,
+  drawUavReach,
   drawUavs,
   makeHatchPattern,
   type ApproachSide,
@@ -329,6 +334,15 @@ export class MapRenderer {
     if (!sameCamera(next, cam)) this.#moveTo(next);
   }
 
+  /** Brings a group of hexes into view, e.g. a wing's reach while its mission is planned. */
+  showArea(hexes: readonly HexIndex[]): void {
+    const cam = this.#tween?.to ?? this.#cam;
+    if (!cam || hexes.length === 0) return;
+    this.#refreshViewport();
+    const next = this.#clamp(showHexes(cam, this.#o.frame().view.width, hexes, this.#vp));
+    if (!sameCamera(next, cam)) this.#moveTo(next);
+  }
+
   /** Centres the free area on a world point (hex radii), e.g. from the minimap. */
   centreOn(world: Point, animate = false): void {
     const cam = this.#cam;
@@ -514,8 +528,8 @@ export class MapRenderer {
     if (frame.showMemory) drawMemory(ctx, layout, v, visibleList);
     drawFog(ctx, layout, v, this.#hatch, visibleList);
     if (frame.showSapperRisk === true) drawSapperRisk(ctx, layout, v.recentTruckHexes);
-    if (frame.mode.kind !== 'none') {
-      drawTargets(ctx, layout, frame.targets, frame.mode.kind, visible);
+    if (frame.mode.kind === 'build' || frame.mode.kind === 'move') {
+      drawTargets(ctx, layout, frame.targets, visible);
     }
 
     // The selected game unit's reach.
@@ -530,16 +544,21 @@ export class MapRenderer {
         drawReach(ctx, layout, selHex, r.sensors.groundRange, 'rgba(92, 184, 116, 0.85)', true);
       }
     }
-    const aiming = frame.mode.kind === 'aim';
+    const wing = selUnit?.kind === 'recon' ? selUnit : null;
+    if (wing && (frame.mode.kind === 'aim' || frame.mode.kind === 'plan')) {
+      drawUavReach(ctx, layout, new Set(uavReach(v, wing)), visible);
+    }
     const selEnemy = sel?.kind === 'enemy' ? v.enemies.find((e) => e.id === sel.id) : undefined;
     drawThreats(ctx, layout, v, {
-      aa: selUnit?.kind === 'recon' || aiming,
+      aa: wing !== null,
       ew: selUnit?.kind === 'fpv',
       enemyId: selEnemy?.id ?? null,
     });
-    const wingId = selUnit?.kind === 'recon' ? selUnit.id : null;
+    const wingId = wing?.id ?? null;
+    const danger = uavsInDanger(v);
+    if (wing) drawMissionLine(ctx, layout, wing);
     drawUavAreas(ctx, layout, v, wingId);
-    drawPlannedUavAreas(ctx, layout, v, aaWarnings(v));
+    drawPlannedUavAreas(ctx, layout, v, danger, wingId);
 
     // Entity positions (tweens and stacking).
     const truckPos = this.#truckPositions(v, layout, now);
@@ -660,7 +679,8 @@ export class MapRenderer {
       });
     }
     for (const e of v.enemies) if (flies(v, e.kind)) paintEnemy(e, true);
-    drawUavs(ctx, layout, v, now, reduced, { num, selectedWing: wingId, unitPos });
+    if (wing) drawMissionPoints(ctx, layout, v, wing);
+    drawUavs(ctx, layout, v, now, reduced, { num, selectedWing: wingId, unitPos, danger });
 
     // The action line and brackets of the chosen target.
     if (strikerId !== null && chosen) {
@@ -843,28 +863,6 @@ function strikerPoints(ids: readonly number[], pos: ReadonlyMap<number, Point>):
   for (const id of ids) {
     const p = pos.get(id);
     if (p) out.push(p);
-  }
-  return out;
-}
-
-/**
- * Recon wings whose planned area lies inside a known AA range (docs/UI.md
- * section 3: the planned area is drawn as a warning).
- */
-export function aaWarnings(v: PlayerView): Set<number> {
-  const out = new Set<number>();
-  const grid = getGrid(v.width, v.height);
-  const aa: { hex: HexIndex; range: number }[] = [];
-  for (const e of v.enemies) {
-    const def = v.rules.enemies[e.kind] as (typeof v.rules.enemies)[typeof e.kind] | undefined;
-    if (def?.antiAir) aa.push({ hex: e.hex, range: def.antiAir.range });
-  }
-  if (aa.length === 0) return out;
-  for (const u of v.units) {
-    if (u.kind !== 'recon') continue;
-    const target = u.order?.hex ?? null;
-    if (target === null) continue;
-    if (aa.some((a) => hexesWithin(grid, a.hex, a.range).includes(target))) out.add(u.id);
   }
   return out;
 }

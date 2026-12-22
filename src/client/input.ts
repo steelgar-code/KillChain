@@ -12,6 +12,10 @@
  *   with Ctrl) zooms around the pointer.
  * - A mouse moving over the map reports the hovered hex.
  *
+ * After a touch the browser also sends a mouse click to whatever is under the
+ * finger by then. A tap may just have opened a sheet there, so that click is
+ * suppressed; otherwise one tap could select a unit and press a button.
+ *
  * The stage has `touch-action: none`, so the browser does not scroll or zoom
  * the page; keyboard shortcuts live in `ui/app.ts`.
  *
@@ -159,12 +163,18 @@ export function attachInput(
     nav.zoomBy(f, nav.stagePoint(ev.clientX, ev.clientY), false);
   };
 
+  /** No click after a touch on the map (see the module comment). */
+  const onTouchEnd = (ev: TouchEvent): void => {
+    if (ev.cancelable) ev.preventDefault();
+  };
+
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
   el.addEventListener('pointercancel', onUp);
   el.addEventListener('pointerleave', onLeave);
   el.addEventListener('wheel', onWheel, { passive: false });
+  el.addEventListener('touchend', onTouchEnd, { passive: false });
   return () => {
     el.removeEventListener('pointerdown', onDown);
     el.removeEventListener('pointermove', onMove);
@@ -172,5 +182,6 @@ export function attachInput(
     el.removeEventListener('pointercancel', onUp);
     el.removeEventListener('pointerleave', onLeave);
     el.removeEventListener('wheel', onWheel);
+    el.removeEventListener('touchend', onTouchEnd);
   };
 }

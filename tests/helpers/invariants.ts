@@ -88,12 +88,20 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
       // UAVs never fly during planning.
       const o = u.order;
       if (o !== null) {
-        const fits = o.kind === 'launch' ? u.uav.status === 'ready' : u.uav.status === 'flying';
+        const launch = o.kind === 'launch' || o.kind === 'mission';
+        const fits = u.uav.status === (launch ? 'ready' : 'flying');
         if (!fits) fail(`uav order ${o.kind} with status ${u.uav.status}`);
       }
       if (s.phase === 'planning' && u.uav.status === 'flying') fail('uav flying in planning');
       if (u.uav.status === 'flying' && u.deploy !== 'ready') fail('uav flying from idle wing');
       if (o !== null && (u.deploy !== 'ready' || dest !== null)) fail('uav order of idle wing');
+      // Missions (DESIGN.md 6.15): a short list of different hexes; holds and
+      // passed enemy units belong to a flight.
+      if (u.mission.length > R.units.recon.missionPoints) fail('mission too long');
+      if (new Set(u.mission).size !== u.mission.length) fail('mission point twice');
+      if (u.uav.status !== 'flying' && (u.paused || u.watching || u.passed.length > 0)) {
+        fail('mission hold without a flight');
+      }
     }
   }
   for (const u of s.units) {

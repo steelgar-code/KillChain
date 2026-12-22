@@ -113,4 +113,10 @@ describe('map input', () => {
     pointer('pointerleave', 1, 33, 10, 'mouse');
     expect(calls.hovers).toEqual([3, null]);
   });
+
+  it('stops the click a browser sends after a touch, so it cannot press a new button', () => {
+    const end = new Event('touchend', { bubbles: true, cancelable: true });
+    el.dispatchEvent(end);
+    expect(end.defaultPrevented).toBe(true);
+  });
 });

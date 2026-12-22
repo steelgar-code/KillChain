@@ -185,6 +185,46 @@ export function toggle(
   );
 }
 
+/** One choice of a {@link choice} row. */
+export interface ChoiceOption {
+  readonly key: string;
+  readonly label: string;
+  readonly icon?: IconName;
+  readonly on: boolean;
+}
+
+/** A labelled setting with a few choices side by side; the chosen one is lit. */
+export function choice(
+  label: string,
+  options: readonly ChoiceOption[],
+  onPick: () => void,
+): HTMLElement {
+  return h(
+    'div',
+    { class: 'choice', attrs: { role: 'radiogroup', 'aria-label': label } },
+    h('span', { class: 'chlbl', attrs: { 'aria-hidden': 'true' } }, label),
+    h(
+      'span',
+      { class: 'choptions' },
+      options.map((o) =>
+        h(
+          'button',
+          {
+            class: o.on ? 'on' : '',
+            key: o.key,
+            attrs: { type: 'button', role: 'radio', 'aria-checked': String(o.on) },
+            onClick: () => {
+              if (!o.on) onPick();
+            },
+          },
+          o.icon ? icon(o.icon, 16) : null,
+          h('span', null, o.label),
+        ),
+      ),
+    ),
+  );
+}
+
 /**
  * A row of stock pips (`n` of `max` filled). `ok`: filled green circles (a
  * truck can reach the unit); `cut`: hollow orange circles with a slash (no

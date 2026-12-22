@@ -41,6 +41,7 @@ import { runDetection } from './detection.ts';
 import { addSupply, collectIncome } from './economy.ts';
 import { joinOrderedTrucks, lullRestock, returnAllTrucks, runLogistics } from './logistics.ts';
 import { clearMinefields } from './mines.ts';
+import { endFlight, noteWatching } from './mission.ts';
 import { dropUavOrders, executeUavOrders, placeAutoOrders } from './uav.ts';
 import { prepareWave, spawnEnemies, waveFought, withdrawSupport } from './waves.ts';
 import { coolWrecks } from './wrecks.ts';
@@ -63,6 +64,7 @@ function tickUnits(ctx: Ctx, justLaunched: ReadonlySet<number>): void {
         const turnsLeft = u.uav.turnsLeft - 1;
         if (turnsLeft <= 0) {
           u.uav = { status: 'recharging', turnsLeft: recon.rechargeTurns };
+          endFlight(u);
           emit(ctx, { type: 'uavLanded', unitId: u.id, rechargeTurns: recon.rechargeTurns });
         } else {
           u.uav = { ...u.uav, turnsLeft };
@@ -136,8 +138,9 @@ function clearWave(ctx: Ctx): void {
       u.attacked = false;
     } else if (u.kind === 'fpv') {
       u.launches = 0;
-    } else if (u.uav.status === 'flying' || u.uav.status === 'recharging') {
-      u.uav = { status: 'ready' };
+    } else {
+      if (u.uav.status === 'flying' || u.uav.status === 'recharging') u.uav = { status: 'ready' };
+      endFlight(u);
     }
   }
   dropUavOrders(ctx);
@@ -188,6 +191,7 @@ export function startWave(ctx: Ctx): void {
   emit(ctx, { type: 'turnStarted', wave: s.wave, turn: s.turn });
   spawnEnemies(ctx);
   runDetection(ctx);
+  noteWatching(ctx);
   logistics(ctx);
   endCheck(ctx);
 }
@@ -206,6 +210,7 @@ export function endTurn(ctx: Ctx): void {
   spawnEnemies(ctx); // 7
   upkeep(ctx, justLaunched); // 8
   runDetection(ctx); // 9
+  noteWatching(ctx); // 9
   logistics(ctx); // 10
   endCheck(ctx); // 11
 }

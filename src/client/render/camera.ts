@@ -225,6 +225,32 @@ export function revealHex(cam: Camera, cols: number, hex: number, vp: Viewport, 
   return dx === 0 && dy === 0 ? cam : panBy(cam, dx, dy);
 }
 
+/** Smallest hex radius {@link showHexes} zooms out to: hexes stay easy to tap. */
+export const MIN_TAP_SIZE = 18;
+
+/**
+ * Brings a group of hexes into the free area: unchanged if they all are in
+ * view, else centred on them, zoomed out as far as needed (never in, and not
+ * below {@link MIN_TAP_SIZE}).
+ */
+export function showHexes(
+  cam: Camera,
+  cols: number,
+  hexes: readonly number[],
+  vp: Viewport,
+): Camera {
+  if (hexes.every((h) => hexInView(cam, cols, h, vp, cam.size * 0.8))) return cam;
+  const pts = hexes.map((h) => hexWorld(cols, h));
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const [x0, x1] = [Math.min(...xs) - 1.2, Math.max(...xs) + 1.2];
+  const [y0, y1] = [Math.min(...ys) - 1.4, Math.max(...ys) + 1.4];
+  const r = freeRect(vp);
+  const fit = Math.min(r.w / (x1 - x0), r.h / (y1 - y0));
+  const size = Math.min(cam.size, Math.max(MIN_TAP_SIZE, fit));
+  return centredOn({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, size, vp);
+}
+
 /** True if a hex centre is inside the free rectangle (shrunk by `pad`). */
 export function hexInView(cam: Camera, cols: number, hex: number, vp: Viewport, pad = 0): boolean {
   const r = freeRect(vp);

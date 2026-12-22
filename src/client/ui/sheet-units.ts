@@ -6,9 +6,10 @@
  * - The target panel (DESIGN.md 6.9), for an enemy unit or revealed mine
  *   however it was reached: its info, one chip per FPV spot in reach and
  *   the STRIKE button naming the previewed spot.
- * - Recon wing: UAV status, the order for next turn with a warning when its
- *   area lies in a known AA range, and Launch / Change area / Cancel order /
- *   Recall (DESIGN.md 6.3).
+ * - Recon wing: UAV status, what the UAV does next with a warning when that
+ *   area lies in a known AA range, Plan / Edit mission, Launch mission or
+ *   Continue route, Change area, Recall, and the mission's settings
+ *   (DESIGN.md 6.3, 6.15).
  * - Outpost: Hold fire. Truck: route, cargo, ETA, Recall.
  * - Planning, a game unit or order selected: Move / Change hex, Cancel order
  *   (free) and Return to base, each with its timing tag (DESIGN.md 6.6).
@@ -19,8 +20,16 @@
  *
  * @module
  */
-import type { EnemyView, TruckView, UnitView } from '../../core/index.ts';
+import type {
+  Action,
+  EnemyView,
+  HexIndex,
+  PlayerView,
+  TruckView,
+  UnitView,
+} from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
+import { aaThreatAt, nextArea, uavReach, type ReconView } from '../missions.ts';
 import { isHiddenOutpost } from '../render/symbols.ts';
 import {
   bestSpot,
@@ -58,7 +67,6 @@ import {
 import { h, type Child } from './dom.ts';
 import { icon, miniDiamond, miniMine, miniTile } from './icons.ts';
 import {
-  aaThreatAt,
   closer,
   notReady,
   optionRow,
@@ -69,7 +77,7 @@ import {
   unitTravelTurns,
   type SheetContent,
 } from './sheet-kit.ts';
-import { button, note, pipRow, sectionLabel, status, tag, toggle } from './widgets.ts';
+import { button, choice, note, pipRow, sectionLabel, status, tag, toggle } from './widgets.ts';
 
 type UnitOf<K extends UnitView['kind']> = Extract<UnitView, { kind: K }>;
 
@@ -411,71 +419,105 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
   };
 }
 
-/** Recon wing orders (DESIGN.md 6.3), in a wave and in planning. */
-function reconOrders(c: GameController, u: UnitOf<'recon'>): Child[] {
+/** `Point 2 of 4` of a wing's mission, or `its area` for another hex. */
+function pointName(u: ReconView, hex: HexIndex): string {
+  const i = u.mission.indexOf(hex);
+  return i < 0 ? 'its area' : `point ${i + 1} of ${u.mission.length}`;
+}
+
+/** What the UAV does next, by order or by its mission (DESIGN.md 6.3, 6.15). */
+function nextStepLine(c: GameController, u: ReconView): Child {
   const v = c.view;
-  const uav = u.uav;
-  const order = u.order;
-  const out: Child[] = [];
-  const when = v.phase === 'planning' ? 'when the wave starts' : 'next turn';
-  const aiming = c.mode.kind === 'aim' && c.mode.unitId === u.id;
-  if (order !== null) {
-    const what =
-      order.kind === 'launch'
-        ? 'Launch ordered'
-        : order.kind === 'retask'
-          ? 'New area ordered'
-          : 'Recall ordered';
-    out.push(
-      h(
-        'p',
-        { class: 'line' },
-        tag(v.phase === 'planning' ? 'Wave start' : 'Next turn', 'warn'),
-        `${what}: carried out ${when}`,
-      ),
-    );
-    if (order.hex !== null) {
-      const aa = aaThreatAt(v, order.hex);
-      if (aa !== null) {
-        out.push(
-          h(
-            'p',
-            { class: 'aawarn', attrs: { role: 'note' } },
-            icon('warn', 16),
-            `Next area in AA range · ${pct(aa)} a turn`,
-          ),
-        );
-      }
-    }
+  const line = (label: string, tone: 'plain' | 'good' | 'warn', text: string): Child =>
+    h('p', { class: 'line' }, tag(label, tone), text);
+  const planning = v.phase === 'planning';
+  const next = planning ? 'Wave start' : 'Next turn';
+  if (u.order !== null) {
+    const when = planning ? 'when the wave starts' : 'next turn';
+    const what = {
+      launch: 'Launch ordered',
+      mission: 'Launch ordered',
+      retask: 'New area ordered',
+      recall: 'Recall ordered',
+    }[u.order.kind];
+    return line(next, 'warn', `${what}: carried out ${when}`);
   }
-  if (uav.status === 'flying' && order?.kind !== 'recall') {
-    const aa = aaThreatAt(v, uav.center);
-    if (aa !== null && order === null) {
-      out.push(
-        h(
-          'p',
-          { class: 'aawarn', attrs: { role: 'note' } },
-          icon('warn', 16),
-          `Current area in AA range · ${pct(aa)} a turn`,
-        ),
+  const { plan } = u;
+  switch (plan.kind) {
+    case 'launch':
+      return line(next, 'good', `Launches to ${pointName(u, plan.hex)}`);
+    case 'await':
+      return line('Ready', 'warn', 'The mission waits for your launch');
+    case 'move':
+      return line(next, 'plain', `Flies on to ${pointName(u, plan.hex)}`);
+    case 'stay':
+      return line(next, 'plain', 'Stays at its point');
+    case 'watch':
+      return line(
+        'On hold',
+        'warn',
+        plan.enemyIds.length === 1 ? 'Flies on once it is gone' : 'Flies on once they are gone',
       );
-    }
+    case 'paused':
+      return line('On hold', 'warn', 'Stays here until you continue the route');
+    case 'none':
+      break;
   }
-  if (aiming) {
-    out.push(
-      h(
-        'p',
-        { class: 'hint' },
-        `Tap a hex within ${plural(v.rules.units.recon.uavRange, 'hex', 'hexes')} · the UAV moves ${when}`,
-      ),
+  if (u.mission.length === 0) {
+    return u.uav.status === 'ready' && u.destination !== v.warehouse
+      ? note('Choose points on the map: the UAV flies from one to the next, one turn each.')
+      : null;
+  }
+  if (u.uav.status === 'lost') {
+    return u.autoLaunch
+      ? line('Mission', 'plain', 'A new UAV launches by itself')
+      : line('By hand', 'warn', 'UAV shot down: a new one waits for your launch');
+  }
+  if (u.uav.status === 'recharging') {
+    return line('Then', 'plain', u.autoLaunch ? 'Launches by itself' : 'Waits for your launch');
+  }
+  if (notReady(u) || u.destination !== null) {
+    return line(
+      'Mission',
+      'plain',
+      u.autoLaunch ? 'Launches once the wing is ready' : 'Waits for your launch once it is ready',
     );
   }
-  const btns: Child[] = [];
-  const canAim = (type: 'launchUav' | 'retaskUav'): boolean =>
-    c.legalActions().some((a) => a.type === type && a.unitId === u.id);
+  return null;
+}
+
+/** Points a move left out of the wing's range: the UAV skips them. */
+function outOfRangeLine(v: PlayerView, u: ReconView): Child {
+  const reach = new Set(uavReach(v, u));
+  const out = u.mission.filter((hex) => !reach.has(hex)).length;
+  return out === 0
+    ? null
+    : note(`${out} of ${plural(u.mission.length, 'point')} out of range: skipped`);
+}
+
+/** The UAV will be in range of a spotted AA team: the player decides (DESIGN.md 6.15). */
+function dangerLine(v: PlayerView, u: ReconView): Child {
+  const hex = nextArea(u);
+  const aa = hex === null ? null : aaThreatAt(v, hex);
+  if (aa === null) return null;
+  const stays = u.uav.status === 'flying' && u.uav.center === hex;
+  return h(
+    'p',
+    { class: 'aawarn', attrs: { role: 'note' } },
+    icon('warn', 16),
+    `${stays ? 'UAV in danger: in AA range' : 'Danger: next area in AA range'} · ${pct(aa)} a turn`,
+  );
+}
+
+/** Recon wing orders and its mission (DESIGN.md 6.3, 6.15), in a wave and in planning. */
+function reconOrders(c: GameController, u: ReconView): Child[] {
+  const v = c.view;
+  const { uav, order } = u;
+  const recon = v.rules.units.recon;
+  const out: Child[] = [nextStepLine(c, u), outOfRangeLine(v, u), dangerLine(v, u)];
   if (uav.status === 'recharging') {
     // Charging: a progress bar instead of a Launch button it cannot use.
-    const r = rechargeProgress(uav.turnsLeft, v.rules.units.recon.rechargeTurns);
+    const r = rechargeProgress(uav.turnsLeft, recon.rechargeTurns);
     out.push(
       h(
         'div',
@@ -506,44 +548,67 @@ function reconOrders(c: GameController, u: UnitOf<'recon'>): Child[] {
       ),
     );
   }
-  if (uav.status === 'ready' || (uav.status === 'recharging' && canAim('launchUav'))) {
+
+  const act = (type: 'launchMission' | 'toggleMissionHold' | 'cancelUavOrder'): Action => ({
+    type,
+    unitId: u.id,
+  });
+  const btns: Child[] = [];
+  const hasMission = u.mission.length > 0;
+  const onHold = u.plan.kind === 'watch' || u.plan.kind === 'paused';
+  if (c.check(act('launchMission')) === null) {
     btns.push(
-      button(order?.kind === 'launch' ? 'Change area' : 'Launch', {
-        key: 'launch',
-        icon: order?.kind === 'launch' ? 'edit' : 'target',
-        pressed: aiming,
-        disabledReason: canAim('launchUav')
-          ? null
-          : c.reasonText({ type: 'launchUav', unitId: u.id, hex: u.hex }),
-        onClick: () => {
-          if (aiming) c.cancelMode();
-          else c.beginAim(u.id);
-        },
+      button('Launch mission', {
+        key: 'launch-mission',
+        tier: 'primary',
+        icon: 'play',
+        onClick: () => c.dispatch(act('launchMission')),
       }),
     );
-  } else if (uav.status === 'flying') {
+  } else if (onHold) {
+    btns.push(
+      button('Continue route', {
+        key: 'continue-route',
+        tier: 'primary',
+        icon: 'play',
+        onClick: () => c.dispatch(act('toggleMissionHold')),
+      }),
+    );
+  }
+  btns.push(
+    button(hasMission ? 'Edit mission' : 'Plan mission', {
+      key: 'plan-mission',
+      tier: hasMission || uav.status !== 'ready' ? 'secondary' : 'primary',
+      icon: 'route',
+      disabledReason:
+        u.destination === v.warehouse
+          ? c.reasonText({ type: 'addMissionPoint', unitId: u.id, hex: u.hex })
+          : null,
+      onClick: () => {
+        c.beginPlan(u.id);
+      },
+    }),
+  );
+  if (uav.status === 'flying') {
     btns.push(
       button('Change area', {
         key: 'retask',
         icon: 'edit',
-        pressed: aiming,
-        disabledReason: canAim('retaskUav')
+        disabledReason: c.legalActions().some((a) => a.type === 'retaskUav' && a.unitId === u.id)
           ? null
           : c.reasonText({ type: 'retaskUav', unitId: u.id, hex: u.hex }),
         onClick: () => {
-          if (aiming) c.cancelMode();
-          else c.beginAim(u.id);
+          c.beginAim(u.id);
         },
       }),
     );
   } else if (uav.status === 'lost') {
-    const l = v.rules.logistics;
-    const crates = v.rules.units.recon.replacementCrates;
+    const crates = recon.replacementCrates;
     btns.push(
       button('Order new UAV', {
         key: 'order-uav',
         icon: 'plus',
-        sub: `${plural(crates, 'crate')} · ${crates * l.crateCost} supply`,
+        sub: `${plural(crates, 'crate')} · ${crates * v.rules.logistics.crateCost} supply`,
         disabledReason: c.reasonText({ type: 'orderUav', unitId: u.id }),
         onClick: () => c.dispatch({ type: 'orderUav', unitId: u.id }),
       }),
@@ -555,8 +620,17 @@ function reconOrders(c: GameController, u: UnitOf<'recon'>): Child[] {
         key: 'cancel-order',
         tier: 'quiet',
         icon: 'cancel',
-        disabledReason: c.reasonText({ type: 'cancelUavOrder', unitId: u.id }),
-        onClick: () => c.dispatch({ type: 'cancelUavOrder', unitId: u.id }),
+        onClick: () => c.dispatch(act('cancelUavOrder')),
+      }),
+    );
+  }
+  if (u.plan.kind === 'move') {
+    btns.push(
+      button('Stay here', {
+        key: 'stay-here',
+        tier: 'quiet',
+        icon: 'pause',
+        onClick: () => c.dispatch(act('toggleMissionHold')),
       }),
     );
   }
@@ -572,15 +646,36 @@ function reconOrders(c: GameController, u: UnitOf<'recon'>): Child[] {
     );
   }
   out.push(h('div', { class: 'btnrow' }, btns));
+  if (hasMission) out.push(...missionSettings(c, u));
   return out;
 }
 
-function reconSheet(c: GameController, u: UnitOf<'recon'>): SheetContent {
+/** The mission's two settings: how it launches and what it does on contact. */
+function missionSettings(c: GameController, u: ReconView): Child[] {
+  return [
+    choice(
+      'Launch',
+      [
+        { key: 'launch-auto', label: 'Auto', icon: 'loop', on: u.autoLaunch },
+        { key: 'launch-hand', label: 'By hand', icon: 'hand', on: !u.autoLaunch },
+      ],
+      () => c.dispatch({ type: 'toggleAutoLaunch', unitId: u.id }),
+    ),
+    choice(
+      'On contact',
+      [
+        { key: 'contact-watch', label: 'Watch', icon: 'eye', on: u.watchContacts },
+        { key: 'contact-fly', label: 'Keep flying', icon: 'route', on: !u.watchContacts },
+      ],
+      () => c.dispatch({ type: 'toggleWatchContacts', unitId: u.id }),
+    ),
+  ];
+}
+
+function reconSheet(c: GameController, u: ReconView): SheetContent {
   const v = c.view;
   const ready = readinessText(c, u);
-  const body: Child[] = notReady(u)
-    ? [note('Not ready: it can fly once it has arrived and dug in.')]
-    : reconOrders(c, u);
+  const body: Child[] = reconOrders(c, u);
   if (u.uav.status === 'lost') body.push(priorityToggle(c, u));
   body.push(autoOrderToggle(c, u));
   return {
@@ -588,7 +683,7 @@ function reconSheet(c: GameController, u: UnitOf<'recon'>): SheetContent {
     head: sheetHead({
       glyph: unitGlyph(u),
       title: c.name(u.id),
-      frag: ready ?? uavStatusText(u.uav),
+      frag: ready ?? uavFlightText(u),
       info: ['Recon wing', ruleText('recon', v.rules)],
       close: closer(c),
     }),
@@ -596,8 +691,14 @@ function reconSheet(c: GameController, u: UnitOf<'recon'>): SheetContent {
   };
 }
 
+/** `Watching 2 enemy units · 4 turns left`, or the plain UAV status. */
+function uavFlightText(u: ReconView): string {
+  if (u.plan.kind !== 'watch' || u.uav.status !== 'flying') return uavStatusText(u.uav);
+  return `Watching ${plural(u.plan.enemyIds.length, 'enemy unit')} · ${plural(u.uav.turnsLeft, 'turn')} left`;
+}
+
 /** Auto-order UAV (DESIGN.md 6.10): a lost UAV is reordered at End turn. */
-function autoOrderToggle(c: GameController, u: UnitOf<'recon'>): HTMLButtonElement {
+function autoOrderToggle(c: GameController, u: ReconView): HTMLButtonElement {
   const rules = c.view.rules;
   const cost = rules.units.recon.replacementCrates * rules.logistics.crateCost;
   return toggle('Auto-order UAV', u.autoOrder, {
@@ -662,15 +763,13 @@ function outpostSheet(c: GameController, u: UnitOf<'outpost'>): SheetContent {
 function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
   const v = c.view;
   const cost = unitCost(v, u.kind);
-  const moving = c.mode.kind === 'move' && c.mode.unitId === u.id;
   const home = u.destination === v.warehouse;
   const turns = unitTravelTurns(v, u.kind, u.route);
   const rows: Child[] = [];
   const canMove = c.legalActions().some((a) => a.type === 'moveUnit' && a.unitId === u.id);
   const reserve = u.deploy === 'reserve';
   let moveTag: string;
-  if (moving) moveTag = 'tap a marked hex';
-  else if (u.destination !== null && !home) moveTag = moveTimingText(turns, !reserve);
+  if (u.destination !== null && !home) moveTag = moveTimingText(turns, !reserve);
   else moveTag = reserve ? 'free' : 'pack 1 · travel · dig in 1';
   rows.push(
     optionRow({
@@ -682,7 +781,6 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
           ? 'Change destination'
           : 'Move',
       tag: moveTag,
-      pressed: moving,
       disabledReason: canMove
         ? null
         : c.reasonText({ type: 'moveUnit', unitId: u.id, hex: v.buildable[0] ?? v.warehouse }),
@@ -721,9 +819,6 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
     );
   } else if (home) {
     rows.push(h('p', { class: 'line' }, tag(returnTimingText(turns, cost), 'good')));
-  }
-  if (moving) {
-    rows.push(h('p', { class: 'hint' }, 'Tap a marked hex · free to change until the wave starts'));
   }
   const extras: Child[] = [];
   if (u.kind === 'fpv') extras.push(priorityToggle(c, u));

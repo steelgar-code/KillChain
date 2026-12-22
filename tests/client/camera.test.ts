@@ -19,10 +19,12 @@ import {
   hexWorld,
   hexesInRange,
   MAX_SIZE,
+  MIN_TAP_SIZE,
   openingCamera,
   OVERSCROLL,
   panBy,
   revealHex,
+  showHexes,
   toScreen,
   toWorld,
   visibleRange,
@@ -229,5 +231,31 @@ describe('terrain tile levels', () => {
     }
     expect(levelSize(0)).toBe(16);
     expect(levelSize(2)).toBe(32);
+  });
+});
+
+describe('showing a group of hexes (a wing’s reach)', () => {
+  const vp: Viewport = { ...PHONE, insets: { top: 56, right: 0, bottom: 70, left: 0 } };
+  const cols = 40;
+  const at = (c: number, r: number): number => r * cols + c;
+
+  it('leaves the camera alone when they are all in view', () => {
+    const cam = openingCamera(cols, 48, vp, hexWorld(cols, at(20, 20)));
+    expect(showHexes(cam, cols, [at(20, 20), at(21, 20)], vp)).toBe(cam);
+  });
+
+  it('zooms out only as far as needed and centres them', () => {
+    const cam = openingCamera(cols, 48, vp, hexWorld(cols, at(5, 5)));
+    const group = [at(16, 20), at(24, 20), at(20, 14), at(20, 26)];
+    const next = showHexes(cam, cols, group, vp);
+    expect(next.size).toBeLessThan(cam.size);
+    for (const h of group) expect(hexInView(next, cols, h, vp)).toBe(true);
+    // One hex far away: it pans without zooming.
+    expect(showHexes(cam, cols, [at(30, 40)], vp).size).toBe(cam.size);
+  });
+
+  it('keeps hexes large enough to tap', () => {
+    const cam = openingCamera(cols, 48, vp, hexWorld(cols, at(5, 5)));
+    expect(showHexes(cam, cols, [at(0, 0), at(39, 47)], vp).size).toBe(MIN_TAP_SIZE);
   });
 });

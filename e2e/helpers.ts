@@ -229,15 +229,29 @@ export async function untilReady(page: Page, max = 6): Promise<void> {
   }
 }
 
-/** Orders the first recon wing's UAV launch towards (col, row) through the UI. */
-export async function launchUav(page: Page, col: number, row: number): Promise<void> {
+/**
+ * Plans the first recon wing's UAV mission through the UI: Plan mission, one
+ * tap per point (the hex in range nearest to each `[col, row]`), Done.
+ *
+ * @returns the points chosen.
+ */
+export async function planMission(
+  page: Page,
+  points: readonly (readonly [number, number])[],
+): Promise<number[]> {
   const v = await view(page);
   const wing = v.units.find((u) => u.kind === 'recon');
   if (!wing) throw new Error('no recon wing');
   await selectUnit(page, wing.id);
-  await keyed(page, 'launch').click();
-  const hex = nearest(await targets(page), v.width, col, row);
-  await tapHex(page, hex);
+  await keyed(page, 'plan-mission').click();
+  const chosen: number[] = [];
+  for (const [col, row] of points) {
+    const hex = nearest(await targets(page), v.width, col, row);
+    await tapHex(page, hex);
+    chosen.push(hex);
+  }
+  await keyed(page, 'plan-done').click();
+  return chosen;
 }
 
 /**

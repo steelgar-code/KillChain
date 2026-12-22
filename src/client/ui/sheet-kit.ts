@@ -6,14 +6,7 @@
  *
  * @module
  */
-import {
-  getGrid,
-  hexDistance,
-  travelTurns,
-  type HexIndex,
-  type PlayerView,
-  type UnitView,
-} from '../../core/index.ts';
+import { travelTurns, type HexIndex, type PlayerView, type UnitView } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { terrainName } from '../text.ts';
 import { h, type Child } from './dom.ts';
@@ -105,24 +98,6 @@ export function truckTravelTurns(v: PlayerView, route: readonly HexIndex[] | nul
   if (route === null) return null;
   const n = travelTurns(v.rules, v.terrain, v.rules.logistics.truckMovePoints, route);
   return Number.isFinite(n) ? n : null;
-}
-
-/** The highest AA chance of spotted enemy units whose AA range covers `hex`, or `null`. */
-export function aaThreatAt(v: PlayerView, hex: HexIndex): number | null {
-  const grid = getGrid(v.width, v.height);
-  let best: number | null = null;
-  for (const e of v.enemies) {
-    const aa = (
-      v.rules.enemies as unknown as Record<
-        string,
-        { antiAir: { range: number; chance: number } | null } | undefined
-      >
-    )[e.kind]?.antiAir;
-    if (aa && hexDistance(grid, e.hex, hex) <= aa.range) {
-      best = Math.max(best ?? 0, aa.chance);
-    }
-  }
-  return best;
 }
 
 /** True if the unit is not ready (packing, travelling, digging in). */

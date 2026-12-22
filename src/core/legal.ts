@@ -13,6 +13,7 @@ import type { Action } from './actions.ts';
 import { freeDestinations, isReturning } from './deploy.ts';
 import { getGrid, hexDistance, hexesWithin } from './hex.ts';
 import { fleetSize } from './logistics.ts';
+import { canToggleHold, missionBase, missionPlans, missionRoute } from './mission.ts';
 import { canFly, isAirborne, isReady } from './queries.ts';
 import { rulesFor } from './rules.ts';
 import type { GameState } from './state.ts';
@@ -85,6 +86,7 @@ export function legalActions(state: GameState): Action[] {
   }
 
   const recon = rules.units.recon;
+  const plans = missionPlans(state, rules, grid);
   for (const u of state.units) {
     if (u.kind === 'recon') {
       // Standing UAV orders (DESIGN.md 6.3): every target but the current
@@ -117,6 +119,36 @@ export function legalActions(state: GameState): Action[] {
       }
       out.push({ type: 'togglePriority', unitId: u.id });
       out.push({ type: 'toggleAutoOrder', unitId: u.id });
+      // UAV missions (DESIGN.md 6.15).
+      const base = missionBase(state, u);
+      if (base !== null && u.mission.length < recon.missionPoints) {
+        for (const hex of hexesWithin(grid, base, recon.uavRange)) {
+          if (!u.mission.includes(hex)) {
+            out.push({ type: 'addMissionPoint', unitId: u.id, hex });
+          }
+        }
+      }
+      for (const hex of u.mission) {
+        out.push({ type: 'removeMissionPoint', unitId: u.id, hex });
+      }
+      if (u.mission.length > 0) {
+        out.push({ type: 'clearMission', unitId: u.id });
+      }
+      if (
+        flies &&
+        uav.status === 'ready' &&
+        !u.autoLaunch &&
+        order?.kind !== 'mission' &&
+        missionRoute(rules, grid, u).length > 0
+      ) {
+        out.push({ type: 'launchMission', unitId: u.id });
+      }
+      const plan = plans.get(u.id);
+      if (plan !== undefined && canToggleHold(plan)) {
+        out.push({ type: 'toggleMissionHold', unitId: u.id });
+      }
+      out.push({ type: 'toggleAutoLaunch', unitId: u.id });
+      out.push({ type: 'toggleWatchContacts', unitId: u.id });
     } else if (u.kind === 'fpv') {
       out.push({ type: 'togglePriority', unitId: u.id });
     } else if (!u.revealed) {

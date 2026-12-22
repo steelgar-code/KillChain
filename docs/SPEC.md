@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 11),
+This is the complete description of the game **as it works today** (Build 12),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -647,6 +647,10 @@ The player sees only what their sensors know. The engine's player view
 | Strike (enemy unit or revealed mine) | Wave | Resolved at once (8.2) |
 | Surprise attack of a hidden outpost | Wave | Resolved at once (8.4) |
 | Launch, re-task, recall UAV; cancel UAV order | Planning (launch only) or wave | Carried out at the start of the enemy turn (8.3) |
+| Add or remove a mission point, clear the mission | Any | 8.3.1 |
+| Launch mission (Launch on By hand) | Any | A launch order to point 1 (8.3.1) |
+| Stay here / Continue route | Wave | Holds or continues the mission (8.3.1) |
+| Launch: Auto or By hand; On contact: Watch or Keep flying | Any | 8.3.1 |
 | Order new UAV | Any | Replacement request (6.11) |
 | Auto-order UAV toggle | Any | 6.11 |
 | Hold fire toggle | Any | 8.4 |
@@ -724,6 +728,36 @@ The player sees only what their sensors know. The engine's player view
   for 2 crates; the delivered UAV is ready at once.
 - **Wave clear:** flying and recharging UAVs are ready again and pending UAV
   orders are dropped. Lost UAVs stay lost (an ordered one stays a request).
+
+#### 8.3.1 UAV missions
+
+- **Mission:** a recon wing keeps an ordered list of up to 6 different points
+  within 6 hexes of the wing (for a wing with a placement or move order: of
+  the hex it goes to; a wing returning to base takes no points). It is kept
+  through recharging, the loss of the UAV and the end of the wave. Points out
+  of range after a move stay in the list and are skipped.
+- **What the UAV does by itself,** in step 1b, if the wing is ready and has no
+  pending order (an order of the player always goes first):
+  - *UAV ready, Launch on Auto* (the default): it launches to point 1.
+  - *UAV ready, Launch on By hand:* it waits. **Launch mission** orders the
+    launch to point 1.
+  - *UAV flying:* it flies to the point after the last one it flew to; after
+    the last point comes point 1. With a single point it stays there. On its
+    last turn of flight it does nothing.
+  - *Watching:* with On contact on Watch (the default), it stays instead while
+    a spotted enemy unit is within 2 hexes of its centre.
+  - *On hold by the player:* it stays.
+- **Who watches:** an enemy unit holds up one UAV only. UAVs that stay where
+  they are anyway come first, then those already watching, then the others in
+  unit order. The player is told once when a UAV starts to watch.
+- **Continue route** ends a hold: the UAV flies on at End turn and does not
+  stop again for the enemy units it saw, until it lands. **Stay here** puts
+  the mission on hold where the UAV is. A re-task (Change area), or a launch
+  to another hex, puts the mission on hold there.
+- **Shot down:** Launch switches to By hand. After a flight, a recall or the
+  end of the wave, the next flight starts at point 1 with no hold.
+- **Danger:** AA teams change nothing in the mission. A wing whose UAV will be
+  within 3 hexes of a spotted AA team when AA teams fire next is marked.
 
 ### 8.4 Outposts
 
@@ -1050,7 +1084,7 @@ Turn 1 has no upkeep: no income, no timers.
 | Step | What happens |
 | --- | --- |
 | 1. Player turn | Before END TURN: strikes and surprise attacks resolve at once (with an end check after each); orders, toggles, purchases and recalls. |
-| 1b. UAV orders | Auto-order UAV orders new UAVs for the wings that lost theirs (6.11). Then every pending launch, re-task and recall is carried out, in unit order (8.3). |
+| 1b. UAV orders | Auto-order UAV orders new UAVs for the wings that lost theirs (6.11). Then every pending launch, re-task and recall is carried out, and wings without an order fly their mission, in unit order (8.3). |
 | 2. AA fire | Each flying UAV is checked against every AA team within 3 hexes of its loiter centre, 30% each; the first success downs it. |
 | 3. Enemy movement | In spawn order (section 9): pinned units skip; banks fill; steps with bumps, making way, warehouse hits and overruns; scout drones reveal outposts and may leave; sappers plant mines. |
 | 4. Outpost combat | Firing outposts with adjacent ground enemy units reveal themselves and shoot; then every ground enemy unit next to a firing outpost attacks it, hitting 65% of the time (8.4). |
@@ -1103,9 +1137,12 @@ The full specification is [`UI.md`](UI.md); this is a summary.
 - **Unit-first play:** the player selects their own game unit first, then
   what it does. Selecting an FPV spot shows its reach and every target's hit
   chance; selecting a target opens the target panel (8.2). Selecting a recon
-  wing shows its current and planned areas (`Next turn`), an AA warning, the
-  orders and the Auto-order UAV toggle; its area is highlighted, tethered to
-  the wing and the other wings dimmed. Tapping terrain shows a one-line pill
+  wing shows its mission as numbered points joined by a line, its current and
+  next areas (`Next turn`), an AA warning, the orders, the mission settings
+  and the Auto-order UAV toggle; its area is highlighted, tethered to the
+  wing and the other wings dimmed. While hexes are chosen (mission points,
+  Change area, Move) a slim bar replaces the dock and the sheet. `Wing 2: UAV
+  waits for launch` above the dock opens a wing that waits for the player. Tapping terrain shows a one-line pill
   with observer chips for the recon wings watching that hex.
 - **Planning:** the Orders rail (`+ FPV spot 8`, `+ Recon wing 10`,
   `+ Outpost 6`, `+ Truck 6`); arm a kind, tap hexes to place orders with
@@ -1281,10 +1318,11 @@ resupplying the front of a big map would take many turns. Planned answers:
 - Sappers become air units that drop mines on truck roads, countered by
   interceptors, and mines can be spotted by UAVs.
 
-### 16.6 UAV mission planning
+### 16.6 UAV missions, next steps
 
-The player sets several waypoints for a recon wing's UAV; each turn it moves
-on to the next one by itself instead of being re-tasked by hand.
+On contact, the UAV follows the enemy unit instead of only watching it; two
+wings share a mission and take turns (one UAV launches when the other goes to
+recharge); a stay time per mission point.
 
 ### 16.7 Terrain for the player's game units
 

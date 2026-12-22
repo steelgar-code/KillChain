@@ -31,6 +31,7 @@ import {
   type RankedRequest,
 } from './logistics.ts';
 import { recentTruckHexes } from './mines.ts';
+import { missionPlans, type MissionPlan } from './mission.ts';
 import { cloneJson } from './clone.ts';
 import { dijkstra } from './pathfinding.ts';
 import { isJammed, isReady } from './queries.ts';
@@ -79,6 +80,12 @@ export interface FpvExtras {
   readonly streakBonus: number;
 }
 
+/** What a recon wing shows about its mission (DESIGN.md 6.15). */
+export interface ReconExtras {
+  /** What the UAV does next by itself, unless the player orders otherwise. */
+  readonly plan: MissionPlan;
+}
+
 /**
  * A game unit as the player sees it, with its deployment status, destination
  * and route (DESIGN.md 6.6). A recon wing includes its pending UAV `order`
@@ -87,7 +94,7 @@ export interface FpvExtras {
  */
 export type UnitView =
   | (Readonly<FpvSpot> & UnitLogistics & UnitDeployment & FpvExtras)
-  | (Readonly<ReconWing> & UnitLogistics & UnitDeployment)
+  | (Readonly<ReconWing> & UnitLogistics & UnitDeployment & ReconExtras)
   | (Readonly<Outpost> & UnitLogistics & UnitDeployment);
 
 /** A truck with the route it would drive now. */
@@ -200,6 +207,7 @@ export function view(state: GameState): PlayerView {
   const routes = dijkstra(grid, state.map.warehouse, truckCost);
   const reachable = (hex: HexIndex): boolean => (routes.dist[hex] ?? Infinity) !== Infinity;
 
+  const plans = missionPlans(state, rules, grid);
   const units: UnitView[] = state.units.map((u): UnitView => {
     const at = u.deploy === 'reserve' && u.destination !== null ? u.destination : u.hex;
     const extra = {
@@ -207,9 +215,14 @@ export function view(state: GameState): PlayerView {
       servedBy: servingTruck(state, u.id),
       route: deployRoute(state, rules, grid, u, truckCost),
     };
-    return u.kind === 'fpv'
-      ? { ...cloneJson(u), ...extra, streakBonus: streakBonus(rules, u) }
-      : { ...cloneJson(u), ...extra };
+    switch (u.kind) {
+      case 'fpv':
+        return { ...cloneJson(u), ...extra, streakBonus: streakBonus(rules, u) };
+      case 'recon':
+        return { ...cloneJson(u), ...extra, plan: plans.get(u.id) ?? { kind: 'none' } };
+      case 'outpost':
+        return { ...cloneJson(u), ...extra };
+    }
   });
 
   const trucks: TruckView[] = state.trucks.map((t) => ({

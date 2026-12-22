@@ -21,7 +21,7 @@ import {
   endTurn,
   freshGame,
   keyed,
-  launchUav,
+  planMission,
   mainButton,
   panel,
   place,
@@ -78,11 +78,17 @@ for (const [name, size] of [
     await untilReady(page);
     v = await view(page);
     expect(v.units.every((u) => u.deploy === 'ready')).toBe(true);
-    await launchUav(page, 5, 5);
+    const mission = await planMission(page, [
+      [5, 5],
+      [3, 7],
+    ]);
     v = await view(page);
     expect(v.phase).toBe('wave');
-    // The launch is an order: the UAV stays on the ground until End turn.
-    expect(v.units.some((u) => u.kind === 'recon' && u.order?.kind === 'launch')).toBe(true);
+    // The UAV stays on the ground until End turn, then flies the mission by itself.
+    expect(v.units.find((u) => u.kind === 'recon')).toMatchObject({
+      mission,
+      plan: { kind: 'launch', hex: mission[0] },
+    });
     expect(v.units.some((u) => u.kind === 'recon' && u.uav.status === 'flying')).toBe(false);
     await endTurn(page);
     v = await view(page);

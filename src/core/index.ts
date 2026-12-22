@@ -50,6 +50,7 @@ export {
 export type { CubeCoord, Grid, HexIndex, OffsetCoord } from './hex.ts';
 export type { Coverage, LastSeenMarker } from './knowledge.ts';
 export { legalActions } from './legal.ts';
+export type { MissionPlan } from './mission.ts';
 export type { CargoKind, RankedRequest, SupplyRequest } from './logistics.ts';
 export { ReplayError, canonicalJson, replay, stateHash } from './replay.ts';
 export type { Seed } from './rng.ts';

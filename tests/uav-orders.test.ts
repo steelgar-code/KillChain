@@ -57,7 +57,12 @@ describe('UAV orders: execution at the start of the enemy turn', () => {
     );
     const r = act(s, { type: 'endTurn' }, ALWAYS);
     expect(eventsOf(r.events, 'uavDown')).toHaveLength(0);
-    expect(r.events[0]).toEqual({ type: 'uavRetasked', unitId: 1, center: at(5, 8) });
+    expect(r.events[0]).toEqual({
+      type: 'uavRetasked',
+      unitId: 1,
+      center: at(5, 8),
+      mission: false,
+    });
     expect(unitAt(r.state, 5, 11)).toMatchObject({
       uav: { status: 'flying', center: at(5, 8), turnsLeft: 4 },
       order: null,

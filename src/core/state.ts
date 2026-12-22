@@ -29,8 +29,9 @@ import type { Seed } from './rng.ts';
  * Version 5 added the auto-order setting and the supply wait flag of recon
  * wings (DESIGN.md 6.9). Version 7 added custom map sizes, enemy targets,
  * wreck marks and the surprise attack flag of outposts (DESIGN.md 6.14).
+ * Version 8 added UAV missions (DESIGN.md 6.15).
  */
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -127,15 +128,16 @@ export interface FpvSpot extends UnitBase {
 }
 
 /** Kinds of standing UAV orders (DESIGN.md 6.3). */
-export type UavOrderKind = 'launch' | 'retask' | 'recall';
+export type UavOrderKind = 'launch' | 'mission' | 'retask' | 'recall';
 
 /**
  * A standing UAV order of a recon wing (DESIGN.md 6.3): carried out at the
  * start of the next enemy turn (or when the wave starts, for an order given
- * in planning). `hex` is the new loiter centre; `null` for a recall.
+ * in planning). `hex` is the new loiter centre; `null` for a recall. A
+ * `mission` order launches the UAV on the wing's mission (DESIGN.md 6.15).
  */
 export type UavOrder =
-  | { readonly kind: 'launch' | 'retask'; readonly hex: HexIndex }
+  | { readonly kind: 'launch' | 'mission' | 'retask'; readonly hex: HexIndex }
   | { readonly kind: 'recall'; readonly hex: null };
 
 /** Recon wing with its UAV. */
@@ -157,6 +159,23 @@ export interface ReconWing extends UnitBase {
    * it. The `uavOrderWaiting` event marks each time the wait starts.
    */
   supplyWait: boolean;
+  /** The mission: points the UAV rotates between, in order (DESIGN.md 6.15). */
+  mission: HexIndex[];
+  /**
+   * Launch: Auto (`true`: a ready UAV launches on its mission by itself) or
+   * By hand. On by default; off once the UAV is shot down (DESIGN.md 6.15).
+   */
+  autoLaunch: boolean;
+  /** On contact: watch (`true`, the default) or keep flying (DESIGN.md 6.15). */
+  watchContacts: boolean;
+  /** This flight: the mission point the UAV went to last, or `null`. */
+  lastPoint: HexIndex | null;
+  /** This flight: the player put the mission on hold or steered the UAV by hand. */
+  paused: boolean;
+  /** This flight: the UAV holds its mission to watch enemy units (the player was told). */
+  watching: boolean;
+  /** This flight: enemy units the player told the UAV to fly on from. */
+  passed: number[];
 }
 
 /** Hidden outpost. */

@@ -4,7 +4,7 @@
   "seed": "golden-3",
   "options": {},
   "expected": {
-    "hash": "e7c4caa8acb7eb72",
+    "hash": "9e73872149406b1b",
     "outcome": "defeat",
     "wave": 2,
     "turn": 12,
@@ -46,7 +46,7 @@
     {"type":"place","unit":"recon","hex":104},
     {"type":"startWave"},
     {"type":"endTurn"},
-    {"type":"buyTruck"},
+    {"type":"toggleWatchContacts","unitId":13},
     {"type":"endTurn"},
     {"type":"launchUav","unitId":13,"hex":71},
     {"type":"endTurn"},

@@ -4,7 +4,7 @@
  * autosave round trip. Runs without a DOM.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { newGame, view, type GameEvent } from '../../src/core/index.ts';
+import { newGame, view, type GameEvent, type UnitView } from '../../src/core/index.ts';
 import {
   GameController,
   sameSelection,
@@ -448,48 +448,41 @@ describe('mines (DESIGN.md 5.28)', () => {
   });
 });
 
-describe('UAV aiming', () => {
+describe('UAV orders on the map', () => {
   const spec: ScenarioSpec = {
     units: [
-      { kind: 'recon', at: [5, 11] },
+      { kind: 'recon', at: [5, 11], uav: { status: 'flying', center: 7 * 11 + 5, turnsLeft: 4 } },
       { kind: 'fpv', at: [4, 11] },
     ],
     // A distant enemy keeps the wave going.
     enemies: [{ kind: 'infantry', at: [0, 1] }],
   };
+  const wingOf = (c: GameController): Extract<UnitView, { kind: 'recon' }> => {
+    const u = c.view.units[0];
+    if (u?.kind !== 'recon') throw new Error('no wing');
+    return u;
+  };
 
-  it('plans a launch where the player taps; the UAV flies at End turn (DESIGN.md 6.3)', () => {
+  it('Change area sends the UAV where the player taps, at End turn (DESIGN.md 6.3)', () => {
     const c = controllerFor(spec);
     c.beginAim(1);
-    expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'launchUav' });
+    expect(c.mode).toEqual({ kind: 'aim', unitId: 1 });
     expect(c.selection).toEqual({ kind: 'unit', id: 1 });
-    const legal = c.legalActions().filter((a) => a.type === 'launchUav');
+    const legal = c.legalActions().filter((a) => a.type === 'retaskUav');
     expect(c.targets().size).toBe(legal.length);
 
     c.tapHex(at(c, 5, 6));
     expect(c.mode.kind).toBe('none');
-    let wing = c.view.units[0];
-    expect(wing?.kind === 'recon' && wing.uav.status).toBe('ready');
-    expect(wing?.kind === 'recon' && wing.order).toEqual({ kind: 'launch', hex: at(c, 5, 6) });
-    expect(c.log.at(-1)?.text).toBe('Wing 1 will launch its UAV at End turn (planned).');
+    expect(wingOf(c).order).toEqual({ kind: 'retask', hex: at(c, 5, 6) });
+    expect(c.log.at(-1)?.text).toBe('Wing 1 will move its UAV at End turn (planned).');
 
     // The plan can be changed: aiming again excludes the planned hex.
     c.beginAim(1);
-    expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'launchUav' });
     expect(c.targets().has(at(c, 5, 6))).toBe(false);
     c.tapHex(at(c, 4, 6));
-    wing = c.view.units[0];
-    expect(wing?.kind === 'recon' && wing.order).toEqual({ kind: 'launch', hex: at(c, 4, 6) });
-
+    expect(wingOf(c).order).toEqual({ kind: 'retask', hex: at(c, 4, 6) });
     c.dispatch({ type: 'endTurn' });
-    wing = c.view.units[0];
-    expect(wing?.kind === 'recon' && wing.uav).toMatchObject({
-      status: 'flying',
-      center: at(c, 4, 6),
-    });
-    expect(c.log.some((l) => l.text === 'Wing 1 launched its UAV.')).toBe(true);
-    c.beginAim(1);
-    expect(c.mode).toEqual({ kind: 'aim', unitId: 1, action: 'retaskUav' });
+    expect(wingOf(c).uav).toMatchObject({ status: 'flying', center: at(c, 4, 6) });
   });
 
   it('cancels a planned order', () => {
@@ -497,34 +490,73 @@ describe('UAV aiming', () => {
     c.beginAim(1);
     c.tapHex(at(c, 5, 6));
     expect(c.dispatch({ type: 'cancelUavOrder', unitId: 1 })).toBe(true);
-    const wing = c.view.units[0];
-    expect(wing?.kind === 'recon' && wing.order).toBeNull();
+    expect(wingOf(c).order).toBeNull();
     expect(c.log.at(-1)?.text).toBe('UAV order of Wing 1 cancelled.');
     expect(c.dispatch({ type: 'cancelUavOrder', unitId: 1 })).toBe(false);
     expect(c.notice?.text).toBe('No UAV order to cancel.');
   });
 
-  it('says a planning order flies when the wave starts', () => {
-    const c = controllerFor({ ...spec, phase: 'planning', enemies: [] });
-    c.beginAim(1);
-    c.tapHex(at(c, 5, 6));
-    expect(c.log.at(-1)?.text).toBe('Wing 1 will launch its UAV when the wave starts (planned).');
-  });
-
-  it('explains taps out of range and keeps aiming', () => {
+  it('explains taps out of range and keeps the mode', () => {
     const c = controllerFor(spec);
     c.beginAim(1);
     c.tapHex(at(c, 5, 0));
     expect(c.mode.kind).toBe('aim');
     expect(c.notice?.text).toBe('Too far: the UAV must circle within 6 hexes of its wing.');
+    c.beginPlan(1);
+    c.tapHex(at(c, 5, 0));
+    expect(c.mode.kind).toBe('plan');
+    expect(c.notice?.text).toBe('Too far: mission points must be within 6 hexes of the wing.');
   });
 
   it('refuses units without a UAV', () => {
     const c = controllerFor(spec);
-    c.beginAim(2);
-    expect(c.notice?.text).toBe('That unit cannot do this.');
-    c.beginAim(99);
-    expect(c.notice?.text).toBe('That unit no longer exists.');
+    for (const begin of [
+      (id: number) => {
+        c.beginAim(id);
+      },
+      (id: number) => {
+        c.beginPlan(id);
+      },
+    ]) {
+      begin(2);
+      expect(c.notice?.text).toBe('That unit cannot do this.');
+      begin(99);
+      expect(c.notice?.text).toBe('That unit no longer exists.');
+      expect(c.mode.kind).toBe('none');
+    }
+  });
+
+  it('plans a mission point by point; tapping a point removes it (DESIGN.md 6.15)', () => {
+    const c = controllerFor(spec);
+    c.beginPlan(1);
+    expect(c.mode).toEqual({ kind: 'plan', unitId: 1 });
+    expect(c.canUndo).toBe(false);
+    c.tapHex(at(c, 5, 6));
+    c.tapHex(at(c, 3, 8));
+    expect(c.mode.kind).toBe('plan');
+    expect(wingOf(c).mission).toEqual([at(c, 5, 6), at(c, 3, 8)]);
+    c.tapHex(at(c, 5, 6));
+    expect(wingOf(c).mission).toEqual([at(c, 3, 8)]);
+  });
+
+  it('Undo in plan mode takes back only this session’s points and keeps the mode', () => {
+    const c = controllerFor(spec);
+    c.dispatch({ type: 'toggleHoldConvoy' });
+    c.beginPlan(1);
+    expect(c.undo()).toBe(false);
+    expect(c.view.holdConvoy).toBe(true);
+    c.tapHex(at(c, 5, 6));
+    c.tapHex(at(c, 3, 8));
+    expect(c.undo()).toBe(true);
+    expect(wingOf(c).mission).toEqual([at(c, 5, 6)]);
+    expect(c.mode.kind).toBe('plan');
+    c.undo();
+    expect(wingOf(c).mission).toEqual([]);
+    expect(c.canUndo).toBe(false);
+    c.cancelMode();
+    expect(c.canUndo).toBe(true);
+    c.undo();
+    expect(c.view.holdConvoy).toBe(false);
   });
 });
 
@@ -954,8 +986,7 @@ describe('undo (docs/UI.md section 6)', () => {
       units: [{ kind: 'recon', at: [5, 11] }],
       enemies: [{ kind: 'infantry', at: [0, 1] }],
     });
-    c.beginAim(1);
-    c.tapHex(at(c, 5, 6));
+    c.dispatch({ type: 'launchUav', unitId: 1, hex: at(c, 5, 6) });
     const wing = (): unknown => (c.view.units[0]?.kind === 'recon' ? c.view.units[0].order : null);
     expect(wing()).toEqual({ kind: 'launch', hex: at(c, 5, 6) });
     c.undo();

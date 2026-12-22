@@ -30,6 +30,7 @@ import {
 } from './controller.ts';
 import { DEFAULT_TIMING, EffectQueue, scheduleEffects } from './effects.ts';
 import { attachInput } from './input.ts';
+import { reconWing, uavReach } from './missions.ts';
 import type { Camera } from './render/camera.ts';
 import { MapRenderer } from './render/renderer.ts';
 import { browserStore } from './save.ts';
@@ -146,8 +147,20 @@ function boot(): void {
   // Keep the selection clear of the sheet (docs/UI.md section 2): when it
   // changes, pan the least needed once the chrome has been laid out.
   let lastSel = '';
+  let lastMode = controller.mode;
   controller.onChange(() => {
     renderer.invalidate();
+    const { mode } = controller;
+    if (mode !== lastMode && (mode.kind === 'aim' || mode.kind === 'plan')) {
+      // Choosing UAV points: show the wing's whole reach.
+      const wing = reconWing(controller.view, mode.unitId);
+      if (wing) {
+        requestAnimationFrame(() => {
+          renderer.showArea(uavReach(controller.view, wing));
+        });
+      }
+    }
+    lastMode = mode;
     const sel = controller.selection;
     const target = controller.target;
     const key = sel ? JSON.stringify([sel, target]) : '';

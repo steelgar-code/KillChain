@@ -25,10 +25,21 @@ import type { GameEvent } from './events.ts';
 import { getGrid, hexDistance, isHexIndex, type HexIndex } from './hex.ts';
 import { buyTruck, fleetSize, recallTruck } from './logistics.ts';
 import { resolveMineStrike, revealedMineAt } from './mines.ts';
+import {
+  addMissionPoint,
+  canToggleHold,
+  clearMission,
+  missionBase,
+  missionPlanOf,
+  missionRoute,
+  removeMissionPoint,
+  setAutoLaunch,
+  toggleMissionHold,
+} from './mission.ts';
 import { canFly, findEnemy, findUnit, isAirborne, isReady } from './queries.ts';
 import type { RandomFn } from './rng.ts';
 import { rulesFor } from './rules.ts';
-import type { GameState, PlayerUnit } from './state.ts';
+import type { GameState, PlayerUnit, ReconWing } from './state.ts';
 import { endCheck, endTurn, startWave } from './turn.ts';
 import { cancelUavOrder, isLastFlightTurn, orderReplacementUav, placeUavOrder } from './uav.ts';
 
@@ -74,6 +85,20 @@ export type Action =
   | { readonly type: 'recallUav'; readonly unitId: number }
   /** Cancel a recon wing's pending UAV order (DESIGN.md 6.3). */
   | { readonly type: 'cancelUavOrder'; readonly unitId: number }
+  /** Add a point at the end of a wing's UAV mission (DESIGN.md 6.15). */
+  | { readonly type: 'addMissionPoint'; readonly unitId: number; readonly hex: HexIndex }
+  /** Remove a point from the mission. */
+  | { readonly type: 'removeMissionPoint'; readonly unitId: number; readonly hex: HexIndex }
+  /** Remove the whole mission. */
+  | { readonly type: 'clearMission'; readonly unitId: number }
+  /** Launch by hand: order the ready UAV to launch on its mission. */
+  | { readonly type: 'launchMission'; readonly unitId: number }
+  /** Put the mission on hold where the UAV is, or continue the route. */
+  | { readonly type: 'toggleMissionHold'; readonly unitId: number }
+  /** Toggle a recon wing's Launch between Auto and By hand. */
+  | { readonly type: 'toggleAutoLaunch'; readonly unitId: number }
+  /** Toggle what the UAV does on contact: watch or keep flying. */
+  | { readonly type: 'toggleWatchContacts'; readonly unitId: number }
   /** Order a replacement for a lost UAV (creates a truck request). */
   | { readonly type: 'orderUav'; readonly unitId: number }
   /** Toggle a recon wing's Auto-order UAV (DESIGN.md 6.9). */
@@ -144,6 +169,15 @@ export type RejectReason =
   /** The wing has no pending UAV order to cancel. */
   | 'noUavOrder'
   | 'sameLoiterCenter'
+  /** The mission has all the points it can have (DESIGN.md 6.15). */
+  | 'missionFull'
+  | 'missionPointTaken'
+  /** That hex is not a point of the mission. */
+  | 'noMissionPoint'
+  /** The wing has no mission, or none of its points is in range. */
+  | 'noMission'
+  /** The UAV is not flying its route, so there is nothing to hold or continue. */
+  | 'missionNotFlying'
   | 'uavNotLost'
   | 'uavAlreadyOrdered'
   /** A revealed outpost cannot hold fire (DESIGN.md 6.11). */
@@ -175,6 +209,13 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   retaskUav: ['unitId', 'hex'],
   recallUav: ['unitId'],
   cancelUavOrder: ['unitId'],
+  addMissionPoint: ['unitId', 'hex'],
+  removeMissionPoint: ['unitId', 'hex'],
+  clearMission: ['unitId'],
+  launchMission: ['unitId'],
+  toggleMissionHold: ['unitId'],
+  toggleAutoLaunch: ['unitId'],
+  toggleWatchContacts: ['unitId'],
   orderUav: ['unitId'],
   toggleAutoOrder: ['unitId'],
   toggleHold: ['unitId'],
@@ -332,6 +373,47 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       if (u.uav.status !== 'lost') return 'uavNotLost';
       return u.uav.ordered ? 'uavAlreadyOrdered' : null;
     }
+    case 'addMissionPoint': {
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.kind !== 'recon') return 'wrongUnitKind';
+      if (!isHexIndex(grid, action.hex)) return 'invalidHex';
+      const base = missionBase(state, u);
+      if (base === null) return 'unitNotReady';
+      if (u.mission.includes(action.hex)) return 'missionPointTaken';
+      if (u.mission.length >= rules.units.recon.missionPoints) return 'missionFull';
+      return hexDistance(grid, base, action.hex) > rules.units.recon.uavRange ? 'outOfRange' : null;
+    }
+    case 'removeMissionPoint': {
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.kind !== 'recon') return 'wrongUnitKind';
+      return u.mission.includes(action.hex) ? null : 'noMissionPoint';
+    }
+    case 'clearMission': {
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.kind !== 'recon') return 'wrongUnitKind';
+      return u.mission.length === 0 ? 'noMission' : null;
+    }
+    case 'launchMission': {
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.kind !== 'recon') return 'wrongUnitKind';
+      if (!canFly(u)) return 'unitNotReady';
+      if (u.uav.status !== 'ready') return 'uavNotReady';
+      if (missionRoute(rules, grid, u).length === 0) return 'noMission';
+      // With Launch on Auto it is launched anyway.
+      return u.autoLaunch || u.order?.kind === 'mission' ? 'orderUnchanged' : null;
+    }
+    case 'toggleMissionHold': {
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.kind !== 'recon') return 'wrongUnitKind';
+      return canToggleHold(missionPlanOf(state, rules, grid, u)) ? null : 'missionNotFlying';
+    }
+    case 'toggleAutoLaunch':
+    case 'toggleWatchContacts':
     case 'toggleAutoOrder': {
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
@@ -361,6 +443,56 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       return null;
     case 'endTurn':
       return planning ? 'notInWave' : null;
+  }
+}
+
+/** Actions on a recon wing's UAV mission (DESIGN.md 6.15). */
+type MissionAction = Extract<
+  Action,
+  {
+    readonly type:
+      | 'addMissionPoint'
+      | 'removeMissionPoint'
+      | 'clearMission'
+      | 'launchMission'
+      | 'toggleMissionHold'
+      | 'toggleAutoLaunch'
+      | 'toggleWatchContacts';
+  }
+>;
+
+/** Applies a legal mission action. */
+function performMission(ctx: Ctx, action: MissionAction, u: ReconWing): void {
+  switch (action.type) {
+    case 'addMissionPoint':
+      addMissionPoint(ctx, u, action.hex);
+      return;
+    case 'removeMissionPoint':
+      removeMissionPoint(ctx, u, action.hex);
+      return;
+    case 'clearMission':
+      clearMission(ctx, u);
+      return;
+    case 'launchMission': {
+      const hex = missionRoute(ctx.rules, ctx.grid, u)[0];
+      if (hex !== undefined) placeUavOrder(ctx, u, { kind: 'mission', hex });
+      return;
+    }
+    case 'toggleMissionHold':
+      toggleMissionHold(ctx, u);
+      return;
+    case 'toggleAutoLaunch':
+      setAutoLaunch(ctx, u, !u.autoLaunch, 'player');
+      return;
+    case 'toggleWatchContacts':
+      u.watchContacts = !u.watchContacts;
+      if (!u.watchContacts) u.watching = false;
+      emit(ctx, {
+        type: 'watchContactsToggled',
+        unitId: u.id,
+        watchContacts: u.watchContacts,
+      });
+      return;
   }
 }
 
@@ -433,6 +565,17 @@ function perform(ctx: Ctx, action: Action): void {
       const u = findUnit(s, action.unitId);
       if (u?.kind !== 'recon') return;
       cancelUavOrder(ctx, u);
+      return;
+    }
+    case 'addMissionPoint':
+    case 'removeMissionPoint':
+    case 'clearMission':
+    case 'launchMission':
+    case 'toggleMissionHold':
+    case 'toggleAutoLaunch':
+    case 'toggleWatchContacts': {
+      const u = findUnit(s, action.unitId);
+      if (u?.kind === 'recon') performMission(ctx, action, u);
       return;
     }
     case 'orderUav': {

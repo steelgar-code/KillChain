@@ -18,6 +18,7 @@ import {
   migrateV4ToV5,
   migrateV5ToV6,
   migrateV6ToV7,
+  migrateV7ToV8,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -115,7 +116,7 @@ describe('rejecting bad saves', () => {
 /**
  * Fields version 2 (M3a), version 3 (Slice 2: `order`) and version 4 (Slice
  * 2b: `deploy`, `destination`) and version 5 (`autoOrder`, `supplyWait`)
- * added, the outpost fields version 6 limits (`hp`, `holdFire`), and the ones
+ * added, the mission fields of version 8, the outpost fields version 6 limits (`hp`, `holdFire`), and the ones
  * version 3 removed
  * (`raided`, `taskedTurn`); everything else must survive the migrations as
  * is.
@@ -128,6 +129,13 @@ const MIGRATED_FIELDS = [
   'wrecks',
   'autoOrder',
   'supplyWait',
+  'mission',
+  'autoLaunch',
+  'watchContacts',
+  'lastPoint',
+  'paused',
+  'watching',
+  'passed',
   'deploy',
   'destination',
   'dudStreak',
@@ -144,22 +152,23 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 7 with migrations from versions 1 to 6', () => {
-    expect(STATE_VERSION).toBe(7);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6']);
+  it('is at version 8 with migrations from versions 1 to 7', () => {
+    expect(STATE_VERSION).toBe(8);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
     expect(MIGRATIONS[4]).toBe(migrateV4ToV5);
     expect(MIGRATIONS[5]).toBe(migrateV5ToV6);
     expect(MIGRATIONS[6]).toBe(migrateV6ToV7);
+    expect(MIGRATIONS[7]).toBe(migrateV7ToV8);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(7);
+    expect(s.version).toBe(8);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -182,7 +191,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(7);
+    expect(next.version).toBe(8);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -300,6 +309,34 @@ describe('migrations', () => {
       ],
     });
     expect(migrateV5ToV6({ version: 5, units: 'nope' })['units']).toBe('nope');
+  });
+
+  it('version 8 gives recon wings an empty mission on Auto (DESIGN.md 6.15)', () => {
+    const v8 = migrateV7ToV8({
+      version: 7,
+      units: [
+        { id: 1, kind: 'recon', uav: { status: 'ready' } },
+        { id: 2, kind: 'fpv' },
+      ],
+    });
+    expect(v8).toEqual({
+      version: 8,
+      units: [
+        {
+          id: 1,
+          kind: 'recon',
+          uav: { status: 'ready' },
+          mission: [],
+          autoLaunch: true,
+          watchContacts: true,
+          lastPoint: null,
+          paused: false,
+          watching: false,
+          passed: [],
+        },
+        { id: 2, kind: 'fpv' },
+      ],
+    });
   });
 
   it('runs one migration per version step, in order', () => {

@@ -155,6 +155,13 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
         priority: false,
         autoOrder: true,
         supplyWait: false,
+        mission: [],
+        autoLaunch: true,
+        watchContacts: true,
+        lastPoint: null,
+        paused: false,
+        watching: false,
+        passed: [],
       };
     case 'outpost':
       return {

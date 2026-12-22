@@ -53,6 +53,7 @@ the sources with no build step). The future headless simulator can import
 | `core/logistics.ts` | Supply requests, dispatch, truck movement (stamps truck traffic), delivery, mines and ambushes, refunds, fleet, lull restock. |
 | `core/economy.ts` | Supply pool (cap, waste), fixed income per wave turn (DESIGN.md 6.1). |
 | `core/deploy.ts` | Timed deployment (DESIGN.md 6.6, 5.35): placement, move and return orders and their checks, packing, travel after the trucks (like a truck: route, mines, ambushes), digging in, return refunds, completion at wave clear. |
+| `core/mission.ts` | UAV missions (DESIGN.md 6.15): `missionPlans` works out what every UAV does next by itself (used by the enemy turn, `legalActions` and the view), and the actions on a mission. |
 | `core/uav.ts` | Standing UAV orders of recon wings: place, cancel, carry out at the start of the enemy turn or at wave start, drop at wave clear (DESIGN.md 6.3, 5.33). |
 | `core/waves.ts` | Wave queue and intel, spawning. |
 | `core/view.ts` | `view(state)`: the player-visible projection (hidden-information boundary). |
@@ -156,6 +157,10 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'retaskUav', unitId, hex }` | any | Order: move a flying UAV's loiter centre. |
 | `{ type: 'recallUav', unitId }` | any | Order: land a flying UAV early (recharge `max(1, 3 - floor(left / 2))`). |
 | `{ type: 'cancelUavOrder', unitId }` | any | Cancels the wing's pending UAV order. |
+| `{ type: 'addMissionPoint', unitId, hex }`, `removeMissionPoint`, `{ type: 'clearMission', unitId }` | any | Edits the wing's mission (DESIGN.md 6.15). |
+| `{ type: 'launchMission', unitId }` | any | Launch on By hand: orders the launch to the first point. |
+| `{ type: 'toggleMissionHold', unitId }` | wave | Holds the mission where the UAV is, or continues it. |
+| `{ type: 'toggleAutoLaunch', unitId }`, `toggleWatchContacts` | any | The mission's two settings. |
 | `{ type: 'orderUav', unitId }` | any | Lost UAV: creates a truck request. |
 | `{ type: 'toggleHold', unitId }` | any | Outpost hold fire. |
 | `{ type: 'togglePriority', unitId }` | any | Truck priority of an FPV spot or recon wing. |
@@ -170,7 +175,8 @@ if (target && target.strikers[0] !== undefined) {
 `mineNotVisible`, `unknownTruck`, `invalidHex`, `notBuildable`, `hexOccupied`,
 `notEnoughSupply`, `outOfRange`, `noDrones`, `alreadyLaunched`,
 `uavNotReady`, `uavNotFlying`, `uavReturning`, `orderUnchanged`,
-`noUavOrder`, `sameLoiterCenter`, `uavNotLost`, `uavAlreadyOrdered`,
+`noUavOrder`, `sameLoiterCenter`, `missionFull`, `missionPointTaken`,
+`noMissionPoint`, `noMission`, `missionNotFlying`, `uavNotLost`, `uavAlreadyOrdered`,
 `outpostRevealed`, `fleetFull`, `truckNotOutbound`.
 A strike on a hidden enemy and on a non-existent one both give
 `enemyNotVisible`, and a mine strike on a hidden mine and on an empty hex
@@ -186,7 +192,7 @@ validates the action, runs it, and returns the copy and its events.
 
 | Step | Function |
 | --- | --- |
-| 1b. Auto-order UAV places replacement orders (DESIGN.md 6.10), then UAV orders: launch, re-task, recall (6.3) | `placeAutoOrders`, `executeUavOrders` (`uav.ts`) |
+| 1b. Auto-order UAV places replacement orders (DESIGN.md 6.10), then UAV orders: launch, re-task, recall (6.3), and missions (6.15) | `placeAutoOrders`, `executeUavOrders` (`uav.ts`) |
 | 2. AA fire | `aaFire` (`combat.ts`) |
 | 3. Enemy movement, in spawn order (scouts reveal outposts, sappers plant mines) | `moveEnemies` (`ai.ts`, `planner.ts`, `scout.ts`, `mines.ts`) |
 | 4. Outpost combat | `outpostCombat` (`combat.ts`) |
@@ -263,11 +269,12 @@ animation. Groups:
   (`outcome: hit | kill | dud`, the shown `chance` incl. `streakBonus`,
   `possibleJamming`), `mineStrike` (`outcome: cleared | dud`, same odds
   fields), `uavOrderPlaced` (with the `replaced` order), `uavOrderCancelled`,
-  `uavOrdered`, `holdFireToggled`, `priorityToggled`, `holdConvoyToggled`,
+  `uavOrdered`, `missionChanged`, `missionHoldToggled`, `autoLaunchSet` (also
+  when a UAV is shot down), `watchContactsToggled`, `holdFireToggled`, `priorityToggled`, `holdConvoyToggled`,
   `truckBought`, `truckRecalled`;
 - turn resolution: `uavLaunched`, `uavRetasked`, `uavRecalled` (UAV orders
   carried out at the start of `endTurn` or at `startWave`), `turnStarted`,
-  `uavDown`, `uavLanded`, `uavReady`,
+  `uavDown`, `uavLanded`, `uavReady`, `uavWatching` (after detection),
   `enemySpawned`, `enemyMoved`, `enemySpotted` (`cause: sensor | ambush`),
   `enemyKilled`, `enemyLeft` (a scout flew off the map), `supportWithdrew`
   (the wave's last support units, DESIGN.md 6.14),
@@ -329,11 +336,12 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 7 (version 4 added timed deployment: every unit of an
+  current version is 8 (version 4 added timed deployment: every unit of an
   older save is ready, with no order; version 5 added auto-order UAV, on for
   old wings; version 6 limits outposts to 2 HP and turns Hold fire off on
   revealed ones; version 7 added `Outpost.attacked`, `Enemy.targetId` and
-  `wrecks`, all empty in an older save).
+  `wrecks`, all empty in an older save; version 8 added UAV missions: empty,
+  Launch on Auto, Watch on contact).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an
@@ -348,6 +356,7 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
 | `detection`, `combat`, `ai`, `logistics`, `turn` | Every rule of the original spec and DESIGN.md, on hand-made maps. |
 | `planner`, `perf` | Lane spread and planner caches; a micro-benchmark of enemy movement (40 enemies on 11 × 15, 80 on 21 × 29) with generous time bounds. |
 | `scout`, `mines` | Scout drone and sapper / mine rules, including their hidden-information cases. |
+| `missions` | UAV missions: choosing points, the route, Launch Auto or By hand, watching, holds, and `legalActions` against `checkAction`. |
 | `uav-orders` | UAV orders: execution before AA fire and at wave start, first sight in the next detection step, flight time from arrival, recall recharge, wave clear, view. |
 | `deploy` | Timed deployment: orders and their checks, turn counting, travel like a truck, idle units, ambushes, mines, overruns and hunters, wave clear, view. |
 | `actions` | Every reject reason, action effects, immutability, `legalActions` vs `checkAction` in both directions. |
@@ -411,6 +420,7 @@ bar, an event feed, one bottom sheet at a time (a right-side panel from
 | --- | --- |
 | `main.ts` | Entry: fonts, CSS variables; wires the controller, the shell, the renderer (with the chrome's insets), the DOM map layer, effects, pointer input, keyboard shortcuts and the minimap; keeps the selected hex in view; the read-only `window.__KILLCHAIN__` debug handle for the e2e tests. |
 | `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection, the chosen strike target, the open panel, overlay toggles, log and event feed, notice, per-kind unit numbers) and commands (`dispatch`, `tapHex`, `beginBuild`, `beginMove` (deployment orders, DESIGN.md 6.6), `beginAim` (UAV orders, DESIGN.md 6.3), `chooseStrike`/`confirmStrike` (choose a target, then STRIKE: DESIGN.md 6.2), `undo`, `escape`, `togglePanel`, `newGame`, ...). Undo keeps snapshots of actions with no dice roll (orders, priorities, convoy) and clears on anything else. Opens the wave intel brief at the start of every planning phase (`newKinds`: kinds met for the first time, DESIGN.md 6.8). Autosaves after every action. |
+| `missions.ts` | What the screen shows about UAV missions, read from the view: a wing's reach, the hex its UAV will be over, danger from AA, wings that wait for the player. |
 | `targets.ts` | Unit-first striking: what a selected FPV spot can strike now, with its hit chances, read from the view (`strikeTargets`, `strikeTargetAt`); shared by the controller, the sheet, the chip layer and the renderer. |
 | `labels.ts` | Per-kind numbers (`FPV 4`, `Wing 1`, `Truck 2`), kept for a unit's whole life and saved with the game. |
 | `save.ts`, `seed.ts` | Autosave envelope around `serialize`/`deserialize` (corrupt or old saves start a new game); crypto seeds and `?seed=`. |

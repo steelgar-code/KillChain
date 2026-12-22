@@ -166,7 +166,27 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   ],
   uavOrderCancelled: [{ type: 'uavOrderCancelled', unitId: 2, order: { kind: 'launch', hex: 40 } }],
   uavLaunched: [{ type: 'uavLaunched', unitId: 2, center: 40 }],
-  uavRetasked: [{ type: 'uavRetasked', unitId: 2, center: 41 }],
+  uavRetasked: [
+    { type: 'uavRetasked', unitId: 2, center: 41, mission: false },
+    { type: 'uavRetasked', unitId: 2, center: 41, mission: true },
+  ],
+  missionChanged: [
+    { type: 'missionChanged', unitId: 2, points: 3 },
+    { type: 'missionChanged', unitId: 2, points: 0 },
+  ],
+  missionHoldToggled: [
+    { type: 'missionHoldToggled', unitId: 2, hold: true },
+    { type: 'missionHoldToggled', unitId: 2, hold: false },
+  ],
+  autoLaunchSet: [
+    { type: 'autoLaunchSet', unitId: 2, autoLaunch: true, cause: 'player' },
+    { type: 'autoLaunchSet', unitId: 2, autoLaunch: false, cause: 'uavDown' },
+  ],
+  watchContactsToggled: [
+    { type: 'watchContactsToggled', unitId: 2, watchContacts: true },
+    { type: 'watchContactsToggled', unitId: 2, watchContacts: false },
+  ],
+  uavWatching: [{ type: 'uavWatching', unitId: 2, enemies: 2 }],
   uavRecalled: [
     { type: 'uavRecalled', unitId: 2, rechargeTurns: 2 },
     { type: 'uavRecalled', unitId: 2, rechargeTurns: 0 },
@@ -386,6 +406,8 @@ describe('field log', () => {
         sample(SAMPLES.outpostRevealed, 1),
         sample(SAMPLES.truckTurnedBack, 1),
         sample(SAMPLES.minesSwept, 1),
+        // The routine of a mission: the map shows it.
+        sample(SAMPLES.uavRetasked, 1),
       ]
         .map((e) => JSON.stringify(e))
         .sort(),
@@ -505,6 +527,9 @@ describe('field log', () => {
         'mineRevealed',
         // A new UAV waits for supply.
         'uavOrderWaiting',
+        // A UAV watches enemy units; launch switched to By hand (DESIGN.md 6.15).
+        'uavWatching',
+        'autoLaunchSet',
         // The wave starting and ending.
         'waveStarted',
         'waveCleared',
@@ -631,7 +656,7 @@ describe('reject reasons', () => {
 
   it('covers every reason the engine can return', () => {
     // Compile-time list: adding a reason to the engine breaks REJECT_TEXT's type.
-    expect(reasons).toHaveLength(34);
+    expect(reasons).toHaveLength(39);
     expect(new Set(Object.values(REJECT_TEXT)).size).toBe(reasons.length);
   });
 

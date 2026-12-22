@@ -4,9 +4,10 @@
  * - deployment orders: a placement is shown on its hex with its route and
  *   timing tag, its hex can be changed for free and it can be cancelled for
  *   a full refund; a new unit drives out when the wave starts and gets ready;
- * - UAV orders: a launch is ordered (the UAV stays on the ground), its area
- *   can be changed and the order cancelled, and it is carried out at End
- *   turn; a new area during the wave is an order too;
+ * - UAV missions (DESIGN.md 6.15): points are tapped while the slim bar
+ *   replaces the dock, the UAV launches and flies between them by itself, and
+ *   Change area is an order that puts the mission on hold;
+ * - touch: one tap on a game unit opens its sheet and presses nothing in it;
  * - strikes: tapping an enemy unit opens the target panel with the best FPV
  *   spot previewed; selecting a spot shows hit-chance chips, a chip chooses
  *   the target and STRIKE confirms; a strike cannot be undone.
@@ -22,7 +23,7 @@ import {
   endTurn,
   freshGame,
   keyed,
-  launchUav,
+  planMission,
   nearest,
   place,
   selectUnit,
@@ -96,60 +97,60 @@ test('a placement is an order: moved, cancelled, then driven out when the wave s
   expect(errors).toEqual([]);
 });
 
-test('UAV orders are ordered, changed, cancelled and carried out at End turn', async ({ page }) => {
+test('a UAV mission: planned by hand, launched, flown and steered', async ({ page }) => {
   const errors = trackErrors(page);
   await page.setViewportSize(DESKTOP);
   await freshGame(page, 'e2e-orders');
   await place(page, 'recon', 5, 11);
-  // A new wing cannot fly before it has driven out and dug in (DESIGN.md 6.6).
+  // A mission can be planned before the wing has driven out (DESIGN.md 6.15).
+  const mission = await planMission(page, [
+    [5, 7],
+    [3, 9],
+  ]);
+  await expect(sheet(page)).toContainText('Launches once the wing is ready');
+  await keyed(page, 'launch-hand').click();
   await startWave(page);
   await untilReady(page);
 
-  // The launch is an order: the UAV stays on the ground until End turn.
-  await launchUav(page, 5, 5);
-  let v = await view(page);
-  expect(v.phase).toBe('wave');
+  // By hand: the UAV waits; the button above the dock opens its wing.
+  await page.keyboard.press('Escape');
+  await keyed(page, 'uav-waiting').click();
+  await keyed(page, 'launch-mission').click();
   await expect(sheet(page)).toContainText('Launch ordered: carried out next turn');
-  expect(wingOf(v)).toMatchObject({ uav: { status: 'ready' }, order: { kind: 'launch' } });
-
-  // Change the area: aiming again offers every hex in range but the planned one.
-  const planned = wingOf(v).order?.hex;
-  await keyed(page, 'launch').click();
-  const options = await targets(page);
-  expect(options).not.toContain(planned);
-  const other = nearest(options, v.width, 3, 6);
-  await tapHex(page, other);
-  v = await view(page);
-  expect(wingOf(v).order).toEqual({ kind: 'launch', hex: other });
+  let v = await view(page);
+  expect(wingOf(v)).toMatchObject({
+    uav: { status: 'ready' },
+    order: { kind: 'mission', hex: mission[0] },
+  });
 
   // Cancel it, then undo the cancel (an order has no dice roll).
   await keyed(page, 'cancel-order').click();
-  v = await view(page);
-  expect(wingOf(v).order).toBeNull();
+  expect(wingOf(await view(page)).order).toBeNull();
   await keyed(page, 'undo').click();
-  v = await view(page);
-  expect(wingOf(v).order).toEqual({ kind: 'launch', hex: other });
+  expect(wingOf(await view(page)).order).toMatchObject({ kind: 'mission' });
 
-  // End the turn: the UAV takes off.
+  // End the turn: the UAV takes off, then flies on by itself.
   await endTurn(page);
   v = await view(page);
-  expect(wingOf(v)).toMatchObject({ uav: { status: 'flying', center: other }, order: null });
+  expect(wingOf(v)).toMatchObject({ uav: { status: 'flying', center: mission[0] }, order: null });
+  expect(wingOf(v).plan).toEqual({ kind: 'move', hex: mission[1] });
 
-  // During the wave a new area is an order too: carried out at End turn.
+  // Change area: one tap, carried out at End turn, and the mission waits there.
   await selectUnit(page, wingOf(v).id);
   await keyed(page, 'retask').click();
-  const retask = nearest(await targets(page), v.width, 7, 5);
+  const retask = nearest(await targets(page), v.width, 7, 9);
   await tapHex(page, retask);
-  v = await view(page);
-  expect(wingOf(v)).toMatchObject({
-    uav: { status: 'flying', center: other },
+  expect(wingOf(await view(page))).toMatchObject({
+    uav: { status: 'flying', center: mission[0] },
     order: { kind: 'retask', hex: retask },
   });
   await expect(sheet(page)).toContainText('New area ordered: carried out next turn');
   await endTurn(page);
   v = await view(page);
   if (v.phase === 'wave' && wingOf(v).uav.status === 'flying') {
-    expect(wingOf(v)).toMatchObject({ uav: { center: retask }, order: null });
+    expect(wingOf(v)).toMatchObject({ uav: { center: retask }, plan: { kind: 'paused' } });
+    await keyed(page, 'continue-route').click();
+    expect(wingOf(await view(page)).plan).toEqual({ kind: 'move', hex: mission[1] });
   }
   expect(errors).toEqual([]);
 });
@@ -163,7 +164,7 @@ test('unit-first strikes: choose with a chip, confirm with STRIKE', async ({ pag
   await place(page, 'recon', 5, 11);
   await startWave(page);
   await untilReady(page);
-  await launchUav(page, 5, 5);
+  await planMission(page, [[5, 5]]);
 
   // End turns until a spotted enemy unit is in reach of the FPV spot.
   let v = await view(page);
@@ -208,4 +209,21 @@ test('unit-first strikes: choose with a chip, confirm with STRIKE', async ({ pag
   // A strike cannot be undone.
   await expect(keyed(page, 'undo')).toHaveAttribute('aria-disabled', 'true');
   expect(errors).toEqual([]);
+});
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: PHONE });
+
+  test('one tap on a wing opens its sheet and presses nothing in it', async ({ page }) => {
+    await freshGame(page, 'e2e-orders');
+    const hex = await place(page, 'recon', 5, 11);
+    await page.keyboard.press('Escape');
+    const p = await page.evaluate((h) => window.__KILLCHAIN__?.hexToClient(h) ?? null, hex);
+    if (!p) throw new Error('the wing is not on screen');
+    await page.touchscreen.tap(p.x, p.y);
+    await expect(sheet(page)).toContainText('Wing 1');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__KILLCHAIN__?.mode())).toEqual({ kind: 'none' });
+    expect(await selection(page)).toMatchObject({ kind: 'unit' });
+  });
 });

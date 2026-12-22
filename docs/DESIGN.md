@@ -776,6 +776,37 @@ These supersede the sections above where they conflict.
       deliberately not balanced yet.
     - **Decoy units are skipped for now** (section 7, item 3).
 
+15. **UAV missions** (built, Dec 22). Steering UAVs by hand was most of the
+    play time and felt like grinding.
+    - **A mission** is up to 6 points within the wing's range, in order. The
+      UAV flies to the next point at every End turn and starts over after the
+      last one; one point means it stays. Every flight starts at point 1. The
+      mission is kept through recharging, losses and waves. It can be planned
+      while a new or moving wing is still on its way, from the hex it goes
+      to; points left out of range by a move are skipped.
+    - **Launch: Auto** (default: a ready UAV launches by itself at End turn and
+      Start wave) **or By hand** (it waits for Launch mission). When its UAV
+      is shot down the wing switches to By hand.
+    - **On contact: Watch** (default) **or Keep flying.** Watching, the UAV
+      stays while it sees an enemy unit in its area at End turn, and flies on
+      by itself once none is left. Two UAVs never hold their missions for the
+      same enemy unit. After Continue route it does not stop again for the
+      enemy units it saw, on that flight.
+    - **The player's orders go first.** Change area sends the UAV to a hex and
+      holds the mission there; Stay here holds it where it is; Continue route
+      ends either.
+    - **AA is the player's decision.** Nothing is avoided automatically: a UAV
+      that will be in range of a spotted AA team is marked in danger, on the
+      map and in its sheet, and the player chooses between the risk and
+      losing sight of the enemy unit.
+    - **Choosing hexes is a mode of its own:** a slim bar (`Tap point 2`, Undo,
+      Clear, Done) takes the place of END TURN and the sheet, and the map is
+      dimmed outside the wing's range. The button that starts the mode is
+      gone, so a second tap cannot switch it off. Change area and Move use
+      the same bar.
+    - Later (section 7, item 6): following a target, two UAVs taking turns, a
+      stay time per point.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:
@@ -807,40 +838,12 @@ In priority order:
    anti-air units (for example FPV spots with an interceptor
    specialization). Sappers become air units that drop mines on truck
    roads, countered by interceptors, and mines can be detected by UAVs.
-6. **UAV mission planning.** Next priority (owner, Dec 22): steering UAVs by
-   hand is most of the play time and feels like grinding.
-   Decided by the owner:
-   - A recon wing has a **mission**: several points within its range. The UAV
-     rotates between them, one turn per point. The mission is saved and kept.
-   - **Launch: Auto or By hand**, per wing, always visible. When its UAV is shot
-     down, the wing switches to By hand.
-   - **On contact:** when the UAV sees an enemy unit, it stays and watches while
-     the enemy unit is visible in its area; the mission is on hold and the
-     player is told. The player can continue the route or steer by hand. A
-     setting chooses between watching and flying on.
-   - Later: following the target, two UAVs taking turns (one launches when the
-     other goes to recharge), a stay time per point.
-   Proposed, to confirm:
-   - Up to 6 points (one per turn of flight); one point means the UAV stays.
-   - Whether to watch is decided at End turn, after the strikes: if the watched
-     enemy units are destroyed or gone, the UAV flies on without a tap. Two UAVs
-     never watch the same enemy unit. After Continue route the UAV does not stop
-     again for the same enemy units on that flight.
-   - Known AA: points in range of a spotted AA team are skipped, and a UAV never
-     stays to watch inside AA range. With no safe point it stays home or returns
-     to recharge. An area chosen by hand is always obeyed.
-   - Change area sends the UAV to a hex and pauses the mission there. Watching
-     and paused share one button, Continue route.
-   - Shown by: a badge on the wing's tile (Auto, By hand, waiting for launch),
-     an eye mark and a gold ring on a watching UAV, a line in the event feed (no
-     popup), and a chip above the dock when a UAV waits for launch.
-   - **Placing points:** a "Plan mission" button turns the sheet into a slim bar
-     (`Tap point 2`, Undo, Done) in place of END TURN. The button that was
-     tapped is gone, so a second tap cannot switch the mode off; the map dims
-     outside the range and shows numbered points joined by a line. Move uses the
-     same bar.
-   - Engine: a `mission` on the wing that gives its order in step 1b; today's
-     launch, re-task and recall orders stay (the simulator's bots use them).
+6. **UAV missions, next steps.** The missions are built (6.15). Later:
+   - **Follow** as a third choice On contact: the UAV moves with the enemy unit
+     it watches.
+   - **Taking turns:** two wings share a mission; one UAV launches when the
+     other goes to recharge.
+   - A stay time (number of turns) per point.
 7. **Terrain for the player's units.** Terrain affects the player's game
    units as well as enemy units, with balanced trade-offs: forest makes a
    unit harder to spot but shortens its own sight and lowers its chance to

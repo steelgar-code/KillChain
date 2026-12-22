@@ -112,7 +112,21 @@ explanations sit behind an (i) popover.
   that starts waiting for supply (`NEW UAV WAITS FOR SUPPLY`; Alert Orange
   accent). The menu's `Pause on alerts` toggle (on by default, saved with
   the client's settings) turns them off.
-- **Recon wing sheet:** besides the orders above, an `Auto-order UAV`
+- **Choosing hexes (DESIGN.md 6.15):** mission points, Change area and Move are
+  modes. A slim bar with a Signal Brass rim takes the place of the dock, and
+  the sheet is hidden: `Tap point 2` (Undo, Clear, Done), `Tap the new area`
+  (Cancel) or `Tap a hex for FPV 3` (Cancel). Enter is Done, Escape leaves.
+  For UAV hexes the map outside the wing's range is dimmed and the camera
+  shows the whole range. A tap on a mission point removes it.
+- **Waiting UAV:** a button above the dock, `Wing 2: UAV waits for launch`,
+  `Wing 2: UAV has no mission` or `2 UAVs wait for you`, while nothing is
+  selected; it opens the wing.
+- **Recon wing sheet (DESIGN.md 6.15):** what the UAV does next (`Launches to
+  point 1 of 3`, `Flies on to point 2 of 3`, `On hold`), the AA warning, then
+  one primary button when the player is needed (Launch mission or Continue
+  route), Plan or Edit mission, Change area, Stay here, Recall and Cancel
+  order, and two settings with the choices side by side: Launch (Auto, By
+  hand) and On contact (Watch, Keep flying). Below them an `Auto-order UAV`
   toggle (on by default; DESIGN.md 6.9) whose sub-line says what it does or
   that the new UAV waits for supply.
 - **Wave intel brief (DESIGN.md 6.8):** from the `W3/10` pill, the regular
@@ -182,6 +196,13 @@ explanations sit behind an (i) popover.
   and brighter with a light fill, a thin tether runs from the wing's tile to
   its UAV, and the other wings' areas and UAVs are dimmed, so it is clear
   which UAV belongs to which wing.
+- **UAV missions (DESIGN.md 6.15):** the selected wing's points are numbered
+  discs joined by a dashed line, the next one Signal Brass; other wings show
+  only a small ring on their next point. A watching UAV has an eye on a brass
+  disc and its area is brass, tagged `WATCHING`. A Threat Brick triangle with
+  `!` marks a UAV, and each point of the selected mission, in range of a
+  spotted AA team. The wing's tile shows how it launches at its lower left: a
+  loop (Auto), a hand (By hand) or a brass play sign (waits for the player).
 - **UAV recharging:** the wing's tile is desaturated (grey, no hourglass)
   with a circular Field Green progress arc and a turns-left pip (`2t`). Its
   sheet shows a progress bar `Recharging · 1 of 3 · ready T19` instead of a

@@ -126,12 +126,15 @@ export const MAP = {
 
   intel: 'rgba(200, 70, 64, 0.36)',
   build: 'rgba(244, 241, 232, 0.72)',
-  aim: 'rgba(79, 134, 184, 0.16)',
+  /** Map outside a wing's reach while a UAV area or mission is chosen. */
+  outOfReach: 'rgba(10, 14, 11, 0.55)',
   uavArea: 'rgba(79, 134, 184, 0.12)',
   uavRing: UI.blueLight,
   /** The selected recon wing's area: solid, brighter ring and a light fill. */
   uavAreaPicked: 'rgba(156, 192, 226, 0.2)',
   uavRingPicked: '#CFE3F5',
+  /** Area of a UAV that holds its mission to watch enemy units. */
+  watchArea: 'rgba(212, 160, 57, 0.14)',
   hover: 'rgba(255, 255, 255, 0.5)',
   /** Revealed mine: dark disc with a light brick rim. */
   mine: 'rgba(20, 26, 21, 0.85)',

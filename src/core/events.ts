@@ -123,7 +123,8 @@ export type GameEvent =
    * start of `endTurn` (before AA fire) or at `startWave`.
    */
   | { type: 'uavLaunched'; unitId: number; center: HexIndex }
-  | { type: 'uavRetasked'; unitId: number; center: HexIndex }
+  /** `mission`: the UAV flew on to its next mission point (DESIGN.md 6.15). */
+  | { type: 'uavRetasked'; unitId: number; center: HexIndex; mission: boolean }
   | { type: 'uavRecalled'; unitId: number; rechargeTurns: number }
   /**
    * A replacement UAV was ordered: by the player, or by Auto-order UAV when
@@ -131,6 +132,16 @@ export type GameEvent =
    */
   | { type: 'uavOrdered'; unitId: number; auto: boolean }
   | { type: 'autoOrderToggled'; unitId: number; autoOrder: boolean }
+  // UAV missions (DESIGN.md 6.15).
+  /** The route changed; `points` is its new length. */
+  | { type: 'missionChanged'; unitId: number; points: number }
+  /** The player put the mission on hold (`hold`) or continued it. */
+  | { type: 'missionHoldToggled'; unitId: number; hold: boolean }
+  /** Launch was set to Auto or By hand, by the player or because the UAV was shot down. */
+  | { type: 'autoLaunchSet'; unitId: number; autoLaunch: boolean; cause: 'player' | 'uavDown' }
+  | { type: 'watchContactsToggled'; unitId: number; watchContacts: boolean }
+  /** After detection: the UAV holds its mission to watch enemy units. */
+  | { type: 'uavWatching'; unitId: number; enemies: number }
   | { type: 'holdFireToggled'; unitId: number; holdFire: boolean }
   | { type: 'priorityToggled'; unitId: number; priority: boolean }
   | { type: 'holdConvoyToggled'; holdConvoy: boolean }

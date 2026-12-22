@@ -4,7 +4,7 @@
  * "Sapper risk" hexes, build / move / aim targets, the reach of the selected
  * game unit, contextual threat rings (AA when a recon wing or an AA team is
  * selected, EW when an FPV spot is selected or acting), UAV areas (current
- * and next turn), truck routes (dashed Cartography Blue), deployment routes
+ * and next turn) and mission routes, truck routes (dashed Cartography Blue), deployment routes
  * of planned orders (dashed white), the action line (dashed Signal Brass),
  * the no-route rim (pulsing Alert Orange), selection and hover outlines, and
  * the approach glow at the screen edges.
@@ -23,8 +23,16 @@ import {
   type TruckView,
   type UnitView,
 } from '../../core/index.ts';
+import { aaThreatAt, nextArea, uavReach, type ReconView } from '../missions.ts';
 import { MAP } from '../theme.ts';
-import { hexPath, hexSetOutline, offscreenCanvas, roundRectPath, type Ctx2D } from './draw.ts';
+import {
+  addHex,
+  hexPath,
+  hexSetOutline,
+  offscreenCanvas,
+  roundRectPath,
+  type Ctx2D,
+} from './draw.ts';
 import { hexCenter, SQRT3, type HexLayout, type Point } from './layout.ts';
 import type { Rect } from './camera.ts';
 import { MAP_FONT, uavShape } from './symbols.ts';
@@ -233,37 +241,46 @@ export function drawSapperRisk(ctx: Ctx2D, layout: HexLayout, hexes: readonly He
 }
 
 /**
- * Marks the hexes a tap would act on: placements and move orders get a
- * white inset rim, UAV areas a light blue fill and outline. Only hexes in
- * `visible` are drawn.
+ * While an area or mission points are chosen for a UAV: the map outside the
+ * wing's `reach` is dimmed and the reach is outlined, so it is plain that the
+ * map waits for a tap. Only hexes in `visible` are drawn.
+ */
+export function drawUavReach(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  reach: ReadonlySet<HexIndex>,
+  visible: ReadonlySet<HexIndex>,
+): void {
+  const s = layout.size;
+  ctx.beginPath();
+  for (const h of visible) {
+    if (!reach.has(h)) addHex(ctx, hexCenter(layout, h), s * 1.02);
+  }
+  ctx.fillStyle = MAP.outOfReach;
+  ctx.fill();
+  ctx.strokeStyle = MAP.uavRingPicked;
+  ctx.lineWidth = Math.max(2, s * 0.1);
+  hexSetOutline(
+    ctx,
+    layout,
+    reach,
+    s * 0.05,
+    [...reach].filter((h) => visible.has(h)),
+  );
+}
+
+/**
+ * Marks the hexes a tap would place or move a game unit to with a white inset
+ * rim. Only hexes in `visible` are drawn.
  */
 export function drawTargets(
   ctx: Ctx2D,
   layout: HexLayout,
   targets: ReadonlySet<HexIndex>,
-  kind: 'build' | 'aim' | 'move',
   visible: ReadonlySet<HexIndex>,
 ): void {
   if (targets.size === 0) return;
   const s = layout.size;
-  if (kind === 'aim') {
-    for (const h of targets) {
-      if (!visible.has(h)) continue;
-      hexPath(ctx, hexCenter(layout, h), s);
-      ctx.fillStyle = MAP.aim;
-      ctx.fill();
-    }
-    ctx.strokeStyle = MAP.uavRing;
-    ctx.lineWidth = Math.max(1.5, s * 0.08);
-    hexSetOutline(
-      ctx,
-      layout,
-      targets,
-      s * 0.05,
-      [...targets].filter((h) => visible.has(h)),
-    );
-    return;
-  }
   ctx.lineWidth = Math.max(1.2, s * 0.06);
   ctx.strokeStyle = MAP.build;
   for (const h of targets) {
@@ -347,7 +364,8 @@ export function drawThreats(
 /**
  * Current UAV areas: a faint dotted line from the wing, dashed light blue
  * circle, light fill. On a UAV's last turn of flight the circle is Alert
- * Orange and tagged `LAST TURN`. While a recon wing is selected
+ * Orange and tagged `LAST TURN`; while the UAV watches enemy units it is gold
+ * and tagged `WATCHING` (DESIGN.md 6.15). While a recon wing is selected
  * (`selectedWing`), its ring is solid, brighter and filled, and the other
  * wings' areas are dimmed (docs/UI.md section 4).
  */
@@ -362,6 +380,7 @@ export function drawUavAreas(
   for (const u of view.units) {
     if (u.kind !== 'recon' || u.uav.status !== 'flying') continue;
     const last = view.phase === 'wave' && u.uav.turnsLeft === 1;
+    const watching = !last && u.plan.kind === 'watch';
     const picked = selectedWing === u.id;
     const c = hexCenter(layout, u.uav.center);
     const w = hexCenter(layout, u.hex);
@@ -380,9 +399,11 @@ export function drawUavAreas(
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
     ctx.fillStyle = last
       ? `rgba(226, 121, 59, ${picked ? 0.16 : 0.08})`
-      : picked
-        ? MAP.uavAreaPicked
-        : MAP.uavArea;
+      : watching
+        ? MAP.watchArea
+        : picked
+          ? MAP.uavAreaPicked
+          : MAP.uavArea;
     ctx.fill();
     if (picked) {
       ctx.setLineDash([]);
@@ -390,15 +411,16 @@ export function drawUavAreas(
       ctx.strokeStyle = 'rgba(12, 16, 13, 0.55)';
       ctx.stroke();
       ctx.lineWidth = Math.max(2, s * 0.11);
-      ctx.strokeStyle = last ? MAP.orange : MAP.uavRingPicked;
+      ctx.strokeStyle = last ? MAP.orange : watching ? MAP.brass : MAP.uavRingPicked;
     } else {
       ctx.setLineDash([Math.max(4, s * 0.25), Math.max(4, s * 0.3)]);
-      ctx.strokeStyle = last ? MAP.orange : MAP.uavRing;
-      ctx.lineWidth = Math.max(1.2, s * (last ? 0.1 : 0.07));
+      ctx.strokeStyle = last ? MAP.orange : watching ? MAP.brass : MAP.uavRing;
+      ctx.lineWidth = Math.max(1.2, s * (last || watching ? 0.1 : 0.07));
     }
     ctx.stroke();
     ctx.setLineDash([]);
     if (last) mapTagCanvas(ctx, c.x, c.y + radius, 'LAST TURN', MAP.orange);
+    else if (watching) mapTagCanvas(ctx, c.x, c.y + radius, 'WATCHING', MAP.brass);
     ctx.restore();
   }
 }
@@ -407,31 +429,47 @@ export function drawUavAreas(
  * Planned UAV areas of pending orders (DESIGN.md 6.3): a dashed white ring
  * tagged `Next turn` (or `Wave start` in planning), with a dashed line from
  * where the UAV is now. A planned recall tags the current area `Recall`.
- * `aaWarn` lists the units whose planned area lies in a known AA range: their
- * ring is light brick instead.
+ * The next area of a mission is drawn the same way for the selected wing and
+ * as a small ring for the others (DESIGN.md 6.15). `danger` lists the wings
+ * whose next area lies in a known AA range: it is light brick instead.
  */
 export function drawPlannedUavAreas(
   ctx: Ctx2D,
   layout: HexLayout,
   view: PlayerView,
-  aaWarn: ReadonlySet<number>,
+  danger: ReadonlySet<number>,
+  selectedWing: number | null = null,
 ): void {
   const s = layout.size;
   const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
   const when = view.phase === 'planning' ? 'WAVE START' : 'NEXT TURN';
   for (const u of view.units) {
-    if (u.kind !== 'recon' || u.order === null) continue;
-    const order = u.order;
+    if (u.kind !== 'recon') continue;
     const now = u.uav.status === 'flying' ? u.uav.center : null;
-    if (order.hex === null) {
+    if (u.order?.kind === 'recall') {
       if (now === null) continue;
       const c = hexCenter(layout, now);
       mapTagCanvas(ctx, c.x, c.y + radius, 'RECALL · NEXT TURN', MAP.ink, true);
       continue;
     }
-    const color = aaWarn.has(u.id) ? MAP.threat : MAP.ink;
-    const c = hexCenter(layout, order.hex);
+    const hex = nextArea(u);
+    if (hex === null || hex === now) continue;
+    const color = danger.has(u.id) ? MAP.threat : MAP.ink;
+    const c = hexCenter(layout, hex);
     const from = hexCenter(layout, now ?? u.hex);
+    if (u.order === null && u.id !== selectedWing) {
+      ctx.save();
+      if (selectedWing !== null) ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(c.x, c.y);
+      haloStroke(ctx, color, 1, [2, 5]);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, s * 0.4, 0, Math.PI * 2);
+      haloStroke(ctx, color, 1.6, []);
+      ctx.restore();
+      continue;
+    }
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.lineTo(c.x, c.y);
@@ -449,6 +487,57 @@ export function drawPlannedUavAreas(
   }
 }
 
+/** The line of a wing's mission through its points, back to the first (DESIGN.md 6.15). */
+export function drawMissionLine(ctx: Ctx2D, layout: HexLayout, wing: ReconView): void {
+  const pts = wing.mission.map((h) => hexCenter(layout, h));
+  const first = pts[0];
+  if (first === undefined || pts.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
+  if (pts.length > 2) ctx.closePath();
+  haloStroke(ctx, MAP.uavRingPicked, 1.8, [7, 5]);
+}
+
+/**
+ * The numbered points of a wing's mission: the next one is brass, points in a
+ * known AA range have a light brick rim and a `!`, points out of the wing's
+ * range are faint.
+ */
+export function drawMissionPoints(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  view: PlayerView,
+  wing: ReconView,
+): void {
+  const reach = new Set(uavReach(view, wing));
+  const next = wing.plan.kind === 'await' ? wing.plan.hex : nextArea(wing);
+  const k = Math.min(Math.max(layout.size, 14), 40) / 26;
+  wing.mission.forEach((hex, i) => {
+    const c = hexCenter(layout, hex);
+    const isNext = hex === next;
+    const risky = aaThreatAt(view, hex) !== null;
+    ctx.save();
+    if (!reach.has(hex)) ctx.globalAlpha = 0.4;
+    ctx.translate(c.x, c.y);
+    ctx.scale(k, k);
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fillStyle = isNext ? MAP.brass : MAP.halo;
+    ctx.fill();
+    ctx.lineWidth = risky ? 2.4 : 1.6;
+    ctx.strokeStyle = risky ? MAP.threat : MAP.uavRingPicked;
+    ctx.stroke();
+    ctx.font = `700 13px ${MAP_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isNext ? MAP.brassInk : MAP.ink;
+    ctx.fillText(String(i + 1), 0, 0.8);
+    if (risky) dangerMark(ctx, 9, -9);
+    ctx.restore();
+  });
+}
+
 /** Options of {@link drawUavs}. */
 export interface UavMarkerOptions {
   /** The wing's number (`Wing 2` is 2), shown next to its UAV; `null` hides it. */
@@ -457,12 +546,15 @@ export interface UavMarkerOptions {
   readonly selectedWing: number | null;
   /** Drawn position of each game unit's tile (stacked tiles are offset). */
   readonly unitPos: ReadonlyMap<number, Point>;
+  /** Wings whose UAV will be in range of a spotted AA team. */
+  readonly danger?: ReadonlySet<number>;
 }
 
 /**
  * Orbiting UAVs (static positions under reduced motion), each with its
- * wing's number; the selected wing's UAV is tethered to the wing's tile and
- * the others are dimmed (docs/UI.md section 4).
+ * wing's number, an eye while it watches enemy units and a `!` in danger from
+ * AA (DESIGN.md 6.15); the selected wing's UAV is tethered to the wing's tile
+ * and the others are dimmed (docs/UI.md section 4).
  */
 export function drawUavs(
   ctx: Ctx2D,
@@ -495,8 +587,53 @@ export function drawUavs(
     uavShape(ctx, x, y, a + Math.PI, len, MAP.ink);
     const n = opts.num(u.id);
     if (n !== null) uavNumber(ctx, x + len * 0.55, y - len * 0.55, String(n), picked);
+    if (u.plan.kind === 'watch') watchMark(ctx, x - len * 0.6, y - len * 0.55);
+    if (opts.danger?.has(u.id) === true) {
+      ctx.globalAlpha = 1;
+      ctx.translate(x - len * 0.55, y + len * 0.6);
+      dangerMark(ctx, 0, 0);
+    }
     ctx.restore();
   }
+}
+
+/** An eye on a brass disc: the UAV holds its mission to watch enemy units. */
+function watchMark(ctx: Ctx2D, x: number, y: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.brass;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = MAP.halo;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - 5.5, y);
+  ctx.quadraticCurveTo(x, y - 6, x + 5.5, y);
+  ctx.quadraticCurveTo(x, y + 6, x - 5.5, y);
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = MAP.brassInk;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 1.7, 0, Math.PI * 2);
+  ctx.fillStyle = MAP.brassInk;
+  ctx.fill();
+}
+
+/** A light brick triangle with `!`: in range of a spotted AA team. */
+function dangerMark(ctx: Ctx2D, x: number, y: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - 7.5);
+  ctx.lineTo(x + 8, y + 6);
+  ctx.lineTo(x - 8, y + 6);
+  ctx.closePath();
+  ctx.fillStyle = MAP.threat;
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = MAP.brassInk;
+  ctx.stroke();
+  ctx.fillStyle = MAP.brassInk;
+  ctx.fillRect(x - 0.9, y - 3, 1.8, 4.6);
+  ctx.fillRect(x - 0.9, y + 2.7, 1.8, 1.8);
 }
 
 /** The wing number badge next to a UAV marker: a small dark disc with a light blue numeral. */

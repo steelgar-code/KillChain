@@ -12,7 +12,8 @@
  * - D. Bottom sheet: at most one, above the dock (`sheet-*.ts`). From 900 px
  *   wide it is docked as a right-side panel.
  * - E. Dock: Trucks (idle/total, with a dot when a game unit has no truck
- *   route), Undo and the primary END TURN / START WAVE.
+ *   route), Undo and the primary END TURN / START WAVE. While the map waits
+ *   for a tap (Change area, mission points, a move) a slim bar takes its place.
  *
  * Also here: notices (toasts), the (i) rule popover, the game-over overlay
  * and the desktop keyboard shortcuts. The page never scrolls.
@@ -21,6 +22,7 @@
  */
 import { MAP_SIZES, type HexIndex } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
+import { reconWing, waitingWings } from '../missions.ts';
 import { plural, turnLabel, waveLabel } from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
 import { icon } from './icons.ts';
@@ -122,7 +124,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const pop = h('div', { class: 'pop', attrs: { hidden: true } });
   const sheet = h('section', { class: 'sheet', attrs: { 'aria-label': 'Details' } });
   const dock = h('nav', { class: 'dock', attrs: { 'aria-label': 'Turn controls' } });
-  const col = h('div', { class: 'col' }, toast, pop, sheet, dock);
+  const waiting = h('div', { class: 'waiting' });
+  const col = h('div', { class: 'col' }, toast, pop, waiting, sheet, dock);
   const over = h('div', { class: 'over' });
   // Notice popups (losses, supply waits) sit above everything; a tap closes them.
   const alertLayer = h('div', { class: 'alertover', attrs: { hidden: true } });
@@ -363,6 +366,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
 
   function currentSheet(): SheetContent | null {
     if (c.panel !== 'newGame') menu.size = null; // reopened: the current game's size again
+    if (c.mode.kind !== 'none' && c.mode.kind !== 'build') return null; // the mode bar
     const panel = panelSheet(c, menu, render);
     if (panel) return panel;
     // The brief card stands alone: no sheet under it.
@@ -373,6 +377,97 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   }
 
   // ---- dock --------------------------------------------------------------
+
+  /**
+   * While the map waits for a tap (Change area, mission points, a move), a
+   * slim bar takes the dock's place and the sheet is hidden. The button that
+   * started the mode is gone, so pressing it twice cannot switch it off.
+   */
+  function renderModeBar(): Child[] | null {
+    const mode = c.mode;
+    if (mode.kind === 'none' || mode.kind === 'build') return null;
+    const leave = (): void => {
+      c.cancelMode();
+    };
+    const text = (title: string, sub: string): Child =>
+      h(
+        'p',
+        { class: 'mbtext', attrs: { role: 'status' } },
+        h('b', null, title),
+        h('small', null, sub),
+      );
+    if (mode.kind === 'move') {
+      return [
+        text(`Tap a hex for ${c.name(mode.unitId)}`, 'free to change until the wave starts'),
+        button('Cancel', { key: 'mode-cancel', icon: 'close', shortcut: 'Esc', onClick: leave }),
+      ];
+    }
+    const range = plural(c.view.rules.units.recon.uavRange, 'hex', 'hexes');
+    if (mode.kind === 'aim') {
+      return [
+        text('Tap the new area', `${c.name(mode.unitId)} · within ${range}`),
+        button('Cancel', { key: 'mode-cancel', icon: 'close', shortcut: 'Esc', onClick: leave }),
+      ];
+    }
+    const points = reconWing(c.view, mode.unitId)?.mission.length ?? 0;
+    const max = c.view.rules.units.recon.missionPoints;
+    return [
+      text(
+        points < max ? `Tap point ${points + 1}` : `All ${max} points set`,
+        points === 0
+          ? `${c.name(mode.unitId)} · within ${range}`
+          : `${c.name(mode.unitId)} · tap a point to remove it`,
+      ),
+      button('Undo', {
+        key: 'plan-undo',
+        tier: 'quiet',
+        class: 'undo',
+        icon: 'undo',
+        shortcut: 'Z',
+        disabledReason: c.canUndo ? null : 'Nothing to undo yet.',
+        onClick: () => {
+          c.undo();
+        },
+      }),
+      points > 0
+        ? button('Clear', {
+            key: 'plan-clear',
+            tier: 'quiet',
+            class: 'undo',
+            icon: 'cancel',
+            onClick: () => c.dispatch({ type: 'clearMission', unitId: mode.unitId }),
+          })
+        : null,
+      button(points > 0 ? 'Done' : 'Cancel', {
+        key: 'plan-done',
+        tier: points > 0 ? 'primary' : 'secondary',
+        shortcut: 'Enter',
+        onClick: leave,
+      }),
+    ];
+  }
+
+  /** `Wing 2: UAV waits`: opens a wing whose UAV does nothing until the player acts. */
+  function renderWaiting(): Child[] {
+    if (c.selection !== null || c.panel !== 'none' || c.mode.kind !== 'none') return [];
+    const waiting = waitingWings(c.view);
+    const first = waiting[0];
+    if (!first || c.view.phase === 'over') return [];
+    const text =
+      waiting.length === 1
+        ? `${c.name(first.id)}: UAV ${first.mission.length > 0 ? 'waits for launch' : 'has no mission'}`
+        : `${plural(waiting.length, 'UAV')} wait for you`;
+    return [
+      button(text, {
+        key: 'uav-waiting',
+        icon: 'play',
+        onClick: () => {
+          c.select({ kind: 'unit', id: first.id });
+          shell.map.reveal(first.hex);
+        },
+      }),
+    ];
+  }
 
   function renderDock(): Child[] {
     const v = c.view;
@@ -553,7 +648,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     renderInto(pop, renderPop());
     pop.hidden = info === null;
     renderInto(toast, renderToast());
-    renderInto(dock, renderDock());
+    renderInto(waiting, renderWaiting());
+    const bar = renderModeBar();
+    renderInto(dock, bar ?? renderDock());
+    dock.classList.toggle('modebar', bar !== null);
     const showOver = v.phase === 'over' && c.panel === 'none';
     const pausing = clearedTimer !== null && c.panel === 'brief';
     const card = pausing ? [] : renderBriefCard(c);
@@ -652,7 +750,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       if (onButton) return false;
       // On the brief card, Enter means "Plan wave N" (not START WAVE).
       // The New game sheet starts only with its own button.
-      if (c.panel === 'brief') c.closePanel();
+      if (c.mode.kind !== 'none' && c.mode.kind !== 'build') c.cancelMode();
+      else if (c.panel === 'brief') c.closePanel();
       else if (c.panel !== 'newGame') mainAction();
       return true;
     }

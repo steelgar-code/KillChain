@@ -253,16 +253,20 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
   uavOrderPlaced: (e, c) => {
     const when = c.planning ? 'when the wave starts' : 'at End turn';
     const what =
-      e.order.kind === 'launch'
-        ? 'will launch its UAV'
-        : e.order.kind === 'retask'
-          ? 'will move its UAV'
-          : 'will recall its UAV';
+      e.order.kind === 'mission'
+        ? 'will launch its UAV on the mission'
+        : e.order.kind === 'launch'
+          ? 'will launch its UAV'
+          : e.order.kind === 'retask'
+            ? 'will move its UAV'
+            : 'will recall its UAV';
     return neutral(`${c.unit(e.unitId)} ${what} ${when} (planned).`);
   },
   uavOrderCancelled: (e, c) => neutral(`UAV order of ${c.unit(e.unitId)} cancelled.`),
   uavLaunched: (e, c) => neutral(`${c.unit(e.unitId)} launched its UAV.`),
-  uavRetasked: (e, c) => neutral(`UAV of ${c.unit(e.unitId)} re-tasked.`),
+  // Flying from point to point is the routine of a mission: the map shows it.
+  uavRetasked: (e, c) =>
+    e.mission ? null : neutral(`UAV of ${c.unit(e.unitId)} moved to its new area.`),
   uavRecalled: (e, c) =>
     neutral(
       e.rechargeTurns > 0
@@ -274,6 +278,34 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
       e.auto
         ? `New UAV ordered automatically for ${c.unit(e.unitId)}: a truck will bring it.`
         : `Replacement UAV ordered for ${c.unit(e.unitId)}: a truck will bring it.`,
+    ),
+  missionChanged: (e, c) =>
+    neutral(
+      e.points === 0
+        ? `Mission of ${c.unit(e.unitId)} cleared.`
+        : `Mission of ${c.unit(e.unitId)}: ${plural(e.points, 'point')}.`,
+    ),
+  missionHoldToggled: (e, c) =>
+    neutral(
+      e.hold
+        ? `UAV of ${c.unit(e.unitId)} will stay: mission on hold.`
+        : `UAV of ${c.unit(e.unitId)} will continue its route.`,
+    ),
+  autoLaunchSet: (e, c) => {
+    const mode = e.autoLaunch ? 'Auto' : 'By hand';
+    return neutral(
+      e.cause === 'uavDown'
+        ? `${c.unit(e.unitId)}: launch switched to ${mode} after the loss.`
+        : `${c.unit(e.unitId)}: launch set to ${mode}.`,
+    );
+  },
+  watchContactsToggled: (e, c) =>
+    neutral(
+      `UAV of ${c.unit(e.unitId)} will ${e.watchContacts ? 'watch enemy units it finds' : 'keep flying on contact'}.`,
+    ),
+  uavWatching: (e, c) =>
+    neutral(
+      `UAV of ${c.unit(e.unitId)} is watching ${plural(e.enemies, 'enemy unit')}: mission on hold.`,
     ),
   autoOrderToggled: (e, c) =>
     neutral(`Auto-order UAV ${e.autoOrder ? 'on' : 'off'} for ${c.unit(e.unitId)}.`),
@@ -428,6 +460,11 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   uavRecalled: false,
   uavOrdered: false,
   autoOrderToggled: false,
+  missionChanged: false,
+  missionHoldToggled: false,
+  autoLaunchSet: (e) => e.cause === 'uavDown',
+  watchContactsToggled: false,
+  uavWatching: true,
   holdFireToggled: false,
   priorityToggled: false,
   holdConvoyToggled: false,
@@ -635,6 +672,11 @@ export const REJECT_TEXT: Readonly<Record<RejectReason, string>> = {
   orderUnchanged: 'That order is already planned.',
   noUavOrder: 'No UAV order to cancel.',
   sameLoiterCenter: 'The UAV is already circling there.',
+  missionFull: 'The mission has all the points it can have.',
+  missionPointTaken: 'That hex is already a point of the mission.',
+  noMissionPoint: 'That hex is not a point of the mission.',
+  noMission: 'This wing has no mission in range.',
+  missionNotFlying: 'The UAV is not flying its mission now.',
   uavNotLost: 'The UAV is not lost.',
   uavAlreadyOrdered: 'A replacement UAV is already on order.',
   outpostRevealed: 'A revealed outpost can’t hold fire. Move it to hide it again.',
@@ -650,6 +692,9 @@ export function rejectText(reason: RejectReason, action?: Action, rules?: Player
     }
     if (action.type === 'launchUav' || action.type === 'retaskUav') {
       return `Too far: the UAV must circle within ${plural(rules.units.recon.uavRange, 'hex', 'hexes')} of its wing.`;
+    }
+    if (action.type === 'addMissionPoint') {
+      return `Too far: mission points must be within ${plural(rules.units.recon.uavRange, 'hex', 'hexes')} of the wing.`;
     }
   }
   if (reason === 'notEnoughSupply' && action && rules) {
@@ -816,7 +861,8 @@ export function lastFlightLines(
     out.push({
       text: `${ctx.unit(u.id)}: UAV returns to recharge after this turn`,
       tone: 'neutral',
-      important: true,
+      // On Auto it launches again by itself: routine (DESIGN.md 6.15).
+      important: !(u.autoLaunch && u.mission.length > 0),
     });
   }
   return out;
@@ -1016,7 +1062,7 @@ export function ruleText(topic: RuleTopic, rules: PlayerRules): string {
     case 'strike':
       return `An FPV spot reaches targets within ${plural(fpv.range, 'hex', 'hexes')}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${plural(sp.duds, 'miss', 'misses')} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone.`;
     case 'recon':
-      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. With Auto-order UAV on, a lost UAV is ordered again when you end the turn. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
+      return `A UAV watches ${plural(recon.loiterRadius, 'hex', 'hexes')} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${plural(recon.rechargeTurns, 'turn')}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. Launch on Auto repeats it after every recharge; By hand waits for you. On contact, Watch keeps the UAV over enemy units it sees until they are gone. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`;
     case 'outpost':
       return `Always spots adjacent enemy units. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`;
     case 'deploy':
@@ -1117,7 +1163,7 @@ export function howToPlay(
     },
     {
       term: 'Recon wing',
-      text: `Select it, press Launch or Change area, then tap where the UAV should circle (within ${recon.uavRange} hexes). It is an order for next turn: the dashed area shows it, and you can change or cancel it until End turn. The UAV flies ${recon.flightTurns} turns, then recharges ${recon.rechargeTurns}. If AA fire downs it, a truck brings a new one: Auto-order UAV asks for it at End turn, or order it yourself.`,
+      text: `Select it, press Plan mission and tap up to ${recon.missionPoints} points (within ${recon.uavRange} hexes). The UAV flies from one to the next, one turn each, for ${recon.flightTurns} turns, recharges ${recon.rechargeTurns} and starts again; the mission is kept for the next waves. When it sees enemy units it stays to watch them until they are gone, or until you press Continue route. Change area sends it anywhere in range; you can change or cancel an order until End turn. A ! marks a UAV in range of a spotted AA team: move it, or take the risk. If AA fire downs it, launch switches to By hand and a truck brings a new one: Auto-order UAV asks for it at End turn, or order it yourself.`,
     },
     {
       term: 'Outpost',

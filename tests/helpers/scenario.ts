@@ -64,6 +64,12 @@ export type UnitSpec = DeploySpec &
         /** Auto-order UAV; off by default in scenarios (the game default is on). */
         autoOrder?: boolean;
         supplyWait?: boolean;
+        /** The UAV mission (DESIGN.md 6.15); empty by default. */
+        mission?: readonly At[];
+        autoLaunch?: boolean;
+        watchContacts?: boolean;
+        lastPoint?: At;
+        paused?: boolean;
       }
     | { kind: 'outpost'; at: At; hp?: number; holdFire?: boolean; revealed?: boolean }
   );
@@ -192,6 +198,13 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
           priority: u.priority ?? false,
           autoOrder: u.autoOrder ?? false,
           supplyWait: u.supplyWait ?? false,
+          mission: (u.mission ?? []).map(at),
+          autoLaunch: u.autoLaunch ?? true,
+          watchContacts: u.watchContacts ?? true,
+          lastPoint: u.lastPoint === undefined ? null : at(u.lastPoint),
+          paused: u.paused ?? false,
+          watching: false,
+          passed: [],
         };
       case 'outpost':
         return {

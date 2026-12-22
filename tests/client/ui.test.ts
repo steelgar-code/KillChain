@@ -419,7 +419,7 @@ describe('planning orders (DESIGN.md 6.6)', () => {
     expect(sheet()).toContain('ready');
     buttonNamed('Move').click();
     expect(c.mode).toEqual({ kind: 'move', unitId: 1 });
-    expect(buttonNamed('Move').textContent).toContain('tap a marked hex');
+    expect(text('.modebar')).toContain('Tap a hex for Outpost 1');
     c.tapHex(4 * c.view.width + 3);
     expect(sheetKind()).toBe('planning');
     expect(text('[data-testid="rail-status"]')).toMatch(
@@ -570,24 +570,139 @@ describe('wave', () => {
     expect(c.selection).toBeNull();
   });
 
-  it('plans a UAV launch for next turn, warns about AA range and cancels it', () => {
+  it('plans a mission with the bar in place of END TURN (DESIGN.md 6.15)', () => {
     const c = fromScenario({
       ...spec,
       enemies: [{ kind: 'aa', at: [5, 6], detected: true }],
     });
-    mount(c);
-    c.select({ kind: 'unit', id: 2 });
+    const ui = mount(c);
+    const at = (col: number, row: number): number => row * c.view.width + col;
+    expect(text('.waiting')).toBe('Wing 1: UAV has no mission');
+    root.querySelector<HTMLButtonElement>('.waiting button')?.click();
+    expect(c.selection).toEqual({ kind: 'unit', id: 2 });
     expect(sheet()).toContain('UAV ready');
-    buttonNamed('Launch').click();
-    expect(c.mode).toMatchObject({ kind: 'aim', unitId: 2 });
-    expect(sheet()).toContain('Tap a hex within 6 hexes · the UAV moves next turn');
-    c.tapHex(7 * c.view.width + 5);
+    buttonNamed('Plan mission').click();
+    // The button is gone: the bar takes over, so a second tap cannot leave the mode.
+    expect(c.mode).toEqual({ kind: 'plan', unitId: 2 });
+    expect(root.querySelector('.sheet')?.hasAttribute('hidden')).toBe(true);
+    expect(() => buttonNamed('END TURN')).toThrow();
+    expect(text('.modebar')).toContain('Tap point 1');
+    c.tapHex(at(5, 7));
+    c.tapHex(at(3, 9));
+    expect(text('.modebar')).toContain('Tap point 3');
+    buttonNamed('Undo').click();
+    expect(text('.modebar')).toContain('Tap point 2');
+    buttonNamed('Clear').click();
+    expect(text('.modebar')).toContain('Tap point 1');
+    buttonNamed('Undo').click();
+    c.tapHex(at(3, 9));
+    // Enter is Done here, not End turn.
+    press(ui, 'Enter');
+    expect(c.mode.kind).toBe('none');
+    expect(c.view.turn).toBe(1);
+    expect(buttonNamed('END TURN')).toBeDefined();
+    expect(sheet()).toContain('Launches to point 1 of 2');
+    expect(text('.aawarn')).toBe('Danger: next area in AA range · 30% a turn');
+    expect(buttonNamed('Auto').getAttribute('aria-checked')).toBe('true');
+
+    // By hand: nothing flies until Launch mission.
+    buttonNamed('By hand').click();
+    expect(sheet()).toContain('The mission waits for your launch');
+    c.select(null);
+    expect(text('.waiting')).toBe('Wing 1: UAV waits for launch');
+    c.select({ kind: 'unit', id: 2 });
+    buttonNamed('Launch mission').click();
     expect(sheet()).toContain('Launch ordered: carried out next turn');
-    expect(text('.aawarn')).toBe('Next area in AA range · 30% a turn');
-    expect(buttonNamed('Change area')).toBeDefined();
     buttonNamed('Cancel order').click();
     expect(sheet()).not.toContain('ordered');
     expect(() => buttonNamed('Cancel order')).toThrow();
+  });
+
+  it('a watching UAV: says so, and Continue route and Stay here steer it', () => {
+    const at = (col: number, row: number): number => row * 11 + col;
+    const c = fromScenario({
+      units: [
+        {
+          kind: 'recon',
+          at: [5, 11],
+          uav: { status: 'flying', center: at(5, 8), turnsLeft: 5 },
+          mission: [
+            [5, 8],
+            [3, 9],
+          ],
+          lastPoint: [5, 8],
+        },
+      ],
+      enemies: [{ kind: 'infantry', at: [5, 7], detected: true }],
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(sheet()).toContain('Watching 1 enemy unit · 5 turns left');
+    expect(sheet()).toContain('On hold');
+    buttonNamed('Continue route').click();
+    expect(sheet()).toContain('Flies on to point 2 of 2');
+    buttonNamed('Stay here').click();
+    expect(sheet()).toContain('Stays here until you continue the route');
+    buttonNamed('Continue route').click();
+    c.undo();
+    c.undo();
+    c.undo();
+    buttonNamed('Keep flying').click();
+    expect(buttonNamed('Watch').getAttribute('aria-checked')).toBe('false');
+    expect(sheet()).toContain('Flies on to point 2 of 2');
+    buttonNamed('Change area').click();
+    expect(text('.modebar')).toContain('Tap the new area');
+    buttonNamed('Cancel').click();
+    expect(c.mode.kind).toBe('none');
+  });
+
+  it('says how many mission points a move left out of range', () => {
+    const c = fromScenario({
+      ...spec,
+      units: [
+        {
+          kind: 'recon',
+          at: [5, 11],
+          mission: [
+            [5, 8],
+            [5, 2],
+          ],
+        },
+      ],
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(sheet()).toContain('1 of 2 points out of range: skipped');
+    expect(sheet()).toContain('Launches to point 1 of 2');
+  });
+
+  it('a UAV that stays in AA range is marked in danger; a loss switches to By hand', () => {
+    const at = (col: number, row: number): number => row * 11 + col;
+    const c = fromScenario({
+      units: [
+        {
+          kind: 'recon',
+          at: [5, 11],
+          uav: { status: 'flying', center: at(5, 8), turnsLeft: 5 },
+          mission: [[5, 8]],
+          lastPoint: [5, 8],
+        },
+        {
+          kind: 'recon',
+          at: [3, 11],
+          uav: { status: 'lost', ordered: false },
+          mission: [[3, 9]],
+          autoLaunch: false,
+        },
+      ],
+      enemies: [{ kind: 'aa', at: [5, 6], detected: true }],
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(text('.aawarn')).toBe('UAV in danger: in AA range · 30% a turn');
+    c.select({ kind: 'unit', id: 2 });
+    expect(sheet()).toContain('UAV shot down: a new one waits for your launch');
+    expect(buttonNamed('By hand').getAttribute('aria-checked')).toBe('true');
   });
 
   it('a flying UAV: Change area and Recall, a second Recall explains itself', () => {
@@ -656,7 +771,7 @@ describe('UAV states (docs/UI.md section 4)', () => {
     c.select({ kind: 'unit', id: 1 });
     expect(text('.recharge')).toBe('Recharging · 2 of 3 · ready T18');
     expect(root.querySelector('.recharge')?.getAttribute('aria-valuenow')).toBe('2');
-    expect(() => buttonNamed('Launch')).toThrow();
+    expect(() => buttonNamed('Launch mission')).toThrow();
     expect(() => buttonNamed('Order new UAV')).toThrow();
   });
 

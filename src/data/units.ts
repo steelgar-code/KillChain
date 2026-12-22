@@ -35,6 +35,7 @@ export const UNITS: UnitDefs = {
     travelMovePoints: 3,
     uavRange: 6,
     loiterRadius: 2,
+    missionPoints: 6,
     flightTurns: 6,
     rechargeTurns: 3,
     recallRecharge: { base: 3, divisor: 2, min: 1 },
