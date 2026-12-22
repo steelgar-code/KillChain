@@ -13,15 +13,29 @@
  * restructuring: the renderer only asks the queue what is active at a time.
  *
  * The view already shows the state after the action, so what an action
- * removes is kept for as long as its effect needs it: a destroyed enemy unit
- * stays on the map until the hit lands ({@link GhostEffect}), a UAV until it is
- * shot down.
+ * removes is kept for as long as its effect needs it: destroyed enemy units,
+ * game units and trucks stay on the map until the hit lands
+ * ({@link GhostEffect}, {@link LostEffect}), a UAV until it is shot down. Enemy
+ * units that were just spotted appear when their turn comes
+ * ({@link HiddenEffect}).
  *
- * With reduced motion, tweens are dropped and texts do not drift.
+ * The enemy turn plays as: UAVs fly and enemy units move; a short pause if a
+ * hidden outpost was discovered; the fight; sightings; trucks and travelling
+ * units. {@link EffectQueue.skip} ends it early.
+ *
+ * With reduced motion (or Animations off), tweens are dropped, nothing is held
+ * back and texts do not drift.
  *
  * @module
  */
-import type { EnemyView, GameEvent, HexIndex, PlayerView } from '../core/index.ts';
+import type {
+  EnemyView,
+  GameEvent,
+  HexIndex,
+  PlayerView,
+  TruckView,
+  UnitView,
+} from '../core/index.ts';
 import type { FxTone } from './theme.ts';
 
 /** A floating text over a hex (HIT, KILL, MISS, LOST, ...). */
@@ -94,9 +108,36 @@ export interface GhostEffect {
   readonly duration: number;
 }
 
+/** A destroyed game unit or truck, still drawn until its moment comes. */
+export interface LostEffect {
+  readonly kind: 'lost';
+  readonly unit: UnitView | null;
+  readonly truck: TruckView | null;
+  /** Where it is destroyed (its wreck shows from then on). */
+  readonly hex: HexIndex;
+  readonly start: number;
+  readonly duration: number;
+}
+
+/** An enemy unit that is not shown yet, because it is spotted later in the turn. */
+export interface HiddenEffect {
+  readonly kind: 'hidden';
+  readonly enemyId: number;
+  readonly start: number;
+  readonly duration: number;
+}
+
 /** Any map effect. Times are in the clock of `performance.now()`. */
 export type Effect =
-  TextEffect | TrailEffect | PingEffect | BurstEffect | MoveEffect | FlightEffect | GhostEffect;
+  | TextEffect
+  | TrailEffect
+  | PingEffect
+  | BurstEffect
+  | MoveEffect
+  | FlightEffect
+  | GhostEffect
+  | LostEffect
+  | HiddenEffect;
 
 /** Timing of the effects. */
 export interface EffectTiming {
@@ -108,6 +149,8 @@ export interface EffectTiming {
   readonly strikeMs: number;
   /** How long a UAV flies to its next area. */
   readonly flightMs: number;
+  /** A pause after a hidden outpost was discovered, before the fight. */
+  readonly discoverMs: number;
   /** Lifetime of a floating text. */
   readonly textMs: number;
   /** Respect `prefers-reduced-motion`: no tweens, no drifting. */
@@ -120,9 +163,31 @@ export const DEFAULT_TIMING: EffectTiming = {
   blockMs: 600,
   strikeMs: 420,
   flightMs: 650,
+  discoverMs: 500,
   textMs: 1300,
   reducedMotion: false,
 };
+
+/** The player's Animations setting. */
+export type AnimationSpeed = 'normal' | 'fast' | 'off';
+
+/** Every value of {@link AnimationSpeed}, in menu order. */
+export const ANIMATION_SPEEDS: readonly AnimationSpeed[] = ['normal', 'fast', 'off'];
+
+/** The timing for a setting; `reduced` is the device's own reduced motion. */
+export function timingFor(speed: AnimationSpeed, reduced: boolean): EffectTiming {
+  const t = DEFAULT_TIMING;
+  if (reduced || speed === 'off') return { ...t, reducedMotion: true };
+  if (speed === 'normal') return t;
+  return {
+    ...t,
+    stepMs: t.stepMs / 2,
+    blockMs: t.blockMs / 2,
+    strikeMs: t.strikeMs / 2,
+    flightMs: t.flightMs / 2,
+    discoverMs: t.discoverMs / 2,
+  };
+}
 
 /** How long a shot (outpost, AA) takes, and a flash. */
 const SHOT_MS = 150;
@@ -161,6 +226,19 @@ const CONTACT_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']
   'unitBlocked',
   'unitReturned',
 ]);
+
+/** Events of the fight between outposts and enemy units, which plays as one step. */
+const FIGHT_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
+  'outpostFired',
+  'outpostMissed',
+  'outpostDamaged',
+  'outpostDestroyed',
+  'outpostRevealed',
+  'holdFireToggled',
+  'enemyKilled',
+]);
+/** An enemy unit hits back this long after the outpost's shot landed. */
+const HIT_BACK_MS = 120;
 
 /** Who moves together: enemy units, or the player's trucks and travelling units. */
 type Side = 'enemy' | 'own';
@@ -336,8 +414,32 @@ export function scheduleEffects(
     out.push({ kind: 'ping', hex, tone, start: at, duration: 700 });
   };
 
+  // Destroyed game units and trucks stay until their moment.
+  const lose = (at: number, hex: HexIndex, id: number, what: 'unit' | 'truck'): void => {
+    if (!motion || !before || at <= now) return;
+    const unit = what === 'unit' ? before.units.find((u) => u.id === id) : undefined;
+    const truck = what === 'truck' ? before.trucks.find((t) => t.id === id) : undefined;
+    if (!unit && !truck) return;
+    out.push({
+      kind: 'lost',
+      unit: unit ?? null,
+      truck: truck ?? null,
+      hex,
+      start: now,
+      duration: at - now,
+    });
+  };
+  // The fight: when the last shot landed, and when it is over.
+  let shotLands: number | null = null;
+  let fightEnds = now;
+  let discovered = false;
+  const found = new Set(
+    events.flatMap((e) => (e.type === 'outpostRevealed' && e.cause === 'bumped' ? [e.unitId] : [])),
+  );
+
   for (const ev of events) {
     const move = moveKey(ev);
+    if (!FIGHT_EVENTS.has(ev.type)) cursor = Math.max(cursor, fightEnds);
     if (move && 'from' in ev && 'to' in ev) {
       const { key, side } = move;
       if (block?.side !== side) {
@@ -361,6 +463,11 @@ export function scheduleEffects(
       at = block.lastStepEnd;
     } else {
       closeBlock();
+      if (discovered && ev.type === 'outpostFired') {
+        // Time to see which outpost was found before the shooting starts.
+        cursor += timing.discoverMs;
+        discovered = false;
+      }
       at = cursor;
     }
     switch (ev.type) {
@@ -379,22 +486,43 @@ export function scheduleEffects(
           hit: ev.outcome !== 'miss',
           destroyedId: ev.outcome === 'kill' ? ev.enemyId : null,
         });
+        if (motion) {
+          shotLands = Math.max(shotLands ?? now, cursor + SHOT_MS);
+          fightEnds = Math.max(fightEnds, shotLands);
+        }
         break;
       case 'outpostMissed':
-        text(at, ev.hex, 'MISS', 'neutral');
-        break;
       case 'outpostDamaged':
-        burst(at, ev.hex, 'bad');
-        text(at, ev.hex, `−${ev.damage}`, 'bad');
+      case 'outpostDestroyed': {
+        const back = shotLands === null ? at : Math.max(at, shotLands + HIT_BACK_MS);
+        fightEnds = Math.max(fightEnds, back);
+        if (ev.type === 'outpostMissed') {
+          text(back, ev.hex, 'MISS', 'neutral');
+          break;
+        }
+        burst(back, ev.hex, 'bad');
+        if (ev.type === 'outpostDamaged') {
+          // The last hit reads LOST (outpostDestroyed follows).
+          if (ev.hp > 0) text(back, ev.hex, `−${ev.damage}`, 'bad');
+        } else {
+          lose(back, ev.hex, ev.unitId, 'unit');
+          text(back, ev.hex, 'LOST', 'bad');
+        }
         break;
-      case 'outpostDestroyed':
+      }
       case 'unitOverrun':
+        lose(at, ev.hex, ev.unitId, 'unit');
+        burst(at, ev.hex, 'bad');
+        text(at, ev.hex, 'LOST', 'bad');
+        break;
       case 'truckOverrun':
+        lose(at, ev.hex, ev.truckId, 'truck');
         burst(at, ev.hex, 'bad');
         text(at, ev.hex, 'LOST', 'bad');
         break;
       case 'outpostBumped':
-        text(at, ev.hex, 'CONTACT', 'bad');
+        // A hidden outpost that is bumped into reads FOUND instead.
+        if (!found.has(ev.unitId)) text(at, ev.hex, 'CONTACT', 'bad');
         break;
       case 'uavDown': {
         // It is shot down where it flew to, by a visible shot if the AA team is known.
@@ -434,6 +562,8 @@ export function scheduleEffects(
         break;
       case 'truckAmbushed':
       case 'unitAmbushed':
+        if (ev.type === 'truckAmbushed') lose(at, ev.hex, ev.truckId, 'truck');
+        else lose(at, ev.hex, ev.unitId, 'unit');
         burst(at, ev.hex, 'bad');
         text(at, ev.hex, 'AMBUSH', 'bad');
         break;
@@ -446,6 +576,8 @@ export function scheduleEffects(
         break;
       case 'truckMined':
       case 'unitMined':
+        if (ev.type === 'truckMined') lose(at, ev.hex, ev.truckId, 'truck');
+        else lose(at, ev.hex, ev.unitId, 'unit');
         burst(at, ev.hex, 'bad');
         text(at, ev.hex, 'MINED', 'bad');
         break;
@@ -455,12 +587,20 @@ export function scheduleEffects(
         break;
       case 'outpostRevealed':
         if (ev.cause === 'scouted') text(at, ev.hex, 'SCOUTED', 'bad');
+        if (ev.cause === 'bumped') {
+          ping(at, ev.hex, 'bad');
+          text(at, ev.hex, 'FOUND', 'bad');
+          discovered = motion;
+        }
         break;
       case 'truckDelivered':
         text(at, ev.hex, 'DELIVERED', 'supply');
         break;
       case 'enemySpotted':
         ping(at, ev.hex, 'bad');
+        if (motion && before && at > now && !before.enemies.some((e) => e.id === ev.enemyId)) {
+          out.push({ kind: 'hidden', enemyId: ev.enemyId, start: now, duration: at - now });
+        }
         break;
       case 'uavLaunched':
       case 'uavRetasked':
@@ -524,6 +664,23 @@ export class EffectQueue {
     this.#effects = [];
   }
 
+  /** True while something still moves, is on its way, or is held back. */
+  moving(now: number): boolean {
+    return this.active(now).some(
+      (e) => e.kind !== 'text' && e.kind !== 'ping' && e.kind !== 'burst',
+    );
+  }
+
+  /**
+   * Ends the playback: everything is where it belongs at once, and only the
+   * results (texts) are still shown.
+   */
+  skip(now: number): void {
+    this.#effects = this.active(now).flatMap((e) =>
+      e.kind === 'text' ? [e.start > now ? { ...e, start: now } : e] : [],
+    );
+  }
+
   /** Drops finished effects and returns the remaining ones (including not yet started). */
   active(now: number): readonly Effect[] {
     this.#effects = this.#effects.filter((e) => now < e.start + e.duration);
@@ -570,6 +727,29 @@ export class EffectQueue {
       }
     }
     return null;
+  }
+
+  /** Destroyed game units and trucks that are still to be drawn. */
+  lost(now: number): { units: UnitView[]; trucks: TruckView[]; hexes: ReadonlySet<HexIndex> } {
+    const hexes = new Set<HexIndex>();
+    const units: UnitView[] = [];
+    const trucks: TruckView[] = [];
+    for (const e of this.#effects) {
+      if (e.kind !== 'lost' || now >= e.start + e.duration) continue;
+      hexes.add(e.hex);
+      if (e.unit) units.push(e.unit);
+      if (e.truck) trucks.push(e.truck);
+    }
+    return { units, trucks, hexes };
+  }
+
+  /** Enemy units that are not shown yet. */
+  hidden(now: number): ReadonlySet<number> {
+    const out = new Set<number>();
+    for (const e of this.#effects) {
+      if (e.kind === 'hidden' && now < e.start + e.duration) out.add(e.enemyId);
+    }
+    return out;
   }
 
   /** Destroyed enemy units that are still to be drawn, because the hit has not landed. */

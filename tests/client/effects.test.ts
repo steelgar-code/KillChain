@@ -10,8 +10,10 @@ import {
   MAX_TEXT_SLOT,
   enemyKey,
   scheduleEffects,
+  timingFor,
   truckKey,
   unitKey,
+  type AnimationSpeed,
   type Effect,
   type TextEffect,
 } from '../../src/client/effects.ts';
@@ -170,6 +172,80 @@ describe('scheduleEffects', () => {
     expect(q.flight(id, 10)?.flight.leg).toBe('fly');
     expect(q.flight(id, said - 1)?.flight).toMatchObject({ from: at(3, 9), to: at(3, 9) });
     expect(q.flight(id, said)).toBeNull();
+  });
+
+  it('plays a discovered outpost in order: found, a pause, the fight, then the rest', () => {
+    const at = (c: number, r: number): number => r * 11 + c;
+    const before = view(
+      scenario({
+        units: [{ kind: 'outpost', at: [5, 7] }],
+        enemies: [{ kind: 'armor', at: [5, 5], detected: true }],
+      }),
+    );
+    const post = before.units[0];
+    const armor = before.enemies[0];
+    if (!post || !armor) throw new Error('scenario');
+    const foe = { enemyId: armor.id, enemyKind: 'armor' as const };
+    const o = { unitId: post.id, hex: post.hex };
+    const events: GameEvent[] = [
+      { ...enemyStep(armor.id, at(5, 5), at(5, 6)), enemyKind: 'armor' } as GameEvent,
+      { type: 'outpostBumped', ...o, ...foe, enemyHex: at(5, 6) },
+      { type: 'outpostRevealed', ...o, cause: 'bumped', enemyId: armor.id },
+      {
+        type: 'outpostFired',
+        ...o,
+        ...foe,
+        target: at(5, 6),
+        chance: 0.5,
+        surprise: false,
+        outcome: 'miss',
+      },
+      { type: 'outpostDamaged', ...o, ...foe, damage: 2, chance: 0.65, hp: 0 },
+      { type: 'outpostDestroyed', ...o },
+      { type: 'enemySpotted', enemyId: 77, enemyKind: 'infantry', hex: 3, cause: 'sensor' },
+      truckStep(3, 99, 88),
+    ] as GameEvent[];
+    const fx = scheduleEffects(events, AFTER, 0, DEFAULT_TIMING, before);
+    const when = (label: string): number => texts(fx).find((t) => t.text === label)?.start ?? -1;
+    const shot = fx.find((e) => e.kind === 'trail')?.start ?? 0;
+    expect(when('FOUND')).toBe(STEP);
+    expect(texts(fx).map((t) => t.text)).toEqual(['FOUND', 'MISS', 'LOST']);
+    expect(shot).toBe(STEP + DEFAULT_TIMING.discoverMs);
+    expect(when('LOST')).toBeGreaterThan(shot);
+    // The outpost stands until then, and what comes later waits for the fight.
+    const q = new EffectQueue();
+    q.push(fx);
+    expect(q.lost(when('LOST') - 1).units).toEqual([post]);
+    expect(q.lost(when('LOST') - 1).hexes.has(post.hex)).toBe(true);
+    expect(q.lost(when('LOST')).units).toEqual([]);
+    expect(q.hidden(when('LOST') - 1).has(77)).toBe(true);
+    expect(q.hidden(when('LOST')).has(77)).toBe(false);
+    expect(q.movement(truckKey(3), when('LOST'))?.t).toBe(0);
+    // The whole turn stays short.
+    expect(q.playing(0)).toBeLessThan(2000);
+  });
+
+  it('holds nothing back with Animations off, and halves the times on Fast', () => {
+    const before = view(
+      scenario({
+        units: [{ kind: 'recon', at: [5, 9] }],
+        trucks: [{ at: [5, 12], target: [5, 9], cargo: 2 }],
+      }),
+    );
+    const truck = before.trucks[0];
+    if (!truck) throw new Error('no truck');
+    const events = [
+      truckStep(truck.id, 99, 88),
+      { type: 'truckMined', truckId: truck.id, hex: 88, cargoLost: 2 },
+      { type: 'enemySpotted', enemyId: 77, enemyKind: 'infantry', hex: 3, cause: 'sensor' },
+    ] as GameEvent[];
+    const kinds = (speed: AnimationSpeed, reduced = false): string[] =>
+      scheduleEffects(events, AFTER, 0, timingFor(speed, reduced), before).map((e) => e.kind);
+    expect(kinds('normal')).toEqual(expect.arrayContaining(['move', 'lost', 'hidden', 'burst']));
+    expect(kinds('off').sort()).toEqual(['ping', 'text']);
+    expect(kinds('normal', true).sort()).toEqual(['ping', 'text']);
+    expect(timingFor('fast', false).stepMs).toBe(STEP / 2);
+    expect(timingFor('fast', false).textMs).toBe(DEFAULT_TIMING.textMs);
   });
 
   it('drives travelling game units along with the trucks', () => {
@@ -416,6 +492,16 @@ describe('EffectQueue', () => {
     expect(q.playing(0)).toBeLessThan(DEFAULT_TIMING.strikeMs + DEFAULT_TIMING.textMs);
     q.clear();
     expect(q.busy(0)).toBe(false);
+  });
+
+  it('skips the rest of a turn and keeps its results', () => {
+    const q = new EffectQueue();
+    q.push(scheduleEffects([enemyStep(1, 0, 11), strike('hit')], AFTER, 0));
+    expect(q.moving(10)).toBe(true);
+    q.skip(10);
+    expect(q.moving(10)).toBe(false);
+    expect(q.movement(enemyKey(1), 10)).toBeNull();
+    expect(q.active(10)).toMatchObject([{ kind: 'text', text: 'HIT', start: 10 }]);
   });
 
   it('answers where a tweened entity is', () => {

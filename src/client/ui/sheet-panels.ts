@@ -42,11 +42,12 @@ import {
   sizeText,
   turnLabel,
 } from '../text.ts';
+import { ANIMATION_SPEEDS } from '../effects.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
 import { sheetHead, unitCost, unitTravelTurns, type SheetContent } from './sheet-kit.ts';
 import { truckEta } from './sheet-units.ts';
-import { button, note, sectionLabel, tag, toggle } from './widgets.ts';
+import { button, choice, note, sectionLabel, tag, toggle } from './widgets.ts';
 
 /** UI-only state of the New game sheet: the size picked there, `null` before a pick. */
 export interface MenuState {
@@ -426,6 +427,11 @@ function waveSheet(c: GameController): SheetContent {
 // Menu and How to play
 // ---------------------------------------------------------------------------
 
+/** The device asks for reduced motion, so nothing is animated whatever the setting. */
+function deviceReducesMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function menuSheet(c: GameController, menu: MenuState, onChange: () => void): SheetContent {
   return {
     kind: 'menu',
@@ -482,6 +488,21 @@ function menuSheet(c: GameController, menu: MenuState, onChange: () => void): Sh
             c.toggleFeed();
           },
         }),
+        choice(
+          'Animations',
+          ANIMATION_SPEEDS.map((speed) => ({
+            key: `anim-${speed}`,
+            label: { normal: 'Normal', fast: 'Fast', off: 'Off' }[speed],
+            on: c.animation === speed,
+          })),
+          (key) => {
+            const speed = ANIMATION_SPEEDS.find((x) => key === `anim-${x}`);
+            if (speed) c.setAnimation(speed);
+          },
+        ),
+        deviceReducesMotion() && c.animation !== 'off'
+          ? h('small', { class: 'setnote' }, 'Off for now: your device is set to reduce motion.')
+          : null,
         toggle('Speed readout', menu.readout, {
           key: 'readout',
           sub: 'how smoothly the map runs on this device',

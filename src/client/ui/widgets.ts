@@ -197,7 +197,7 @@ export interface ChoiceOption {
 export function choice(
   label: string,
   options: readonly ChoiceOption[],
-  onPick: () => void,
+  onPick: (key: string) => void,
 ): HTMLElement {
   return h(
     'div',
@@ -214,7 +214,7 @@ export function choice(
             key: o.key,
             attrs: { type: 'button', role: 'radio', 'aria-checked': String(o.on) },
             onClick: () => {
-              if (!o.on) onPick();
+              if (!o.on) onPick(o.key);
             },
           },
           o.icon ? icon(o.icon, 16) : null,

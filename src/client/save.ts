@@ -15,6 +15,7 @@
  * @module
  */
 import { deserialize, serialize, type GameState } from '../core/index.ts';
+import { ANIMATION_SPEEDS, type AnimationSpeed } from './effects.ts';
 import type { SavedLabels } from './labels.ts';
 import type { Tone } from './text.ts';
 
@@ -50,6 +51,8 @@ export interface SavedPrefs {
   readonly logShowAll?: boolean;
   /** Notice popups for losses and supply waits ("Pause on alerts"; default on). */
   readonly pauseOnAlerts?: boolean;
+  /** How fast turns and strikes play on the map (optional; default normal). */
+  readonly animation?: AnimationSpeed;
 }
 
 /** Everything restored on load. */
@@ -161,6 +164,7 @@ export class SaveSlot {
             feedHidden: prefs['feedHidden'] === true,
             logShowAll: prefs['logShowAll'] === true,
             pauseOnAlerts: prefs['pauseOnAlerts'] !== false,
+            animation: ANIMATION_SPEEDS.find((x) => x === prefs['animation']) ?? 'normal',
           },
           labels,
         },

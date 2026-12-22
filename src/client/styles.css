@@ -1186,6 +1186,11 @@ svg.mini.target .mini-letter {
   color: var(--quiet);
 }
 
+/* A line of explanation under a setting. */
+.setnote {
+  color: var(--quiet);
+}
+
 .choptions {
   flex: 1;
   display: grid;

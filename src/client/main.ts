@@ -28,7 +28,7 @@ import {
   type Selection,
   type UiMode,
 } from './controller.ts';
-import { DEFAULT_TIMING, EffectQueue, scheduleEffects } from './effects.ts';
+import { EffectQueue, scheduleEffects, timingFor } from './effects.ts';
 import { attachInput } from './input.ts';
 import { reconWing, uavReach } from './missions.ts';
 import type { Camera } from './render/camera.ts';
@@ -105,7 +105,7 @@ function boot(): void {
     canvas: ui.canvas,
     container: ui.stage,
     effects,
-    reducedMotion: () => motionQuery.matches,
+    reducedMotion: () => motionQuery.matches || controller.animation === 'off',
     insets: () => ui.insets(),
     frame: () => ({
       view: controller.view,
@@ -143,7 +143,17 @@ function boot(): void {
       renderer.drawMinimap(ui.minimap);
     },
     playing: () => effects.playing(performance.now()),
+    skip: skipPlayback,
   };
+
+  /** Ends a turn or strike that still plays; false if nothing did. */
+  function skipPlayback(): boolean {
+    const now = performance.now();
+    if (!effects.moving(now)) return false;
+    effects.skip(now);
+    renderer.invalidate();
+    return true;
+  }
 
   // Keep the selection clear of the sheet (docs/UI.md section 2): when it
   // changes, pan the least needed once the chrome has been laid out.
@@ -180,24 +190,28 @@ function boot(): void {
   });
   controller.onEvents((events, before, after) => {
     if (before.seed !== after.seed) effects.clear();
-    effects.push(
-      scheduleEffects(
-        events,
-        after,
-        performance.now(),
-        { ...DEFAULT_TIMING, reducedMotion: motionQuery.matches },
-        before,
-      ),
+    const next = scheduleEffects(
+      events,
+      after,
+      performance.now(),
+      timingFor(controller.animation, motionQuery.matches),
+      before,
     );
+    // What the last action still plays would clash with the new positions.
+    if (next.some((e) => e.kind !== 'text' && e.kind !== 'ping')) effects.skip(performance.now());
+    effects.push(next);
     renderer.invalidate();
   });
 
   attachInput(ui.canvas, renderer, {
+    // A tap ends a turn that still plays. It also acts if there is something
+    // under it, so no tap on a game unit or enemy unit is lost.
     tap: (hex) => {
+      if (skipPlayback() && controller.mode.kind === 'none' && !controller.occupied(hex)) return;
       controller.tapHex(hex);
     },
     tapOutside: () => {
-      controller.escape();
+      if (!skipPlayback()) controller.escape();
     },
     hover: (hex) => {
       if (hex !== hover) {

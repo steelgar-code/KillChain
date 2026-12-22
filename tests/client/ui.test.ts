@@ -302,6 +302,19 @@ describe('shell', () => {
     expect(text('[data-testid="seed"]')).toBe('first');
   });
 
+  it('the menu sets the speed of the animations, and it is saved', () => {
+    const c = fromScenario({ units: [{ kind: 'fpv', at: [5, 9] }] });
+    mount(c);
+    expect(c.animation).toBe('normal');
+    c.togglePanel('menu');
+    buttonNamed('Fast').click();
+    expect(c.animation).toBe('fast');
+    expect(buttonNamed('Fast').getAttribute('aria-checked')).toBe('true');
+    expect(buttonNamed('Normal').getAttribute('aria-checked')).toBe('false');
+    buttonNamed('Off').click();
+    expect(c.animation).toBe('off');
+  });
+
   it('the menu turns the Speed readout on and off (docs/RENDERING.md)', () => {
     const c = fresh();
     const ui = mount(c);
@@ -445,6 +458,7 @@ describe('planning orders (DESIGN.md 6.6)', () => {
 describe('notice popups', () => {
   it('wait until the turn has played on the map; a tap or Enter shows them at once', () => {
     vi.useFakeTimers();
+    const skip = vi.fn();
     try {
       const lossNow = (): { c: GameController; ui: UiShell } => {
         const c = fromScenario({
@@ -454,7 +468,7 @@ describe('notice popups', () => {
           supply: 0,
         });
         const ui = mount(c);
-        ui.map = { ...ui.map, playing: () => 800 };
+        ui.map = { ...ui.map, playing: () => 800, skip };
         c.dispatch({ type: 'endTurn' });
         return { c, ui };
       };
@@ -463,9 +477,11 @@ describe('notice popups', () => {
       expect(card()).toBeNull();
       vi.advanceTimersByTime(800);
       expect(card()).not.toBeNull();
+      expect(skip).not.toHaveBeenCalled();
 
       const second = lossNow();
       press(second.ui, 'Enter');
+      expect(skip).toHaveBeenCalledTimes(1);
       expect(card()).not.toBeNull();
       expect(second.c.alert).not.toBeNull();
 

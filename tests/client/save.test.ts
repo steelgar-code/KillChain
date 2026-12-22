@@ -63,6 +63,7 @@ describe('SaveSlot', () => {
       feedHidden: true,
       logShowAll: false,
       pauseOnAlerts: true,
+      animation: 'normal',
     });
     expect(loaded.data.labels).toEqual([[4, 'fpv', 1]]);
   });
@@ -86,6 +87,7 @@ describe('SaveSlot', () => {
       feedHidden: false,
       logShowAll: false,
       pauseOnAlerts: true,
+      animation: 'normal',
     });
     expect(loaded.data.labels).toBeNull();
   });
@@ -116,6 +118,7 @@ describe('SaveSlot', () => {
       feedHidden: false,
       logShowAll: false,
       pauseOnAlerts: true,
+      animation: 'normal',
     });
   });
 

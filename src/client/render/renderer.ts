@@ -28,7 +28,7 @@
  *
  * @module
  */
-import type { EnemyView, HexIndex, PlayerView } from '../../core/index.ts';
+import type { EnemyView, HexIndex, PlayerView, TruckView } from '../../core/index.ts';
 import { unitMapHex, type ChosenTarget, type Selection, type UiMode } from '../controller.ts';
 import { enemyKey, truckKey, unitKey, type EffectQueue } from '../effects.ts';
 import type { Labels } from '../labels.ts';
@@ -569,10 +569,17 @@ export class MapRenderer {
     drawPlannedUavAreas(ctx, layout, v, danger, wingId);
 
     // Entity positions (tweens and stacking).
-    const truckPos = this.#truckPositions(v, layout, now);
     // Destroyed enemy units stay until the hit lands (they are no targets).
+    // Those spotted later in the turn are not shown yet.
     const ghosts = this.#o.effects.ghosts(now);
-    const enemies = ghosts.length > 0 ? [...v.enemies, ...ghosts] : v.enemies;
+    const hidden = this.#o.effects.hidden(now);
+    const shown = hidden.size > 0 ? v.enemies.filter((e) => !hidden.has(e.id)) : v.enemies;
+    const enemies = ghosts.length > 0 ? [...shown, ...ghosts] : shown;
+    // Lost game units and trucks stay until their moment, too.
+    const lost = this.#o.effects.lost(now);
+    const units = lost.units.length > 0 ? [...v.units, ...lost.units] : v.units;
+    const trucks = lost.trucks.length > 0 ? [...v.trucks, ...lost.trucks] : v.trucks;
+    const truckPos = this.#truckPositions(v, trucks, layout, now);
     const enemyGround = this.#enemyPositions(v, enemies, layout, now);
     const enemyAt = new Map<number, Point>();
     for (const e of v.enemies) {
@@ -587,7 +594,7 @@ export class MapRenderer {
     // Units (positions first: lines below need them).
     const unitPos = new Map<number, Point>();
     const perHex = new Map<HexIndex, number>();
-    for (const u of v.units) {
+    for (const u of units) {
       const hex = unitMapHex(u);
       const n = perHex.get(hex) ?? 0;
       perHex.set(hex, n + 1);
@@ -642,9 +649,10 @@ export class MapRenderer {
       rechargeTurns: v.rules.units.recon.rechargeTurns,
     };
     for (const w of v.wrecks) {
+      if (w.fresh && lost.hexes.has(w.hex)) continue; // not destroyed yet
       drawWreck(ctx, w, hexCenter(layout, w.hex), s, reduced ? null : now);
     }
-    for (const u of v.units) {
+    for (const u of units) {
       const p = unitPos.get(u.id);
       if (!p) continue;
       drawUnit(ctx, u, p, { ...pc, num: num(u.id) });
@@ -658,7 +666,7 @@ export class MapRenderer {
         });
       }
     }
-    for (const t of v.trucks) {
+    for (const t of trucks) {
       const pos = truckPos.get(t.id);
       if (pos) drawTruck(ctx, t, pos.p, s, num(t.id), sel?.kind === 'truck' && sel.id === t.id);
     }
@@ -815,13 +823,18 @@ export class MapRenderer {
   // ---- positions -----------------------------------------------------------
 
   /** Where each truck in transit is drawn. */
-  #truckPositions(v: PlayerView, layout: HexLayout, now: number): Map<number, { p: Point }> {
+  #truckPositions(
+    v: PlayerView,
+    trucks: readonly TruckView[],
+    layout: HexLayout,
+    now: number,
+  ): Map<number, { p: Point }> {
     const out = new Map<number, { p: Point }>();
     const k = tokenScale(layout.size);
     const occupied = new Set<HexIndex>(v.units.map(unitMapHex));
     occupied.add(v.warehouse);
     const perHex = new Map<HexIndex, number>();
-    for (const t of v.trucks) {
+    for (const t of trucks) {
       const move = this.#o.effects.movement(truckKey(t.id), now);
       if (t.status === 'idle' && !move) continue;
       if (move) {

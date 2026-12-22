@@ -177,8 +177,12 @@ explanations sit behind an (i) popover.
 - **Motion:** enemy units, then trucks and travelling game units, slide hex by
   hex (140 ms a hex, at most 0.6 s for one side); UAVs glide in 0.65 s; an FPV
   drone takes 0.42 s and hits with a flash, and a destroyed enemy unit stays
-  until then. Notices and the game-over overlay wait until it has played. With
-  reduced motion nothing slides.
+  until then. The turn plays in order: UAVs and enemy units, a pause of 0.5 s
+  with `FOUND` if a hidden outpost was discovered, the fight, sightings, then
+  trucks and travelling units; what was destroyed stays until its moment. A tap
+  ends it, and a tap on a unit also selects it. Notices and the game-over
+  overlay wait until it has played. The menu's Animations setting (Normal,
+  Fast, Off) is saved; with Off or reduced motion nothing slides.
 - **Results** (HIT, MISS, UAV down) float briefly at the hex where they
   happen, as well as in the event feed.
 - **UAV last turn of flight** (it returns to recharge after this turn): an

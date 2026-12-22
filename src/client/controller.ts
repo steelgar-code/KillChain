@@ -53,6 +53,7 @@ import {
   type UnitKind,
   type UnitView,
 } from '../core/index.ts';
+import type { AnimationSpeed } from './effects.ts';
 import { Labels } from './labels.ts';
 import { reconWing } from './missions.ts';
 import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
@@ -415,6 +416,7 @@ export class GameController {
   #planSteps = 0;
   /** "Pause on alerts": losses and supply waits open notice popups (a saved preference). */
   #pauseOnAlerts = true;
+  #animation: AnimationSpeed = 'normal';
   readonly #slot: SaveSlot;
   readonly #makeSeed: () => string;
   readonly #maxLog: number;
@@ -442,6 +444,7 @@ export class GameController {
       this.#feedHidden = loaded.data.prefs.feedHidden === true;
       this.#logShowAll = loaded.data.prefs.logShowAll === true;
       this.#pauseOnAlerts = loaded.data.prefs.pauseOnAlerts !== false;
+      this.#animation = loaded.data.prefs.animation ?? 'normal';
       for (const l of loaded.data.log) {
         this.#log.push({
           id: this.#nextId++,
@@ -639,6 +642,16 @@ export class GameController {
   /** "Pause on alerts" is on: losses and supply waits open notice popups. */
   get pauseOnAlerts(): boolean {
     return this.#pauseOnAlerts;
+  }
+
+  /** How fast turns and strikes play on the map. */
+  get animation(): AnimationSpeed {
+    return this.#animation;
+  }
+
+  /** True if a tap on the hex would select something other than the terrain. */
+  occupied(hex: HexIndex): boolean {
+    return this.#selectablesAt(hex).some((x) => x.kind !== 'hex');
   }
 
   /** The engine's verdict on an action: `null` if legal, else why not. */
@@ -1070,6 +1083,13 @@ export class GameController {
     this.#emitChange();
   }
 
+  /** Sets how fast turns and strikes play on the map (saved with the game). */
+  setAnimation(speed: AnimationSpeed): void {
+    this.#animation = speed;
+    this.#save();
+    this.#emitChange();
+  }
+
   /** Shows or hides routine lines in the field log (saved with the game). */
   toggleLogShowAll(): void {
     this.#logShowAll = !this.#logShowAll;
@@ -1434,6 +1454,7 @@ export class GameController {
         feedHidden: this.#feedHidden,
         logShowAll: this.#logShowAll,
         pauseOnAlerts: this.#pauseOnAlerts,
+        animation: this.#animation,
       },
       this.#labels.toSaved(),
     );

@@ -56,9 +56,16 @@ export function drawEffects(
 ): void {
   const s = layout.size;
   for (const e of effects) {
-    if (e.kind === 'move' || e.kind === 'flight' || e.kind === 'ghost' || now < e.start) continue;
+    if (now < e.start) continue;
     const p = Math.min(1, (now - e.start) / Math.max(1, e.duration));
     switch (e.kind) {
+      // Drawn by the renderer, which asks the queue for them.
+      case 'move':
+      case 'flight':
+      case 'ghost':
+      case 'lost':
+      case 'hidden':
+        break;
       case 'text': {
         // A result chip (HIT, MISS, UAV DOWN) floating up from its hex.
         const c = hexCenter(layout, e.hex);

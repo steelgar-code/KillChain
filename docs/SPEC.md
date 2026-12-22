@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 13),
+This is the complete description of the game **as it works today** (Build 14),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1226,11 +1226,10 @@ The full specification is [`UI.md`](UI.md); this is a summary.
 Decided by the owner and not built yet. 15.1 to 15.5 were built in Build 10;
 their rules are in 6.11, 8.4, 9.5 and 13.
 
-### 15.6 Notice before a discovered outpost's fight (rest of DESIGN.md 6.9)
+### 15.6 Notice before a discovered outpost's fight
 
-When a hidden outpost is **discovered and attacked**, the notice comes
-*before* the fight is shown; the fight and the return fire play out after the
-player closes it. This applies only to the first discovery.
+Built as a pause in the turn's playback (Build 14): the outpost is marked
+`FOUND`, half a second passes, then the fight and the return fire play.
 
 ### 15.7 Balance pass
 
@@ -1325,13 +1324,13 @@ On contact, the UAV follows the enemy unit instead of only watching it; two
 wings share a mission and take turns (one UAV launches when the other goes to
 recharge); a stay time per mission point.
 
-### 16.7 Terrain for the player's game units
+### 16.7 Terrain effects for all units
 
-Terrain affects the player's game units as well as enemy units, with
-balanced trade-offs: forest makes a game unit harder to find but shortens
-its own sight and lowers its chance to spot enemy units; ruins and villages
-give protection (fewer hits taken) but are easier to find; open fields give
-the best sight and no cover.
+Forest hides units and blocks sight (an outpost sees one hex into it, two over
+open land); ruins and villages hide and protect; hills add range to FPV spots,
+UAVs and outposts and make them easier to discover; outposts see well at one
+hex and less at two, mainly for infantry. Proposed chances for all of it, with
+FPV scouting and camouflaged infantry, are in DESIGN.md section 7.1.
 
 ### 16.8 EW trucks and AA teams as support only
 

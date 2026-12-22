@@ -44,6 +44,8 @@ export interface MapHooks {
   minimap(): void;
   /** Milliseconds the last action still plays on the map (0: nothing moves). */
   playing(): number;
+  /** Ends what still plays: everything is where it belongs at once. */
+  skip(): void;
 }
 
 /** Screen space covered by the chrome, in CSS px from each edge. */
@@ -101,6 +103,7 @@ const NO_MAP: MapHooks = {
   reveal: () => undefined,
   minimap: () => undefined,
   playing: () => 0,
+  skip: () => undefined,
 };
 
 /** Builds the shell inside `root` and keeps it in sync with the controller. */
@@ -134,7 +137,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const alertLayer = h('div', { class: 'alertover', attrs: { hidden: true } });
   alertLayer.addEventListener('click', (ev) => {
     if (ev.target !== alertLayer) return;
-    if (playTimer !== null) endPlayPause();
+    if (playTimer !== null) skipPlay();
     else c.dismissAlert();
   });
   // A tap on the dimmed map around the brief card closes it; during the pause
@@ -669,8 +672,14 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     // map; a tap or Enter shows them at once.
     if (justActed) {
       justActed = false;
-      const ms = c.alert !== null || v.phase === 'over' ? shell.map.playing() : 0;
-      if (ms > 0) playTimer = setTimeout(endPlayPause, ms);
+      const ms = shell.map.playing();
+      if (ms > 0 && (c.alert !== null || v.phase === 'over')) {
+        playTimer = setTimeout(endPlayPause, ms);
+      }
+      if (clearedTimer !== null && ms > CLEARED_DELAY_MS) {
+        clearTimeout(clearedTimer);
+        clearedTimer = setTimeout(endClearedPause, ms);
+      }
     }
     const playing = playTimer !== null;
     const showOver = v.phase === 'over' && c.panel === 'none' && !playing;
@@ -699,6 +708,12 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   function endPlayPause(): void {
     stopPlayPause();
     render();
+  }
+
+  /** A tap or key while a popup waits: end the playback and show it. */
+  function skipPlay(): void {
+    shell.map.skip();
+    endPlayPause();
   }
 
   function stopClearedPause(): void {
@@ -750,7 +765,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   ): boolean {
     const k = ev.key;
     if (playTimer !== null) {
-      if (k === 'Enter' || k === ' ' || k === 'Escape') endPlayPause();
+      if (k === 'Enter' || k === ' ' || k === 'Escape') skipPlay();
       return true;
     }
     // An open notice popup takes Enter, Space and Escape (it closes) and

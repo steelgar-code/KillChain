@@ -847,11 +847,17 @@ In priority order:
    - **Taking turns:** two wings share a mission; one UAV launches when the
      other goes to recharge.
    - A stay time (number of turns) per point.
-7. **Terrain for the player's units.** Terrain affects the player's game
-   units as well as enemy units, with balanced trade-offs: forest makes a
-   unit harder to spot but shortens its own sight and lowers its chance to
-   spot enemy units; ruins and villages give protection (fewer hits taken)
-   but are easier to find; open fields give the best sight and no cover.
+7. **Terrain effects for all units** (owner's notes, Dec 22). The same for the
+   player's game units and enemy units:
+   - **Forest** makes a unit harder to discover. It also blocks sight: an
+     outpost in the forest or next to it sees only one hex into the forest,
+     but two hexes over open land.
+   - **Ruins and villages** help to hide and give protection (fewer hits taken).
+   - **Hills** (new terrain) add range to FPV spots, UAVs and outposts on them,
+     and make them easier to discover.
+   - **Outpost sight:** high, not sure, one hex away and lower on the second
+     hex. This is mainly about infantry; raiders and armor are easy to
+     discover because they are loud and fast.
 8. **EW and AA teams are support only.** Built, see 6.14.
 9. **FPV scouting: search and strike.** An FPV spot can send a drone to a
    hex the player does not observe. It searches that hex and the hexes next
@@ -860,9 +866,9 @@ In priority order:
    - Finding is a dice roll per hidden enemy unit in the area, always lower
      than a UAV's chance on the same terrain; higher where a last-seen
      marker shows the unit was spotted before.
-   - Proposed numbers *(tunable)*: 70% of the UAV's chance with a marker,
-     40% without. In the open that is 63% and 36% (UAV 90%), in forest 28%
-     and 16% (UAV 40%). EW lowers it like any spotting.
+   - Numbers: the owner thinks of 66% with a marker and 50% without in the
+     open, 40% and 20% in forest, to be compared with the other chances (table
+     in section 7.1). EW lowers it like any spotting.
    - Proposed rules: it uses the spot's launch for the turn and one drone,
      also when nothing is found; range as for a strike (4 hexes); of several
      units found it strikes the one nearest to the chosen hex at the normal
@@ -875,10 +881,44 @@ In priority order:
      faster, so one side never moves for more than 0.6 seconds. Notices and
      the end of the game wait until the turn has played (a tap or Enter shows
      them at once).
-   - **Later, to confirm:** game units and trucks that were lost stay until
-     their moment comes, newly spotted enemy units appear in order, a tap
-     skips the whole playback, and a setting (Normal, Fast, Off; reduced
-     motion already turns it off).
+   - **Built in Build 14:** the turn plays in order: UAVs and enemy units move;
+     if a hidden outpost was found, `FOUND` and a pause of half a second; the
+     fight, with the enemy hitting back after the outpost's shot; sightings;
+     then trucks and travelling game units. Lost game units and trucks stay
+     until their moment, and newly spotted enemy units appear when they are
+     spotted. A tap skips the rest (and still selects a unit under it), a new
+     action never waits, and the menu has Animations: Normal, Fast, Off.
    - The sequence is kept when the renderer changes (docs/RENDERING.md); smoke,
      flashes and shadows get richer with the new one. The notice before a
-     discovered outpost's fight (6.9) becomes a pause in the sequence.
+     discovered outpost's fight (6.9) became the pause in the sequence.
+11. **Camouflaged infantry** (owner, Dec 22). A new enemy kind: the same as
+    infantry but harder to discover. Later, once thermal cameras are an
+    upgrade, infantry in anti-thermal covers that they do not see better.
+
+### 7.1 Discovery chances compared (proposed, to confirm)
+
+All chances to find an enemy unit side by side, so that FPV scouting (item 9),
+terrain (item 7) and camouflaged infantry (item 11) fit together. Per enemy
+unit; *now* is today's rule where it differs.
+
+| Infantry in | UAV, every turn | Outpost, 1 hex | Outpost, 2 hexes | FPV scouting, marker | FPV scouting, no marker |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Open field | 90% | 90% (now sure) | 50% (now 60%) | 65% | 50% |
+| Ruins, village | 60% (village now 75%) | 75% (now sure) | 40% (now 60%) | 45% | 30% |
+| Forest | 40% | 60% (now sure) | 25% (now 30%) | 35% | 20% |
+
+- **Camouflaged infantry:** 0.6 times these chances (open field: UAV 54%,
+  outpost 54% and 30%, scouting 39% and 30%).
+- **Raiders and armor:** sure at 1 hex; at 2 hexes 90%, 80% and 50%; UAV 95%,
+  80% and 60%; scouting 10 points more than infantry.
+- **Forest blocks sight:** an outpost sees a hex 2 away only if at least one of
+  the hexes between them is not forest.
+- **Why not 40% in forest with a marker** (the owner's first number): it would
+  equal a UAV, which should stay the better scout. In the open the owner's 66%
+  and 50% fit as they are.
+- **What a drone achieves:** finding and then hitting (75%). In the open 49%
+  with a marker and 38% without, in forest 26% and 15%, against 75% for a
+  strike on a unit in view. It costs one drone and the spot's launch; the
+  UAV's search is free, repeats every turn and covers 19 hexes instead of 7.
+- An outpost would no longer be sure to notice infantry next to it. An enemy
+  unit that bumps into an outpost or attacks it is still discovered.
