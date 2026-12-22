@@ -16,6 +16,7 @@
  */
 import { deserialize, serialize, type GameState } from '../core/index.ts';
 import { ANIMATION_SPEEDS, type AnimationSpeed } from './effects.ts';
+import { MAP_LOOKS, type MapLook } from './render/terrain-cache.ts';
 import type { SavedLabels } from './labels.ts';
 import type { Tone } from './text.ts';
 
@@ -53,6 +54,8 @@ export interface SavedPrefs {
   readonly pauseOnAlerts?: boolean;
   /** How fast turns and strikes play on the map (optional; default normal). */
   readonly animation?: AnimationSpeed;
+  /** How the terrain looks (optional; default landscape). */
+  readonly mapLook?: MapLook;
 }
 
 /** Everything restored on load. */
@@ -165,6 +168,7 @@ export class SaveSlot {
             logShowAll: prefs['logShowAll'] === true,
             pauseOnAlerts: prefs['pauseOnAlerts'] !== false,
             animation: ANIMATION_SPEEDS.find((x) => x === prefs['animation']) ?? 'normal',
+            mapLook: MAP_LOOKS.find((x) => x === prefs['mapLook']) ?? 'landscape',
           },
           labels,
         },

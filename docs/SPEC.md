@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 17),
+This is the complete description of the game **as it works today** (Build 18),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1159,7 +1159,8 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   card. At most one is open; the rest queue. The menu's **Pause on alerts**
   (on by default) turns them off.
 - **Menu:** How to play, Enemy memory overlay, Pause on alerts, Event feed,
-  Speed readout (off by default; frame times of the map), New game (opens the map size picker: five sizes and Custom with two sliders);
+  Animations, Map look (Landscape or Classic), Speed readout (off by default;
+  frame times of the map), New game (opens the map size picker: five sizes and Custom with two sliders);
   the seed and the map size are shown.
 - **Map language:** player game units are drawn pieces on blue round bases
   with a number and stock or HP pips; enemy units are pieces on red bases with

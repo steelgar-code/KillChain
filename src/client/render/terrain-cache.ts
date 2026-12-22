@@ -19,6 +19,7 @@
 import { hashString, offscreenCanvas, type AnyCanvas, type Ctx2D } from './draw.ts';
 import { visibleRange, hexesInRange, type Camera } from './camera.ts';
 import { fieldSize, SQRT3, type HexLayout } from './layout.ts';
+import { drawLandscape } from './landscape.ts';
 import { drawTerrain } from './terrain.ts';
 
 /** Tile edge in device px. */
@@ -28,12 +29,20 @@ const BASE = 16;
 /** Longest edge of the overview in device px. */
 const OVERVIEW_MAX = 1600;
 
+/** How the terrain looks: one landscape, or the first look with single hexes. */
+export type MapLook = 'landscape' | 'classic';
+
+/** Every value of {@link MapLook}, in menu order. */
+export const MAP_LOOKS: readonly MapLook[] = ['landscape', 'classic'];
+
 /** The map a cache paints. */
 export interface TerrainSource {
   readonly cols: number;
   readonly rows: number;
   readonly terrain: readonly string[];
   readonly seed: string;
+  /** Default: landscape. */
+  readonly look?: MapLook;
 }
 
 /** How much {@link TerrainCache.draw} may paint in one frame. */
@@ -85,13 +94,14 @@ export function levelSize(level: number): number {
 
 /** A key that changes when the map does. */
 export function sourceKey(src: TerrainSource): string {
-  return `${src.seed}|${src.cols}x${src.rows}|${hashString(src.terrain.join(','))}`;
+  return `${src.look ?? 'landscape'}|${src.seed}|${src.cols}x${src.rows}|${hashString(src.terrain.join(','))}`;
 }
 
 /** Painted terrain tiles and the overview; see the module comment. */
 export class TerrainCache {
   readonly key: string;
   readonly #src: TerrainSource;
+  readonly #paintMap: typeof drawTerrain;
   readonly #tiles = new Map<string, AnyCanvas>();
   readonly #minTiles: number;
   readonly #maxTiles: number;
@@ -106,6 +116,7 @@ export class TerrainCache {
    */
   constructor(src: TerrainSource, minTiles = 40, maxTiles = 96) {
     this.#src = src;
+    this.#paintMap = src.look === 'classic' ? drawTerrain : drawLandscape;
     this.key = sourceKey(src);
     this.#minTiles = minTiles;
     this.#maxTiles = maxTiles;
@@ -131,7 +142,7 @@ export class TerrainCache {
       height: h,
       pad: 0,
     };
-    drawTerrain(ctx, layout, this.#src, { vignette: false });
+    this.#paintMap(ctx, layout, this.#src, { vignette: false });
     this.#overview = { canvas, size };
     return this.#overview;
   }
@@ -286,7 +297,7 @@ export class TerrainCache {
       height: TILE,
       pad: 0,
     };
-    drawTerrain(ctx, layout, this.#src, {
+    this.#paintMap(ctx, layout, this.#src, {
       hexes,
       vignette: false,
     });

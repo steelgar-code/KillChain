@@ -124,7 +124,7 @@ import {
   type EnemyPaint,
 } from './symbols.ts';
 import { FrameStats } from './frame-stats.ts';
-import { TerrainCache } from './terrain-cache.ts';
+import { TerrainCache, type MapLook } from './terrain-cache.ts';
 
 /** Everything the renderer draws in one frame. */
 export interface RenderFrame {
@@ -144,6 +144,8 @@ export interface RenderFrame {
   readonly hover: HexIndex | null;
   /** Hex of the terrain pill (outlined like a selection), or `null`. */
   readonly pill?: HexIndex | null;
+  /** How the terrain looks (default: landscape). */
+  readonly mapLook?: MapLook;
 }
 
 /** Where things were drawn in the last frame, in CSS px of the stage. */
@@ -204,6 +206,7 @@ export class MapRenderer {
   #cam: Camera | null = null;
   #vp: Viewport = { width: 1, height: 1, insets: NO_INSETS };
   #mapKey = '';
+  #look: MapLook | null = null;
   #dpr = 1;
   #terrain: TerrainCache | null = null;
   #hatch: CanvasPattern | null = null;
@@ -502,15 +505,20 @@ export class MapRenderer {
     if (!ctx) return;
     const v = frame.view;
     const key = `${String(v.seed)}|${v.width}x${v.height}`;
-    if (key !== this.#mapKey || !this.#cam) {
-      // A new map: paint its terrain and open on the warehouse.
-      this.#mapKey = key;
+    const look = frame.mapLook ?? 'landscape';
+    if (key !== this.#mapKey || look !== this.#look) {
       this.#terrain = new TerrainCache({
         cols: v.width,
         rows: v.height,
         terrain: v.terrain,
         seed: String(v.seed),
+        look,
       });
+      this.#look = look;
+    }
+    if (key !== this.#mapKey || !this.#cam) {
+      // A new map: open on the warehouse.
+      this.#mapKey = key;
       this.#vp = { ...this.#vp, insets: this.#insets() };
       this.#tween = null;
       this.#cam = openingCamera(v.width, v.height, this.#vp, hexWorld(v.width, v.warehouse));
@@ -547,7 +555,7 @@ export class MapRenderer {
 
     drawSectors(ctx, layout, v);
     if (frame.showMemory) drawMemory(ctx, layout, v, visibleList);
-    drawFog(ctx, layout, v, this.#hatch, visibleList);
+    drawFog(ctx, layout, v, this.#hatch, visibleList, look);
     if (frame.showSapperRisk === true) drawSapperRisk(ctx, layout, v.recentTruckHexes);
     if (frame.mode.kind === 'build' || frame.mode.kind === 'move') {
       drawTargets(ctx, layout, frame.targets, visible);

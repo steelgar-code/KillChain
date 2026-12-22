@@ -54,6 +54,7 @@ import {
   type UnitView,
 } from '../core/index.ts';
 import type { AnimationSpeed } from './effects.ts';
+import type { MapLook } from './render/terrain-cache.ts';
 import { Labels } from './labels.ts';
 import { reconWing } from './missions.ts';
 import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
@@ -417,6 +418,7 @@ export class GameController {
   /** "Pause on alerts": losses and supply waits open notice popups (a saved preference). */
   #pauseOnAlerts = true;
   #animation: AnimationSpeed = 'normal';
+  #mapLook: MapLook = 'landscape';
   readonly #slot: SaveSlot;
   readonly #makeSeed: () => string;
   readonly #maxLog: number;
@@ -445,6 +447,7 @@ export class GameController {
       this.#logShowAll = loaded.data.prefs.logShowAll === true;
       this.#pauseOnAlerts = loaded.data.prefs.pauseOnAlerts !== false;
       this.#animation = loaded.data.prefs.animation ?? 'normal';
+      this.#mapLook = loaded.data.prefs.mapLook ?? 'landscape';
       for (const l of loaded.data.log) {
         this.#log.push({
           id: this.#nextId++,
@@ -647,6 +650,11 @@ export class GameController {
   /** How fast turns and strikes play on the map. */
   get animation(): AnimationSpeed {
     return this.#animation;
+  }
+
+  /** How the terrain looks. */
+  get mapLook(): MapLook {
+    return this.#mapLook;
   }
 
   /** True if a tap on the hex would select something other than the terrain. */
@@ -1092,6 +1100,13 @@ export class GameController {
     this.#emitChange();
   }
 
+  /** Sets how the terrain looks (saved with the game). */
+  setMapLook(look: MapLook): void {
+    this.#mapLook = look;
+    this.#save();
+    this.#emitChange();
+  }
+
   /** Shows or hides routine lines in the field log (saved with the game). */
   toggleLogShowAll(): void {
     this.#logShowAll = !this.#logShowAll;
@@ -1457,6 +1472,7 @@ export class GameController {
         logShowAll: this.#logShowAll,
         pauseOnAlerts: this.#pauseOnAlerts,
         animation: this.#animation,
+        mapLook: this.#mapLook,
       },
       this.#labels.toSaved(),
     );

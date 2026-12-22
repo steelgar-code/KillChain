@@ -43,6 +43,7 @@ import {
   turnLabel,
 } from '../text.ts';
 import { ANIMATION_SPEEDS } from '../effects.ts';
+import { MAP_LOOKS } from '../render/terrain-cache.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
 import { sheetHead, unitCost, unitTravelTurns, type SheetContent } from './sheet-kit.ts';
@@ -503,6 +504,18 @@ function menuSheet(c: GameController, menu: MenuState, onChange: () => void): Sh
         deviceReducesMotion() && c.animation !== 'off'
           ? h('small', { class: 'setnote' }, 'Off for now: your device is set to reduce motion.')
           : null,
+        choice(
+          'Map look',
+          MAP_LOOKS.map((look) => ({
+            key: `look-${look}`,
+            label: { landscape: 'Landscape', classic: 'Classic' }[look],
+            on: c.mapLook === look,
+          })),
+          (key) => {
+            const look = MAP_LOOKS.find((x) => key === `look-${x}`);
+            if (look) c.setMapLook(look);
+          },
+        ),
         toggle('Speed readout', menu.readout, {
           key: 'readout',
           sub: 'how smoothly the map runs on this device',

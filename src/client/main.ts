@@ -114,6 +114,7 @@ function boot(): void {
       target: controller.target,
       labels: controller.labels,
       showMemory: controller.showMemory,
+      mapLook: controller.mapLook,
       showSapperRisk: controller.showSapperRisk,
       targets: controller.targets(),
       hover,

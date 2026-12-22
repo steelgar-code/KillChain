@@ -202,3 +202,49 @@ export function applyCssVariables(el: HTMLElement): void {
     el.style.setProperty(name, value);
   }
 }
+
+/** Colours of the landscape look of the terrain (`render/landscape.ts`). */
+export const LAND = {
+  grassDark: '#727f42',
+  grassLight: '#a0a457',
+  grassDry: '#bcae68',
+  /** Ground under the things that stand on a terrain; other terrains are grass. */
+  ground: { forest: '#4a5e2c', ruins: '#8f897b', village: '#b39a63' } as Readonly<
+    Record<string, string>
+  >,
+  crops: ['#a8954c', '#7f8a44', '#9a7f48', '#b7a558'] as readonly string[],
+  furrow: 'rgba(52, 44, 18, 0.34)',
+  ridge: 'rgba(255, 240, 180, 0.24)',
+  tuft: 'rgba(46, 60, 22, 0.42)',
+  sand: '#d6c08a',
+  sandDark: '#b59c63',
+  shore: '#2b5f78',
+  water: '#4191b3',
+  waterMid: '#3782a5',
+  waterDeep: '#2f7596',
+  waterLight: 'rgba(226, 244, 255, 0.5)',
+  planks: ['#8f6b41', '#9c774a', '#836039', '#a5814f'] as readonly string[],
+  beam: '#5a4027',
+  /** Trees: dark, middle and light tone. */
+  fir: [
+    ['#1c3417', '#315428', '#5a8140'],
+    ['#1f3818', '#38592a', '#648944'],
+    ['#1a2f16', '#2c4b25', '#4f7539'],
+  ] as readonly (readonly [string, string, string])[],
+  leaf: [
+    ['#3c5a24', '#5d8034', '#92b252'],
+    ['#45602a', '#6b873a', '#a3b85a'],
+  ] as readonly (readonly [string, string, string])[],
+  trunk: '#4d3823',
+  wall: '#d8c8a4',
+  roofs: ['#b0563a', '#a34c33', '#bd6844'] as readonly string[],
+  stone: '#a59e90',
+  outline: 'rgba(18, 24, 10, 0.72)',
+  shadow: 'rgba(16, 24, 8, 0.38)',
+  hexEdge: 'rgba(22, 28, 12, 0.42)',
+  hexEdgeTop: 'rgba(14, 20, 8, 0.2)',
+  border: 'rgba(12, 15, 8, 0.85)',
+  /** Darker than on the classic look: the ground itself varies more. */
+  fogPlanning: 'rgba(12, 18, 12, 0.24)',
+  fogWave: 'rgba(12, 18, 14, 0.5)',
+} as const;

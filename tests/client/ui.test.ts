@@ -315,6 +315,18 @@ describe('shell', () => {
     expect(c.animation).toBe('off');
   });
 
+  it('the menu switches the map look, and it is saved', () => {
+    const c = fresh();
+    mount(c);
+    expect(c.mapLook).toBe('landscape');
+    c.togglePanel('menu');
+    buttonNamed('Classic').click();
+    expect(c.mapLook).toBe('classic');
+    expect(buttonNamed('Classic').getAttribute('aria-checked')).toBe('true');
+    buttonNamed('Landscape').click();
+    expect(c.mapLook).toBe('landscape');
+  });
+
   it('the menu turns the Speed readout on and off (docs/RENDERING.md)', () => {
     const c = fresh();
     const ui = mount(c);

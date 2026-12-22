@@ -84,8 +84,8 @@ Not included unless decided: **roads**. Trucks do not use them, so drawing them
 would promise a rule that does not exist.
 
 **Direction after the style sample (owner, Dec 22, built in Build 16):** the
-terrain stays as bright, clear hexes much like today's; the change is in the
-units: detailed pieces in natural colors on blue and red round bases, a name
+terrain stays as bright, clear hexes much like today's (reopened after Build 17:
+the landscape is being tried in code, see 4); the change is in the units: detailed pieces in natural colors on blue and red round bases, a name
 label under each piece when zoomed in (numbers and letters otherwise), pips
 below, soft shadows.
 
@@ -121,7 +121,14 @@ planned, not ready, dimmed, selected, hit and destroyed looks, and later the
 ranks.
 
 
-**Terrain objects (proposed, waits for the owner's sheet and approval).** The
+**Terrain in code (Build 18, being tried by the owner).** `landscape.ts` paints
+the landscape of the style sample (section 3) with the canvas: a soft ground
+computed on a coarse grid, the river as smooth curves, small solids for houses and
+walls, trees drawn once per size and stamped. It goes through the same terrain
+cache as the classic look; `Map look` in the menu switches between the two. Once
+the owner has chosen, the other one is removed.
+
+**Terrain objects as pictures (alternative, not started).** The
 hexes, their colors and the river stay drawn in code. A second sheet in the
 style of the pieces replaces the simple trees, houses and rubble: 16 small
 separate objects (tree clumps, single trees, bushes, houses, broken walls,

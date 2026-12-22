@@ -269,9 +269,18 @@ App background `#141A15`.
 
 ## 7. Map art
 
-Terrain is drawn procedurally: textures for fields, forest clumps,
-river and fords, ruins and plain village hexes, with soft elevation shading
-and hex bevels. Units are pictures drawn with the owner's image tool; bases,
+Terrain is drawn in code, with no pictures. The menu's **Map look** (saved) has
+two looks, for the owner to compare:
+
+- **Landscape** (default, `landscape.ts`): one continuous ground that varies
+  over the map, meadows and crop fields, a winding river between sandy banks,
+  plank bridges at the fords, fir forests, broken walls and red-roofed villages
+  with shadows, thin hex lines on top. Hexes out of sight are darker than on the
+  classic look, since the ground itself varies more.
+- **Classic** (`terrain.ts`): every hex in the color of its terrain, with round
+  trees, stepping stones and simple houses.
+
+Units are pictures drawn with the owner's image tool; bases,
 shadows, tags and all other looks are drawn by the game. Until the pictures have
 loaded, a white glyph stands on each base.
 

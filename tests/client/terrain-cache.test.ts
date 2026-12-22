@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ctx2D } from '../../src/client/render/draw.ts';
 import type { Camera } from '../../src/client/render/camera.ts';
 import { FrameStats } from '../../src/client/render/frame-stats.ts';
-import { TILE, TerrainCache } from '../../src/client/render/terrain-cache.ts';
+import { sourceKey, TILE, TerrainCache } from '../../src/client/render/terrain-cache.ts';
 
 /** A 2D context that does nothing but record what `drawImage` was given. */
 function fakeContext(images: { width: number }[]): Ctx2D {
   const target: Record<string, unknown> = {
     drawImage: (img: { width: number }) => images.push(img),
     createPattern: () => null,
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
   };
   return new Proxy(target, {
     get: (t, key) =>
@@ -65,6 +66,19 @@ describe('terrain cache: little painting while the camera moves (docs/RENDERING.
     // A complete level needs no overview and is not painted again.
     expect(draw(c, near)).toEqual({ done: true, tiles: full.tiles, all: full.tiles });
     expect(c.paintedCount).toBe(full.tiles);
+  });
+
+  it('paints both looks, and a new look is a new source', () => {
+    const src = {
+      cols: 11,
+      rows: 15,
+      terrain: Array.from({ length: 165 }, () => 'forest'),
+      seed: 's',
+    };
+    const classic = new TerrainCache({ ...src, look: 'classic' });
+    expect(draw(classic, near).done).toBe(true);
+    expect(draw(new TerrainCache(src), near).done).toBe(true);
+    expect(classic.key).not.toBe(sourceKey(src));
   });
 
   it('shows the last complete zoom level until the new one is painted', () => {
