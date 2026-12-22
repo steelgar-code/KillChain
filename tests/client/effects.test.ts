@@ -11,6 +11,7 @@ import {
   enemyKey,
   scheduleEffects,
   truckKey,
+  unitKey,
   type Effect,
   type TextEffect,
 } from '../../src/client/effects.ts';
@@ -58,19 +59,138 @@ describe('scheduleEffects', () => {
       ['dud', 'MISS', 'neutral'],
     ] as const) {
       const fx = scheduleEffects([strike(outcome)], AFTER, 1000);
-      expect(fx).toEqual([
-        { kind: 'trail', from: 10, to: 20, tone: 'good', start: 1000, duration: 300 },
+      const land = 1000 + DEFAULT_TIMING.strikeMs;
+      expect(fx.filter((e) => e.kind !== 'burst')).toEqual([
+        {
+          kind: 'trail',
+          by: 'drone',
+          from: 10,
+          to: 20,
+          tone: 'good',
+          start: 1000,
+          duration: DEFAULT_TIMING.strikeMs,
+        },
         {
           kind: 'text',
           hex: 20,
           text: label,
           tone,
-          start: 1250,
+          start: land,
           duration: DEFAULT_TIMING.textMs,
           slot: 0,
         },
       ]);
+      // A flash where it hits; a miss has none.
+      const flash = fx.filter((e) => e.kind === 'burst');
+      expect(flash.map((e) => [e.hex, e.start])).toEqual(outcome === 'dud' ? [] : [[20, land]]);
     }
+  });
+
+  it('keeps a destroyed enemy unit on the map until the drone gets there', () => {
+    const before = view(
+      scenario({
+        units: [{ kind: 'fpv', at: [5, 9] }],
+        enemies: [{ kind: 'infantry', at: [5, 6], detected: true }],
+      }),
+    );
+    const enemy = before.enemies[0];
+    if (!enemy) throw new Error('no enemy unit');
+    const kill = { ...strike('kill'), enemyId: enemy.id, target: enemy.hex } as GameEvent;
+    const q = new EffectQueue();
+    q.push(scheduleEffects([kill], AFTER, 0, DEFAULT_TIMING, before));
+    expect(q.ghosts(DEFAULT_TIMING.strikeMs - 1)).toEqual([enemy]);
+    expect(q.ghosts(DEFAULT_TIMING.strikeMs)).toEqual([]);
+
+    // Destroyed by an outpost after a step: it slides there first.
+    const shot = {
+      type: 'outpostFired',
+      unitId: 1,
+      hex: 99,
+      enemyId: enemy.id,
+      enemyKind: 'infantry',
+      target: enemy.hex + 11,
+      chance: 0.5,
+      surprise: false,
+      outcome: 'kill',
+    } as GameEvent;
+    const fx = scheduleEffects([shot], AFTER, 0, DEFAULT_TIMING, before);
+    expect(fx.find((e) => e.kind === 'move')).toMatchObject({
+      key: enemyKey(enemy.id),
+      path: [enemy.hex, enemy.hex + 11],
+    });
+    expect(fx.find((e) => e.kind === 'ghost')).toMatchObject({ enemy: { hex: enemy.hex + 11 } });
+    expect(scheduleEffects([kill], AFTER, 0, REDUCED, before).map((e) => e.kind)).toEqual([
+      'trail',
+      'text',
+    ]);
+  });
+
+  it('flies UAVs from area to area, home again, and shoots them down where they are', () => {
+    const at = (c: number, r: number): number => r * 11 + c;
+    const wing = { kind: 'recon', at: [5, 11] } as const;
+    const flying = { status: 'flying', center: at(5, 8), turnsLeft: 3 } as const;
+    const up = view(
+      scenario({
+        units: [{ ...wing, uav: flying }],
+        enemies: [{ kind: 'aa', at: [5, 6], detected: true }],
+      }),
+    );
+    const down = view(scenario({ units: [wing] }));
+    const id = up.units[0]?.id ?? 0;
+    const flights = (events: GameEvent[], before = up, timing = DEFAULT_TIMING): unknown[] =>
+      scheduleEffects(events, up, 0, timing, before)
+        .filter((e) => e.kind === 'flight')
+        .map((e) => [e.leg, e.from, e.to, e.start, e.duration]);
+    const ms = DEFAULT_TIMING.flightMs;
+    expect(flights([{ type: 'uavLaunched', unitId: id, center: at(5, 8) }], down)).toEqual([
+      ['launch', at(5, 11), at(5, 8), 0, ms],
+    ]);
+    const on: GameEvent = { type: 'uavRetasked', unitId: id, center: at(3, 9), mission: true };
+    expect(flights([on])).toEqual([['fly', at(5, 8), at(3, 9), 0, ms]]);
+    expect(flights([on], up, REDUCED)).toEqual([]);
+    expect(flights([{ type: 'uavLanded', unitId: id, rechargeTurns: 3 }])).toEqual([
+      ['land', at(5, 8), at(5, 11), 0, ms],
+    ]);
+    expect(flights([on, { type: 'waveCleared', wave: 1, bonus: 5 }])).toEqual([
+      ['fly', at(5, 8), at(3, 9), 0, ms],
+      ['land', at(3, 9), at(5, 11), ms, ms],
+    ]);
+    // Shot down after it has arrived; it stays up until the shot gets there.
+    const lost: GameEvent = {
+      type: 'uavDown',
+      unitId: id,
+      center: at(3, 9),
+      enemyId: up.enemies[0]?.id ?? 0,
+    };
+    const fx = scheduleEffects([on, lost], down, 0, DEFAULT_TIMING, up);
+    const said = texts(fx)[0]?.start ?? 0;
+    expect(said).toBeGreaterThan(ms);
+    const q = new EffectQueue();
+    q.push(fx);
+    expect(q.flight(id, 10)?.flight.leg).toBe('fly');
+    expect(q.flight(id, said - 1)?.flight).toMatchObject({ from: at(3, 9), to: at(3, 9) });
+    expect(q.flight(id, said)).toBeNull();
+  });
+
+  it('drives travelling game units along with the trucks', () => {
+    const step = (from: number, to: number): GameEvent => ({
+      type: 'unitMoved',
+      unitId: 7,
+      unitKind: 'fpv',
+      from,
+      to,
+    });
+    const fx = scheduleEffects([truckStep(3, 99, 88), step(110, 99), step(99, 88)], AFTER, 0);
+    expect(fx).toEqual([
+      { kind: 'move', key: truckKey(3), path: [99, 88], start: 0, duration: STEP },
+      { kind: 'move', key: unitKey(7), path: [110, 99, 88], start: 0, duration: 2 * STEP },
+    ]);
+  });
+
+  it('covers long ways faster, so a block of movement never takes too long', () => {
+    const far = Array.from({ length: 12 }, (_, i) => truckStep(3, i, i + 1));
+    const move = scheduleEffects(far, AFTER, 0)[0];
+    expect(move?.duration).toBeCloseTo(DEFAULT_TIMING.blockMs);
   });
 
   it('labels losses, contacts and deliveries', () => {
@@ -286,9 +406,14 @@ describe('EffectQueue', () => {
     const q = new EffectQueue();
     q.push(scheduleEffects([strike('kill')], AFTER, 0));
     expect(q.busy(0)).toBe(true);
-    expect(q.active(400)).toHaveLength(1); // the trail ended at 300
-    expect(q.busy(250 + DEFAULT_TIMING.textMs)).toBe(false);
+    // The drone has arrived and the flash is over: only the text is left.
+    expect(q.active(DEFAULT_TIMING.strikeMs + 500).map((e) => e.kind)).toEqual(['text']);
+    expect(q.busy(DEFAULT_TIMING.strikeMs + DEFAULT_TIMING.textMs)).toBe(false);
+    expect(q.playing(0)).toBe(0);
     q.push(scheduleEffects([strike('dud')], AFTER, 0));
+    // Popups wait until the drone is there and MISS was readable for a moment.
+    expect(q.playing(0)).toBeGreaterThan(DEFAULT_TIMING.strikeMs);
+    expect(q.playing(0)).toBeLessThan(DEFAULT_TIMING.strikeMs + DEFAULT_TIMING.textMs);
     q.clear();
     expect(q.busy(0)).toBe(false);
   });

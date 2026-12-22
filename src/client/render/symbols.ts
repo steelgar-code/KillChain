@@ -677,6 +677,20 @@ export function uavShape(
   ctx.restore();
 }
 
+/** A flying FPV drone: the glyph of an FPV spot with a dark rim. */
+export function drawDrone(ctx: Ctx2D, x: number, y: number, angle: number, k: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(k, k);
+  ctx.beginPath();
+  ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(12, 16, 13, 0.6)';
+  ctx.fill();
+  glyph(ctx, 'fpv');
+  ctx.restore();
+}
+
 // ---------------------------------------------------------------------------
 // Enemy units and mines
 // ---------------------------------------------------------------------------

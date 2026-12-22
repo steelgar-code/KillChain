@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 12),
+This is the complete description of the game **as it works today** (Build 13),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1142,7 +1142,8 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   and the Auto-order UAV toggle; its area is highlighted, tethered to the
   wing and the other wings dimmed. While hexes are chosen (mission points,
   Change area, Move) a slim bar replaces the dock and the sheet. `Wing 2: UAV
-  waits for launch` above the dock opens a wing that waits for the player. Tapping terrain shows a one-line pill
+  waits for launch` above the dock (during a wave) opens a wing that waits for
+  the player. Tapping terrain shows a one-line pill
   with observer chips for the recon wings watching that hex.
 - **Planning:** the Orders rail (`+ FPV spot 8`, `+ Recon wing 10`,
   `+ Outpost 6`, `+ Truck 6`); arm a kind, tap hexes to place orders with

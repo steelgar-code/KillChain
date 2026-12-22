@@ -803,6 +803,16 @@ export class GameController {
     if (before.phase === 'planning' && BACK_TO_RAIL.has(action.type)) {
       this.#selection = null;
     }
+    // A launched mission needs nothing more: the wing's sheet closes, at once
+    // for Launch mission and when the UAV takes off for Launch on Auto.
+    const selected = this.#selection;
+    if (
+      action.type === 'launchMission' ||
+      (selected?.kind === 'unit' &&
+        events.some((e) => e.type === 'uavLaunched' && e.unitId === selected.id))
+    ) {
+      this.#selection = null;
+    }
     if (
       this.#view.phase === 'wave' &&
       (action.type === 'strike' || action.type === 'strikeMine' || action.type === 'attack')

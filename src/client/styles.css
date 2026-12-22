@@ -2113,6 +2113,11 @@ svg.mini.target .mini-letter {
   display: none;
 }
 
+/* The turn still plays on the map: clear, but it takes taps. */
+.alertover.pausing {
+  background: none;
+}
+
 .alertcard {
   width: min(340px, 100%);
   padding: 14px 16px 12px;

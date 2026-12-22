@@ -42,6 +42,8 @@ export interface MapHooks {
   reveal(hex: HexIndex): void;
   /** Redraw the minimap (it was just opened). */
   minimap(): void;
+  /** Milliseconds the last action still plays on the map (0: nothing moves). */
+  playing(): number;
 }
 
 /** Screen space covered by the chrome, in CSS px from each edge. */
@@ -98,6 +100,7 @@ const NO_MAP: MapHooks = {
   zoom: () => undefined,
   reveal: () => undefined,
   minimap: () => undefined,
+  playing: () => 0,
 };
 
 /** Builds the shell inside `root` and keeps it in sync with the controller. */
@@ -130,7 +133,9 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   // Notice popups (losses, supply waits) sit above everything; a tap closes them.
   const alertLayer = h('div', { class: 'alertover', attrs: { hidden: true } });
   alertLayer.addEventListener('click', (ev) => {
-    if (ev.target === alertLayer) c.dismissAlert();
+    if (ev.target !== alertLayer) return;
+    if (playTimer !== null) endPlayPause();
+    else c.dismissAlert();
   });
   // A tap on the dimmed map around the brief card closes it; during the pause
   // before the Area cleared card it shows the card at once.
@@ -155,6 +160,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   let lastSheet = '';
   /** Runs during the pause before the Area cleared card. */
   let clearedTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Runs while the turn plays on the map and a popup waits for it. */
+  let playTimer: ReturnType<typeof setTimeout> | null = null;
+  /** An action was just played: check on the next render whether popups wait. */
+  let justActed = false;
 
   root.addEventListener(BLOCKED_EVENT, (ev) => {
     if (ev instanceof CustomEvent && typeof ev.detail === 'string') c.explain(ev.detail);
@@ -447,12 +456,16 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     ];
   }
 
-  /** `Wing 2: UAV waits`: opens a wing whose UAV does nothing until the player acts. */
+  /**
+   * `Wing 2: UAV waits`: opens a wing whose UAV does nothing until the player
+   * acts. Only during a wave: planning is about orders, and no UAV flies then.
+   */
   function renderWaiting(): Child[] {
+    if (c.view.phase !== 'wave') return [];
     if (c.selection !== null || c.panel !== 'none' || c.mode.kind !== 'none') return [];
     const waiting = waitingWings(c.view);
     const first = waiting[0];
-    if (!first || c.view.phase === 'over') return [];
+    if (!first) return [];
     const text =
       waiting.length === 1
         ? `${c.name(first.id)}: UAV ${first.mission.length > 0 ? 'waits for launch' : 'has no mission'}`
@@ -652,7 +665,15 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     const bar = renderModeBar();
     renderInto(dock, bar ?? renderDock());
     dock.classList.toggle('modebar', bar !== null);
-    const showOver = v.phase === 'over' && c.panel === 'none';
+    // Notices and the end of the game wait until the turn has played on the
+    // map; a tap or Enter shows them at once.
+    if (justActed) {
+      justActed = false;
+      const ms = c.alert !== null || v.phase === 'over' ? shell.map.playing() : 0;
+      if (ms > 0) playTimer = setTimeout(endPlayPause, ms);
+    }
+    const playing = playTimer !== null;
+    const showOver = v.phase === 'over' && c.panel === 'none' && !playing;
     const pausing = clearedTimer !== null && c.panel === 'brief';
     const card = pausing ? [] : renderBriefCard(c);
     renderInto(over, showOver ? renderOverlay(c) : card);
@@ -661,13 +682,24 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     over.classList.toggle('show', showOver || pausing || card.length > 0);
     over.classList.toggle('pausing', pausing);
     over.classList.toggle('brief', card.length > 0);
-    renderInto(alertLayer, renderAlert());
-    alertLayer.hidden = c.alert === null;
+    renderInto(alertLayer, playing ? [] : renderAlert());
+    alertLayer.hidden = c.alert === null && !playing;
+    alertLayer.classList.toggle('pausing', playing);
     root.classList.toggle('aiming', c.mode.kind !== 'none');
     root.dataset['phase'] = v.phase;
   }
 
-  // ---- the pause before the Area cleared card -----------------------------
+  // ---- pauses before popups -------------------------------------------------
+
+  function stopPlayPause(): void {
+    if (playTimer !== null) clearTimeout(playTimer);
+    playTimer = null;
+  }
+
+  function endPlayPause(): void {
+    stopPlayPause();
+    render();
+  }
 
   function stopClearedPause(): void {
     if (clearedTimer !== null) clearTimeout(clearedTimer);
@@ -682,6 +714,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   // Runs before the change listener, so the first render already pauses.
   c.onEvents((events) => {
     stopClearedPause();
+    stopPlayPause();
+    justActed = true;
     if (c.panel === 'brief' && events.some((e) => e.type === 'waveCleared')) {
       clearedTimer = setTimeout(endClearedPause, CLEARED_DELAY_MS);
     }
@@ -715,6 +749,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
   ): boolean {
     const k = ev.key;
+    if (playTimer !== null) {
+      if (k === 'Enter' || k === ' ' || k === 'Escape') endPlayPause();
+      return true;
+    }
     // An open notice popup takes Enter, Space and Escape (it closes) and
     // blocks the other shortcuts until it is closed.
     if (c.alert !== null) {

@@ -119,8 +119,9 @@ explanations sit behind an (i) popover.
   For UAV hexes the map outside the wing's range is dimmed and the camera
   shows the whole range. A tap on a mission point removes it.
 - **Waiting UAV:** a button above the dock, `Wing 2: UAV waits for launch`,
-  `Wing 2: UAV has no mission` or `2 UAVs wait for you`, while nothing is
-  selected; it opens the wing.
+  `Wing 2: UAV has no mission` or `2 UAVs wait for you`, during a wave while
+  nothing is selected; it opens the wing. The sheet of a wing closes when its
+  mission is launched.
 - **Recon wing sheet (DESIGN.md 6.15):** what the UAV does next (`Launches to
   point 1 of 3`, `Flies on to point 2 of 3`, `On hold`), the AA warning, then
   one primary button when the player is needed (Launch mission or Continue
@@ -173,6 +174,11 @@ explanations sit behind an (i) popover.
   Signal Brass; truck routes are dashed Cartography Blue.
 - **Threat rings** appear only in context: AA ranges when a recon wing or an
   AA team is selected; EW cover when an FPV spot is selected or acting.
+- **Motion:** enemy units, then trucks and travelling game units, slide hex by
+  hex (140 ms a hex, at most 0.6 s for one side); UAVs glide in 0.65 s; an FPV
+  drone takes 0.42 s and hits with a flash, and a destroyed enemy unit stays
+  until then. Notices and the game-over overlay wait until it has played. With
+  reduced motion nothing slides.
 - **Results** (HIT, MISS, UAV down) float briefly at the hex where they
   happen, as well as in the event feed.
 - **UAV last turn of flight** (it returns to recharge after this turn): an

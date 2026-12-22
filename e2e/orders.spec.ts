@@ -116,6 +116,9 @@ test('a UAV mission: planned by hand, launched, flown and steered', async ({ pag
   await page.keyboard.press('Escape');
   await keyed(page, 'uav-waiting').click();
   await keyed(page, 'launch-mission').click();
+  // Launched: the sheet closes by itself. Opened again, it shows the order.
+  expect(await selection(page)).toBeNull();
+  await selectUnit(page, wingOf(await view(page)).id);
   await expect(sheet(page)).toContainText('Launch ordered: carried out next turn');
   let v = await view(page);
   expect(wingOf(v)).toMatchObject({
@@ -129,8 +132,10 @@ test('a UAV mission: planned by hand, launched, flown and steered', async ({ pag
   await keyed(page, 'undo').click();
   expect(wingOf(await view(page)).order).toMatchObject({ kind: 'mission' });
 
-  // End the turn: the UAV takes off, then flies on by itself.
+  // End the turn: the UAV takes off, the sheet closes, then it flies on by itself.
+  await selectUnit(page, wingOf(await view(page)).id);
   await endTurn(page);
+  expect(await selection(page)).toBeNull();
   v = await view(page);
   expect(wingOf(v)).toMatchObject({ uav: { status: 'flying', center: mission[0] }, order: null });
   expect(wingOf(v).plan).toEqual({ kind: 'move', hex: mission[1] });

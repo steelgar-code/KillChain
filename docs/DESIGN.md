@@ -804,6 +804,9 @@ These supersede the sections above where they conflict.
       dimmed outside the wing's range. The button that starts the mode is
       gone, so a second tap cannot switch it off. Change area and Move use
       the same bar.
+    - **After Build 12** (built): the reminder that a UAV waits shows only
+      during a wave, not in planning; a wing's sheet closes when its mission
+      is launched (Launch mission, or End turn and Start wave on Auto).
     - Later (section 7, item 6): following a target, two UAVs taking turns, a
       stay time per point.
 
@@ -864,17 +867,18 @@ In priority order:
      also when nothing is found; range as for a strike (4 hexes); of several
      units found it strikes the one nearest to the chosen hex at the normal
      hit chance, and all of them are spotted for the turn.
-10. **Faster, livelier animations** (owner, Dec 22). Proposed, to confirm:
-   - Today only enemy units and trucks slide (140 ms a hex), a strike is a thin
-     line of 0.3 seconds, UAVs and travelling game units jump, and a destroyed
-     unit disappears before the strike reaches it, because the map already
-     shows the state after the action.
-   - **Playback:** after END TURN the visible events play as one short sequence
-     of at most about 1.5 seconds whatever the number of units; units that were
-     lost stay until their moment comes. A tap skips it, and no button waits
-     for it. A strike takes about 0.5 seconds: the drone flies to its target,
-     then a flash and the mark, or a miss.
-   - A setting: Normal, Fast, Off (reduced motion already turns it off).
+10. **Faster, livelier animations** (owner, Dec 22).
+   - **Built in Build 13:** an FPV drone flies to its target (0.4 seconds) and
+     hits with a flash; a destroyed enemy unit stays on the map until then.
+     UAVs take off, glide to their next area and come home; travelling game
+     units drive like trucks; losses and hits flash. A long way is covered
+     faster, so one side never moves for more than 0.6 seconds. Notices and
+     the end of the game wait until the turn has played (a tap or Enter shows
+     them at once).
+   - **Later, to confirm:** game units and trucks that were lost stay until
+     their moment comes, newly spotted enemy units appear in order, a tap
+     skips the whole playback, and a setting (Normal, Fast, Off; reduced
+     motion already turns it off).
    - The sequence is kept when the renderer changes (docs/RENDERING.md); smoke,
      flashes and shadows get richer with the new one. The notice before a
      discovered outpost's fight (6.9) becomes a pause in the sequence.

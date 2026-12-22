@@ -23,6 +23,7 @@ import {
   type TruckView,
   type UnitView,
 } from '../../core/index.ts';
+import type { FlightEffect } from '../effects.ts';
 import { aaThreatAt, nextArea, uavReach, type ReconView } from '../missions.ts';
 import { MAP } from '../theme.ts';
 import {
@@ -374,15 +375,19 @@ export function drawUavAreas(
   layout: HexLayout,
   view: PlayerView,
   selectedWing: number | null = null,
+  flights: ReadonlyMap<number, UavFlight> = new Map(),
 ): void {
   const s = layout.size;
-  const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
+  const fullRadius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
   for (const u of view.units) {
     if (u.kind !== 'recon' || u.uav.status !== 'flying') continue;
+    // The area travels with the UAV and opens up as it takes off.
+    const flight = flights.get(u.id);
+    const radius = fullRadius * (flight?.orbit ?? 1);
     const last = view.phase === 'wave' && u.uav.turnsLeft === 1;
     const watching = !last && u.plan.kind === 'watch';
     const picked = selectedWing === u.id;
-    const c = hexCenter(layout, u.uav.center);
+    const c = flight?.at ?? hexCenter(layout, u.uav.center);
     const w = hexCenter(layout, u.hex);
     ctx.save();
     if (selectedWing !== null && !picked) ctx.globalAlpha = 0.35;
@@ -419,7 +424,9 @@ export function drawUavAreas(
     }
     ctx.stroke();
     ctx.setLineDash([]);
-    if (last) mapTagCanvas(ctx, c.x, c.y + radius, 'LAST TURN', MAP.orange);
+    if (flight) {
+      // No tag until it is there.
+    } else if (last) mapTagCanvas(ctx, c.x, c.y + radius, 'LAST TURN', MAP.orange);
     else if (watching) mapTagCanvas(ctx, c.x, c.y + radius, 'WATCHING', MAP.brass);
     ctx.restore();
   }
@@ -538,6 +545,37 @@ export function drawMissionPoints(
   });
 }
 
+/** A UAV on its way between two hexes, as drawn in one frame. */
+export interface UavFlight {
+  /** The point it circles, moving along the way. */
+  readonly at: Point;
+  /** Size of its circle, 0 to 1: it grows at take-off and shrinks at landing. */
+  readonly orbit: number;
+  /** Direction of travel in radians, or `null` if it holds its place. */
+  readonly heading: number | null;
+  /** How far it flies straight on (1) rather than circles (0). */
+  readonly straight: number;
+}
+
+/** Where a UAV is at progress `t` (0 to 1) of a flight, with a soft start and end. */
+export function uavFlight(layout: HexLayout, f: FlightEffect, t: number): UavFlight {
+  const a = hexCenter(layout, f.from);
+  const b = hexCenter(layout, f.to);
+  const e = t * t * (3 - 2 * t);
+  return {
+    at: { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e },
+    orbit: f.leg === 'launch' ? e : f.leg === 'land' ? 1 - e : 1,
+    heading: f.from === f.to ? null : Math.atan2(b.y - a.y, b.x - a.x),
+    straight: Math.min(1, t / 0.2, (1 - t) / 0.3),
+  };
+}
+
+/** The angle `w` (0 to 1) of the way from `a` to `b`, turning the shorter way round. */
+function turnTowards(a: number, b: number, w: number): number {
+  const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + d * w;
+}
+
 /** Options of {@link drawUavs}. */
 export interface UavMarkerOptions {
   /** The wing's number (`Wing 2` is 2), shown next to its UAV; `null` hides it. */
@@ -548,6 +586,8 @@ export interface UavMarkerOptions {
   readonly unitPos: ReadonlyMap<number, Point>;
   /** Wings whose UAV will be in range of a spotted AA team. */
   readonly danger?: ReadonlySet<number>;
+  /** UAVs on their way (also those landing, which the view no longer shows in the air). */
+  readonly flights?: ReadonlyMap<number, UavFlight>;
 }
 
 /**
@@ -568,11 +608,13 @@ export function drawUavs(
   const r = SQRT3 * s * 1.1;
   const len = Math.max(12, Math.min(26, s * 0.75));
   for (const u of view.units) {
-    if (u.kind !== 'recon' || u.uav.status !== 'flying') continue;
-    const c = hexCenter(layout, u.uav.center);
+    if (u.kind !== 'recon') continue;
+    const flight = opts.flights?.get(u.id);
+    const center = flight?.at ?? (u.uav.status === 'flying' && hexCenter(layout, u.uav.center));
+    if (!center) continue;
     const a = reducedMotion ? -Math.PI / 4 + u.id : now / 1500 + u.id;
-    const x = c.x + Math.cos(a) * r;
-    const y = c.y + Math.sin(a) * r;
+    const x = center.x + Math.cos(a) * r * (flight?.orbit ?? 1);
+    const y = center.y + Math.sin(a) * r * (flight?.orbit ?? 1);
     const picked = opts.selectedWing === u.id;
     ctx.save();
     if (opts.selectedWing !== null && !picked) ctx.globalAlpha = 0.45;
@@ -584,11 +626,17 @@ export function drawUavs(
       haloStroke(ctx, MAP.uavRingPicked, 1.4, []);
     }
     // Heading is tangential (counter-clockwise on screen means +90 degrees).
-    uavShape(ctx, x, y, a + Math.PI, len, MAP.ink);
+    // The shape points up at angle 0, so a direction is that angle plus 90 degrees.
+    const circling = a + Math.PI;
+    const angle =
+      flight?.heading === undefined || flight.heading === null
+        ? circling
+        : turnTowards(circling, flight.heading + Math.PI / 2, flight.straight);
+    uavShape(ctx, x, y, angle, len, MAP.ink);
     const n = opts.num(u.id);
     if (n !== null) uavNumber(ctx, x + len * 0.55, y - len * 0.55, String(n), picked);
-    if (u.plan.kind === 'watch') watchMark(ctx, x - len * 0.6, y - len * 0.55);
-    if (opts.danger?.has(u.id) === true) {
+    if (u.plan.kind === 'watch' && !flight) watchMark(ctx, x - len * 0.6, y - len * 0.55);
+    if (opts.danger?.has(u.id) === true && !flight) {
       ctx.globalAlpha = 1;
       ctx.translate(x - len * 0.55, y + len * 0.6);
       dangerMark(ctx, 0, 0);

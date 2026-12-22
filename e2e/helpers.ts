@@ -188,10 +188,13 @@ export async function selectUnit(page: Page, id: number): Promise<void> {
   await selectOn(page, unitHex(u), { kind: 'unit', id });
 }
 
-/** Closes every open notice popup (losses, supply waits) with Enter. */
+/**
+ * Closes every open notice popup (losses, supply waits) with Enter; while the
+ * turn still plays on the map, Enter first shows the popup that waits for it.
+ */
 export async function dismissAlerts(page: Page): Promise<void> {
-  const card = page.getByTestId('alert');
-  for (let i = 0; i < 10 && (await card.count()) > 0; i++) {
+  const layer = page.locator('.alertover:not([hidden])');
+  for (let i = 0; i < 12 && (await layer.count()) > 0; i++) {
     await page.keyboard.press('Enter');
   }
 }

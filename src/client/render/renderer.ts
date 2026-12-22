@@ -28,9 +28,9 @@
  *
  * @module
  */
-import type { HexIndex, PlayerView } from '../../core/index.ts';
+import type { EnemyView, HexIndex, PlayerView } from '../../core/index.ts';
 import { unitMapHex, type ChosenTarget, type Selection, type UiMode } from '../controller.ts';
-import { enemyKey, truckKey, type EffectQueue } from '../effects.ts';
+import { enemyKey, truckKey, unitKey, type EffectQueue } from '../effects.ts';
 import type { Labels } from '../labels.ts';
 import { uavReach, uavsInDanger } from '../missions.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
@@ -87,7 +87,9 @@ import {
   drawUavReach,
   drawUavs,
   makeHatchPattern,
+  uavFlight,
   type ApproachSide,
+  type UavFlight,
 } from './overlays.ts';
 import {
   AIR_LIFT,
@@ -557,12 +559,21 @@ export class MapRenderer {
     const wingId = wing?.id ?? null;
     const danger = uavsInDanger(v);
     if (wing) drawMissionLine(ctx, layout, wing);
-    drawUavAreas(ctx, layout, v, wingId);
+    const flights = new Map<number, UavFlight>();
+    for (const u of v.units) {
+      if (u.kind !== 'recon') continue;
+      const f = this.#o.effects.flight(u.id, now);
+      if (f) flights.set(u.id, uavFlight(layout, f.flight, f.t));
+    }
+    drawUavAreas(ctx, layout, v, wingId, flights);
     drawPlannedUavAreas(ctx, layout, v, danger, wingId);
 
     // Entity positions (tweens and stacking).
     const truckPos = this.#truckPositions(v, layout, now);
-    const enemyGround = this.#enemyPositions(v, layout, now);
+    // Destroyed enemy units stay until the hit lands (they are no targets).
+    const ghosts = this.#o.effects.ghosts(now);
+    const enemies = ghosts.length > 0 ? [...v.enemies, ...ghosts] : v.enemies;
+    const enemyGround = this.#enemyPositions(v, enemies, layout, now);
     const enemyAt = new Map<number, Point>();
     for (const e of v.enemies) {
       const g = enemyGround.get(e.id);
@@ -581,7 +592,9 @@ export class MapRenderer {
       const n = perHex.get(hex) ?? 0;
       perHex.set(hex, n + 1);
       const c = hexCenter(layout, hex);
-      unitPos.set(u.id, n === 0 ? c : { x: c.x + 12 * k * n, y: c.y - 9 * k * n });
+      const move = this.#o.effects.movement(unitKey(u.id), now);
+      const moving = move ? alongPath(layout, move.path, move.t) : null;
+      unitPos.set(u.id, moving ?? (n === 0 ? c : { x: c.x + 12 * k * n, y: c.y - 9 * k * n }));
     }
 
     // Unit-first striking (DESIGN.md 6.2): the targets of the selected spot (or
@@ -671,16 +684,22 @@ export class MapRenderer {
         minelayer: v.rules.enemies[e.kind].minelayer !== null,
       });
     };
-    for (const e of v.enemies) if (!flies(v, e.kind)) paintEnemy(e, false);
+    for (const e of enemies) if (!flies(v, e.kind)) paintEnemy(e, false);
     for (const m of v.mines) {
       drawMine(ctx, hexCenter(layout, m.hex), {
         size: s,
         dim: choosing && !inReach.some((t) => t.kind === 'mine' && t.hex === m.hex),
       });
     }
-    for (const e of v.enemies) if (flies(v, e.kind)) paintEnemy(e, true);
+    for (const e of enemies) if (flies(v, e.kind)) paintEnemy(e, true);
     if (wing) drawMissionPoints(ctx, layout, v, wing);
-    drawUavs(ctx, layout, v, now, reduced, { num, selectedWing: wingId, unitPos, danger });
+    drawUavs(ctx, layout, v, now, reduced, {
+      num,
+      selectedWing: wingId,
+      unitPos,
+      danger,
+      flights,
+    });
 
     // The action line and brackets of the chosen target.
     if (strikerId !== null && chosen) {
@@ -824,16 +843,21 @@ export class MapRenderer {
    * The ground point of each detected enemy unit. Two ground units on a hex
    * sit side by side; airborne ones fan out sideways and are lifted when drawn.
    */
-  #enemyPositions(v: PlayerView, layout: HexLayout, now: number): Map<number, Point> {
+  #enemyPositions(
+    v: PlayerView,
+    enemies: readonly EnemyView[],
+    layout: HexLayout,
+    now: number,
+  ): Map<number, Point> {
     const out = new Map<number, Point>();
     const key = (hex: HexIndex, air: boolean): string => `${hex}${air ? 'a' : 'g'}`;
     const counts = new Map<string, number>();
-    for (const e of v.enemies) {
+    for (const e of enemies) {
       const kk = key(e.hex, flies(v, e.kind));
       counts.set(kk, (counts.get(kk) ?? 0) + 1);
     }
     const seen = new Map<string, number>();
-    for (const e of v.enemies) {
+    for (const e of enemies) {
       const move = this.#o.effects.movement(enemyKey(e.id), now);
       if (move) {
         out.set(e.id, alongPath(layout, move.path, move.t) ?? hexCenter(layout, e.hex));

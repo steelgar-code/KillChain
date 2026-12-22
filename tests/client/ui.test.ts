@@ -443,6 +443,41 @@ describe('planning orders (DESIGN.md 6.6)', () => {
 });
 
 describe('notice popups', () => {
+  it('wait until the turn has played on the map; a tap or Enter shows them at once', () => {
+    vi.useFakeTimers();
+    try {
+      const lossNow = (): { c: GameController; ui: UiShell } => {
+        const c = fromScenario({
+          units: [{ kind: 'fpv', at: [1, 8], stock: 0 }],
+          trucks: [{ at: [5, 12], target: [1, 8], cargo: 2 }],
+          enemies: [{ kind: 'infantry', at: [5, 11] }],
+          supply: 0,
+        });
+        const ui = mount(c);
+        ui.map = { ...ui.map, playing: () => 800 };
+        c.dispatch({ type: 'endTurn' });
+        return { c, ui };
+      };
+      const card = (): Element | null => root.querySelector('[data-testid="alert"]');
+      lossNow();
+      expect(card()).toBeNull();
+      vi.advanceTimersByTime(800);
+      expect(card()).not.toBeNull();
+
+      const second = lossNow();
+      press(second.ui, 'Enter');
+      expect(card()).not.toBeNull();
+      expect(second.c.alert).not.toBeNull();
+
+      const third = lossNow();
+      root.querySelector<HTMLElement>('.alertover')?.click();
+      expect(card()).not.toBeNull();
+      expect(third.c.alert).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a loss opens a notice above everything; Enter closes it before any shortcut', () => {
     const c = fromScenario({
       units: [{ kind: 'fpv', at: [1, 8], stock: 0 }],
@@ -612,10 +647,58 @@ describe('wave', () => {
     expect(text('.waiting')).toBe('Wing 1: UAV waits for launch');
     c.select({ kind: 'unit', id: 2 });
     buttonNamed('Launch mission').click();
+    // Nothing more to set: the sheet closes, and nothing waits any more.
+    expect(c.selection).toBeNull();
+    expect(text('.waiting')).toBe('');
+    c.select({ kind: 'unit', id: 2 });
     expect(sheet()).toContain('Launch ordered: carried out next turn');
     buttonNamed('Cancel order').click();
     expect(sheet()).not.toContain('ordered');
     expect(() => buttonNamed('Cancel order')).toThrow();
+  });
+
+  /** An enemy unit still to come, so the wave goes on. */
+  const later: ScenarioSpec['queue'] = [{ kind: 'infantry', sector: 'W' }];
+
+  it('mentions waiting UAVs during a wave only, not in planning', () => {
+    const wing = {
+      kind: 'recon',
+      at: [5, 11],
+      autoLaunch: false,
+      mission: [[5, 8]],
+    } as const;
+    const planning = fromScenario({ phase: 'planning', units: [wing], queue: later });
+    mount(planning);
+    planning.select(null);
+    expect(text('.waiting')).toBe('');
+    const wave = fromScenario({ units: [wing], queue: later });
+    mount(wave);
+    wave.select(null);
+    expect(text('.waiting')).toBe('Wing 1: UAV waits for launch');
+  });
+
+  it('closes the sheet of a wing on Auto when End turn launches its UAV', () => {
+    const c = fromScenario({
+      units: [
+        {
+          kind: 'recon',
+          at: [5, 11],
+          mission: [
+            [5, 8],
+            [3, 9],
+          ],
+        },
+      ],
+      queue: later,
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    c.dispatch({ type: 'endTurn' });
+    expect(c.selection).toBeNull();
+    // Once it is up, the sheet stays open from turn to turn.
+    c.select({ kind: 'unit', id: 1 });
+    c.dispatch({ type: 'endTurn' });
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
   });
 
   it('a watching UAV: says so, and Continue route and Stay here steer it', () => {

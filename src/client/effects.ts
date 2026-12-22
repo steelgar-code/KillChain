@@ -1,21 +1,27 @@
 /**
  * The effects queue: turns the *visible* events of an action into short,
- * timed map effects (floating texts, FPV strike trails, sighting pings) and
- * movement tweens of enemies and trucks between hexes.
+ * timed map effects (floating texts, FPV strikes, impacts, sighting pings) and
+ * movement tweens of enemies, trucks, travelling units and UAVs.
  *
  * {@link scheduleEffects} is pure: it lays the events on a timeline relative
  * to `now`. Movement steps of one block (enemy movement, truck movement) play
- * together, one hex per `stepMs`; contact events (overruns, warehouse hits,
+ * together, one hex per `stepMs` (faster for long ways, so a block never takes
+ * longer than `blockMs`); contact events (overruns, warehouse hits,
  * ambushes, deliveries) fire when the step that caused them ends, and other
  * events wait for the block to finish. That is the seam where a later
  * turn-replay milestone can slow down or sequence the enemy turn without
  * restructuring: the renderer only asks the queue what is active at a time.
  *
+ * The view already shows the state after the action, so what an action
+ * removes is kept for as long as its effect needs it: a destroyed enemy unit
+ * stays on the map until the hit lands ({@link GhostEffect}), a UAV until it is
+ * shot down.
+ *
  * With reduced motion, tweens are dropped and texts do not drift.
  *
  * @module
  */
-import type { GameEvent, HexIndex, PlayerView } from '../core/index.ts';
+import type { EnemyView, GameEvent, HexIndex, PlayerView } from '../core/index.ts';
 import type { FxTone } from './theme.ts';
 
 /** A floating text over a hex (HIT, KILL, MISS, LOST, ...). */
@@ -30,9 +36,10 @@ export interface TextEffect {
   readonly slot: number;
 }
 
-/** A tracer from one hex to another (FPV strike, outpost fire). */
+/** Something flying from one hex to another: an FPV drone, or a shot (outpost, AA). */
 export interface TrailEffect {
   readonly kind: 'trail';
+  readonly by: 'drone' | 'shot';
   readonly from: HexIndex;
   readonly to: HexIndex;
   readonly tone: FxTone;
@@ -49,7 +56,7 @@ export interface PingEffect {
   readonly duration: number;
 }
 
-/** An entity sliding along a path of hexes (`key` is `e<id>` or `t<id>`). */
+/** An entity sliding along a path of hexes (`key` is `e<id>`, `t<id>` or `u<id>`). */
 export interface MoveEffect {
   readonly kind: 'move';
   readonly key: string;
@@ -58,13 +65,49 @@ export interface MoveEffect {
   readonly duration: number;
 }
 
+/** A flash where something is hit. */
+export interface BurstEffect {
+  readonly kind: 'burst';
+  readonly hex: HexIndex;
+  readonly tone: FxTone;
+  readonly start: number;
+  readonly duration: number;
+}
+
+/** A recon wing's UAV flying between two hexes, or holding one (`from` = `to`). */
+export interface FlightEffect {
+  readonly kind: 'flight';
+  readonly unitId: number;
+  readonly from: HexIndex;
+  readonly to: HexIndex;
+  /** Taking off from its wing, flying to another area, or coming home. */
+  readonly leg: 'launch' | 'fly' | 'land';
+  readonly start: number;
+  readonly duration: number;
+}
+
+/** A destroyed enemy unit, still drawn (on `enemy.hex`) until the hit lands. */
+export interface GhostEffect {
+  readonly kind: 'ghost';
+  readonly enemy: EnemyView;
+  readonly start: number;
+  readonly duration: number;
+}
+
 /** Any map effect. Times are in the clock of `performance.now()`. */
-export type Effect = TextEffect | TrailEffect | PingEffect | MoveEffect;
+export type Effect =
+  TextEffect | TrailEffect | PingEffect | BurstEffect | MoveEffect | FlightEffect | GhostEffect;
 
 /** Timing of the effects. */
 export interface EffectTiming {
   /** Milliseconds per hex of a movement tween. */
   readonly stepMs: number;
+  /** The longest a block of movement may take: long ways are covered faster. */
+  readonly blockMs: number;
+  /** How long an FPV drone flies to its target. */
+  readonly strikeMs: number;
+  /** How long a UAV flies to its next area. */
+  readonly flightMs: number;
   /** Lifetime of a floating text. */
   readonly textMs: number;
   /** Respect `prefers-reduced-motion`: no tweens, no drifting. */
@@ -72,12 +115,27 @@ export interface EffectTiming {
 }
 
 /** Default timing. */
-export const DEFAULT_TIMING: EffectTiming = { stepMs: 140, textMs: 1300, reducedMotion: false };
+export const DEFAULT_TIMING: EffectTiming = {
+  stepMs: 140,
+  blockMs: 600,
+  strikeMs: 420,
+  flightMs: 650,
+  textMs: 1300,
+  reducedMotion: false,
+};
+
+/** How long a shot (outpost, AA) takes, and a flash. */
+const SHOT_MS = 150;
+const BURST_MS = 360;
+/** How long a floating text is shown before a popup may cover it. */
+const READ_MS = 450;
 
 /** Map key of an enemy's movement tween. */
 export const enemyKey = (id: number): string => `e${id}`;
 /** Map key of a truck's movement tween. */
 export const truckKey = (id: number): string => `t${id}`;
+/** Map key of a travelling game unit's movement tween. */
+export const unitKey = (id: number): string => `u${id}`;
 
 /** Events that happen at the step that caused them (during a movement block). */
 const CONTACT_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
@@ -97,13 +155,22 @@ const CONTACT_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']
   'truckTurnedBack',
   'truckBlocked',
   'enemySpotted',
+  // No effect of their own, but they come between two steps.
+  'truckDispatched',
+  'unitArrived',
+  'unitBlocked',
+  'unitReturned',
 ]);
 
-/** A run of consecutive movement steps of one kind (enemy or truck). */
+/** Who moves together: enemy units, or the player's trucks and travelling units. */
+type Side = 'enemy' | 'own';
+
+/** A run of consecutive movement steps of one side. */
 interface MoveBlock {
-  kind: 'enemy' | 'truck';
+  side: Side;
   start: number;
   end: number;
+  stepMs: number;
   /** End time of the latest step, when contact events of that step fire. */
   lastStepEnd: number;
 }
@@ -111,11 +178,27 @@ interface MoveBlock {
 /** Highest stacking slot of floating texts on one hex (0 is the lowest). */
 export const MAX_TEXT_SLOT = 3;
 
-/** Movement key of an event, or `null` if it is not a movement step. */
-function moveKey(ev: GameEvent): string | null {
-  if (ev.type === 'enemyMoved') return enemyKey(ev.enemyId);
-  if (ev.type === 'truckMoved') return truckKey(ev.truckId);
+/** Who an event moves, or `null` if it is not a movement step. */
+function moveKey(ev: GameEvent): { key: string; side: Side } | null {
+  if (ev.type === 'enemyMoved') return { key: enemyKey(ev.enemyId), side: 'enemy' };
+  if (ev.type === 'truckMoved') return { key: truckKey(ev.truckId), side: 'own' };
+  if (ev.type === 'unitMoved') return { key: unitKey(ev.unitId), side: 'own' };
   return null;
+}
+
+/** Milliseconds per hex for each side, so that its longest way fits in `blockMs`. */
+function stepTimes(events: readonly GameEvent[], timing: EffectTiming): Record<Side, number> {
+  const steps = new Map<string, number>();
+  const longest: Record<Side, number> = { enemy: 1, own: 1 };
+  for (const ev of events) {
+    const m = moveKey(ev);
+    if (!m) continue;
+    const n = (steps.get(m.key) ?? 0) + 1;
+    steps.set(m.key, n);
+    longest[m.side] = Math.max(longest[m.side], n);
+  }
+  const ms = (n: number): number => Math.min(timing.stepMs, timing.blockMs / n);
+  return { enemy: ms(longest.enemy), own: ms(longest.own) };
 }
 
 /**
@@ -123,19 +206,23 @@ function moveKey(ev: GameEvent): string | null {
  *
  * @param events Visible events of one `apply`, in order.
  * @param after The view after the action (to find unit hexes for restocks).
+ * @param before The view before it: where UAVs come from, and what a hit
+ *   destroyed. Without it, UAVs do not glide and destroyed units are gone at once.
  */
 export function scheduleEffects(
   events: readonly GameEvent[],
   after: PlayerView,
   now: number,
   timing: EffectTiming = DEFAULT_TIMING,
+  before: PlayerView | null = null,
 ): Effect[] {
   const out: Effect[] = [];
   const motion = !timing.reducedMotion;
   const textSlots = new Map<HexIndex, number>();
   const repeats = new Map<string, { index: number; effect: TextEffect; count: number }>();
   let cursor = now;
-  // Current movement block: its kind ('enemy' / 'truck'), start, paths and end.
+  const stepTime = stepTimes(events, timing);
+  // Current movement block: its side, start, paths and end.
   let block = null as MoveBlock | null;
   let paths = new Map<string, { path: HexIndex[]; start: number }>();
 
@@ -148,7 +235,7 @@ export function scheduleEffects(
           key,
           path: p.path,
           start: p.start,
-          duration: (p.path.length - 1) * timing.stepMs,
+          duration: (p.path.length - 1) * block.stepMs,
         });
       }
     }
@@ -181,20 +268,82 @@ export function scheduleEffects(
     repeats.set(repeatKey, { index: out.length, effect, count: 1 });
     out.push(effect);
   };
-  const trail = (at: number, from: HexIndex, to: HexIndex, tone: FxTone, ms: number): void => {
-    out.push({ kind: 'trail', from, to, tone, start: at, duration: ms });
+  const burst = (at: number, hex: HexIndex, tone: FxTone): void => {
+    if (motion) out.push({ kind: 'burst', hex, tone, start: at, duration: BURST_MS });
+  };
+  /** A hit or miss of the player: something flies to the target, then the result. */
+  const strike = (
+    at: number,
+    by: TrailEffect['by'],
+    from: HexIndex,
+    to: HexIndex,
+    result: { label: string; tone: FxTone; hit: boolean; destroyedId?: number | null },
+  ): void => {
+    const enemy = motion ? before?.enemies.find((e) => e.id === result.destroyedId) : undefined;
+    if (enemy && enemy.hex !== to) {
+      // It moved this turn before it was destroyed (its steps are not in the
+      // visible events): slide it from where the player last saw it.
+      const slide = 2 * timing.stepMs;
+      at = Math.max(at, now + slide);
+      cursor = Math.max(cursor, at);
+      out.push({
+        kind: 'move',
+        key: enemyKey(enemy.id),
+        path: [enemy.hex, to],
+        start: at - slide,
+        duration: slide,
+      });
+    }
+    const ms = by === 'drone' ? timing.strikeMs : SHOT_MS;
+    out.push({ kind: 'trail', by, from, to, tone: 'good', start: at, duration: ms });
+    const land = motion ? at + ms : at;
+    if (enemy) {
+      out.push({
+        kind: 'ghost',
+        enemy: { ...enemy, hex: to },
+        start: now,
+        duration: land - now,
+      });
+    }
+    if (result.hit) burst(land, to, result.tone);
+    text(land, to, result.label, result.tone);
+  };
+
+  // Where each flying UAV is, and when it gets there.
+  const uavs = new Map<number, { hex: HexIndex; at: number }>();
+  if (motion && before) {
+    for (const u of before.units) {
+      if (u.kind === 'recon' && u.uav.status === 'flying') {
+        uavs.set(u.id, { hex: u.uav.center, at: now });
+      }
+    }
+  }
+  const wingHex = (id: number): HexIndex | undefined => after.units.find((u) => u.id === id)?.hex;
+  const fly = (at: number, unitId: number, to: HexIndex, leg: FlightEffect['leg']): void => {
+    if (!motion || !before) return;
+    const from = leg === 'launch' ? wingHex(unitId) : uavs.get(unitId)?.hex;
+    if (from === undefined) return;
+    const duration = timing.flightMs;
+    out.push({ kind: 'flight', unitId, from, to, leg, start: at, duration });
+    if (leg === 'land') uavs.delete(unitId);
+    else uavs.set(unitId, { hex: to, at: at + duration });
+  };
+  const flyHome = (at: number, unitId: number): void => {
+    const home = wingHex(unitId);
+    if (home !== undefined) fly(at, unitId, home, 'land');
   };
   const ping = (at: number, hex: HexIndex, tone: FxTone): void => {
     out.push({ kind: 'ping', hex, tone, start: at, duration: 700 });
   };
 
   for (const ev of events) {
-    const key = moveKey(ev);
-    if (key !== null && (ev.type === 'enemyMoved' || ev.type === 'truckMoved')) {
-      const kind = ev.type === 'enemyMoved' ? 'enemy' : 'truck';
-      if (block?.kind !== kind) {
+    const move = moveKey(ev);
+    if (move && 'from' in ev && 'to' in ev) {
+      const { key, side } = move;
+      if (block?.side !== side) {
         closeBlock();
-        block = { kind, start: cursor, end: cursor, lastStepEnd: cursor };
+        const stepMs = stepTime[side];
+        block = { side, start: cursor, end: cursor, stepMs, lastStepEnd: cursor };
       }
       let p = paths.get(key);
       if (!p) {
@@ -202,7 +351,7 @@ export function scheduleEffects(
         paths.set(key, p);
       }
       p.path.push(ev.to);
-      const stepEnd = motion ? p.start + (p.path.length - 1) * timing.stepMs : block.start;
+      const stepEnd = motion ? p.start + (p.path.length - 1) * block.stepMs : block.start;
       block.end = Math.max(block.end, stepEnd);
       block.lastStepEnd = stepEnd;
       continue;
@@ -216,58 +365,88 @@ export function scheduleEffects(
     }
     switch (ev.type) {
       case 'strike':
-        trail(at, ev.from, ev.target, 'good', 300);
-        text(
-          at + 250,
-          ev.target,
-          ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'MISS',
-          ev.outcome === 'dud' ? 'neutral' : 'good',
-        );
+        strike(at, 'drone', ev.from, ev.target, {
+          label: ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'MISS',
+          tone: ev.outcome === 'dud' ? 'neutral' : 'good',
+          hit: ev.outcome !== 'dud',
+          destroyedId: ev.outcome === 'kill' ? ev.enemyId : null,
+        });
         break;
       case 'outpostFired':
-        trail(at, ev.hex, ev.target, 'neutral', 180);
-        text(
-          at + 150,
-          ev.target,
-          ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'MISS',
-          ev.outcome === 'miss' ? 'neutral' : 'good',
-        );
+        strike(at, 'shot', ev.hex, ev.target, {
+          label: ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'MISS',
+          tone: ev.outcome === 'miss' ? 'neutral' : 'good',
+          hit: ev.outcome !== 'miss',
+          destroyedId: ev.outcome === 'kill' ? ev.enemyId : null,
+        });
         break;
       case 'outpostMissed':
         text(at, ev.hex, 'MISS', 'neutral');
         break;
       case 'outpostDamaged':
+        burst(at, ev.hex, 'bad');
         text(at, ev.hex, `−${ev.damage}`, 'bad');
         break;
       case 'outpostDestroyed':
       case 'unitOverrun':
       case 'truckOverrun':
+        burst(at, ev.hex, 'bad');
         text(at, ev.hex, 'LOST', 'bad');
         break;
       case 'outpostBumped':
         text(at, ev.hex, 'CONTACT', 'bad');
         break;
-      case 'uavDown':
-        text(at, ev.center, 'UAV DOWN', 'bad');
+      case 'uavDown': {
+        // It is shot down where it flew to, by a visible shot if the AA team is known.
+        const there = Math.max(at, uavs.get(ev.unitId)?.at ?? at);
+        const aa = before?.enemies.find((e) => e.id === ev.enemyId);
+        const down = motion && aa ? there + SHOT_MS : there;
+        if (uavs.has(ev.unitId) && down > there) {
+          out.push({
+            kind: 'flight',
+            unitId: ev.unitId,
+            from: ev.center,
+            to: ev.center,
+            leg: 'fly',
+            start: there,
+            duration: down - there,
+          });
+        }
+        uavs.delete(ev.unitId);
+        if (down > there && aa) {
+          out.push({
+            kind: 'trail',
+            by: 'shot',
+            from: aa.hex,
+            to: ev.center,
+            tone: 'bad',
+            start: there,
+            duration: SHOT_MS,
+          });
+        }
+        burst(down, ev.center, 'bad');
+        text(down, ev.center, 'UAV DOWN', 'bad');
         break;
+      }
       case 'warehouseHit':
+        burst(at, ev.hex, 'bad');
         text(at, ev.hex, 'WAREHOUSE HIT', 'bad');
         break;
       case 'truckAmbushed':
       case 'unitAmbushed':
+        burst(at, ev.hex, 'bad');
         text(at, ev.hex, 'AMBUSH', 'bad');
         break;
       case 'mineStrike':
-        trail(at, ev.from, ev.hex, 'good', 300);
-        text(
-          at + 250,
-          ev.hex,
-          ev.outcome === 'cleared' ? 'CLEARED' : 'MISS',
-          ev.outcome === 'cleared' ? 'good' : 'neutral',
-        );
+        strike(at, 'drone', ev.from, ev.hex, {
+          label: ev.outcome === 'cleared' ? 'CLEARED' : 'MISS',
+          tone: ev.outcome === 'cleared' ? 'good' : 'neutral',
+          hit: ev.outcome === 'cleared',
+        });
         break;
       case 'truckMined':
       case 'unitMined':
+        burst(at, ev.hex, 'bad');
         text(at, ev.hex, 'MINED', 'bad');
         break;
       case 'minePlanted':
@@ -285,7 +464,16 @@ export function scheduleEffects(
         break;
       case 'uavLaunched':
       case 'uavRetasked':
-        ping(at, ev.center, 'info');
+        fly(at, ev.unitId, ev.center, ev.type === 'uavLaunched' ? 'launch' : 'fly');
+        ping(motion && before ? at + timing.flightMs : at, ev.center, 'info');
+        break;
+      case 'uavRecalled':
+      case 'uavLanded':
+        flyHome(at, ev.unitId);
+        break;
+      case 'waveCleared':
+        // Every UAV still in the air comes home.
+        for (const [id, u] of [...uavs]) flyHome(Math.max(at, u.at), id);
         break;
       case 'lullRestock': {
         const unit = after.units.find((u) => u.id === ev.unitId);
@@ -348,6 +536,19 @@ export class EffectQueue {
   }
 
   /**
+   * Milliseconds until everything has moved and landed and every result has
+   * been readable for a moment (popups wait for it); 0 if nothing plays.
+   */
+  playing(now: number): number {
+    let end = now;
+    for (const e of this.active(now)) {
+      const until = e.kind === 'text' ? e.start + READ_MS : e.start + e.duration;
+      end = Math.max(end, until);
+    }
+    return end - now;
+  }
+
+  /**
    * Where a tweened entity is: its path and progress (0 before its tween
    * starts, then rising to 1), or `null` if it has no pending tween.
    */
@@ -359,5 +560,22 @@ export class EffectQueue {
       }
     }
     return null;
+  }
+
+  /** The UAV flight of a recon wing that is pending or running, and its progress. */
+  flight(unitId: number, now: number): { flight: FlightEffect; t: number } | null {
+    for (const e of this.#effects) {
+      if (e.kind === 'flight' && e.unitId === unitId && now < e.start + e.duration) {
+        return { flight: e, t: Math.max(0, (now - e.start) / e.duration) };
+      }
+    }
+    return null;
+  }
+
+  /** Destroyed enemy units that are still to be drawn, because the hit has not landed. */
+  ghosts(now: number): EnemyView[] {
+    return this.#effects.flatMap((e) =>
+      e.kind === 'ghost' && now >= e.start && now < e.start + e.duration ? [e.enemy] : [],
+    );
   }
 }

@@ -142,6 +142,7 @@ function boot(): void {
     minimap: () => {
       renderer.drawMinimap(ui.minimap);
     },
+    playing: () => effects.playing(performance.now()),
   };
 
   // Keep the selection clear of the sheet (docs/UI.md section 2): when it
@@ -180,10 +181,13 @@ function boot(): void {
   controller.onEvents((events, before, after) => {
     if (before.seed !== after.seed) effects.clear();
     effects.push(
-      scheduleEffects(events, after, performance.now(), {
-        ...DEFAULT_TIMING,
-        reducedMotion: motionQuery.matches,
-      }),
+      scheduleEffects(
+        events,
+        after,
+        performance.now(),
+        { ...DEFAULT_TIMING, reducedMotion: motionQuery.matches },
+        before,
+      ),
     );
     renderer.invalidate();
   });
