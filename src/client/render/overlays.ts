@@ -440,7 +440,9 @@ export function drawUavAreas(
  * where the UAV is now. A planned recall tags the current area `Recall`.
  * The next area of a mission is drawn the same way for the selected wing and
  * as a small ring for the others during a wave (DESIGN.md 6.15). `danger` lists the wings
- * whose next area lies in a known AA range: it is light brick instead.
+ * whose next area lies in a known AA range: it is light brick instead. While
+ * the selected wing's mission is planned (`planning`), {@link drawPointArea}
+ * stands in for its next area.
  */
 export function drawPlannedUavAreas(
   ctx: Ctx2D,
@@ -448,12 +450,13 @@ export function drawPlannedUavAreas(
   view: PlayerView,
   danger: ReadonlySet<number>,
   selectedWing: number | null = null,
+  planning = false,
 ): void {
   const s = layout.size;
   const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
   const when = view.phase === 'planning' ? txt.map.tag.waveStart : txt.map.tag.nextTurn;
   for (const u of view.units) {
-    if (u.kind !== 'recon') continue;
+    if (u.kind !== 'recon' || (planning && u.id === selectedWing)) continue;
     const now = u.uav.status === 'flying' ? u.uav.center : null;
     if (u.order?.kind === 'recall') {
       if (now === null) continue;
@@ -495,6 +498,32 @@ export function drawPlannedUavAreas(
     ctx.fill();
     mapTagCanvas(ctx, c.x, c.y - radius, when, color, true);
   }
+}
+
+/**
+ * The area the UAV sees from the last point of a mission, while its points are
+ * chosen: the circle follows every tap (DESIGN.md 6.21).
+ */
+export function drawPointArea(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  view: PlayerView,
+  wing: ReconView,
+): void {
+  const hex = wing.mission.at(-1);
+  if (hex === undefined) return;
+  const c = hexCenter(layout, hex);
+  ctx.beginPath();
+  ctx.arc(
+    c.x,
+    c.y,
+    SQRT3 * layout.size * (view.rules.units.recon.loiterRadius + 0.35),
+    0,
+    Math.PI * 2,
+  );
+  ctx.fillStyle = 'rgba(244, 241, 232, 0.08)';
+  ctx.fill();
+  haloStroke(ctx, aaThreatAt(view, hex) !== null ? MAP.threat : MAP.ink, 1.8, [7, 5]);
 }
 
 /** The line of a wing's mission through its points, back to the first (DESIGN.md 6.15). */

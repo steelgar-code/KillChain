@@ -192,6 +192,10 @@ export function glossary(rules: PlayerRules, kinds: ReadonlySet<EnemyKind>): Glo
       .filter((d) => kinds.has(d.kind))
       .map((d) => enemyEntry(d, rules)),
     terrain: TERRAIN_IDS.map((id) => terrainEntry(id, rules)),
-    terrainNotes: txt.glossary.notes(sensors.groundSureRange, sensors.jammedDetectionMultiplier),
+    terrainNotes: txt.glossary.notes(
+      sensors.groundSureRange,
+      sensors.jammedDetectionMultiplier,
+      Math.round(1 / sensors.watchedLossMultiplier),
+    ),
   };
 }

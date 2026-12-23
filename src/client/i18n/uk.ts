@@ -503,10 +503,14 @@ const glossary: Texts['glossary'] = {
     river: 'Непрохідна для наземних юнітів. Дрони й БпЛА перелітають.',
   },
   infantryLikes: 'Улюблене місце підрів.',
-  notes: (sureRange: number, jammed: number): HelpItem[] => [
+  notes: (sureRange: number, jammed: number, watched: number): HelpItem[] => [
     {
       term: 'Виявлення',
       text: `Кидок кубика щоходу. Ворога ${sureRange === 1 ? 'на сусідньому гексі' : `у межах ${within(sureRange)}`} від СП чи складу видно завжди.`,
+    },
+    {
+      term: 'Під наглядом',
+      text: `За виявленим ворогом стежать: ризик його втратити у ${count(watched, ['раз', 'рази', 'разів'])} менший, поки його гекс у межах огляду БпЛА чи СП.`,
     },
     {
       term: names.enemy.ew,

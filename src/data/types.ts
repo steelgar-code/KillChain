@@ -313,6 +313,11 @@ export interface SensorRules {
   readonly groundRange: number;
   /** Multiplier on every rolled detection chance when the enemy is jammed. */
   readonly jammedDetectionMultiplier: number;
+  /**
+   * An enemy unit in sight since the last turn is watched: every chance that a
+   * sensor misses it is multiplied by this (DESIGN.md 6.21).
+   */
+  readonly watchedLossMultiplier: number;
   /** Turns a last-seen marker stays after an enemy drops out of view. */
   readonly lastSeenTurns: number;
 }

@@ -269,8 +269,15 @@ test('Start wave asks about unused supply; a press and the new wave are seen', a
   await expect(question).toContainText('30 supply');
   expect((await view(page)).phase).toBe('planning');
   await checkTargets(page, phone);
-  // Enter is Yes.
+  // No is the default answer, on the right: Enter goes back to planning.
+  const yes = await keyed(page, 'question-yes').boundingBox();
+  const no = await keyed(page, 'question-no').boundingBox();
+  expect(no?.x).toBeGreaterThan(yes?.x ?? Infinity);
   await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  expect((await view(page)).phase).toBe('planning');
+  await start.click();
+  await keyed(page, 'question-yes').click();
   await expect(question).toHaveCount(0);
   expect((await view(page)).phase).toBe('wave');
   await expect(page.locator('.turntag')).toContainText('Wave 1');

@@ -163,8 +163,9 @@ explanations sit behind an (i) popover.
   they do.
 - **Questions (DESIGN.md 6.19):** a card like a notice popup with a brass left
   edge: `Strikes left` at End turn, `Unused supply` at Start wave, two short
-  lines, `No` (secondary) and `Yes` (primary) side by side. The map is dimmed and
-  nothing under it reacts; Enter is Yes, Escape or a tap beside it No.
+  lines, `Yes` (secondary, left) and `No` (primary, right) side by side. The map is
+  dimmed and nothing under it reacts; Enter, Escape or a tap beside it is No, `Y` is
+  Yes.
 - **Press and new turn (DESIGN.md 6.19):** every button shrinks a little and
   darkens while it is pressed, from the moment the finger lands. When a turn or
   wave begins, a pale brass flash (0.6 s) runs over the main button and the wave

@@ -445,10 +445,14 @@ const glossary = {
     river: 'Blocks all ground units. Drones and UAVs fly over it.',
   } satisfies Readonly<Record<TerrainId, string>>,
   infantryLikes: 'Infantry prefers it.',
-  notes: (sureRange: number, jammed: number): HelpItem[] => [
+  notes: (sureRange: number, jammed: number, watched: number): HelpItem[] => [
     {
       term: 'Spotting',
       text: `Rolled every turn. Enemies ${sureRange === 1 ? 'next to' : `within ${hexes(sureRange)} of`} an outpost/warehouse are always seen.`,
+    },
+    {
+      term: 'In sight',
+      text: `A spotted enemy is watched: the risk to lose it is ${watched} times smaller, as long as a UAV or outpost can see its hex.`,
     },
     { term: 'EW truck', text: `Nearby, spot chances drop to ${pct(jammed)} of normal.` },
     { term: 'Your units', text: 'Terrain gives them no cover and does not change hit chances.' },

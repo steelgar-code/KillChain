@@ -199,6 +199,13 @@ export async function dismissAlerts(page: Page): Promise<void> {
   }
 }
 
+/** Presses the main button and answers Yes if it asks first (DESIGN.md 6.19). */
+async function goOn(page: Page): Promise<void> {
+  await mainButton(page).click();
+  const yes = keyed(page, 'question-yes');
+  if ((await yes.count()) > 0) await yes.click();
+}
+
 /** Starts the wave (the dock's START WAVE), then closes any notice popup. */
 export async function startWave(page: Page): Promise<void> {
   // After a cleared wave the Area cleared card covers the dock (DESIGN.md 6.11).
@@ -206,14 +213,14 @@ export async function startWave(page: Page): Promise<void> {
     await keyed(page, 'plan-wave').click();
   }
   await expect(mainButton(page)).toContainText('START WAVE');
-  await mainButton(page).click();
+  await goOn(page);
   await dismissAlerts(page);
 }
 
 /** Ends the turn (the dock's END TURN), then closes any notice popup. */
 export async function endTurn(page: Page): Promise<void> {
   await expect(mainButton(page)).toContainText('END TURN');
-  await mainButton(page).click();
+  await goOn(page);
   await dismissAlerts(page);
 }
 

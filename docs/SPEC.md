@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 26),
+This is the complete description of the game **as it works today** (Build 27),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -558,10 +558,9 @@ a request and is delivered by truck in the next wave.
 
 ### 7.1 Detection
 
-Detection is rolled fresh **every turn**, in the detection step (section
+Detection is rolled **every turn**, in the detection step (section
 11), for every enemy unit in spawn order. An enemy unit is visible (can be
-struck, is drawn on the map) only on a turn when it was spotted, so an enemy
-unit in forest can flicker in and out of view.
+struck, is drawn on the map) only on a turn when it was spotted.
 
 | Sensor | Range | Chance |
 | --- | --- | --- |
@@ -573,6 +572,16 @@ unit in forest can flicker in and out of view.
   order, then UAV rolls); the first success spots the enemy unit.
 - **Jamming:** every rolled chance (not the sure spot) is multiplied by 0.6
   when any EW truck, spotted or not, is within 3 hexes of the enemy unit.
+- **Watched enemy units (DESIGN.md 6.21):** an enemy unit in sight since the last
+  turn is watched. As long as the hex it moved to is in the range of any
+  sensor, the chance to miss it is a quarter of the usual (after jamming):
+
+  | A watched enemy unit stays in sight of | Field, ford | Village | Ruins | Forest |
+  | --- | ---: | ---: | ---: | ---: |
+  | A UAV | 97.5% | 94% | 90% | 85% |
+  | An outpost or the warehouse, 2 hexes away | 90% | 90% | 90% | 82.5% |
+
+  Once lost, it is rolled with the usual chances again.
 - **Scout drones** have no terrain cover: they are rolled at the open-field
   chances wherever they are.
 - FPV spots and recon wings do not spot by themselves. Game units that are
@@ -1171,8 +1180,8 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   spot can still strike a spotted enemy unit (not for mines, and not for a hidden
   outpost next to an enemy unit). Start wave asks `You still have available
   resources: 12 supply. Start the wave anyway?` while the supply pays for a game
-  unit or a truck that can be ordered. Yes (or Enter) goes on; No, Escape or a tap
-  beside the card goes back. They do not depend on Pause on alerts.
+  unit or a truck that can be ordered. No, the default answer (on the right, also Enter,
+  Escape and a tap beside the card), goes back; Yes (or `Y`) goes on. They do not depend on Pause on alerts.
 - **A press and a turn are seen:** a pressed button goes down; when the turn or
   the wave begins, a flash runs over the main button and the wave pill, and `Turn
   4` (or `Wave 2`) stands over the map for about a second.

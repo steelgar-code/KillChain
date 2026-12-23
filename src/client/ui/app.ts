@@ -694,19 +694,19 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       h(
         'div',
         { class: 'alertfoot' },
-        button(txt.question.no, {
-          key: 'question-no',
-          shortcut: 'Esc',
-          onClick: () => {
-            c.answer(false);
-          },
-        }),
         button(txt.question.yes, {
           key: 'question-yes',
+          shortcut: 'Y',
+          onClick: () => {
+            c.answer(true);
+          },
+        }),
+        button(txt.question.no, {
+          key: 'question-no',
           tier: 'primary',
           shortcut: 'Enter',
           onClick: () => {
-            c.answer(true);
+            c.answer(false);
           },
         }),
       ),
@@ -910,12 +910,12 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     // On a layout without Latin letters (Ukrainian) a letter key counts by its place.
     const latin = /^Key([A-Z])$/.exec(ev.code ?? '')?.[1]?.toLowerCase();
     const k = latin !== undefined && !/^[a-z]$/i.test(ev.key) ? latin : ev.key;
-    // An open question takes Enter (Yes) and Escape (No), and nothing else.
+    // An open question takes Y (Yes), Enter and Escape (No, the default), and nothing else.
     if (c.question !== null) {
       const onAnswer = alertLayer.querySelector('button:focus') !== null;
       if (k === 'Tab' || (onAnswer && (k === 'Enter' || k === ' '))) return false;
-      if (k === 'Enter') c.answer(true);
-      else if (k === 'Escape') c.answer(false);
+      if (k.toLowerCase() === 'y') c.answer(true);
+      else if (k === 'Enter' || k === 'Escape') c.answer(false);
       return true;
     }
     if (playTimer !== null) {

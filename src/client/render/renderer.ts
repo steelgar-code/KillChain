@@ -85,6 +85,7 @@ import {
   drawMissionLine,
   drawMissionPoints,
   drawPlannedUavAreas,
+  drawPointArea,
   drawReach,
   drawRoutes,
   drawSapperRisk,
@@ -588,7 +589,9 @@ export class MapRenderer {
       if (f) flights.set(u.id, uavFlight(layout, f.flight, f.t));
     }
     drawUavAreas(ctx, layout, v, wingId, flights);
-    drawPlannedUavAreas(ctx, layout, v, danger, wingId);
+    const planned = frame.mode.kind === 'plan' ? wing : null;
+    drawPlannedUavAreas(ctx, layout, v, danger, wingId, planned !== null);
+    if (planned) drawPointArea(ctx, layout, v, planned);
 
     // Entity positions (tweens and stacking).
     // Destroyed enemy units stay until the hit lands (they are no targets).

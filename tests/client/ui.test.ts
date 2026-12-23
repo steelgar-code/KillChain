@@ -614,19 +614,31 @@ describe('questions before the turn goes on (DESIGN.md 6.19)', () => {
     root.querySelector<HTMLElement>('.alertover')?.click();
     expect(card()).toBeNull();
     expect(c.view.turn).toBe(1);
-    // Yes ends it; from the keyboard that is Enter, twice.
+    // Yes ends it.
     main();
     keyed('question-yes')?.click();
     expect(c.question).toBeNull();
     expect(c.view.turn).toBe(2);
   });
 
-  it('End turn from the keyboard: Enter asks, Enter again is Yes', () => {
+  it('No is the default: on the right, primary, and what Enter answers', () => {
     const c = fromScenario(inReach);
     const ui = mount(c);
     press(ui, 'Enter');
-    expect(card()).not.toBeNull();
+    const answers = [...(card()?.querySelectorAll('button') ?? [])];
+    expect(answers.map((b) => b.dataset['key'])).toEqual(['question-yes', 'question-no']);
+    expect(answers.map((b) => b.classList.contains('primary'))).toEqual([false, true]);
     press(ui, 'Enter');
+    expect(card()).toBeNull();
+    expect(c.view.turn).toBe(1);
+  });
+
+  it('End turn from the keyboard: Enter asks, Y is Yes', () => {
+    const c = fromScenario(inReach);
+    const ui = mount(c);
+    press(ui, 'Enter');
+    press(ui, 'y');
+    expect(card()).toBeNull();
     expect(c.view.turn).toBe(2);
   });
 
@@ -1160,9 +1172,9 @@ describe('wave', () => {
   it('ends the turn with Enter, groups the field log by turn', () => {
     const c = fromScenario(spec);
     const ui = mount(c);
-    // FPV 1 has a target: Enter asks first, and Enter again is Yes.
+    // FPV 1 has a target: Enter asks first, and Y is Yes.
     expect(press(ui, 'Enter')).toBe(true);
-    expect(press(ui, 'Enter')).toBe(true);
+    expect(press(ui, 'y')).toBe(true);
     expect(c.view.turn).toBe(2);
     c.togglePanel('log');
     const titles = [...root.querySelectorAll('.lgroup h3')].map((h) => h.textContent);

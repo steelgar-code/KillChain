@@ -2,13 +2,17 @@
  * Detection and fog of war (original spec, "Detection and fog of war" and
  * "Formulas").
  *
- * Detection is rolled fresh every turn after enemies move (turn step 9):
+ * Detection is rolled every turn after enemies move (turn step 9):
  * - an outpost or the warehouse always spots enemies within 1 hex;
  * - at 2 hexes it rolls the terrain's ground chance (60%, forest 30%);
  * - a flying UAV rolls the terrain's UAV chance for enemies within its loiter
  *   radius (field 90%, forest 40%, ruins 60%, village 75%, ford 90%);
  * - every rolled chance is multiplied by 0.6 if an EW truck is within 3 hexes
  *   of the enemy (the sure 1-hex spot is not affected);
+ * - an enemy unit in sight since the last turn is watched: the chance to miss
+ *   it is a quarter of the usual, after jamming (UAV over a field 97.5%
+ *   instead of 90%, over forest 85% instead of 40%; DESIGN.md 6.21). It can
+ *   still be lost, and outside every sensor's range it is out of sight;
  * - a flying enemy (scout drone) gets no cover from terrain: it is rolled
  *   with the open-field chances wherever it is (DESIGN.md 5.27);
  * - after the enemies, every hidden mine is rolled with the chances of an
@@ -91,7 +95,7 @@ export function markDetected(ctx: Ctx, enemy: Enemy, cause: SpotCause): void {
 
 /**
  * Rolls whether something on `hex` with cover `t` is detected this turn.
- * Stops rolling at the first success.
+ * Stops rolling at the first success. `watched`: it was in sight until now.
  */
 function rollSpot(
   ctx: Ctx,
@@ -99,6 +103,7 @@ function rollSpot(
   t: TerrainDef,
   ground: HexIndex[],
   uavs: HexIndex[],
+  watched = false,
 ): boolean {
   const { sensors, units } = ctx.rules;
   for (const g of ground) {
@@ -107,17 +112,21 @@ function rollSpot(
     }
   }
   const jam = jamFactor(ctx, hex);
+  const spots = (chance: number): boolean => {
+    const p = chance * jam;
+    return ctx.rng.chance(watched ? 1 - (1 - p) * sensors.watchedLossMultiplier : p);
+  };
   for (const g of ground) {
     const d = hexDistance(ctx.grid, g, hex);
     if (d > sensors.groundSureRange && d <= sensors.groundRange) {
-      if (ctx.rng.chance(t.groundSpotChance * jam)) {
+      if (spots(t.groundSpotChance)) {
         return true;
       }
     }
   }
   for (const c of uavs) {
     if (hexDistance(ctx.grid, c, hex) <= units.recon.loiterRadius) {
-      if (ctx.rng.chance(t.uavSpotChance * jam)) {
+      if (spots(t.uavSpotChance)) {
         return true;
       }
     }
@@ -138,7 +147,7 @@ export function runDetection(ctx: Ctx): void {
   const ground = groundSensors(ctx);
   const uavs = uavCenters(ctx);
   for (const e of ctx.s.enemies) {
-    if (rollSpot(ctx, e.hex, coverOf(ctx, e), ground, uavs)) {
+    if (rollSpot(ctx, e.hex, coverOf(ctx, e), ground, uavs, e.detected)) {
       markDetected(ctx, e, 'sensor');
     } else {
       e.detected = false;

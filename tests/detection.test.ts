@@ -189,10 +189,52 @@ describe('UAV detection', () => {
 });
 
 describe('detection step', () => {
-  it('rolls fresh every turn: an undetected enemy loses visibility', () => {
-    const ctx = detect({ enemies: [{ kind: 'infantry', at: [3, 3], detected: true }] }, NEVER);
+  it('loses an enemy unit outside the range of every sensor, without a roll', () => {
+    const ctx = detect(
+      { enemies: [{ kind: 'infantry', at: [3, 3], detected: true }] },
+      scripted([]),
+    );
     expect(ctx.s.enemies[0]?.detected).toBe(false);
     expect(ctx.s.enemies[0]?.lastSeenTurn).toBe(1);
+  });
+
+  it.each([
+    ['field', '.', 0.975],
+    ['forest', 'F', 0.85],
+    ['ruins', 'R', 0.9],
+    ['village', 'V', 0.9375],
+  ])('keeps a watched enemy unit in sight of a UAV on %s (DESIGN.md 6.21)', (_name, ch, chance) => {
+    const rows = openMap();
+    rows[3] = `...${ch}.......`;
+    const spec: ScenarioSpec = {
+      map: rows,
+      units: [
+        {
+          kind: 'recon',
+          at: [5, 9],
+          uav: { status: 'flying', center: hexOf(scenario(), 4, 3), turnsLeft: 6 },
+        },
+      ],
+      enemies: [{ kind: 'infantry', at: [3, 3], detected: true }],
+    };
+    const kept = detect(spec, scripted([justUnder(chance)]));
+    expect(kept.s.enemies[0]?.detected).toBe(true);
+    expect(eventsOf(kept.events, 'enemySpotted')).toEqual([]);
+    expect(detect(spec, scripted([justOver(chance)])).s.enemies[0]?.detected).toBe(false);
+  });
+
+  it('keeps a watched enemy unit 2 hexes from an outpost, less surely when jammed', () => {
+    const watched = { kind: 'infantry', at: [7, 5], detected: true } as const;
+    const outpost = { kind: 'outpost', at: [5, 5] } as const;
+    const open: ScenarioSpec = { units: [outpost], enemies: [watched] };
+    expect(detect(open, scripted([justUnder(0.9)])).s.enemies[0]?.detected).toBe(true);
+    expect(detect(open, scripted([justOver(0.9)])).s.enemies[0]?.detected).toBe(false);
+    const jammed: ScenarioSpec = {
+      units: [outpost],
+      enemies: [watched, { kind: 'ew', at: [9, 3] }],
+    };
+    expect(detect(jammed, scripted([justUnder(0.84)])).s.enemies[0]?.detected).toBe(true);
+    expect(detect(jammed, scripted([justOver(0.84)])).s.enemies[0]?.detected).toBe(false);
   });
 
   it('records the sighting and emits enemySpotted only when newly detected', () => {

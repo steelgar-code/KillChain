@@ -875,8 +875,8 @@ These supersede the sections above where they conflict.
       and names the spots. Hidden outposts do not count, since they hold their
       fire because the player wants it; neither do mines.
     - **Start wave asks** while the supply pays for a game unit or a truck.
-    - Both are Yes and No; Enter is Yes, Escape is No. Enter held down neither
-      ends turns nor answers.
+    - Both are Yes and No (No is the default since Build 27, 6.21). Enter held
+      down neither ends turns nor answers.
     - **Pressing a button is seen** (it goes down), and so is a new turn: a flash
       on the main button and the wave pill, and `Turn 4` over the map for about a
       second, also when no enemy unit is in sight.
@@ -892,6 +892,21 @@ These supersede the sections above where they conflict.
   wording is a proposal until the owner has reviewed it.
 - The game starts in Ukrainian if the browser prefers it; the Menu switches
   between the languages. Everything else is in docs/LOCALIZATION.md.
+
+### 6.21 Watched enemy units, questions, mission circle (Build 27)
+
+- **Watched enemy units stay in sight.** Owner: a found enemy unit in the range
+  of a UAV or an outpost is being watched, so it should mostly stay visible,
+  with some chance to lose it. Rule: the chance to miss an enemy unit that was in
+  sight is a quarter of the usual, after jamming (`watchedLossMultiplier`). A
+  UAV keeps it in 97.5% of turns over a field and 85% over forest (before: 90%
+  and 40%). Any sensor counts, not only the one that found it. A quick
+  comparison (120 games per bot, same seeds) shows no change in difficulty: the
+  balanced bot wins 33% before and after.
+- **The questions before going on (6.19) default to No:** Yes on the left, No on
+  the right and highlighted; Enter answers No, `Y` answers Yes.
+- **While mission points are chosen, the circle follows the last point** (before,
+  it stayed on the first).
 
 ## 7. Future ideas (backlog, not scheduled)
 
@@ -1077,3 +1092,41 @@ the last resort.
 
 Cover on both sides and less certain outposts change the difficulty in both
 directions, so these rules need a balance run once they are built.
+
+### 7.4 Copying a mission and taking turns
+
+Owner's request (after Build 26); **proposal, not built**. A UAV flies 6 turns and
+recharges 3, so one wing leaves its route unwatched a third of the time.
+
+- **Copy mission** in the panel of a wing, shown when another wing has a mission
+  with a point in reach. With several such wings a short list opens
+  (`Wing 2 · 4 of 5 points in reach`); points out of reach are left out.
+- After choosing, one switch decides what the copy is:
+  - **Take turns** (default): both wings share the route, and only one UAV is in
+    the air. The other takes off in time for the first one's landing, so the route
+    is always watched. If the UAV in the air is shot down, the partner takes off on
+    the next turn. A change of the route counts for both.
+  - **Fly together:** a separate copy that can be edited alone. The second UAV
+    starts half a route further, so that they do not see the same area.
+- Pairs only. Both wings show `In turns with Wing 2`; Stop sharing splits them,
+  and each keeps the route.
+
+### 7.5 Auto-strike and end the turn
+
+Owner's request (after Build 26); **proposal, not built**. One tap plays a simple
+turn: FPV spots strike by themselves, then the turn ends.
+
+- **Where:** a button above the dock, `Auto-strike · 3`, only while an FPV spot
+  can strike an enemy unit (the number is the targets in reach). END TURN stays as
+  it is, with its question.
+- **What happens:** the strikes play one after another. After a miss the next spot
+  that reaches the same target tries. When every target in reach is destroyed or no
+  spot can strike, the turn ends. A tap on the screen stops it before the next
+  strike, and the turn stays open.
+- **Order of targets:** an EW truck first (without it the other hit chances rise),
+  then enemy units that can reach the warehouse, a game unit or a truck on their
+  next move, then AA teams, then the rest; at equal rank the best hit chance.
+- **Which spot:** the one with the fewest other targets, then the most drones.
+- **Not part of it:** mines, surprise attacks of hidden outposts, UAV orders.
+- **Suggested stop:** if a survivor could hit the warehouse on the enemy turn,
+  the turn does not end by itself.
