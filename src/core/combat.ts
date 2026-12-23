@@ -201,7 +201,7 @@ export function aaFire(ctx: Ctx): void {
  * holding fire. An outpost that is packing, travelling or digging in is idle
  * (DESIGN.md 6.6, 5.35).
  */
-export function isFiring(outpost: Outpost): boolean {
+export function isFiring(outpost: Readonly<Pick<Outpost, 'holdFire' | 'deploy'>>): boolean {
   return !outpost.holdFire && outpost.deploy === 'ready';
 }
 

@@ -41,7 +41,8 @@ deploys every push to the work branch).
 | G | Faster map rendering and polished graphics (docs/RENDERING.md): quick zoom fix, style sample, GPU renderer, new art | Quick zoom fix done (Build 11); the owner's drawn pieces are in the game (Build 16); the new map engine for big maps after the owner's approval |
 | 8 | Balance pass (balanced bot at 52% of 200 quick games after 7a, but 31 of the losses are in waves 1 and 2, and wave 3 is easier than wave 2), full e2e run | After the weekly usage reset |
 | L1–L3 | Localization, Ukrainian first (docs/LOCALIZATION.md): all text in one place (Build 25), Ukrainian with its own font and a language switch (Build 26); the owner's review of the wording is open | Now |
-| T | Auto-strike and end the turn (DESIGN.md 7.5), copying missions and wings that take turns (7.4) | Proposed, waits for the owner |
+| T1 | Auto-strike and end the turn; UAVs start a wave by hand (DESIGN.md 6.22) | Done (Build 28) |
+| T2 | Two wings that share a route and take turns (DESIGN.md 7.4) | Proposed, waits for the owner |
 | Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, animations and sound, tutorial, menus (difficulty, seeds); backlog in DESIGN.md section 7 | Planned |
 
 Status is tracked in the commit history; this table is updated when a

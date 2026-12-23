@@ -155,7 +155,8 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
         priority: false,
         supplyWait: false,
         mission: [],
-        autoLaunch: true,
+        // The player starts every UAV by hand first (DESIGN.md 6.22).
+        autoLaunch: false,
         watchContacts: true,
         lastPoint: null,
         paused: false,

@@ -109,8 +109,9 @@ test('a UAV mission: planned by hand, launched, flown and steered', async ({ pag
     [5, 7],
     [3, 9],
   ]);
-  await expect(sheet(page)).toContainText('Launches once the wing is ready');
-  await keyed(page, 'launch-hand').click();
+  // A new wing waits for the player's launch (DESIGN.md 6.22).
+  await expect(sheet(page)).toContainText('Waits for your order once the wing is ready');
+  await expect(keyed(page, 'launch-hand')).toHaveAttribute('aria-checked', 'true');
   await startWave(page);
   await untilReady(page);
 

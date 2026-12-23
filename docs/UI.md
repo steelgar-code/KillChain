@@ -143,6 +143,12 @@ explanations sit behind an (i) popover.
   `Wing 2: UAV has no mission` or `2 UAVs wait for you`, during a wave while
   nothing is selected; it opens the wing. The sheet of a wing closes when its
   mission is launched or a new spot is chosen for its UAV (Go to spot).
+- **Auto-strike (DESIGN.md 6.22):** `Auto-strike · 3` with the target icon, beside
+  the waiting UAV button (above it on narrow phones), under the same conditions
+  while an FPV spot can strike an enemy unit. While it runs, `Striking · tap to
+  stop` stands there alone and a clear layer takes every tap. A step comes when the
+  last strike has played, at least 0.4 seconds after it; the map pans to the target
+  if needed. The second tap of a double tap on the button does not stop it.
 - **Recon wing sheet (DESIGN.md 6.15),** from top to bottom:
   - *Head:* the wing's name, and under it what the UAV does now or next with a
     small tag: `Watching 2 enemy units` `Paused`, `Flies to point 2 of
@@ -359,7 +365,7 @@ The client follows this document, with these differences:
   target, else leave build, move or aim mode, else close the open panel,
   else clear the selection.
 - **Keyboard (desktop):** Enter for START WAVE / END TURN, 1 to 9 to choose
-  a target of the selected FPV spot, Space for STRIKE, Z or Ctrl+Z for Undo,
+  a target of the selected FPV spot, Space for STRIKE, A for Auto-strike, Z or Ctrl+Z for Undo,
   T for Trucks, L for the field log, M for the map popover, F for Fit, + and
   - to zoom.
 - **Intel brief and Area cleared card:** NEW tags in Signal Brass (not

@@ -53,6 +53,7 @@ import {
   type UnitKind,
   type UnitView,
 } from '../core/index.ts';
+import { autoTargets, nextAutoStrike, warehouseThreats } from './auto-strike.ts';
 import type { AnimationSpeed } from './effects.ts';
 import { txt } from './i18n/index.ts';
 import { Labels } from './labels.ts';
@@ -428,6 +429,8 @@ export class GameController {
   /** Notice popups waiting to be shown, the open one first. */
   #alerts: Alert[] = [];
   #question: Question | null = null;
+  /** Auto-strike is on (DESIGN.md 6.22), with the enemy unit it struck last. */
+  #auto: { lastEnemy: number | null } | null = null;
   /** Mission changes made since plan mode began (what its Undo can take back). */
   #planSteps = 0;
   /** "Pause on alerts": losses and supply waits open notice popups (a saved preference). */
@@ -658,6 +661,16 @@ export class GameController {
     return this.#question;
   }
 
+  /** Auto-strike is on: the shell calls {@link autoStep} until it is off. */
+  get autoStriking(): boolean {
+    return this.#auto !== null;
+  }
+
+  /** How many enemy units auto-strike could strike now. */
+  get autoTargets(): number {
+    return autoTargets(this.#view).length;
+  }
+
   /** Notice popups still waiting behind the open one. */
   get alertsQueued(): number {
     return Math.max(0, this.#alerts.length - 1);
@@ -821,6 +834,7 @@ export class GameController {
       this.#undo = [];
     }
     this.#question = null;
+    if (action.type !== 'strike') this.#auto = null;
     this.#state = result.state;
     this.#legal = null;
     this.#setView(view(result.state));
@@ -836,6 +850,8 @@ export class GameController {
     if (this.#pauseOnAlerts) {
       for (const a of alertTexts(events, ctx)) this.#alerts.push({ id: this.#nextId++, ...a });
     }
+    // A popup or the end of the wave stops auto-strike.
+    if (this.#alerts.length > 0 || this.#view.phase !== 'wave') this.#auto = null;
     this.#notice = null;
     this.#pill = null;
     if (before.phase === 'planning' && RAIL_ACTIONS.has(action.type)) {
@@ -870,6 +886,7 @@ export class GameController {
     }
     if (
       this.#view.phase === 'wave' &&
+      this.#auto === null &&
       (action.type === 'strike' || action.type === 'strikeMine' || action.type === 'attack')
     ) {
       this.#afterStrike(
@@ -919,6 +936,57 @@ export class GameController {
       return;
     }
     this.#question = question;
+    this.#emitChange();
+  }
+
+  /**
+   * Starts auto-strike (DESIGN.md 6.22): from now on every {@link autoStep}
+   * does one strike, and the last one ends the turn.
+   */
+  startAutoStrike(): void {
+    if (this.#auto !== null || this.autoTargets === 0) return;
+    this.#auto = { lastEnemy: null };
+    this.#mode = NO_MODE;
+    this.#selection = null;
+    this.#target = null;
+    this.#pill = null;
+    this.#panel = 'none';
+    this.#emitChange();
+  }
+
+  /** Stops auto-strike before its next strike; the turn stays open. */
+  stopAutoStrike(): void {
+    if (this.#auto === null) return;
+    this.#auto = null;
+    this.#emitChange();
+  }
+
+  /** The enemy unit auto-strike strikes next, or `null` when it is done. */
+  get autoNext(): number | null {
+    return this.#auto && (nextAutoStrike(this.#view, this.#auto.lastEnemy)?.enemyId ?? null);
+  }
+
+  /**
+   * One step of auto-strike: the next strike, or, when nothing is left to
+   * strike, the end of the turn. The turn stays open, with a notice, if a
+   * spotted enemy unit could hit the warehouse on its next move.
+   */
+  autoStep(): void {
+    if (this.#auto === null) return;
+    const next = nextAutoStrike(this.#view, this.#auto.lastEnemy);
+    if (next !== null) {
+      this.#auto.lastEnemy = next.enemyId;
+      if (!this.dispatch({ type: 'strike', ...next })) this.stopAutoStrike();
+      return;
+    }
+    this.#auto = null;
+    const threats = warehouseThreats(this.#view);
+    if (threats.length === 0) {
+      this.dispatch({ type: 'endTurn' });
+      return;
+    }
+    const names = [...new Set(threats.map((e) => txt.names.enemy[e.kind]))];
+    this.#setNotice(txt.auto.threat(names), 'bad');
     this.#emitChange();
   }
 
@@ -1403,6 +1471,7 @@ export class GameController {
     this.#undo = [];
     this.#alerts = [];
     this.#question = null;
+    this.#auto = null;
     this.#notice = null;
     this.#log = [];
     this.#pushLog(this.#welcome());

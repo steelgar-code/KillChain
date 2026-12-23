@@ -77,6 +77,21 @@ export function keyed(page: Page, key: string): Locator {
   return page.locator(`[data-key="${key}"]`);
 }
 
+/**
+ * Taps Auto-strike and waits until it is done, then closes any notice popup.
+ *
+ * @returns true if the turn or the wave ended; false if it left the turn open
+ *   because an enemy unit can reach the warehouse.
+ */
+export async function autoStrike(page: Page): Promise<boolean> {
+  const { wave, turn } = await view(page);
+  await keyed(page, 'auto-strike').click();
+  await expect(keyed(page, 'auto-stop')).toHaveCount(0, { timeout: 15_000 });
+  await dismissAlerts(page);
+  const v = await view(page);
+  return v.phase !== 'wave' || v.wave !== wave || v.turn !== turn;
+}
+
 /** The dock's main button (START WAVE / END TURN / NEW GAME). */
 export function mainButton(page: Page): Locator {
   return keyed(page, 'main');

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { createCtx } from '../src/core/context.ts';
 import type { GameEvent } from '../src/core/events.ts';
 import type { GameState } from '../src/core/state.ts';
-import { dropUavOrders, executeUavOrders } from '../src/core/uav.ts';
+import { resetUavOrders, executeUavOrders } from '../src/core/uav.ts';
 import { view } from '../src/core/view.ts';
 import {
   ALWAYS,
@@ -350,10 +350,18 @@ describe('a recalled UAV waits for an order to launch (DESIGN.md 6.15)', () => {
     expect(wing(act(chosen, cancel).state)).toMatchObject({ autoLaunch: false });
   });
 
-  it('a recall the end of the wave drops leaves the setting as it was', () => {
-    const ctx = createCtx(act(start, recall).state);
-    dropUavOrders(ctx);
-    expect(ctx.s.units[0]).toMatchObject({ autoLaunch: true, order: null });
+  it('a new wing starts on Wait for order (DESIGN.md 6.22)', () => {
+    const planning = scenario({ phase: 'planning' });
+    const r = act(planning, { type: 'place', unit: 'recon', hex: at(5, 11) });
+    expect(r.state.units[0]).toMatchObject({ kind: 'recon', autoLaunch: false });
+  });
+
+  it('at the end of the wave every wing goes back to Wait for order (DESIGN.md 6.22)', () => {
+    for (const s of [start, act(start, recall).state]) {
+      const ctx = createCtx(s);
+      resetUavOrders(ctx);
+      expect(ctx.s.units[0]).toMatchObject({ autoLaunch: false, order: null });
+    }
   });
 });
 

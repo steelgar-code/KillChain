@@ -908,6 +908,31 @@ These supersede the sections above where they conflict.
 - **While mission points are chosen, the circle follows the last point** (before,
   it stayed on the first).
 
+### 6.22 Auto-strike, UAVs start a wave by hand (Build 28)
+
+- **Auto-strike:** a button above the dock, `Auto-strike · 3` (key `A`), during a
+  wave while nothing is selected and an FPV spot can strike an enemy unit; the
+  number is the enemy units in reach. One tap plays a simple turn:
+  - The strikes play one after another. The target struck last is struck
+    again by the next spot that reaches it, until it is destroyed.
+  - *Order of targets:* an EW truck (without it the other hit chances rise), enemy
+    units that could reach the warehouse, a game unit or a truck on their next
+    move, AA teams, the rest; at equal rank the best hit chance.
+  - *Which spot:* the one with the fewest other targets, then the best hit
+    chance, the most drones, the nearest. The last drone is used too: trucks
+    restock it.
+  - When no target or no spot is left, the turn ends without the question of
+    6.19. **It stays open** if a spotted enemy unit could hit the warehouse on
+    its next move, with a notice, so that the player can still react.
+  - A tap anywhere (Enter, Space, Escape) stops it before the next strike; the
+    turn stays open. A notice popup or the end of the wave stops it too.
+  - Mines, surprise attacks of hidden outposts and UAV orders are not part of it.
+- **UAVs start a wave by hand** (the owner, "for now"): at the end of a wave every
+  wing goes back to Wait for order, and a new wing starts on it. The mission is
+  kept. The player may launch it or switch to Auto-launch at any time, also while
+  planning. This replaces Auto-launch as the default of 6.15; inside a wave the
+  rules of 6.15 and 6.19 (after a recall, after a loss) stay.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:
@@ -1093,40 +1118,36 @@ the last resort.
 Cover on both sides and less certain outposts change the difficulty in both
 directions, so these rules need a balance run once they are built.
 
-### 7.4 Copying a mission and taking turns
+### 7.4 Two wings that share a route
 
-Owner's request (after Build 26); **proposal, not built**. A UAV flies 6 turns and
-recharges 3, so one wing leaves its route unwatched a third of the time.
+Owner's request (after Build 26); **proposal, not built**, reworked after the
+owner's question in Build 28: what if one UAV cannot reach some points of the
+other, and how does the player see it? A UAV flies 6 turns and recharges 3, so
+one wing leaves its route unwatched a third of the time.
 
-- **Copy mission** in the panel of a wing, shown when another wing has a mission
-  with a point in reach. With several such wings a short list opens
-  (`Wing 2 · 4 of 5 points in reach`); points out of reach are left out.
-- After choosing, one switch decides what the copy is:
-  - **Take turns** (default): both wings share the route, and only one UAV is in
-    the air. The other takes off in time for the first one's landing, so the route
-    is always watched. If the UAV in the air is shot down, the partner takes off on
-    the next turn. A change of the route counts for both.
-  - **Fly together:** a separate copy that can be edited alone. The second UAV
-    starts half a route further, so that they do not see the same area.
-- Pairs only. Both wings show `In turns with Wing 2`; Stop sharing splits them,
-  and each keeps the route.
-
-### 7.5 Auto-strike and end the turn
-
-Owner's request (after Build 26); **proposal, not built**. One tap plays a simple
-turn: FPV spots strike by themselves, then the turn ends.
-
-- **Where:** a button above the dock, `Auto-strike · 3`, only while an FPV spot
-  can strike an enemy unit (the number is the targets in reach). END TURN stays as
-  it is, with its question.
-- **What happens:** the strikes play one after another. After a miss the next spot
-  that reaches the same target tries. When every target in reach is destroyed or no
-  spot can strike, the turn ends. A tap on the screen stops it before the next
-  strike, and the turn stays open.
-- **Order of targets:** an EW truck first (without it the other hit chances rise),
-  then enemy units that can reach the warehouse, a game unit or a truck on their
-  next move, then AA teams, then the rest; at equal rank the best hit chance.
-- **Which spot:** the one with the fewest other targets, then the most drones.
-- **Not part of it:** mines, surprise attacks of hidden outposts, UAV orders.
-- **Suggested stop:** if a survivor could hit the warehouse on the enemy turn,
+- **One rule: a shared route only has points that both wings reach.** Both wings
+  show the same route with the same numbers, and nothing is skipped silently.
+  (The other way, each wing flying only the points it reaches, would give one
+  route two meanings: on every second flight a part of it would stay unwatched
+  without a word.)
+- **Choosing the partner:** `Share route` in the panel of a wing lists the other
+  wings with what they reach: `Wing 2 · all 4 points`, `Wing 3 · 2 of 4 points`,
+  `Wing 4 · too far` (not selectable).
+- **The map shows it before the player agrees:** the area both wings reach is
+  lit, the rest dimmed; points outside it are crossed out in orange. The slim bar
+  says `Wing 3 can't reach points 3 and 4` with `Share 2 points` and Cancel.
+- **Editing later:** only the lit common area takes points; a change counts for
+  both wings.
+- **After a move** the common area is checked again: points outside it are
+  crossed out and left out by both UAVs, and both panels name them.
+- **In the air:** one UAV at a time. The partner takes off when the first one
+  lands, or on the next turn if it was shot down. With 6.22 the player launches
+  the pair by hand once a wave; the relief goes on by itself until a recall.
+- Both wings show `In turns with Wing 2`; Stop sharing splits them and each keeps
+  the route. Pairs only.
+- How much two wings share depends on the distance between them (share of one
+  wing's area): 1 hex 90%, 2 hexes 80%, 4 hexes 60%, 6 hexes about 40%. So pairs work
+  best close together; the panel says so when the common area is small.
+- Left out for now: `Fly together` (a separate copy, both in the air at once).
+  Two wings with own missions already do that.
   the turn does not end by itself.

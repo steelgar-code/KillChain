@@ -21,6 +21,10 @@ export function rulesFor(_state: Pick<GameState, 'options'>): Rules {
 }
 
 /** Move cost of a terrain for a movement class; `Infinity` when impassable. */
-export function moveCost(rules: Rules, movement: MovementClass, terrain: TerrainId): number {
+export function moveCost(
+  rules: Pick<Rules, 'terrain'>,
+  movement: MovementClass,
+  terrain: TerrainId,
+): number {
   return rules.terrain[terrain].moveCost[movement] ?? Infinity;
 }

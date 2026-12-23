@@ -9,7 +9,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameController } from '../../src/client/controller.ts';
 import { MemoryStore } from '../../src/client/save.ts';
-import { CLEARED_DELAY_MS, mountUi, NOTICE_MS, type UiShell } from '../../src/client/ui/app.ts';
+import {
+  AUTO_STEP_MS,
+  CLEARED_DELAY_MS,
+  mountUi,
+  NOTICE_MS,
+  type UiShell,
+} from '../../src/client/ui/app.ts';
 import { badgeSpot, edgeOf, pillText } from '../../src/client/ui/map-layer.ts';
 import { ENEMY_KINDS } from '../../src/data/index.ts';
 import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
@@ -576,6 +582,122 @@ describe('planning orders (DESIGN.md 6.6)', () => {
   });
 });
 
+describe('auto-strike (DESIGN.md 6.22)', () => {
+  const spots: ScenarioSpec = {
+    units: [
+      { kind: 'fpv', at: [5, 9] },
+      { kind: 'fpv', at: [4, 9] },
+    ],
+    // Armor takes more than one hit: one strike never ends it.
+    enemies: [
+      { kind: 'armor', at: [5, 6], detected: true },
+      { kind: 'armor', at: [4, 6], detected: true },
+    ],
+    queue: LATER,
+  };
+  const launches = (c: GameController): number =>
+    c.view.units.reduce((n, u) => n + (u.kind === 'fpv' ? u.launches : 0), 0);
+  const step = (n = 1): void => {
+    vi.advanceTimersByTime(n * AUTO_STEP_MS);
+  };
+
+  it('one tap strikes with every spot, one after another, then ends the turn', () => {
+    vi.useFakeTimers();
+    const c = fromScenario(spots);
+    mount(c);
+    expect(buttonNamed('Auto-strike').textContent).toContain('Auto-strike · 2');
+    keyed('auto-strike')?.click();
+    expect(text('.waiting')).toBe('Striking · tap to stop');
+    expect(launches(c)).toBe(0);
+    step();
+    expect(launches(c)).toBe(1);
+    // Nothing is selected in between: the map stays free.
+    expect(c.selection).toBeNull();
+    step();
+    expect(launches(c)).toBe(2);
+    expect(c.view.turn).toBe(1);
+    step();
+    // No question: nothing was left to strike.
+    expect(c.view.turn).toBe(2);
+    expect(c.question).toBeNull();
+    expect(c.autoStriking).toBe(false);
+    expect(keyed('auto-stop')).toBeNull();
+    step(5);
+    expect(c.view.turn).toBe(2);
+  });
+
+  it('a tap anywhere stops it before the next strike; the turn stays open', () => {
+    vi.useFakeTimers();
+    const c = fromScenario(spots);
+    const ui = mount(c);
+    const layer = root.querySelector<HTMLElement>('.alertover');
+    keyed('auto-strike')?.click();
+    expect(layer?.hidden).toBe(false);
+    // The second tap of a double tap on the button does not count.
+    layer?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    expect(c.autoStriking).toBe(true);
+    step();
+    layer?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(c.autoStriking).toBe(false);
+    expect(layer?.hidden).toBe(true);
+    step(5);
+    expect(launches(c)).toBe(1);
+    expect(c.view.turn).toBe(1);
+    // The keyboard does the same: A starts it, Escape stops it.
+    press(ui, 'a');
+    expect(c.autoStriking).toBe(true);
+    press(ui, 'Escape');
+    step(5);
+    expect(launches(c)).toBe(1);
+    expect(c.view.turn).toBe(1);
+  });
+
+  it('leaves the turn open while an enemy unit could hit the warehouse next', () => {
+    vi.useFakeTimers();
+    const c = fromScenario({
+      units: [{ kind: 'fpv', at: [5, 9] }],
+      enemies: [{ kind: 'armor', at: [5, 11], detected: true }],
+      queue: LATER,
+    });
+    mount(c);
+    keyed('auto-strike')?.click();
+    step(5);
+    expect(launches(c)).toBe(1);
+    expect(c.view.turn).toBe(1);
+    expect(text('.toast')).toContain('can reach the warehouse next. The turn is still yours.');
+    keyed('main')?.click();
+    expect(c.view.turn).toBe(2);
+  });
+
+  it('ends with the wave when the last enemy unit is destroyed', () => {
+    vi.useFakeTimers();
+    const c = fromScenario({
+      units: [5, 4, 6, 3].map((col) => ({ kind: 'fpv', at: [col, 9] })),
+      enemies: [{ kind: 'infantry', at: [5, 7], detected: true }],
+    });
+    mount(c);
+    keyed('auto-strike')?.click();
+    step(5);
+    expect(c.autoStriking).toBe(false);
+    expect(c.view.phase).toBe('planning');
+    expect(c.panel).toBe('brief');
+  });
+
+  it('is offered only with a target in reach and nothing selected', () => {
+    const c = fromScenario({ ...spots, enemies: [{ kind: 'armor', at: [5, 2], detected: true }] });
+    const ui = mount(c);
+    expect(keyed('auto-strike')).toBeNull();
+    press(ui, 'a');
+    expect(c.autoStriking).toBe(false);
+    const near = fromScenario(spots);
+    mount(near);
+    near.select({ kind: 'unit', id: 1 });
+    expect(keyed('auto-strike')).toBeNull();
+    near.select(null);
+    expect(keyed('auto-strike')).not.toBeNull();
+  });
+});
+
 describe('questions before the turn goes on (DESIGN.md 6.19)', () => {
   const card = (): Element | null => root.querySelector('[data-testid="question"]');
   const main = (): void => {
@@ -891,8 +1013,8 @@ describe('wave', () => {
     });
     const ui = mount(c);
     const at = (col: number, row: number): number => row * c.view.width + col;
-    expect(text('.waiting')).toBe('Wing 1: UAV has no mission');
-    root.querySelector<HTMLButtonElement>('.waiting button')?.click();
+    expect(keyed('uav-waiting')?.textContent).toBe('Wing 1: UAV has no mission');
+    keyed('uav-waiting')?.click();
     expect(c.selection).toEqual({ kind: 'unit', id: 2 });
     expect(sheet()).toContain('UAV ready');
     buttonNamed('Plan mission').click();
@@ -923,12 +1045,12 @@ describe('wave', () => {
     buttonNamed('Wait for order').click();
     expect(sheet()).toContain('Waits for your order');
     c.select(null);
-    expect(text('.waiting')).toBe('Wing 1: UAV waits for launch');
+    expect(keyed('uav-waiting')?.textContent).toBe('Wing 1: UAV waits for launch');
     c.select({ kind: 'unit', id: 2 });
     buttonNamed('Launch mission').click();
     // Nothing more to set: the sheet closes, and nothing waits any more.
     expect(c.selection).toBeNull();
-    expect(text('.waiting')).toBe('');
+    expect(keyed('uav-waiting')).toBeNull();
     c.select({ kind: 'unit', id: 2 });
     expect(text('.frag')).toBe('Launch orderedNext turn');
     buttonNamed('Cancel order').click();

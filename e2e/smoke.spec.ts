@@ -18,6 +18,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   DESKTOP,
   PHONE,
+  autoStrike,
   endTurn,
   freshGame,
   keyed,
@@ -82,6 +83,7 @@ for (const [name, size] of [
       [5, 5],
       [3, 7],
     ]);
+    await keyed(page, 'launch-auto').click();
     v = await view(page);
     expect(v.phase).toBe('wave');
     // The UAV stays on the ground until End turn, then flies the mission by itself.
@@ -96,12 +98,21 @@ for (const [name, size] of [
 
     let turns = 0;
     let strikes = 0;
+    let autos = 0;
     while (turns < 40) {
       v = await view(page);
       if (v.phase === 'over') break;
       if (v.phase === 'planning') {
         await startWave(page);
         continue;
+      }
+      // Every other turn auto-strike plays it (DESIGN.md 6.22).
+      if (turns % 2 === 1) await page.keyboard.press('Escape');
+      if (turns % 2 === 1 && (await keyed(page, 'auto-strike').isVisible())) {
+        autos++;
+        turns++;
+        const ended = await autoStrike(page);
+        if (ended) continue;
       }
       strikes += await strikeAll(page);
       v = await view(page);
@@ -111,6 +122,7 @@ for (const [name, size] of [
     }
     v = await view(page);
     expect(turns + strikes).toBeGreaterThan(0);
+    expect(autos).toBeGreaterThan(0);
     if (v.phase === 'over') {
       await expect(page.getByRole('dialog')).toBeVisible();
     }

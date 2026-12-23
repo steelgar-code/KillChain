@@ -42,7 +42,7 @@ import { addSupply, collectIncome } from './economy.ts';
 import { joinOrderedTrucks, lullRestock, returnAllTrucks, runLogistics } from './logistics.ts';
 import { clearMinefields } from './mines.ts';
 import { endFlight, noteWatching } from './mission.ts';
-import { dropUavOrders, executeUavOrders, placeAutoOrders } from './uav.ts';
+import { resetUavOrders, executeUavOrders, placeAutoOrders } from './uav.ts';
 import { prepareWave, spawnEnemies, waveFought, withdrawSupport } from './waves.ts';
 import { coolWrecks } from './wrecks.ts';
 
@@ -110,8 +110,8 @@ function logistics(ctx: Ctx): void {
  * finish at once, and returning ones are refunded (DESIGN.md 6.6); every
  * mine is cleared and truck traffic is
  * forgotten (DESIGN.md 5.28); +5 wave bonus; outposts heal to full; flying
- * and recharging UAVs are ready again and pending UAV orders are dropped
- * (DESIGN.md 5.33); FPV launch flags reset; danger memory decays to 85%; lull
+ * and recharging UAVs are ready again, pending UAV orders are dropped
+ * (DESIGN.md 5.33) and every wing waits for the player's launch (6.22); FPV launch flags reset; danger memory decays to 85%; lull
  * restock; then planning for the next wave begins with fresh intel
  * (DESIGN.md 5.2 and 5.3).
  */
@@ -143,7 +143,7 @@ function clearWave(ctx: Ctx): void {
       endFlight(u);
     }
   }
-  dropUavOrders(ctx);
+  resetUavOrders(ctx);
   s.danger = s.danger.map((d) => d * rules.ai.dangerDecay);
   lullRestock(ctx);
   s.wave++;

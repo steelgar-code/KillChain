@@ -171,11 +171,15 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
   return launched;
 }
 
-/** Drops every pending UAV order without events (the wave was cleared; DESIGN.md 5.33). */
-export function dropUavOrders(ctx: Ctx): void {
+/**
+ * The wave was cleared: drops every pending UAV order without events
+ * (DESIGN.md 5.33) and sets every wing to Wait for order, so that each UAV
+ * starts the new wave by the player's hand (DESIGN.md 6.22).
+ */
+export function resetUavOrders(ctx: Ctx): void {
   for (const u of ctx.s.units) {
     if (u.kind !== 'recon') continue;
-    if (restoresAuto(u.order)) u.autoLaunch = true;
     u.order = null;
+    u.autoLaunch = false;
   }
 }

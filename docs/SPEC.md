@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 27),
+This is the complete description of the game **as it works today** (Build 28),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -731,7 +731,8 @@ The player sees only what their sensors know. The engine's player view
 - **Replacement:** ordered automatically (6.11), a request for 2 crates; the
   delivered UAV is ready at once.
 - **Wave clear:** flying and recharging UAVs are ready again and pending UAV
-  orders are dropped. Lost UAVs stay lost (an ordered one stays a request).
+  orders are dropped, and every wing waits for the player's launch (8.3.1).
+  Lost UAVs stay lost (an ordered one stays a request).
 
 #### 8.3.1 UAV missions
 
@@ -742,9 +743,9 @@ The player sees only what their sensors know. The engine's player view
   of range after a move stay in the list and are skipped.
 - **What the UAV does by itself,** in step 1b, if the wing is ready and has no
   pending order (an order of the player always goes first):
-  - *UAV ready, Auto-launch* (the default): it launches to point 1.
-  - *UAV ready, Wait for order:* it waits. **Launch mission** orders the
-    launch to point 1.
+  - *UAV ready, Wait for order* (the default): it waits. **Launch mission**
+    orders the launch to point 1.
+  - *UAV ready, Auto-launch:* it launches to point 1.
   - *UAV flying:* it flies to the point after the last one it flew to; after
     the last point comes point 1. With a single point it stays there. On its
     last turn of flight it does nothing.
@@ -758,6 +759,9 @@ The player sees only what their sensors know. The engine's player view
   stop again for the enemy units it saw, until it lands. **Stay here** puts
   the mission on hold where the UAV is. A re-task (Go to spot), or a launch
   to another hex, puts the mission on hold there.
+- **New wave:** at the end of a wave every wing goes back to Wait for order, and
+  a new wing starts on it: the player launches each UAV, or switches it to
+  Auto-launch, once a wave (also while planning).
 - **Recall:** ordering it changes When ready to Wait for order at once. The
   player may switch it back; cancelling or replacing the recall before End turn
   brings the earlier setting back.
@@ -1128,7 +1132,8 @@ to come withdraw, the marks of destroyed units disappear, and:
   4. +5 wave bonus (capped).
   5. Outposts heal to 2 HP; FPV launch counts reset; flying and recharging
      UAVs are ready (lost UAVs stay lost).
-  6. Pending UAV orders are dropped.
+  6. Pending UAV orders are dropped and every wing goes back to Wait for
+     order (8.3.1).
   7. Danger memory decays to 85%.
   8. Lull restock (6.13).
   9. The next wave's planning begins: its queue and intel are prepared and
@@ -1182,6 +1187,21 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   resources: 12 supply. Start the wave anyway?` while the supply pays for a game
   unit or a truck that can be ordered. No, the default answer (on the right, also Enter,
   Escape and a tap beside the card), goes back; Yes (or `Y`) goes on. They do not depend on Pause on alerts.
+- **Auto-strike:** during a wave, with nothing selected and an enemy unit in
+  reach of an FPV spot that can strike, `Auto-strike · 3` (the enemy units in
+  reach) stands above the dock. One tap strikes for the player, one strike after
+  another, then ends the turn without a question.
+  - *Target:* the one struck last until it is destroyed; else an EW truck, then
+    enemy units that could enter the hex of the warehouse, a game unit or a truck
+    on their next move (with one saved move point; a firing outpost stops ground
+    units next to it), then AA teams, then the rest; at equal rank the best hit
+    chance.
+  - *Spot:* the fewest other targets, then the best hit chance, the most drones,
+    the nearest. It uses the last drone too.
+  - *The turn stays open,* with a notice, if a spotted enemy unit could enter the
+    warehouse's hex on its next move. A tap anywhere, Enter, Space or Escape
+    stops it before the next strike.
+  - No mines, no surprise attacks of outposts, no UAV orders.
 - **A press and a turn are seen:** a pressed button goes down; when the turn or
   the wave begins, a flash runs over the main button and the wave pill, and `Turn
   4` (or `Wave 2`) stands over the map for about a second.
@@ -1213,7 +1233,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   section 5 (Signal Brass for the primary action, Crimson only for commit and
   threat).
 - **Keyboard (desktop):** Enter (START WAVE / END TURN), 1 to 9 (choose a
-  target), Space (STRIKE), Esc (back one level), Z or Ctrl+Z (Undo), T
+  target), Space (STRIKE), A (Auto-strike), Esc (back one level), Z or Ctrl+Z (Undo), T
   (trucks), L (field log), M (map), F (fit), + and − (zoom).
 - **Autosave** after every action; a reload restores the game, the field log
   and the settings.

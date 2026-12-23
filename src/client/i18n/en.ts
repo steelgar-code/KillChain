@@ -263,7 +263,7 @@ const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
     return `An FPV spot reaches targets within ${hexes(fpv.range)}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${misses(sp.duds)} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone.`;
   },
   recon: ({ units: { recon } }) =>
-    `A UAV watches ${hexes(recon.loiterRadius)} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${turns(recon.rechargeTurns)}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. When ready, Auto-launch repeats it after every recharge; Wait for order leaves the launch to you. On contact, Hold & spot keeps the UAV over enemy units it sees until they are gone. A lost UAV is ordered again by itself and keeps this setting; after a recall the next launch waits for your order. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`,
+    `A UAV watches ${hexes(recon.loiterRadius)} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${turns(recon.rechargeTurns)}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. When ready, Auto-launch repeats it after every recharge; Wait for order, set again at every new wave, leaves the launch to you. On contact, Hold & spot keeps the UAV over enemy units it sees until they are gone. A lost UAV is ordered again by itself and keeps this setting; after a recall the next launch waits for your order. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`,
   outpost: ({ units: { outpost } }) =>
     `Always spots adjacent enemy units. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`,
   deploy: ({ units: { fpv } }) =>
@@ -353,7 +353,7 @@ const howToPlay = (
         },
         {
           term: 'Your turn',
-          text: 'Strike with FPVs, retask UAVs, toggle outpost fire, then press **END TURN**.',
+          text: 'Strike with FPVs, retask UAVs, toggle outpost fire, then press **END TURN**. **Auto-strike** fires every FPV in reach and ends the turn.',
         },
         {
           term: 'Wave clear',
@@ -399,7 +399,7 @@ const howToPlay = (
         { term: 'Map', text: 'Drag to pan · Pinch/scroll to zoom · Map icon for minimap/Fit.' },
         {
           term: 'Keys',
-          text: '`Enter` End/Start · `1–9` Target · `Space` Strike · `Z` Undo · `T` Trucks · `L` Log · `M` Map · `F` Fit · `Esc` Back.',
+          text: '`Enter` End/Start · `1–9` Target · `Space` Strike · `A` Auto-strike · `Z` Undo · `T` Trucks · `L` Log · `M` Map · `F` Fit · `Esc` Back.',
         },
       ],
     },
@@ -647,6 +647,13 @@ export const en = {
     waitsWhen: 'A truck loads it as soon as supply allows.',
     more: (n: number): string => plural(n, 'more notice'),
     ok: 'OK',
+  },
+  auto: {
+    start: (targets: number): string => `Auto-strike · ${targets}`,
+    tip: 'FPV spots strike every spotted enemy unit in reach, then the turn ends (key: A)',
+    stop: 'Striking · tap to stop',
+    threat: (enemies: readonly string[]): string =>
+      `${enemies.join(', ')} can reach the warehouse next. The turn is still yours.`,
   },
   question: {
     yes: 'Yes',

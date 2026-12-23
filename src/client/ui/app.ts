@@ -99,6 +99,9 @@ export type KeyPress = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altK
 /** How long a notice stays, in ms. */
 export const NOTICE_MS = 3500;
 
+/** The shortest pause between two steps of auto-strike, also with animations off. */
+export const AUTO_STEP_MS = 400;
+
 /** Width from which the sheet docks as a right-side panel (matches `styles.css`). */
 export const WIDE = 900;
 
@@ -147,7 +150,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   alertLayer.addEventListener('click', (ev) => {
     if (ev.target !== alertLayer) return;
     if (c.question !== null) c.answer(false);
-    else if (playTimer !== null) skipPlay();
+    else if (c.autoStriking) {
+      // The second tap of a double tap on the button does not stop it.
+      if (ev.detail < 2) c.stopAutoStrike();
+    } else if (playTimer !== null) skipPlay();
     else c.dismissAlert();
   });
   // A tap on the dimmed map around a card closes it; during the pause
@@ -213,6 +219,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   let clearedTimer: ReturnType<typeof setTimeout> | null = null;
   /** Runs while the turn plays on the map and a popup waits for it. */
   let playTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Runs until the next step of auto-strike. */
+  let autoTimer: ReturnType<typeof setTimeout> | null = null;
   /** An action was just played: check on the next render whether popups wait. */
   let justActed = false;
   /** A turn or a wave just began: the next render flashes the main button and the wave pill. */
@@ -526,12 +534,47 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   }
 
   /**
+   * The buttons above the dock while nothing is selected: auto-strike
+   * (DESIGN.md 6.22) and a wing that waits for the player.
+   */
+  function renderAbove(): Child[] {
+    if (c.autoStriking) {
+      return [
+        button(txt.auto.stop, {
+          key: 'auto-stop',
+          icon: 'close',
+          onClick: () => {
+            c.stopAutoStrike();
+          },
+        }),
+      ];
+    }
+    if (c.view.phase !== 'wave') return [];
+    if (c.selection !== null || c.panel !== 'none' || c.mode.kind !== 'none') return [];
+    return [renderAuto(), ...renderWaiting()];
+  }
+
+  /** `Auto-strike · 3`: only while an FPV spot can strike an enemy unit. */
+  function renderAuto(): Child {
+    const targets = c.autoTargets;
+    if (targets === 0) return null;
+    const btn = button(txt.auto.start(targets), {
+      key: 'auto-strike',
+      icon: 'target',
+      shortcut: 'A',
+      onClick: () => {
+        c.startAutoStrike();
+      },
+    });
+    btn.title = txt.auto.tip;
+    return btn;
+  }
+
+  /**
    * `Wing 2: UAV waits`: opens a wing whose UAV does nothing until the player
    * acts. Only during a wave: planning is about orders, and no UAV flies then.
    */
   function renderWaiting(): Child[] {
-    if (c.view.phase !== 'wave') return [];
-    if (c.selection !== null || c.panel !== 'none' || c.mode.kind !== 'none') return [];
     const waiting = waitingWings(c.view);
     const first = waiting[0];
     if (!first) return [];
@@ -778,7 +821,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     renderInto(pop, renderPop());
     pop.hidden = info === null;
     renderInto(toast, renderToast());
-    renderInto(waiting, renderWaiting());
+    renderInto(waiting, renderAbove());
     const bar = renderModeBar();
     renderInto(dock, bar ?? renderDock());
     dock.classList.toggle('modebar', bar !== null);
@@ -795,7 +838,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         clearedTimer = setTimeout(endClearedPause, ms);
       }
     }
-    const playing = playTimer !== null;
+    scheduleAuto();
+    const playing = playTimer !== null || c.autoStriking;
     const showOver = v.phase === 'over' && c.panel === 'none' && !playing;
     const pausing = clearedTimer !== null && c.panel === 'brief';
     const modal = renderModal(c, menu, render);
@@ -841,6 +885,29 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     }
     root.classList.toggle('aiming', c.mode.kind !== 'none');
     root.dataset['phase'] = v.phase;
+  }
+
+  // ---- auto-strike -----------------------------------------------------------
+
+  /**
+   * Paces auto-strike: the next step comes when the last strike has played
+   * and its result could be read, and never at once, so that a tap can stop it.
+   */
+  function scheduleAuto(): void {
+    if (!c.autoStriking) {
+      if (autoTimer !== null) clearTimeout(autoTimer);
+      autoTimer = null;
+      return;
+    }
+    autoTimer ??= setTimeout(
+      () => {
+        autoTimer = null;
+        const next = c.view.enemies.find((e) => e.id === c.autoNext);
+        if (next) shell.map.reveal(next.hex);
+        c.autoStep();
+      },
+      Math.max(shell.map.playing(), AUTO_STEP_MS),
+    );
   }
 
   // ---- pauses before popups -------------------------------------------------
@@ -918,6 +985,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       else if (k === 'Enter' || k === 'Escape') c.answer(false);
       return true;
     }
+    if (c.autoStriking) {
+      if (k === 'Enter' || k === ' ' || k === 'Escape') c.stopAutoStrike();
+      return true;
+    }
     if (playTimer !== null) {
       if (k === 'Enter' || k === ' ' || k === 'Escape') skipPlay();
       return true;
@@ -975,6 +1046,9 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     switch (k.toLowerCase()) {
       case 'z':
         c.undo();
+        return true;
+      case 'a':
+        c.startAutoStrike();
         return true;
       case 't':
         c.togglePanel('trucks');

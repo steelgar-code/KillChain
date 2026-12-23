@@ -386,6 +386,8 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
       'ready',
       'lost',
     ]);
+    // Every UAV starts the new wave by the player's hand (DESIGN.md 6.22).
+    expect(st.units.map((u) => u.kind === 'recon' && u.autoLaunch)).not.toContain(true);
     expect(st.danger[hexOf(st, 4, 4)]).toBeCloseTo(1.7);
     expect(st.intel.wave).toBe(2);
     expect(st.intel.kinds).toEqual(['infantry', 'raider']);
