@@ -831,9 +831,9 @@ These supersede the sections above where they conflict.
 
 16. **Briefing of a new game** (built after Build 20, from the owner's mock-up).
     A new game opens with a briefing instead of the plain wave 1 brief:
-    `Defend your land!`, the player's defensive forces and the main enemy
-    forces with their drawn pieces and one short text each, the strategy
-    (`Defend your warehouse!`) and the first wave's intel in one line. Its one
+    `Defend your land!`, the player's forces and the main enemies with their
+    drawn pieces and one short text each, the strategy and the first wave's
+    intel in one line (texts: item 18). Its one
     main button, **Deploy forces**, opens planning; it does not start the wave,
     since nothing is on the map yet. Numbers in the texts come from the rules.
     After the player has closed the full briefing once, later games open on a
@@ -852,6 +852,20 @@ These supersede the sections above where they conflict.
       picture and one line on what they do.
     - **The landscape look stays;** the Classic look and its menu switch are
       gone.
+18. **Short texts** (the owner's copy, after Build 22; built in Build 23). The
+    briefing, How to play and the glossary are written to be skimmed on a phone:
+    - One or two short sentences per entry; numbers go on small plates
+      (`Hit 75% (40% jammed)`, `Flies 6t`), not into sentences.
+    - In these texts `enemies` stands for enemy units, and `FPVs` and `wings`
+      for FPV spots and recon wings.
+    - The Rules tab has three parts: the rules, Map key and Controls. A rule is
+      its term and one line.
+    - The wave card introduces a new enemy unit with its glossary text, so each
+      enemy unit is described in one place.
+    - The owner's corrections: outposts are hidden until they fire **or get
+      revealed**; enemies avoid hexes where they took heavy losses **and look
+      for easy targets or breaches in the defense**.
+    - Every number still comes from the rules.
 
 ## 7. Future ideas (backlog, not scheduled)
 

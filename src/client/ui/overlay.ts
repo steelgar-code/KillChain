@@ -13,9 +13,9 @@
  * @module
  */
 import type { GameController, WaveReport } from '../controller.ts';
+import { enemyText } from '../glossary.ts';
 import {
   capitalize,
-  enemyIntro,
   enemyKindName,
   enemyLetter,
   outcomeSummary,
@@ -28,7 +28,7 @@ import { h, type Child } from './dom.ts';
 import { newGameBriefing } from './briefing.ts';
 import { miniDiamond } from './icons.ts';
 import { enemyPicture } from './piece-picture.ts';
-import { button } from './widgets.ts';
+import { button, rich } from './widgets.ts';
 
 /** Renders the overlay content (empty while the game runs). */
 export function renderOverlay(c: GameController): Child[] {
@@ -146,7 +146,7 @@ export function renderBriefCard(c: GameController): Child[] {
                 'span',
                 { class: 'ktxt' },
                 h('b', null, enemyKindName(k, v.rules)),
-                h('small', null, enemyIntro(k, v.rules)),
+                h('small', null, rich(enemyText(k, v.rules))),
               ),
               h('span', { class: 'newtag' }, 'NEW'),
             ),

@@ -86,14 +86,14 @@ describe('shell', () => {
     expect(text('#brief-title')).toBe('Defend your land!');
     const names = (side: string) =>
       [...root.querySelectorAll(`.in-group.${side} li b`)].map((b) => b.textContent);
-    expect(names('own')).toEqual(['Outposts:', 'Recon UAVs:', 'FPV drones:', 'Trucks:']);
-    expect(text('.in-group.enemy h3')).toBe('Main enemy forces');
-    expect(names('enemy')).toEqual(['Infantry:', 'Raiders:', 'Armor:']);
+    expect(names('own')).toEqual(['Outposts', 'Recon UAVs', 'FPV drones', 'Trucks']);
+    expect(text('.in-group.enemy h3')).toBe('Main enemies');
+    expect(names('enemy')).toEqual(['Infantry', 'Raiders', 'Armor']);
     // A drawn piece beside each, blue or red.
     expect(root.querySelectorAll('.in-group.own .piecepic.own')).toHaveLength(4);
     expect(root.querySelectorAll('.in-group.enemy .piecepic.enemy')).toHaveLength(3);
-    expect(text('.in-plan')).toMatch(/Defend your warehouse!$/);
-    expect(text('.in-intel')).toMatch(/^Wave 1: ~\d+ enemy units · /);
+    expect(text('.in-plan')).toMatch(/^Strategy: .*guard your truck roads\.$/);
+    expect(text('.in-intel')).toMatch(/^Wave 1: ~\d+ enemies · /);
     // New game and the rules are one tap away, and lead back here.
     keyed('brief-new-game')?.click();
     expect(modalKind()).toBe('newGame');
@@ -201,7 +201,7 @@ describe('shell', () => {
     c.newGame('short-2');
     expect(text('#brief-title')).toBe('Defend your land!');
     expect(root.querySelectorAll('.in-group')).toHaveLength(0);
-    expect(text('.in-forecast')).toMatch(/^Wave 1 of 10~\d+ enemy units likely from/);
+    expect(text('.in-forecast')).toMatch(/^Wave 1 of 10~\d+ enemies likely from/);
     expect(root.querySelectorAll('.in-forecast li')).toHaveLength(c.view.intel.sectors.length);
     keyed('brief-full')?.click();
     expect(root.querySelectorAll('.in-group')).toHaveLength(2);
@@ -212,7 +212,7 @@ describe('shell', () => {
     // The menu shows the full one at any time.
     keyed('menu')?.click();
     buttonNamed('Briefing').click();
-    expect(text('.in-plan')).toContain('Defend your warehouse!');
+    expect(text('.in-plan')).toContain('guard your truck roads');
     // It is remembered with the saved game.
     expect(new GameController({ store }).briefed).toBe(true);
   });
@@ -316,12 +316,16 @@ describe('shell', () => {
     keyed('menu')?.click();
     buttonNamed('How to play').click();
     expect(modalKind()).toBe('help');
-    expect(modal()).toContain('Hold the warehouse for 10 waves');
+    // The light markup of the texts is drawn, not shown.
+    expect(modal()).toContain('Survive 10 waves. Your warehouse can take 3 hits.');
+    expect([...root.querySelectorAll('.help kbd')].map((k) => k.textContent)).toContain('Space');
+    expect(modal()).not.toMatch(/[*`]/);
     // Sappers are in no wave for now (DESIGN.md 6.12).
     expect(modal()).not.toContain('Mines');
     buttonNamed('Your units').click();
     expect(entries()).toEqual(['fpv', 'recon', 'outpost', 'truck', 'warehouse']);
     expect(root.querySelectorAll('.glossary .piecepic.own')).toHaveLength(5);
+    expect(modal()).not.toMatch(/[*`]/);
     buttonNamed('Enemies').click();
     expect(new Set(entries())).toEqual(c.kindsInPlay);
     expect(entries()).not.toContain('sapper');

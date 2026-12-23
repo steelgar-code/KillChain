@@ -1,16 +1,17 @@
-/** The glossary: complete, and every number taken from the rules. */
+/** The glossary: complete, short, and every number taken from the rules. */
 import { describe, expect, it } from 'vitest';
 import { ENEMY_KINDS, TERRAIN_IDS, kindsIn, view, newGame } from '../../src/core/index.ts';
 import { TERRAIN, UNITS, WAVES } from '../../src/data/index.ts';
-import { glossary, type GlossaryEntry } from '../../src/client/glossary.ts';
+import { enemyText, glossary, type GlossaryEntry } from '../../src/client/glossary.ts';
 
 const RULES = view(newGame('glossary')).rules;
 const all = glossary(RULES, new Set(ENEMY_KINDS));
 
-function facts(list: readonly GlossaryEntry[], id: string): Record<string, string> {
+/** The plates of an entry as shown: `Hit 75% (40% jammed)`. */
+function plates(list: readonly GlossaryEntry[], id: string): string[] {
   const e = list.find((x) => x.id === id);
   if (!e) throw new Error(`no entry ${id}`);
-  return Object.fromEntries(e.facts.map((f) => [f.label, f.value]));
+  return e.facts.map((f) => `${f.label} ${f.value}`.trim());
 }
 
 describe('the glossary (DESIGN.md 6.17)', () => {
@@ -19,8 +20,9 @@ describe('the glossary (DESIGN.md 6.17)', () => {
     expect(all.enemies.map((e) => e.id).sort()).toEqual([...ENEMY_KINDS].sort());
     expect(all.terrain.map((e) => e.id)).toEqual(TERRAIN_IDS);
     for (const e of [...all.own, ...all.enemies, ...all.terrain]) {
-      const words = [e.name, e.text, ...e.facts.flatMap((f) => [f.label, f.value])].join(' ');
+      const words = [e.name, e.text, ...plates([e], e.id)].join(' ');
       expect(e.text.length, e.id).toBeGreaterThan(20);
+      expect(e.text.length, e.id).toBeLessThanOrEqual(240);
       expect(e.facts.length, e.id).toBeGreaterThan(1);
       expect(words, e.id).not.toMatch(/undefined|null|NaN|\[object| {2}/);
     }
@@ -33,42 +35,66 @@ describe('the glossary (DESIGN.md 6.17)', () => {
   });
 
   it('gives the numbers of the game units', () => {
-    expect(facts(all.own, 'fpv')).toMatchObject({
-      Cost: '8 supply',
-      Reach: '4 hexes',
-      'Hit chance': '75%',
-      'When jammed': '40%',
-    });
-    expect(facts(all.own, 'recon')).toMatchObject({ Reach: '6 hexes', Flies: '6 turns' });
-    expect(facts(all.own, 'outpost')).toMatchObject({ Health: '2', 'Against armor': '30%' });
-    expect(facts(all.own, 'truck')).toMatchObject({ Carries: '2 crates', Fleet: 'up to 4' });
-    expect(facts(all.own, 'warehouse')).toMatchObject({ Hits: '3', Income: '+5 a turn' });
+    expect(plates(all.own, 'fpv')).toEqual([
+      'Cost 8',
+      'Reach 4',
+      'Hit 75% (40% jammed)',
+      '1/turn',
+      'Drones 2/4',
+    ]);
+    expect(plates(all.own, 'recon')).toEqual([
+      'Cost 10',
+      'Reach 6',
+      'Vision 2',
+      'Flies 6t',
+      'Recharge 3t',
+      'New UAV: 2 crates',
+    ]);
+    expect(plates(all.own, 'outpost')).toEqual([
+      'Cost 6',
+      'HP 2',
+      'Hit 55% (30% armor)',
+      'Surprise +20%',
+      'Vision 2',
+    ]);
+    expect(plates(all.own, 'truck')).toEqual([
+      'Cost 6',
+      'Cargo 2 crates',
+      '1 crate = 2 supply',
+      'Speed 3',
+      'Max 4',
+    ]);
+    expect(plates(all.own, 'warehouse')).toEqual(['Hits 3', 'Max 30 supply', '+5/turn', '+5/wave']);
   });
 
   it('gives the numbers of the enemy units', () => {
-    expect(facts(all.enemies, 'armor')).toMatchObject({
-      Health: '3',
-      Moves: 'as a vehicle',
-      'Against outposts': '65% for 2 damage',
-    });
-    expect(facts(all.enemies, 'aa')).toMatchObject({ 'Against UAVs': '30% within 3 hexes' });
-    expect(facts(all.enemies, 'ew')).toMatchObject({ Jams: 'within 3 hexes' });
-    expect(facts(all.enemies, 'scout')).not.toHaveProperty('Against outposts');
+    expect(plates(all.enemies, 'infantry')).toEqual([
+      'HP 1',
+      'Speed 1',
+      'Foot',
+      'Outpost dmg: 1 (65%)',
+    ]);
+    expect(plates(all.enemies, 'armor')).toContain('Outpost dmg: 2 (65%)');
+    expect(plates(all.enemies, 'aa')).toEqual(['HP 1', 'Speed 1', 'Foot', '30% vs UAV (3 hexes)']);
+    expect(plates(all.enemies, 'ew')).toContain('Jam 3 hexes (FPV 40%)');
+    expect(plates(all.enemies, 'scout')).toEqual([
+      'HP 1',
+      'Speed 3',
+      'Air',
+      'Reveals outposts (2 hexes)',
+    ]);
+    expect(enemyText('infantry', RULES)).toContain('(within 2 hexes)');
+    expect(enemyText('raider', RULES)).toContain('within 6 hexes');
   });
 
   it('gives the effects of each terrain, and follows the rules', () => {
-    expect(facts(all.terrain, 'forest')).toEqual({
-      'On foot': '1 move point',
-      'Vehicles, trucks': '2 move points',
-      'UAV spots': '40%',
-      'Outpost at 2 hexes': '30%',
-      'Your units here': 'yes',
-    });
-    expect(facts(all.terrain, 'river')).toEqual({
-      'On foot': 'no way',
-      'Vehicles, trucks': 'no way',
-      'Your units here': 'no',
-    });
+    expect(plates(all.terrain, 'forest')).toEqual([
+      'Foot: 1 move',
+      'Vehicles: 2 move',
+      'UAV spots 40%',
+      'Outpost spots 30% (2 hexes)',
+    ]);
+    expect(plates(all.terrain, 'river')).toEqual(['No crossing', 'No building']);
     const liked = all.terrain.filter((e) => e.text.includes('Infantry prefers')).map((e) => e.id);
     expect(liked).toEqual(['forest', 'ruins']);
     const forest = { ...TERRAIN.forest, uavSpotChance: 0.55 };
@@ -76,6 +102,6 @@ describe('the glossary (DESIGN.md 6.17)', () => {
       { ...RULES, terrain: { ...RULES.terrain, forest } },
       new Set(ENEMY_KINDS),
     );
-    expect(facts(changed.terrain, 'forest')).toMatchObject({ 'UAV spots': '55%' });
+    expect(plates(changed.terrain, 'forest')).toContain('UAV spots 55%');
   });
 });

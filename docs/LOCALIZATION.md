@@ -66,6 +66,9 @@ They come after Slice 7 and the balance pass, because Slice 7 adds and changes
 text, and before the tutorial, which is mostly text. Until L1, new text goes
 into `text.ts` where possible, to keep L1 small.
 
+Texts of How to play and the glossary carry light markup (`**strong**`, `*name of
+a control*`, `` `key` ``, drawn by `rich` in `ui/widgets.ts`); translations keep it.
+
 ## 5. Checks
 
 - Existing tests keep running in English. New tests check, for every language,

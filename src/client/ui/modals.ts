@@ -17,13 +17,13 @@ import type { GameController, Panel } from '../controller.ts';
 import { ANIMATION_SPEEDS } from '../effects.ts';
 import { glossary, type GlossaryEntry, type OwnId } from '../glossary.ts';
 import type { PieceName } from '../render/pieces.ts';
-import { MAP_SIZE_NAME, howToPlay, sizeText } from '../text.ts';
+import { MAP_SIZE_NAME, howToPlay, sizeText, type HelpItem } from '../text.ts';
 import { reopenedBriefing } from './briefing.ts';
 import { h, type Child } from './dom.ts';
 import type { IconName } from './icons.ts';
 import { enemyPicture, piecePicture } from './piece-picture.ts';
 import { terrainPicture } from './terrain-picture.ts';
-import { button, choice, iconButton, note, sectionLabel, toggle } from './widgets.ts';
+import { button, choice, iconButton, note, rich, sectionLabel, toggle } from './widgets.ts';
 
 /** The tabs of How to play. */
 export type HelpTab = 'rules' | 'units' | 'enemies' | 'terrain';
@@ -377,29 +377,36 @@ function entries<Id extends string>(
           'div',
           { class: 'g-main' },
           h('h3', null, e.name, e.letter !== undefined ? h('i', null, e.letter) : null),
-          h('p', null, e.text),
+          h('p', null, rich(e.text)),
         ),
         h(
           'ul',
           { class: 'facts' },
-          e.facts.map((f) => h('li', null, h('span', null, f.label), ' ', h('b', null, f.value))),
+          e.facts.map((f) =>
+            h('li', null, f.label !== '' ? `${f.label} ` : null, h('b', null, f.value)),
+          ),
         ),
       ),
     ),
   );
 }
 
+/** Rules one below the other, each with its term in front. */
+function helpList(items: readonly HelpItem[]): HTMLElement {
+  return h(
+    'ul',
+    { class: 'help' },
+    items.map((item) => h('li', null, h('strong', null, `${item.term}:`), ' ', rich(item.text))),
+  );
+}
+
 function helpBody(c: GameController, tab: HelpTab): Child {
   const v = c.view;
   if (tab === 'rules') {
-    return h(
-      'dl',
-      { class: 'help' },
-      howToPlay(v.rules, v.totalWaves, c.kindsInPlay).map((item) => [
-        h('dt', null, item.term),
-        h('dd', null, item.text),
-      ]),
-    );
+    return howToPlay(v.rules, v.totalWaves, c.kindsInPlay).map((part) => [
+      part.title !== null ? sectionLabel(part.title) : null,
+      helpList(part.items),
+    ]);
   }
   const g = glossary(v.rules, c.kindsInPlay);
   switch (tab) {
@@ -408,7 +415,7 @@ function helpBody(c: GameController, tab: HelpTab): Child {
     case 'enemies':
       return entries(g.enemies, (id) => enemyPicture(id, v.rules, 54));
     case 'terrain':
-      return [entries(g.terrain, terrainPicture), g.terrainNotes.map((text) => note(text))];
+      return [entries(g.terrain, terrainPicture), helpList(g.terrainNotes)];
   }
 }
 

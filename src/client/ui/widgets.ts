@@ -270,3 +270,15 @@ export function status(text: string, tone: 'good' | 'warn' | 'bad'): HTMLElement
     text,
   );
 }
+
+const MARKUP = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/;
+
+/** Text with light markup: `**strong**`, `*the name of a control*` and `` `key` ``. */
+export function rich(text: string): Child[] {
+  return text.split(MARKUP).map((part) => {
+    if (part.startsWith('**')) return h('b', null, part.slice(2, -2));
+    if (part.startsWith('*')) return h('em', null, part.slice(1, -1));
+    if (part.startsWith('`')) return h('kbd', null, part.slice(1, -1));
+    return part;
+  });
+}

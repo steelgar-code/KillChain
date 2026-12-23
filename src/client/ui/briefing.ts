@@ -14,9 +14,9 @@ import type { PieceName } from '../render/pieces.ts';
 import {
   briefing,
   capitalize,
-  intelLine,
   plural,
   sectorName,
+  shortIntel,
   sizeText,
   type BriefingEntry,
 } from '../text.ts';
@@ -53,7 +53,7 @@ function group(
           'li',
           null,
           piecePicture(BRIEFING_PIECES[e.kind], side),
-          h('p', null, h('b', null, `${e.name}:`), ` ${e.text}`),
+          h('p', null, h('b', null, e.name), ` — ${e.text}`),
         ),
       ),
     ),
@@ -90,7 +90,6 @@ function introCard(c: GameController, testId: string, body: Child, foot: Child):
 function fullBody(c: GameController): Child {
   const t = briefing(c.view.rules);
   return [
-    h('p', { class: 'in-lead' }, t.lead),
     group('own', t.ownTitle, t.own),
     group('enemy', t.enemyTitle, t.enemies),
     h(
@@ -113,7 +112,7 @@ function shortBody(c: GameController): Child {
     h(
       'p',
       { class: 'bc-count' },
-      h('b', null, `~${plural(it.estimatedCount, 'enemy unit')}`),
+      h('b', null, `~${plural(it.estimatedCount, 'enemy', 'enemies')}`),
       it.sectors.length > 0 ? h('span', { class: 'mute' }, ' likely from') : null,
     ),
     h(
@@ -131,7 +130,7 @@ export function newGameBriefing(c: GameController): HTMLElement {
   return introCard(c, 'brief-card', short ? shortBody(c) : fullBody(c), [
     short
       ? null
-      : h('p', { class: 'in-intel' }, h('b', null, `Wave ${v.wave}:`), ` ${intelLine(v)}`),
+      : h('p', { class: 'in-intel' }, h('b', null, `Wave ${v.wave}:`), ` ${shortIntel(v)}`),
     button(briefing(v.rules).start, {
       key: 'plan-wave',
       tier: 'primary',

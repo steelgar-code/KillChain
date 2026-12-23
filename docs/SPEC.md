@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 22),
+This is the complete description of the game **as it works today** (Build 23),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1054,7 +1054,7 @@ hit is seen (a tap or Enter skips the pause); then a card opens above the
 dimmed map: `AREA CLEARED · WAVE n`, reward pills (`+5 supply`, drones
 restocked, outposts healed, trucks back, UAVs ready), a stats line (`Enemy
 units stopped: 3 · Your losses: 0`), and the next wave's intel (count, approach
-sides, NEW kinds with their picture and what they do, known kinds).
+sides, NEW kinds with their picture and glossary text, known kinds).
 `Plan wave n+1` closes it and opens the planning orders.
 
 A new game opens on a **briefing** instead: `Defend your land!`, the player's
@@ -1174,7 +1174,9 @@ The full specification is [`UI.md`](UI.md); this is a summary.
 - **New game:** the map size picker, five sizes and Custom with two sliders.
 - **How to play:** four tabs. Rules; Your units (FPV spot, recon wing, outpost,
   truck, warehouse); Enemies (every kind the waves can bring); Terrain (all six).
-  Each entry of the last three has a picture, what it does and its numbers.
+  Each entry of the last three has a picture, one to three short sentences and
+  its numbers on small plates. The rules are one line each, then a map key and
+  the controls.
 - **Map language:** player game units are drawn pieces on blue round bases
   with a number and stock or HP pips; enemy units are pieces on red bases with
   their letter (a brighter base when targeted; two in one hex are smaller, side

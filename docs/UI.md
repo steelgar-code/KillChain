@@ -73,7 +73,10 @@ explanations sit behind an (i) popover.
   Terrain (the menu's Glossary opens Your units). An entry of the glossary has
   the drawn piece on its base, or one hex of the terrain painted as on the map;
   the name (enemy units with their map letter); a short text; and its numbers as
-  small plates (`Reach 4 hexes`, `UAV spots 40%`).
+  small plates (`Reach 4`, `Hit 75% (40% jammed)`, `1/turn`), label quiet, value
+  strong. The Rules tab is a list with hairlines, `Term: one line`, in three
+  parts: the rules, `Map key`, `Controls`. Strong words are bone white, names of
+  controls brass italics, keys small key caps (DESIGN.md 6.18).
 - **Recon wing selected:** current area, the planned area for next turn
   (dashed, tagged `Next turn`), a warning when it lies inside a known AA
   range, and Go to spot / Cancel order / Recall (DESIGN.md 6.3).
@@ -174,10 +177,11 @@ explanations sit behind an (i) popover.
   Enter, Escape or a tap on the dimmed map), which closes the card and shows
   the Orders rail. No sheet shows under the card.
 - **Briefing of a new game (DESIGN.md 6.16):** a tall card with brass corner
-  brackets and a `New campaign` ribbon; the title `Defend your land!`; a blue
-  group `Your defensive forces` (outposts, recon UAVs, FPV drones, trucks) and
-  a red group `Main enemy forces` (infantry, raiders, armor), each row a drawn
-  piece on its base with one short text; `The strategy`. The foot always
+  brackets and a `New campaign` ribbon; the title `Defend your land!` with
+  `Spot threats. Strike from afar. Keep supply moving.` under it; a blue group
+  `Your forces` (outposts, recon UAVs, FPV drones, trucks) and a red group `Main
+  enemies` (infantry, raiders, armor), each row a drawn piece on its base with
+  one short text; `Strategy`. It fits 393 x 760 without scrolling. The foot always
   stays in view: wave 1's intel in one line, `Deploy forces` (primary; also
   Enter, Escape or a tap beside the card), `Map size` and `How to play`. On a
   short screen the middle scrolls. From the second game on, the card is short:

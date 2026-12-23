@@ -25,7 +25,6 @@ import {
   REJECT_TEXT,
   isImportant,
   enemyDescription,
-  enemyIntro,
   enemyKindName,
   enemyLetter,
   enemyTip,
@@ -51,6 +50,7 @@ import {
   unitDescription,
   unitKindName,
   intelLine,
+  shortIntel,
   lastFlightLines,
   lastFlightTurn,
   moveTimingText,
@@ -601,12 +601,12 @@ describe('the briefing of a new game (DESIGN.md 6.16)', () => {
       const b = briefing(rules);
       return [...b.own, ...b.enemies].find((e) => e.kind === kind)?.text ?? '';
     };
-    expect(line(RULES, 'fpv')).toContain('up to 4 hexes away');
-    expect(line(RULES, 'armor')).toContain('Takes 3 FPV hits');
+    expect(line(RULES, 'fpv')).toBe('Strike spotted targets up to 4 hexes away.');
+    expect(line(RULES, 'armor')).toContain('Tough (3 HP)');
+    expect(line(RULES, 'outpost')).toContain('Hidden until they fire or get revealed.');
     const { fpv } = RULES.units;
-    const other = { ...RULES, units: { ...RULES.units, fpv: { ...fpv, range: 5, damage: 2 } } };
+    const other = { ...RULES, units: { ...RULES.units, fpv: { ...fpv, range: 5 } } };
     expect(line(other, 'fpv')).toContain('up to 5 hexes away');
-    expect(line(other, 'armor')).toContain('Takes 2 FPV hits');
   });
 });
 
@@ -793,6 +793,7 @@ describe('names and status texts', () => {
     expect(waveLabel({ ...planning, wave: 99 })).toBe(
       `W${planning.totalWaves}/${planning.totalWaves}`,
     );
+    expect(shortIntel(planning)).toMatch(/^~\d+ enemies( · [A-Z][a-z-]+(, [A-Z][a-z-]+)*)?$/);
     expect(intelLine(planning)).toMatch(/^~\d+ enemy units( · [A-Z][a-z-]+(, [A-Z][a-z-]+)*)?$/);
     expect(outcomeTitle('victory')).toBe('Territory held');
     expect(outcomeTitle('defeat')).toBe('Warehouse lost');
@@ -804,30 +805,41 @@ describe('names and status texts', () => {
   });
 
   it('explains the rules with numbers from the data', () => {
-    const items = howToPlay(RULES, 8, new Set(ENEMY_KINDS));
+    const parts = howToPlay(RULES, 8, new Set(ENEMY_KINDS));
+    expect(parts.map((p) => p.title)).toEqual([null, 'Map key', 'Controls']);
+    const items = parts.flatMap((p) => p.items);
     const byTerm = new Map(items.map((i) => [i.term, i.text]));
     const text = items.map((i) => `${i.term}: ${i.text}`).join('\n');
     expect(text).not.toMatch(BROKEN);
     expect(new Set(items.map((i) => i.term)).size).toBe(items.length);
-    expect(byTerm.get('Goal')).toContain('Hold the warehouse for 8 waves');
-    expect(byTerm.get('Supply')).toContain('+5 every wave turn');
-    expect(byTerm.get('Keys')).toContain('Enter: End turn');
-    expect(byTerm.get('Mines')).toContain('in the last 5 turns');
-    expect(byTerm.get('Mines')).toContain('An FPV strike clears a mine');
+    expect(byTerm.get('Goal')).toBe('Survive 8 waves. Your warehouse can take **3 hits**.');
+    expect(byTerm.get('Deployment')).toContain('(3 move/turn)');
+    expect(byTerm.get('Supply')).toBe(
+      '**+5** per turn and per wave clear. **Max 30** (extra is lost).',
+    );
+    expect(byTerm.get('Enemy memory')).toContain(
+      'look for easy targets or breaches in your defense',
+    );
+    expect(byTerm.get('Mines')).toContain('an FPV strike clears one');
+    expect(byTerm.get('Keys')).toContain('`Enter` End/Start');
+    // Income and bonus are named apart when the rules differ.
+    const economy = { ...RULES.economy, waveBonus: 7 };
+    const other = howToPlay({ ...RULES, economy }, 8, new Set(ENEMY_KINDS));
+    const supply = other.flatMap((p) => p.items).find((i) => i.term === 'Supply');
+    expect(supply?.text).toContain('**+5** per turn, **+7** per wave clear.');
     expect(ruleText('strike', RULES)).toContain('After 2 misses in a row a spot gets +15%');
   });
 
-  it('leaves out enemy kinds that no wave has (DESIGN.md 6.12)', () => {
-    const items = howToPlay(RULES, 10, kindsIn(WAVES));
-    expect(items.map((i) => i.term)).not.toContain('Mines');
-    expect(items.map((i) => i.text).join(' ')).not.toMatch(/sapper/i);
+  it('keeps every line of How to play short', () => {
+    for (const { term, text } of howToPlay(RULES, 10, kindsIn(WAVES)).flatMap((p) => p.items)) {
+      expect(text.length, term).toBeLessThanOrEqual(170);
+    }
   });
 
-  it('introduces every enemy kind with its numbers (DESIGN.md 6.17)', () => {
-    for (const kind of ENEMY_KINDS) expect(enemyIntro(kind, RULES)).not.toMatch(BROKEN);
-    expect(enemyIntro('aa', RULES)).toContain('within 3 hexes, 30% a turn');
-    expect(enemyIntro('ew', RULES)).toContain('to 40% within 3 hexes');
-    expect(enemyIntro('armor', RULES)).toContain('Takes 3 FPV hits');
+  it('leaves out enemy kinds that no wave has (DESIGN.md 6.12)', () => {
+    const items = howToPlay(RULES, 10, kindsIn(WAVES)).flatMap((p) => p.items);
+    expect(items.map((i) => i.term)).not.toContain('Mines');
+    expect(items.map((i) => i.text).join(' ')).not.toMatch(/sapper/i);
   });
 
   it('gives an enemy unit’s attack on outposts, if it has one', () => {

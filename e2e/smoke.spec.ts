@@ -148,7 +148,7 @@ for (const [name, size] of [
     // at least 36 px tall (the top bar pills are 38 px, as in the mockups).
     const card = page.getByTestId('brief-card');
     await expect(card).toContainText('Defend your land!');
-    await expect(card).toContainText('Main enemy forces');
+    await expect(card).toContainText('Main enemies');
     await checkTargets(page, size);
     await keyed(page, 'plan-wave').click();
     await expect(card).toHaveCount(0);
@@ -233,9 +233,9 @@ test('the menu cards cover the game: nothing under them reacts, and they fit', a
   await keyed(page, 'start-new-game').click();
   expect((await view(page)).width).toBe(9);
   // The second game opens on the short briefing; the full one is a tap away.
-  await expect(page.getByTestId('brief-card')).not.toContainText('Main enemy forces');
+  await expect(page.getByTestId('brief-card')).not.toContainText('Main enemies');
   await keyed(page, 'brief-full').click();
-  await expect(page.getByTestId('intro-card')).toContainText('Main enemy forces');
+  await expect(page.getByTestId('intro-card')).toContainText('Main enemies');
   await page.keyboard.press('Escape');
   expect(await panel(page)).toBe('brief');
   expect(errors).toEqual([]);

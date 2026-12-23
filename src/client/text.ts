@@ -145,27 +145,6 @@ export const ENEMY_ROLE: Readonly<Record<EnemyKind, string>> = {
   sapper: 'mines truck routes',
 };
 
-/** How a kind met for the first time is introduced on the wave card (DESIGN.md 6.17). */
-export function enemyIntro(kind: EnemyKind, rules: PlayerRules): string {
-  const def = rules.enemies[kind];
-  switch (kind) {
-    case 'infantry':
-      return 'Slow. Heads for the warehouse, through forests and ruins when it can.';
-    case 'raider':
-      return 'Fast. Hunts FPV spots, recon wings and trucks.';
-    case 'armor':
-      return `Takes ${plural(Math.ceil(def.maxHp / rules.units.fpv.damage), 'FPV hit')} to destroy. Hunts revealed outposts.`;
-    case 'aa':
-      return `Shoots at UAVs within ${plural(def.antiAir?.range ?? 0, 'hex', 'hexes')}, ${pct(def.antiAir?.chance ?? 0)} a turn. Follows infantry or armor.`;
-    case 'ew':
-      return `Cuts FPV hit chance to ${pct(rules.units.fpv.jammedHitChance)} within ${plural(def.jammer?.range ?? 0, 'hex', 'hexes')} and hides enemy units there. Follows infantry or armor.`;
-    case 'scout':
-      return `Flies over and reveals outposts within ${plural(def.revealer?.radius ?? 0, 'hex', 'hexes')}. Only an FPV strike stops it.`;
-    case 'sapper':
-      return 'Plants mines on hexes your trucks used.';
-  }
-}
-
 /** What an enemy kind does (one line), or `null` for a kind without one. */
 export function enemyRole(kind: string): string | null {
   return (ENEMY_ROLE as Readonly<Partial<Record<string, string>>>)[kind] ?? null;
@@ -790,7 +769,6 @@ export interface Briefing {
   readonly ribbon: string;
   readonly title: string;
   readonly subtitle: string;
-  readonly lead: string;
   readonly ownTitle: string;
   readonly own: readonly BriefingEntry[];
   readonly enemyTitle: string;
@@ -800,61 +778,57 @@ export interface Briefing {
   readonly start: string;
 }
 
-/** The briefing, with the numbers of the rules. */
+/** The briefing, with the numbers of the rules (the owner's copy, DESIGN.md 6.18). */
 export function briefing(rules: PlayerRules): Briefing {
-  const { fpv } = rules.units;
-  const hits = Math.ceil(rules.enemies.armor.maxHp / fpv.damage);
   return {
     ribbon: 'New campaign',
     title: 'Defend your land!',
-    subtitle: 'Command briefing · Operation Kill Chain',
-    lead: 'Three links hold the chain: spotting sensors, striking units, and truck-delivered supply.',
-    ownTitle: 'Your defensive forces',
+    subtitle: 'Spot threats. Strike from afar. Keep supply moving.',
+    ownTitle: 'Your forces',
     own: [
       {
         kind: 'outpost',
         name: 'Outposts',
-        text: 'Observe, pin, and hold ground. They are your only tough obstacle, but become visible once they open fire. New ones hold fire: switch that off to stop enemy units.',
+        text: 'Spot and pin enemies. Hidden until they fire or get revealed.',
       },
-      {
-        kind: 'recon',
-        name: 'Recon UAVs',
-        text: 'Reveal enemy units in the fog of war. Circle areas you choose to spot them before they reach your lines.',
-      },
+      { kind: 'recon', name: 'Recon UAVs', text: 'Reveal enemies in the fog of war.' },
       {
         kind: 'fpv',
         name: 'FPV drones',
-        text: `Destroy spotted targets up to ${plural(fpv.range, 'hex', 'hexes')} away. Trucks bring them new drones from the warehouse.`,
+        text: `Strike spotted targets up to ${plural(rules.units.fpv.range, 'hex', 'hexes')} away.`,
       },
-      {
-        kind: 'truck',
-        name: 'Trucks',
-        text: 'Carry drones and new UAVs. Protect their routes: they are fragile and can be ambushed on the road.',
-      },
+      { kind: 'truck', name: 'Trucks', text: 'Haul drones and new UAVs from the warehouse.' },
     ],
-    enemyTitle: 'Main enemy forces',
+    enemyTitle: 'Main enemies',
     enemies: [
       {
         kind: 'infantry',
         name: 'Infantry',
-        text: 'Slips past outposts through forests and ruins to your warehouse and FPV spots.',
+        text: 'Slips through cover toward your base and drones.',
       },
       {
         kind: 'raider',
         name: 'Raiders',
-        text: 'Fast hunters that bypass your lines to destroy trucks, FPV spots and recon wings.',
+        text: 'Fast hunters targeting trucks, FPVs, and wings.',
       },
       {
         kind: 'armor',
         name: 'Armor',
-        text: `Heavy, hunts down and crushes revealed outposts. Takes ${plural(hits, 'FPV hit')} to destroy.`,
+        text: `Tough (${rules.enemies.armor.maxHp} HP). Hunts down revealed outposts.`,
       },
     ],
-    strategyTitle: 'The strategy',
+    strategyTitle: 'Strategy',
     strategy:
-      'Spot targets with UAVs, hold choke points with outposts, strike with FPV drones, and keep your trucks moving. Defend your warehouse!',
+      'Spot with UAVs, hold choke points with outposts, strike with FPVs, and guard your truck roads.',
     start: 'Deploy forces',
   };
+}
+
+/** `~4 enemies · North-west`: the first wave's intel in the briefing's short style. */
+export function shortIntel(view: PlayerView): string {
+  const it = view.intel;
+  const sides = it.sectors.map((id) => capitalize(sectorName(id))).join(', ');
+  return `~${plural(it.estimatedCount, 'enemy', 'enemies')}${sides ? ` · ${sides}` : ''}`;
 }
 
 /** Description of an enemy kind (from the rules data), with its attack on outposts. */
@@ -1181,10 +1155,19 @@ export function sizeText(size: CustomMapSize): string {
 // How to play
 // ---------------------------------------------------------------------------
 
-/** One entry of the "How to play" list: a bold term and its explanation. */
+/**
+ * One line of the Rules tab. Texts of How to play carry light markup, drawn by
+ * `rich` in `ui/widgets.ts`: **strong**, *the name of a control*, `key`.
+ */
 export interface HelpItem {
   readonly term: string;
   readonly text: string;
+}
+
+/** A part of the Rules tab; the first has no heading. */
+export interface HelpSection {
+  readonly title: string | null;
+  readonly items: readonly HelpItem[];
 }
 
 /**
@@ -1195,73 +1178,82 @@ export function howToPlay(
   rules: PlayerRules,
   totalWaves: number,
   kinds: ReadonlySet<EnemyKind>,
-): HelpItem[] {
-  const { fpv } = rules.units;
+): HelpSection[] {
   const e = rules.economy;
-  const support = Object.values(rules.enemies)
-    .filter((d) => d.support && kinds.has(d.kind))
-    .map((d) => `${inSentence(d.name)}s`);
-  const supports = capitalize(
-    [support.slice(0, -1).join(', '), ...support.slice(-1)].join(' and '),
-  );
-  const sapperGoal = rules.enemies.sapper.goal;
-  const sapperTurns = sapperGoal.kind === 'truckRoutes' ? sapperGoal.recentTurns : 5;
+  const income =
+    e.incomePerTurn === e.waveBonus
+      ? `**+${e.incomePerTurn}** per turn and per wave clear.`
+      : `**+${e.incomePerTurn}** per turn, **+${e.waveBonus}** per wave clear.`;
+  const mines = {
+    term: 'Mines',
+    text: 'A hidden mine destroys the first truck on it. Sensors reveal mines; an FPV strike clears one (*Menu > Sapper risk*).',
+  };
   return [
     {
-      term: 'Goal',
-      text: `Hold the warehouse for ${totalWaves} waves. It survives ${plural(e.warehouseHits, 'hit')}: every enemy unit that reaches it costs one.`,
+      title: null,
+      items: [
+        {
+          term: 'Goal',
+          text: `Survive ${totalWaves} waves. Your warehouse can take **${plural(e.warehouseHits, 'hit')}**.`,
+        },
+        {
+          term: 'Planning',
+          text: 'Pick a unit, tap a hex. Free to move, cancel, or undo until **START WAVE**.',
+        },
+        {
+          term: 'Your turn',
+          text: 'Strike with FPVs, retask UAVs, toggle outpost fire, then press **END TURN**.',
+        },
+        {
+          term: 'Wave clear',
+          text: 'Ends once all fighting enemies are gone. Support units withdraw on their own.',
+        },
+        {
+          term: 'Deployment',
+          text: `New units drive from the warehouse (${rules.units.fpv.travelMovePoints} move/turn) and dig in. Moving units pack up first. Units are exposed on the road.`,
+        },
+        {
+          term: 'Fog of war',
+          text: `See only inside a UAV ring or within ${plural(rules.sensors.groundRange, 'hex', 'hexes')} of an outpost/warehouse.`,
+        },
+        { term: 'Supply', text: `${income} **Max ${e.supplyCap}** (extra is lost).` },
+        {
+          term: 'Supply routes',
+          text: 'Green pips = reachable. Hollow orange + dot = blocked.',
+        },
+        ...(kinds.has('sapper') ? [mines] : []),
+        {
+          term: 'Enemy memory',
+          text: 'Enemies avoid hexes where they took heavy losses and look for easy targets or breaches in your defense (*Menu > Enemy memory*).',
+        },
+      ],
     },
     {
-      term: 'Planning',
-      text: 'Before each wave, pick a unit in the build bar, then tap a marked hex. You pay now and can change the hex or cancel for free until the wave starts. Select a placed unit to Move it or send it back to base (full refund when it arrives). Undo takes back any order. Press START WAVE when ready.',
+      title: 'Map key',
+      items: [
+        {
+          term: 'Blue base',
+          text: 'Your unit (grey + hourglass = deploying, dashed = ordered, dark = hold fire).',
+        },
+        { term: 'Red base', text: 'Enemy (dashed diamond = last seen).' },
+        {
+          term: 'Pips / icons',
+          text: 'Health or drones · **Brass star** = priority · **!** = UAV in AA range.',
+        },
+      ],
     },
     {
-      term: 'Your turn',
-      text: 'Strike with FPV spots, send UAVs, and let outposts fire or hold fire. Selecting an enemy unit shows which spots can reach it. END TURN then moves the enemy units and your trucks.',
-    },
-    {
-      term: 'End of a wave',
-      text: `A wave is over when no fighting enemy unit is left. ${supports} only support the others: on their own they withdraw.`,
-    },
-    {
-      term: 'Deployment',
-      text: `New units drive out from the warehouse when the wave starts, ${plural(fpv.travelMovePoints, 'move point')} a turn like trucks, then dig in for a turn. Units that move or return pack up for a turn first. Until it is ready a unit does nothing, and on the road it is as exposed as a truck.`,
-    },
-    {
-      term: 'Fog of war',
-      text: `You only see enemy units under a flying UAV or within ${plural(rules.sensors.groundRange, 'hex', 'hexes')} of an outpost or the warehouse. Hatched hexes are unobserved.`,
-    },
-    {
-      term: 'Supply',
-      text: `+${e.incomePerTurn} every wave turn and +${e.waveBonus} for each cleared wave. The warehouse stores at most ${e.supplyCap}; anything above is lost, so spend it.`,
-    },
-    {
-      term: 'No truck route',
-      text: 'Green pips under a unit: a truck can reach it. Hollow orange pips and an orange rim: no route; the Trucks button shows an orange dot. Hold convoy stops new trips; Recall turns a truck back.',
-    },
-    ...(kinds.has('sapper')
-      ? [
-          {
-            term: 'Mines',
-            text: `Sappers plant mines on hexes your trucks used in the last ${plural(sapperTurns, 'turn')}. A hidden mine destroys the first truck that drives onto it. Sensors reveal mines; trucks drive around revealed ones. An FPV strike clears a mine. Menu > Sapper risk shows the hexes they can target.`,
-          },
-        ]
-      : []),
-    {
-      term: 'Enemies adapt',
-      text: 'Where they lose units, later waves avoid going. Menu > Enemy memory shows it.',
-    },
-    {
-      term: 'Map key',
-      text: 'Your game units stand on blue bases with their number: grey with an hourglass while not ready, dashed while only ordered, dark for an outpost on Hold fire. Spotted enemy units stand on red bases with their letter; a dashed diamond is where one was last seen. Pips show drones or health, a brass star supply priority, a ! a UAV in range of a spotted AA team. What was just destroyed burns, then stays as a wreck until the wave ends.',
-    },
-    {
-      term: 'Moving the map',
-      text: 'Drag to move it, pinch or use the mouse wheel to zoom. The map button in the top bar opens the minimap with Fit. Arrows at the screen edge point to spotted enemy units out of view.',
-    },
-    {
-      term: 'Keys',
-      text: 'Enter: End turn or Start wave. 1 to 9: choose a target. Space: strike. Z: undo. T: trucks. L: field log. M: minimap. F: fit. Escape: back, close or deselect.',
+      title: 'Controls',
+      items: [
+        {
+          term: 'Map',
+          text: 'Drag to pan · Pinch/scroll to zoom · Map icon for minimap/Fit.',
+        },
+        {
+          term: 'Keys',
+          text: '`Enter` End/Start · `1–9` Target · `Space` Strike · `Z` Undo · `T` Trucks · `L` Log · `M` Map · `F` Fit · `Esc` Back.',
+        },
+      ],
     },
   ];
 }
