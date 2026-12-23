@@ -30,12 +30,12 @@
  */
 import {
   getGrid,
-  groundSight,
   hexesWithin,
   type EnemyView,
   type HexIndex,
   type PlayerView,
   type TruckView,
+  type UnitKind,
 } from '../../core/index.ts';
 import { unitMapHex, type ChosenTarget, type Selection, type UiMode } from '../controller.ts';
 import { enemyKey, truckKey, unitKey, type EffectQueue } from '../effects.ts';
@@ -95,10 +95,10 @@ import {
   drawMissionPoints,
   drawPlannedUavAreas,
   drawPointArea,
-  drawReach,
-  drawReachOf,
   drawRoutes,
+  drawAreaLine,
   drawSapperRisk,
+  drawSearchedAreas,
   drawSectors,
   drawStrikeLines,
   drawTargets,
@@ -106,6 +106,7 @@ import {
   drawUavAreas,
   drawUavReach,
   drawUavs,
+  drawUnitReach,
   makeHatchPattern,
   uavFlight,
   type ApproachSide,
@@ -150,6 +151,8 @@ export interface RenderFrame {
   readonly showMemory: boolean;
   /** The "Sapper risk" overlay is on (optional; default off). */
   readonly showSapperRisk?: boolean;
+  /** The game unit just placed or moved in planning, on its new hex, or `null`. */
+  readonly placed?: { readonly kind: UnitKind; readonly hex: HexIndex } | null;
   /** Hexes a tap would act on in the current mode. */
   readonly targets: ReadonlySet<HexIndex>;
   /** Hex under the mouse, or `null`. */
@@ -561,33 +564,34 @@ export class MapRenderer {
 
     drawSectors(ctx, layout, v);
     if (frame.showMemory) drawMemory(ctx, layout, v, visibleList);
-    drawFog(ctx, layout, v, this.#hatch, visibleList);
+    const veils = this.#o.effects.veils(now);
+    drawFog(ctx, layout, v, this.#hatch, visibleList, veils);
+    if (veils.length === 0) {
+      const searches = v.units.flatMap((u) =>
+        u.kind === 'fpv' && u.searched !== null ? [searchArea(v, u.searched)] : [],
+      );
+      drawSearchedAreas(ctx, layout, searches);
+    }
     if (frame.showSapperRisk === true) drawSapperRisk(ctx, layout, v.recentTruckHexes);
+    const placed = frame.placed ?? null;
     if (frame.mode.kind === 'build' || frame.mode.kind === 'move') {
-      drawTargets(ctx, layout, frame.targets, visible);
+      drawTargets(ctx, layout, frame.targets, visible, placed !== null);
     }
 
     // The selected game unit's reach.
     const selUnit = sel?.kind === 'unit' ? v.units.find((u) => u.id === sel.id) : undefined;
     const selHex = selUnit ? unitMapHex(selUnit) : null;
     if (selUnit && selHex !== null && frame.mode.kind === 'none') {
-      const r = v.rules;
-      if (selUnit.kind === 'fpv') drawReach(ctx, layout, selHex, r.units.fpv.range, MAP.ink);
-      else if (selUnit.kind === 'recon') {
-        drawReach(ctx, layout, selHex, r.units.recon.uavRange, MAP.uavRing, true);
-      } else {
-        // What it can see: forest hides the hex behind it (DESIGN.md 6.23).
-        const grid = getGrid(v.width, v.height);
-        const sight = groundSight(r, grid, v.terrain, selHex);
-        drawReachOf(ctx, layout, sight, 'rgba(92, 184, 116, 0.85)', true);
-      }
+      drawUnitReach(ctx, layout, v, selUnit.kind, selHex);
+    } else if (placed !== null) {
+      drawUnitReach(ctx, layout, v, placed.kind, placed.hex, true);
     }
     if (selHex !== null && frame.mode.kind === 'scout') {
       const grid = getGrid(v.width, v.height);
       const range = hexesWithin(grid, selHex, v.rules.units.fpv.range);
       drawUavReach(ctx, layout, new Set(range), visible);
       const { hex } = frame.mode;
-      if (hex !== null) drawReachOf(ctx, layout, searchArea(v, hex), MAP.brass);
+      if (hex !== null) drawAreaLine(ctx, layout, searchArea(v, hex));
     }
     const wing = selUnit?.kind === 'recon' ? selUnit : null;
     if (wing && (frame.mode.kind === 'aim' || frame.mode.kind === 'plan')) {
@@ -701,7 +705,7 @@ export class MapRenderer {
       if (w.fresh && lost.hexes.has(w.hex)) continue; // not destroyed yet
       drawWreck(ctx, w, hexCenter(layout, w.hex), s, reduced ? null : now);
     }
-    for (const m of v.lastSeen) {
+    for (const m of [...v.lastSeen, ...this.#o.effects.oldMarkers(now)]) {
       if (!visible.has(m.hex)) continue;
       drawLastSeen(ctx, m, hexCenter(layout, m.hex), s, enemyLetter(m.enemyKind));
     }

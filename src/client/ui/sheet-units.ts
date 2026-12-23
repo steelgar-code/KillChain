@@ -72,6 +72,7 @@ import {
   notReady,
   optionRow,
   sheetHead,
+  siteLine,
   terrainAt,
   truckTravelTurns,
   unitCost,
@@ -881,7 +882,11 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
       ],
       close: closer(c),
     }),
-    body: [h('div', { class: 'orows' }, rows), ...extras],
+    body: [
+      home ? null : siteLine(v, u.kind, u.destination ?? u.hex),
+      h('div', { class: 'orows' }, rows),
+      ...extras,
+    ],
   };
 }
 
@@ -1006,7 +1011,7 @@ function hexSheet(c: GameController, hex: number): SheetContent {
     h(
       'p',
       { class: 'line' },
-      cov === 2 ? txt.hex.byUav : cov === 1 ? txt.hex.byGround : txt.hex.unseen,
+      [txt.hex.unseen, txt.hex.byGround, txt.hex.byUav, txt.hex.bySearch][cov],
     ),
   );
   const danger = v.danger[hex] ?? 0;

@@ -54,6 +54,8 @@ export type UnitSpec = DeploySpec &
         launches?: number;
         priority?: boolean;
         dudStreak?: number;
+        /** Where it searched this turn (DESIGN.md 6.24). */
+        searched?: At | null;
       }
     | {
         kind: 'recon';
@@ -186,6 +188,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
           launches: u.launches ?? 0,
           priority: u.priority ?? false,
           dudStreak: u.dudStreak ?? 0,
+          searched: u.searched ? at(u.searched) : null,
         };
       case 'recon':
         return {

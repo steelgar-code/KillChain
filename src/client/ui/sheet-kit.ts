@@ -6,9 +6,16 @@
  *
  * @module
  */
-import { travelTurns, type HexIndex, type PlayerView, type UnitView } from '../../core/index.ts';
+import {
+  travelTurns,
+  type HexIndex,
+  type PlayerView,
+  type UnitKind,
+  type UnitView,
+} from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { txt } from '../i18n/index.ts';
+import { siteFacts } from '../site.ts';
 import { terrainName } from '../text.ts';
 import { h, type Child } from './dom.ts';
 import { BLOCKED_EVENT, iconButton, infoButton } from './widgets.ts';
@@ -123,6 +130,16 @@ export interface OptionRow {
   readonly pressed?: boolean;
   readonly tier?: 'secondary' | 'quiet';
   readonly disabledReason?: string | null;
+}
+
+/** `Forest: enemy hits −10% · truck cost 2`: the terrain a unit stands on (DESIGN.md 6.25). */
+export function siteLine(v: PlayerView, kind: UnitKind, hex: HexIndex): HTMLElement {
+  return h(
+    'p',
+    { class: 'hint site', attrs: { 'data-testid': 'site' } },
+    h('b', null, `${terrainAt(v, hex)}: `),
+    siteFacts(v, kind, hex).join(' · '),
+  );
 }
 
 /**

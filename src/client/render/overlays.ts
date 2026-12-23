@@ -16,16 +16,16 @@
  * @module
  */
 import {
-  getGrid,
-  hexesWithin,
   type HexIndex,
   type PlayerView,
   type TruckView,
+  type UnitKind,
   type UnitView,
 } from '../../core/index.ts';
 import type { FlightEffect } from '../effects.ts';
 import { txt } from '../i18n/index.ts';
 import { aaThreatAt, nextArea, nextAreaMark, uavReach, type ReconView } from '../missions.ts';
+import { unitReach } from '../site.ts';
 import { LAND, MAP } from '../theme.ts';
 import {
   addHex,
@@ -54,6 +54,22 @@ function haloStroke(ctx: Ctx2D, color: string, width: number, dash: readonly num
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.lineCap = 'butt';
+}
+
+/**
+ * A route or planned area of a UAV: a thin light blue line with a soft edge,
+ * lighter than the routes of trucks and game units on the ground.
+ */
+function routeStroke(ctx: Ctx2D, color: string, width: number, dash: readonly number[]): void {
+  ctx.lineJoin = 'round';
+  ctx.setLineDash(dash);
+  ctx.lineWidth = width + 1.6;
+  ctx.strokeStyle = 'rgba(12, 16, 13, 0.35)';
+  ctx.stroke();
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 /** A map label: condensed caps with a dark outline, centred on (x, y). */
@@ -189,37 +205,76 @@ export function makeHatchPattern(ctx: Ctx2D, dpr: number): CanvasPattern | null 
   return pattern;
 }
 
-/** Fog of war: unobserved hexes on screen are darkened and hatched (lighter during planning). */
+/** An area a searching drone has not reached yet: still in the fog, 1 = as dense as elsewhere. */
+export interface Veil {
+  readonly hexes: readonly HexIndex[];
+  readonly density: number;
+}
+
+/**
+ * Fog of war: unobserved hexes on screen are darkened and hatched (lighter
+ * during planning). `veils` are areas where it is just lifting.
+ */
 export function drawFog(
   ctx: Ctx2D,
   layout: HexLayout,
   view: PlayerView,
   hatch: CanvasPattern | null,
   hexes: readonly HexIndex[],
+  veils: readonly Veil[] = [],
+): void {
+  const cover = (list: readonly HexIndex[]): void => {
+    if (list.length === 0) return;
+    ctx.beginPath();
+    for (const h of list) addHex(ctx, hexCenter(layout, h), layout.size + 0.6);
+    ctx.fillStyle = view.phase === 'wave' ? LAND.fogWave : LAND.fogPlanning;
+    ctx.fill();
+    if (hatch && view.phase === 'wave') {
+      ctx.fillStyle = hatch;
+      ctx.fill();
+    }
+  };
+  cover(hexes.filter((h) => view.coverage[h] === 0));
+  for (const v of veils) {
+    ctx.save();
+    ctx.globalAlpha = v.density;
+    cover(v.hexes.filter((h) => view.coverage[h] !== 0));
+    ctx.restore();
+  }
+}
+
+/**
+ * Areas FPV drones searched this turn (DESIGN.md 6.24): light blue like the
+ * area of a UAV, and out of the fog until the turn ends.
+ */
+export function drawSearchedAreas(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  areas: readonly (readonly HexIndex[])[],
+): void {
+  for (const area of areas) {
+    ctx.beginPath();
+    for (const h of area) addHex(ctx, hexCenter(layout, h), layout.size);
+    ctx.fillStyle = MAP.uavArea;
+    ctx.fill();
+    drawAreaLine(ctx, layout, area);
+  }
+}
+
+/** The thin dashed outline of a searched area, a wing's reach or an outpost's view. */
+export function drawAreaLine(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  area: readonly HexIndex[],
+  color: string = MAP.uavRing,
 ): void {
   const s = layout.size;
-  ctx.beginPath();
-  let any = false;
-  for (const h of hexes) {
-    if (view.coverage[h] !== 0) continue;
-    any = true;
-    const c = hexCenter(layout, h);
-    for (let k = 0; k < 6; k++) {
-      const a = (Math.PI / 180) * (60 * k - 30);
-      const x = c.x + (s + 0.6) * Math.cos(a);
-      const y = c.y + (s + 0.6) * Math.sin(a);
-      if (k === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-  }
-  if (!any) return;
-  ctx.fillStyle = view.phase === 'wave' ? LAND.fogWave : LAND.fogPlanning;
-  ctx.fill();
-  if (hatch && view.phase === 'wave') {
-    ctx.fillStyle = hatch;
-    ctx.fill();
-  }
+  ctx.lineJoin = 'round';
+  ctx.setLineDash([Math.max(4, s * 0.25), Math.max(4, s * 0.3)]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.2, s * 0.07);
+  hexSetOutline(ctx, layout, new Set(area), s * 0.04);
+  ctx.setLineDash([]);
 }
 
 /**
@@ -274,18 +329,20 @@ export function drawUavReach(
 
 /**
  * Marks the hexes a tap would place or move a game unit to with a white inset
- * rim. Only hexes in `visible` are drawn.
+ * rim. Only hexes in `visible` are drawn. The rims are `faint` while the reach
+ * of the unit just placed is shown over them.
  */
 export function drawTargets(
   ctx: Ctx2D,
   layout: HexLayout,
   targets: ReadonlySet<HexIndex>,
   visible: ReadonlySet<HexIndex>,
+  faint = false,
 ): void {
   if (targets.size === 0) return;
   const s = layout.size;
   ctx.lineWidth = Math.max(1.2, s * 0.06);
-  ctx.strokeStyle = MAP.build;
+  ctx.strokeStyle = faint ? MAP.buildFaint : MAP.build;
   for (const h of targets) {
     if (!visible.has(h)) continue;
     hexPath(ctx, hexCenter(layout, h), s * 0.86);
@@ -295,26 +352,12 @@ export function drawTargets(
   }
 }
 
-/** Outline of every hex within `range` of `center` (the reach of the selected game unit). */
-export function drawReach(
-  ctx: Ctx2D,
-  layout: HexLayout,
-  center: HexIndex,
-  range: number,
-  color: string,
-  dashed = false,
-): void {
-  const grid = getGrid(layout.cols, layout.rows);
-  drawReachOf(ctx, layout, hexesWithin(grid, center, range), color, dashed);
-}
-
-/** Outline of `hexes` in the style of {@link drawReach}. */
-export function drawReachOf(
+/** Outline of `hexes`: the reach of the selected game unit. */
+function drawReachOf(
   ctx: Ctx2D,
   layout: HexLayout,
   hexes: readonly HexIndex[],
   color: string,
-  dashed = false,
 ): void {
   const set = new Set(hexes);
   ctx.lineJoin = 'round';
@@ -323,9 +366,32 @@ export function drawReachOf(
   hexSetOutline(ctx, layout, set, layout.size * 0.04);
   ctx.strokeStyle = color;
   ctx.lineWidth = Math.max(1.5, layout.size * 0.08);
-  if (dashed) ctx.setLineDash([layout.size * 0.3, layout.size * 0.2]);
   hexSetOutline(ctx, layout, set, layout.size * 0.04);
-  ctx.setLineDash([]);
+}
+
+/**
+ * What a game unit of `kind` covers from `hex`: an FPV spot's range, where a
+ * wing can send its UAV, or what an outpost sees. `filled` also tints it, for
+ * the unit just placed (DESIGN.md 6.25).
+ */
+export function drawUnitReach(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  view: PlayerView,
+  kind: UnitKind,
+  hex: HexIndex,
+  filled = false,
+): void {
+  const reach = unitReach(view, kind, hex);
+  if (filled) {
+    ctx.beginPath();
+    for (const h of reach) addHex(ctx, hexCenter(layout, h), layout.size);
+    ctx.fillStyle =
+      kind === 'outpost' ? MAP.sightArea : kind === 'recon' ? MAP.uavArea : MAP.fpvArea;
+    ctx.fill();
+  }
+  if (kind === 'fpv') drawReachOf(ctx, layout, reach, MAP.ink);
+  else drawAreaLine(ctx, layout, reach, kind === 'recon' ? MAP.uavRing : MAP.sightRing);
 }
 
 /** Which threat rings to show (docs/UI.md section 4: only in context). */
@@ -446,7 +512,7 @@ export function drawUavAreas(
 }
 
 /**
- * Planned UAV areas of pending orders (DESIGN.md 6.3): a dashed white ring
+ * Planned UAV areas of pending orders (DESIGN.md 6.3): a thin dashed blue ring
  * tagged `Next turn` (or `Wave start` in planning), with a dashed line from
  * where the UAV is now. A planned recall tags the current area `Recall`.
  * The next area of a mission is drawn the same way for the selected wing and
@@ -478,7 +544,7 @@ export function drawPlannedUavAreas(
     const hex = nextArea(u);
     const mark = nextAreaMark(view, u, selectedWing);
     if (hex === null || hex === now || mark === null) continue;
-    const color = danger.has(u.id) ? MAP.threat : MAP.ink;
+    const color = danger.has(u.id) ? MAP.threat : MAP.uavRing;
     const c = hexCenter(layout, hex);
     const from = hexCenter(layout, now ?? u.hex);
     if (mark === 'small') {
@@ -487,22 +553,22 @@ export function drawPlannedUavAreas(
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(c.x, c.y);
-      haloStroke(ctx, color, 1, [2, 5]);
+      routeStroke(ctx, color, 1, [3, 5]);
       ctx.beginPath();
       ctx.arc(c.x, c.y, s * 0.4, 0, Math.PI * 2);
-      haloStroke(ctx, color, 1.6, []);
+      routeStroke(ctx, color, 1.2, []);
       ctx.restore();
       continue;
     }
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.lineTo(c.x, c.y);
-    haloStroke(ctx, color, 1.6, [4, 5]);
+    routeStroke(ctx, color, 1.3, [5, 4]);
     ctx.beginPath();
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(244, 241, 232, 0.06)';
+    ctx.fillStyle = MAP.uavArea;
     ctx.fill();
-    haloStroke(ctx, color, 1.8, [7, 5]);
+    routeStroke(ctx, color, 1.3, [5, 4]);
     ctx.beginPath();
     ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
     ctx.fillStyle = color;
@@ -532,9 +598,9 @@ export function drawPointArea(
     0,
     Math.PI * 2,
   );
-  ctx.fillStyle = 'rgba(244, 241, 232, 0.08)';
+  ctx.fillStyle = MAP.uavArea;
   ctx.fill();
-  haloStroke(ctx, aaThreatAt(view, hex) !== null ? MAP.threat : MAP.ink, 1.8, [7, 5]);
+  routeStroke(ctx, aaThreatAt(view, hex) !== null ? MAP.threat : MAP.uavRing, 1.3, [5, 4]);
 }
 
 /** The line of a wing's mission through its points, back to the first (DESIGN.md 6.15). */
@@ -546,7 +612,7 @@ export function drawMissionLine(ctx: Ctx2D, layout: HexLayout, wing: ReconView):
   ctx.moveTo(first.x, first.y);
   for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
   if (pts.length > 2) ctx.closePath();
-  haloStroke(ctx, MAP.uavRingPicked, 1.8, [7, 5]);
+  routeStroke(ctx, MAP.uavRingPicked, 1.4, [6, 4]);
 }
 
 /**
@@ -666,7 +732,7 @@ export function drawUavs(
       ctx.beginPath();
       ctx.moveTo(w.x, w.y);
       ctx.lineTo(x, y);
-      haloStroke(ctx, MAP.uavRingPicked, 1.4, []);
+      routeStroke(ctx, MAP.uavRingPicked, 1.2, []);
     }
     // Heading is tangential (counter-clockwise on screen means +90 degrees).
     // The shape points up at angle 0, so a direction is that angle plus 90 degrees.

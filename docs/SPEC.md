@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 29),
+This is the complete description of the game **as it works today** (Build 30),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -637,8 +637,9 @@ a firing outpost it is found for sure. A revealed mine stays revealed.
 
 The map shades each hex by coverage: inside a flying UAV's area (2), in the view
 of a ready outpost or the warehouse (1: up to 2 hexes, without what forest
-hides), or unobserved (0, fogged;
-darker during a wave than in planning).
+hides), searched by an FPV drone this turn and seen by nothing else (3, until the
+turn ends; 8.2.1), or unobserved (0, fogged; darker during a wave than in
+planning).
 
 ### 7.5 The player view
 
@@ -740,6 +741,9 @@ The player sees only what their sensors know. The engine's player view
   (ties: spawn order) with the usual hit chance (8.2).
 - One drone and the spot's launch for this turn are used, also when nothing is
   found. Enemy units already in sight are neither searched for nor struck.
+- The searched area is out of the fog until the turn ends, also if nothing was
+  found. What was found shows for a second before the drone strikes it; the feed
+  and the target panel follow after that.
 - **On the screen:** `Search a hex` in the FPV spot's panel, or `Search · FPV 2` on
   the label of a hex nobody sees or with a last-seen marker (the spot with the
   most drones, then the nearest). A tap chooses the hex; every hex of the area
@@ -1216,6 +1220,9 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   waits for launch` above the dock (during a wave) opens a wing that waits for
   the player. Tapping terrain shows a one-line pill
   with observer chips for the recon wings watching that hex.
+- **Planning, a unit just placed or moved:** the map shows its area (FPV range, UAV
+  range or what an outpost sees) and the rail what the terrain does for it
+  (`Forest: enemy hits −10% · slows trucks ×2`; DESIGN.md 6.25).
 - **Planning:** the Orders rail (`+ FPV spot 8`, `+ Recon wing 10`,
   `+ Outpost 6`, `+ Truck 6`); arm a kind, tap hexes to place orders with
   timing tags; selected game units offer Move, Cancel order and Return to

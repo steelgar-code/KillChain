@@ -103,7 +103,9 @@ function canLaunch(view: PlayerView, unit: PlayerView['units'][number]): boolean
  * most drones, then the nearest.
  */
 export function searcherFor(view: PlayerView, hex: HexIndex): number | null {
-  const known = (view.coverage[hex] ?? 0) > 0 && !view.lastSeen.some((m) => m.hex === hex);
+  // A hex searched this turn may be searched again: that was only a roll.
+  const seen = view.coverage[hex] ?? 0;
+  const known = (seen === 1 || seen === 2) && !view.lastSeen.some((m) => m.hex === hex);
   if (known) return null;
   const grid = getGrid(view.width, view.height);
   const { range } = view.rules.units.fpv;

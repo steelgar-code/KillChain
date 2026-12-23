@@ -198,7 +198,7 @@ export interface PlayerView {
   readonly intel: WaveIntel;
   /** Danger memory per hex (the "Enemy memory" overlay). */
   readonly danger: readonly number[];
-  /** Sensor coverage per hex: 0 none, 1 ground sensor, 2 UAV. */
+  /** Sensor coverage per hex: 0 none, 1 ground sensor, 2 UAV, 3 searched this turn. */
   readonly coverage: readonly Coverage[];
   readonly stats: Readonly<GameStats>;
   readonly rules: PlayerRules;

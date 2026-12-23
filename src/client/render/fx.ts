@@ -66,6 +66,7 @@ export function drawEffects(
       case 'ghost':
       case 'lost':
       case 'hidden':
+      case 'veil':
         break;
       case 'text': {
         // A result chip (HIT, MISS, UAV DOWN) floating up from its hex.

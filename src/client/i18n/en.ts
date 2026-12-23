@@ -1026,6 +1026,16 @@ export const en = {
     ready: (terrain: string): string => `ready · ${terrain}`,
   },
 
+  /** What the terrain does for a game unit placed on it. */
+  site: {
+    noCover: 'no cover',
+    cover: (points: number): string => `enemy hits −${pct(points)}`,
+    hidden: (n: number): string => `forest hides ${hexes(n)}`,
+    trucks: (cost: number): string => `slows trucks ×${cost}`,
+    nothing: 'no effect',
+    infantry: 'enemy infantry prefers it',
+  },
+
   // ---- strikes and game units ---------------------------------------------------------------
 
   target: {
@@ -1153,6 +1163,7 @@ export const en = {
     truckCost: (n: number): string => `truck cost ${n}`,
     byUav: 'Observed by a UAV',
     byGround: 'Observed by ground sensors',
+    bySearch: 'Searched by an FPV drone this turn',
     unseen: 'Not observed',
     memory: (danger: string): string => `Enemy memory ${danger}: later waves avoid it`,
     sapperRisk: 'Sapper risk: your trucks used it recently',

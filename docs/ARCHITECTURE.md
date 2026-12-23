@@ -340,13 +340,14 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 9 (version 4 added timed deployment: every unit of an
+  current version is 10 (version 4 added timed deployment: every unit of an
   older save is ready, with no order; version 5 added auto-order UAV, on for
   old wings; version 6 limits outposts to 2 HP and turns Hold fire off on
   revealed ones; version 7 added `Outpost.attacked`, `Enemy.targetId` and
   `wrecks`, all empty in an older save; version 8 added UAV missions: empty,
   Launch on Auto, Watch on contact; version 9 dropped the auto-order setting:
-  a lost UAV is always ordered again).
+  a lost UAV is always ordered again; version 10 added `FpvSpot.searched`, the
+  area an FPV spot searched this turn).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an
@@ -427,6 +428,7 @@ bar, an event feed, one bottom sheet at a time (a right-side panel from
 | `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection, the chosen strike target, the open panel, overlay toggles, log and event feed, notice, per-kind unit numbers) and commands (`dispatch`, `tapHex`, `beginBuild`, `beginMove` (deployment orders, DESIGN.md 6.6), `beginAim` (UAV orders, DESIGN.md 6.3), `chooseStrike`/`confirmStrike` (choose a target, then STRIKE: DESIGN.md 6.2), `undo`, `escape`, `togglePanel`, `newGame`, ...). Undo keeps snapshots of actions with no dice roll (orders, priorities, convoy) and clears on anything else. Opens the wave intel brief at the start of every planning phase (`newKinds`: kinds met for the first time, DESIGN.md 6.8). Autosaves after every action. |
 | `missions.ts` | What the screen shows about UAV missions, read from the view: a wing's reach, the hex its UAV will be over, danger from AA, wings that wait for the player. |
 | `scouting.ts` | The odds shown before an FPV search and the spot offered for a hex (DESIGN.md 6.24), read from the view. |
+| `site.ts` | What a hex means for a game unit placed there: the area it covers and what the terrain does (DESIGN.md 6.25). |
 | `auto-strike.ts` | Auto-strike (DESIGN.md 6.22): the next strike, and which enemy units could reach the warehouse next, read from the view. The controller carries out the steps (`startAutoStrike`, `autoStep`, `stopAutoStrike`), `ui/app.ts` paces them. |
 | `targets.ts` | Unit-first striking: what a selected FPV spot can strike now, with its hit chances, read from the view (`strikeTargets`, `strikeTargetAt`); shared by the controller, the sheet, the chip layer and the renderer. |
 | `labels.ts` | Per-kind numbers (`FPV 4`, `Wing 1`, `Truck 2`), kept for a unit's whole life and saved with the game. |

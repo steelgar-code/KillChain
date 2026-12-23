@@ -110,22 +110,26 @@ export function truckRoutesFromWarehouse(
 }
 
 /** Sensor coverage of a hex as shown on the map. */
-export type Coverage = 0 | 1 | 2;
+export type Coverage = 0 | 1 | 2 | 3;
 
 /**
  * Observed coverage per hex (original spec, "Coverage shading"): 2 = within a
  * flying UAV's loiter radius, 1 = in the view of a ready outpost (DESIGN.md
- * 6.6) or the warehouse (forest blocks it, 6.23), 0 = unobserved.
+ * 6.6) or the warehouse (forest blocks it, 6.23), 3 = searched by an FPV drone
+ * this turn and seen by nothing else (6.24), 0 = unobserved.
  */
 export function coverage(state: GameState, rules: Rules, grid: Grid): Coverage[] {
   const out = new Array<Coverage>(grid.size).fill(0);
   const ground: HexIndex[] = [state.map.warehouse];
   const uavs: HexIndex[] = [];
+  const searches: HexIndex[] = [];
   for (const u of state.units) {
     if (u.kind === 'outpost' && isReady(u)) {
       ground.push(u.hex);
     } else if (u.kind === 'recon' && u.uav.status === 'flying') {
       uavs.push(u.uav.center);
+    } else if (u.kind === 'fpv' && u.searched !== null) {
+      searches.push(u.searched);
     }
   }
   const seen = new Set(ground.flatMap((g) => groundSight(rules, grid, state.map.terrain, g)));
@@ -135,6 +139,8 @@ export function coverage(state: GameState, rules: Rules, grid: Grid): Coverage[]
       out[h] = 2;
     } else if (seen.has(h)) {
       out[h] = 1;
+    } else if (searches.some((c) => hexDistance(grid, c, h) <= rules.units.fpv.scoutRadius)) {
+      out[h] = 3;
     }
   }
   return out;

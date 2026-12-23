@@ -840,6 +840,42 @@ describe('a press and a turn are seen (DESIGN.md 6.19)', () => {
   });
 });
 
+describe('the results of an action that plays on the map', () => {
+  it('come to the feed after it; then a search goes on with its target', () => {
+    vi.useFakeTimers();
+    try {
+      const c = fromScenario({
+        units: [{ kind: 'fpv', at: [5, 9], stock: 2 }],
+        enemies: [{ kind: 'infantry', at: [5, 6], detected: true }],
+        queue: LATER,
+      });
+      const ui = mount(c);
+      ui.map = { ...ui.map, playing: () => 800 };
+      c.dispatch({ type: 'strike', unitId: 1, enemyId: c.view.enemies[0]?.id ?? 0 });
+      expect(text('.feedlines')).not.toContain('FPV 1');
+      vi.advanceTimersByTime(799);
+      expect(text('.feedlines')).not.toContain('FPV 1');
+      vi.advanceTimersByTime(1);
+      expect(text('.feedlines')).toContain('FPV 1');
+
+      // Ended by a tap: told at once.
+      const again = fromScenario({
+        units: [{ kind: 'fpv', at: [5, 9], stock: 2 }],
+        queue: LATER,
+      });
+      const shell = mount(again);
+      shell.map = { ...shell.map, playing: () => 800 };
+      again.beginScout(1, 6 * 11 + 5);
+      again.confirmScout();
+      expect(text('.feedlines')).not.toContain('FPV 1');
+      shell.tellResults();
+      expect(text('.feedlines')).toContain('FPV 1 searched');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('notice popups', () => {
   it('wait until the turn has played on the map; a tap or Enter shows them at once', () => {
     vi.useFakeTimers();

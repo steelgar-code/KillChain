@@ -37,13 +37,15 @@ export function findChance(
 
 /**
  * Sends a drone from `spot` to search around `hex`. It uses one drone and the
- * spot's launch for this turn, also when it finds nothing. Every enemy unit
+ * spot's launch for this turn, also when it finds nothing. The searched area is
+ * out of the fog until the turn ends. Every enemy unit
  * found is spotted; the one nearest to `hex` is struck (ties: spawn order).
  */
 export function scoutWithDrone(ctx: Ctx, spot: FpvSpot, hex: HexIndex): void {
   const { s, rules, grid } = ctx;
   const area = new Set(hexesWithin(grid, hex, rules.units.fpv.scoutRadius));
   launchDrone(spot);
+  spot.searched = hex;
   const found: Enemy[] = [];
   for (const e of s.enemies) {
     if (e.detected || !area.has(e.hex)) continue;

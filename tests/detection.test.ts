@@ -380,6 +380,19 @@ describe('coverage', () => {
     expect(c[hexOf(s, 0, 0)]).toBe(0);
   });
 
+  it('marks an area searched this turn 3 where nothing else sees it (DESIGN.md 6.24)', () => {
+    const s = scenario({
+      units: [
+        { kind: 'fpv', at: [5, 5], searched: [4, 5] },
+        { kind: 'outpost', at: [2, 5] },
+      ],
+    });
+    const c = coverage(s, BASE_RULES, createCtx(s).grid);
+    expect(c[hexOf(s, 4, 5)]).toBe(1);
+    expect(c[hexOf(s, 5, 5)]).toBe(3);
+    expect(c[hexOf(s, 6, 5)]).toBe(0);
+  });
+
   it('leaves out what forest hides from an outpost (DESIGN.md 6.23)', () => {
     const s = scenario({
       map: withHexes([[6, 5, 'F']]),

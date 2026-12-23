@@ -108,9 +108,14 @@ export const MAP = {
 
   intel: 'rgba(200, 70, 64, 0.36)',
   build: 'rgba(244, 241, 232, 0.72)',
+  buildFaint: 'rgba(244, 241, 232, 0.3)',
   /** Map outside a wing's reach while a UAV area or mission is chosen. */
   outOfReach: 'rgba(10, 14, 11, 0.55)',
   uavArea: 'rgba(79, 134, 184, 0.12)',
+  /** What an outpost sees, and an FPV spot's range. */
+  sightRing: 'rgba(124, 214, 148, 0.95)',
+  sightArea: 'rgba(92, 184, 116, 0.16)',
+  fpvArea: 'rgba(244, 241, 232, 0.1)',
   uavRing: UI.blueLight,
   /** The selected recon wing's area: solid, brighter ring and a light fill. */
   uavAreaPicked: 'rgba(156, 192, 226, 0.2)',

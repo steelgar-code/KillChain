@@ -145,6 +145,7 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
         launches: 0,
         priority: false,
         dudStreak: 0,
+        searched: null,
       };
     case 'recon':
       return {

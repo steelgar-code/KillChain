@@ -191,6 +191,18 @@ export function migrateV8ToV9(raw: Record<string, unknown>): Record<string, unkn
 }
 
 /**
+ * Version 9 to version 10 (DESIGN.md 6.24): FPV spots remember the hex they
+ * searched this turn.
+ */
+export function migrateV9ToV10(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 10,
+    units: mapRecords(raw['units'], (u) => (u['kind'] === 'fpv' ? { ...u, searched: null } : u)),
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -203,6 +215,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   6: migrateV6ToV7,
   7: migrateV7ToV8,
   8: migrateV8ToV9,
+  9: migrateV9ToV10,
 };
 
 /**

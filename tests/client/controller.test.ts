@@ -1061,6 +1061,37 @@ describe('wave intel brief (DESIGN.md 6.8)', () => {
   });
 });
 
+describe('the game unit just placed (DESIGN.md 6.25)', () => {
+  const spec: ScenarioSpec = {
+    phase: 'planning',
+    units: [{ kind: 'outpost', at: [5, 8] }],
+    queue: [{ kind: 'infantry', sector: 'N' }],
+  };
+
+  it('is known until something else is chosen or building ends', () => {
+    const c = controllerFor(spec);
+    expect(c.placed).toBeNull();
+    c.beginBuild('fpv');
+    expect(c.placed).toBeNull();
+    c.tapHex(at(c, 4, 9));
+    expect(c.placed).toMatchObject({ kind: 'fpv', hex: at(c, 4, 9) });
+    c.tapHex(at(c, 6, 9));
+    expect(c.placed).toMatchObject({ hex: at(c, 6, 9) });
+    c.cancelMode();
+    expect(c.placed).toBeNull();
+    expect(c.railNote).toBeNull();
+  });
+
+  it('also a unit that moves, on the hex it goes to', () => {
+    const c = controllerFor(spec);
+    c.beginMove(1);
+    c.tapHex(at(c, 3, 8));
+    expect(c.placed).toEqual({ id: 1, kind: 'outpost', hex: at(c, 3, 8) });
+    c.select({ kind: 'unit', id: 1 });
+    expect(c.placed).toBeNull();
+  });
+});
+
 describe('FPV scouting (DESIGN.md 6.24)', () => {
   const spec: ScenarioSpec = {
     units: [{ kind: 'fpv', at: [5, 9], stock: 2 }],
@@ -1103,5 +1134,42 @@ describe('FPV scouting (DESIGN.md 6.24)', () => {
     empty.beginScout(1);
     expect(empty.mode.kind).toBe('none');
     expect(empty.notice).not.toBeNull();
+  });
+
+  /** A search that finds the infantry and misses it, with a second spot in reach. */
+  function foundAndMissed(): GameController {
+    for (let seed = 0; seed < 200; seed++) {
+      const units: ScenarioSpec['units'] = [
+        { kind: 'fpv', at: [5, 9], stock: 2 },
+        { kind: 'fpv', at: [6, 9], stock: 2 },
+      ];
+      const initialState = { ...scenario({ ...spec, units }), rng: seed };
+      const c = new GameController({ initialState, store: null });
+      c.beginScout(1, at(c, 5, 6));
+      c.confirmScout();
+      if (c.view.enemies.length > 0) return c;
+    }
+    throw new Error('no such roll');
+  }
+
+  it('the target panel opens only once the search has played', () => {
+    const c = foundAndMissed();
+    const enemy = c.view.enemies[0]?.id;
+    expect(c.followUp).toBe(true);
+    expect(c.selection).toBeNull();
+    c.showFollowUp();
+    expect(c.followUp).toBe(false);
+    expect(c.selection).toEqual({ kind: 'unit', id: 2 });
+    expect(c.target).toEqual({ kind: 'enemy', id: enemy });
+  });
+
+  it('it does not open over something the player chose meanwhile', () => {
+    const c = foundAndMissed();
+    c.select({ kind: 'unit', id: 1 });
+    c.showFollowUp();
+    expect(c.selection).toEqual({ kind: 'unit', id: 1 });
+    const next = foundAndMissed();
+    next.dispatch({ type: 'endTurn' });
+    expect(next.followUp).toBe(false);
   });
 });

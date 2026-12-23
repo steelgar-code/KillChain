@@ -422,6 +422,8 @@ export class GameController {
   /** Hex of the one-line terrain pill (a plain terrain tap), or `null`. */
   #pill: HexIndex | null = null;
   #railNote: RailNote | null = null;
+  /** The enemy unit a search struck: its panel opens once the search has played. */
+  #followUp: TargetRef | null = null;
   #report: WaveReport | null = null;
   #waveStart: WaveStart | null = null;
   #newKinds: { readonly view: PlayerView; readonly kinds: readonly EnemyKind[] } | null = null;
@@ -613,6 +615,22 @@ export class GameController {
   /** The confirmation of the last planning order (Orders rail), or `null`. */
   get railNote(): RailNote | null {
     return this.#railNote;
+  }
+
+  /**
+   * The game unit just placed or moved in planning, on the hex it was ordered
+   * to, until something else is done: the map shows what it reaches from there
+   * and the Orders rail what the terrain does (DESIGN.md 6.25).
+   */
+  get placed(): { readonly id: number; readonly kind: UnitKind; readonly hex: HexIndex } | null {
+    const note = this.#railNote;
+    if (note === null || (note.action !== 'place' && note.action !== 'moveUnit')) return null;
+    if (this.#view.phase !== 'planning' || this.#selection !== null || this.#pill !== null) {
+      return null;
+    }
+    const unit = this.#view.units.find((u) => u.id === note.unitId);
+    if (!unit) return null;
+    return { id: unit.id, kind: unit.kind, hex: unit.destination ?? unit.hex };
   }
 
   /**
@@ -841,6 +859,7 @@ export class GameController {
       this.#undo = [];
     }
     this.#question = null;
+    this.#followUp = null;
     if (action.type !== 'strike') this.#auto = null;
     this.#state = result.state;
     this.#legal = null;
@@ -903,14 +922,14 @@ export class GameController {
       );
     }
     if (action.type === 'scout') {
-      // The drone struck what it found: go on with that target, if it is still there.
+      // The map shows the search first: what it found, then the strike. The
+      // panel of that target opens after it ({@link showFollowUp}).
       this.#mode = NO_MODE;
+      this.#selection = null;
+      this.#target = null;
       const struck = events.find((e) => e.type === 'strike');
       if (struck && this.#view.phase === 'wave') {
-        this.#afterStrike({ kind: 'enemy', id: struck.enemyId });
-      } else {
-        this.#selection = null;
-        this.#target = null;
+        this.#followUp = { kind: 'enemy', id: struck.enemyId };
       }
     }
     if (action.type === 'endTurn' || action.type === 'startWave') {
@@ -938,6 +957,24 @@ export class GameController {
     }
     this.#emitChange();
     return true;
+  }
+
+  /** A search still plays on the map and may have a target to go on with. */
+  get followUp(): boolean {
+    return this.#followUp !== null;
+  }
+
+  /**
+   * The search has played: goes on with the enemy unit it found, if that is
+   * still there and the player has not turned to something else.
+   */
+  showFollowUp(): void {
+    const ref = this.#followUp;
+    if (ref === null) return;
+    this.#followUp = null;
+    const free = this.#selection === null && this.#pill === null && this.#panel === 'none';
+    if (free && this.#mode.kind === 'none') this.#afterStrike(ref);
+    this.#emitChange();
   }
 
   /**
@@ -1169,6 +1206,7 @@ export class GameController {
     }
     if (!sameSelection(selection, this.#selection)) this.#target = null;
     this.#selection = selection;
+    this.#followUp = null;
     this.#pill = null;
     if (selection !== null) this.#panel = 'none';
     this.#emitChange();
@@ -1467,6 +1505,7 @@ export class GameController {
   cancelMode(): boolean {
     if (this.#mode.kind === 'none') return false;
     this.#mode = NO_MODE;
+    this.#railNote = null;
     this.#emitChange();
     return true;
   }

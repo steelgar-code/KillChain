@@ -32,7 +32,7 @@ import type { Seed } from './rng.ts';
  * Version 8 added UAV missions (DESIGN.md 6.15). Version 9 dropped the
  * auto-order setting: a lost UAV is always ordered again (DESIGN.md 6.15).
  */
-export const STATE_VERSION = 9;
+export const STATE_VERSION = 10;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -126,6 +126,11 @@ export interface FpvSpot extends UnitBase {
    * `streakProtection.duds` on (DESIGN.md 5.23).
    */
   dudStreak: number;
+  /**
+   * The hex around which a drone searched this turn, else `null`. The player
+   * sees that area until the turn ends (DESIGN.md 6.24).
+   */
+  searched: HexIndex | null;
 }
 
 /** Kinds of standing UAV orders (DESIGN.md 6.3). */

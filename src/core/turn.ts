@@ -56,6 +56,7 @@ function tickUnits(ctx: Ctx, justLaunched: ReadonlySet<number>): void {
   for (const u of ctx.s.units) {
     if (u.kind === 'fpv') {
       u.launches = 0;
+      u.searched = null;
     } else if (u.kind === 'recon') {
       if (u.uav.status === 'flying' && justLaunched.has(u.id)) {
         continue;
@@ -138,6 +139,7 @@ function clearWave(ctx: Ctx): void {
       u.attacked = false;
     } else if (u.kind === 'fpv') {
       u.launches = 0;
+      u.searched = null;
     } else {
       if (u.uav.status === 'flying' || u.uav.status === 'recharging') u.uav = { status: 'ready' };
       endFlight(u);

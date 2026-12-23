@@ -91,6 +91,8 @@ export interface UiShell {
   map: MapHooks;
   /** Screen space the chrome covers now (the map keeps targets clear of it). */
   insets(): Insets;
+  /** The player ended the playback: tell the results now. */
+  tellResults(): void;
   /** Re-renders the chrome from the controller. */
   render(): void;
   /** Switches the language (the Menu); replace to remember it and redraw the map. */
@@ -228,6 +230,12 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   let playTimer: ReturnType<typeof setTimeout> | null = null;
   /** Runs until the next step of auto-strike. */
   let autoTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Runs while the last action plays on the map; its results are told after it. */
+  let tellTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Until then the feed ends with this log entry, else `null`. */
+  let told: number | null = null;
+  /** The last log entry when the shell was last rendered. */
+  let logEnd = 0;
   /** An action was just played: check on the next render whether popups wait. */
   let justActed = false;
   /** A turn or a wave just began: the next render flashes the main button and the wave pill. */
@@ -257,6 +265,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     map: NO_MAP,
     language: setLanguage,
     insets,
+    tellResults,
     render,
     key,
   };
@@ -379,7 +388,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     );
     if (hidden) return [toggleBtn];
     const lines = c.log
-      .filter((e) => e.important && e.tone !== 'turn')
+      .filter((e) => e.important && e.tone !== 'turn' && (told === null || e.id <= told))
       .slice(-FEED_LINES)
       .reverse();
     return [
@@ -605,7 +614,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         }),
       ];
     }
-    if (c.view.phase !== 'wave') return [];
+    if (c.view.phase !== 'wave' || c.followUp) return [];
     if (c.selection !== null || c.panel !== 'none' || c.mode.kind !== 'none') return [];
     return [renderAuto(), ...renderWaiting()];
   }
@@ -851,6 +860,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
 
   function render(): void {
     const v = c.view;
+    if (justActed) holdResults(shell.map.playing());
+    logEnd = c.log.at(-1)?.id ?? 0;
     labelShell();
     renderInto(top, renderTop());
     renderInto(feed, renderFeed());
@@ -964,6 +975,27 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       },
       Math.max(shell.map.playing(), AUTO_STEP_MS),
     );
+  }
+
+  // ---- results after the playback --------------------------------------------
+
+  /** Keeps the results of the last action out of the feed while it plays (`ms`). */
+  function holdResults(ms: number): void {
+    if (tellTimer !== null) clearTimeout(tellTimer);
+    tellTimer = null;
+    told = ms > 0 ? logEnd : null;
+    // A little longer before a panel opens over the result on the map.
+    if (ms > 0 || c.followUp) tellTimer = setTimeout(tellResults, ms + (c.followUp ? 350 : 0));
+  }
+
+  /** The action has played: the feed shows its results, and a search goes on with its target. */
+  function tellResults(): void {
+    if (tellTimer === null) return;
+    clearTimeout(tellTimer);
+    tellTimer = null;
+    told = null;
+    if (c.followUp) c.showFollowUp();
+    else render();
   }
 
   // ---- pauses before popups -------------------------------------------------

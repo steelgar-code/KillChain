@@ -33,6 +33,7 @@ import type {
   EventOfType,
   GameEvent,
   HexIndex,
+  LastSeenMarker,
   PlayerView,
   TruckView,
   UnitView,
@@ -129,6 +130,17 @@ export interface HiddenEffect {
   readonly duration: number;
 }
 
+/** An area a drone is on its way to search: still in the fog until it is there. */
+export interface VeilEffect {
+  readonly kind: 'veil';
+  readonly hexes: readonly HexIndex[];
+  /** Last-seen markers that the search is about to replace. */
+  readonly markers: readonly LastSeenMarker[];
+  readonly start: number;
+  /** Includes {@link LIFT_MS}, the time the fog takes to lift. */
+  readonly duration: number;
+}
+
 /** Any map effect. Times are in the clock of `performance.now()`. */
 export type Effect =
   | TextEffect
@@ -139,7 +151,8 @@ export type Effect =
   | FlightEffect
   | GhostEffect
   | LostEffect
-  | HiddenEffect;
+  | HiddenEffect
+  | VeilEffect;
 
 /** Timing of the effects. */
 export interface EffectTiming {
@@ -153,6 +166,8 @@ export interface EffectTiming {
   readonly flightMs: number;
   /** A pause after a hidden outpost was discovered, before the fight. */
   readonly discoverMs: number;
+  /** What a search found is shown this long before the drone strikes it. */
+  readonly foundMs: number;
   /** Lifetime of a floating text. */
   readonly textMs: number;
   /** Respect `prefers-reduced-motion`: no tweens, no drifting. */
@@ -166,6 +181,7 @@ export const DEFAULT_TIMING: EffectTiming = {
   strikeMs: 420,
   flightMs: 650,
   discoverMs: 500,
+  foundMs: 1000,
   textMs: 1300,
   reducedMotion: false,
 };
@@ -188,12 +204,15 @@ export function timingFor(speed: AnimationSpeed, reduced: boolean): EffectTiming
     strikeMs: t.strikeMs / 2,
     flightMs: t.flightMs / 2,
     discoverMs: t.discoverMs / 2,
+    foundMs: t.foundMs / 2,
   };
 }
 
 /** How long a shot (outpost, AA) takes, and a flash. */
 const SHOT_MS = 150;
 const BURST_MS = 360;
+/** How long the fog takes to lift over a searched area. */
+const LIFT_MS = 250;
 /** How long a floating text is shown before a popup may cover it. */
 const READ_MS = 450;
 
@@ -506,7 +525,7 @@ export function scheduleEffects(
     switch (ev.type) {
       case 'strike':
         // Time to see what a search found before the drone strikes it.
-        if (searched.length > 0 && motion) at += timing.discoverMs;
+        if (searched.length > 0 && motion) at += timing.foundMs;
         strike(at, 'drone', ev.from, ev.target, {
           label: txt.map.fx[ev.outcome === 'dud' ? 'miss' : ev.outcome],
           tone: ev.outcome === 'dud' ? 'neutral' : 'good',
@@ -526,6 +545,18 @@ export function scheduleEffects(
           duration: timing.strikeMs,
         });
         const there = motion ? at + timing.strikeMs : at;
+        if (motion && before) {
+          // Until then the area stays in the fog, with the markers in it.
+          out.push({
+            kind: 'veil',
+            hexes: after.coverage.flatMap((c, h) =>
+              c === 3 && before.coverage[h] === 0 ? [h] : [],
+            ),
+            markers: before.lastSeen.filter((m) => !after.lastSeen.some((n) => n.hex === m.hex)),
+            start: now,
+            duration: there - now + LIFT_MS,
+          });
+        }
         ping(there, ev.hex, 'info');
         if (ev.found === 0) text(there, ev.hex, txt.map.fx.nothing, 'neutral');
         cursor = Math.max(cursor, there);
@@ -806,6 +837,23 @@ export class EffectQueue {
       if (e.kind === 'hidden' && now < e.start + e.duration) out.add(e.enemyId);
     }
     return out;
+  }
+
+  /** Areas still in the fog, and how dense it is there (1, then falling to 0). */
+  veils(now: number): { hexes: readonly HexIndex[]; density: number }[] {
+    return this.#effects.flatMap((e) => {
+      const left = e.kind === 'veil' ? e.start + e.duration - now : 0;
+      return e.kind === 'veil' && left > 0
+        ? [{ hexes: e.hexes, density: Math.min(1, left / LIFT_MS) }]
+        : [];
+    });
+  }
+
+  /** Last-seen markers in areas the searching drone has not reached yet. */
+  oldMarkers(now: number): LastSeenMarker[] {
+    return this.#effects.flatMap((e) =>
+      e.kind === 'veil' && now < e.start + e.duration - LIFT_MS ? e.markers : [],
+    );
   }
 
   /** Destroyed enemy units that are still to be drawn, because the hit has not landed. */

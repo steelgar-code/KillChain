@@ -1006,11 +1006,30 @@ it, for both sides:
   chooses the hex and shows the chance to find on each hex; the bar says `Find
   35–50%`, `then hit 55–75%`; the crimson SEARCH launches. The chances are for
   infantry, or for the unit of a last-seen marker. Another tap changes the hex.
+- **The searched area is out of the fog** from the moment the drone is there until
+  the turn ends, like the area of a UAV (light blue, thin dashed outline), also
+  when nothing is found. It may be searched again by another FPV spot.
+- **What was found comes first:** the drone arrives, the fog lifts, the found units
+  show with `FOUND` for a second, then the drone strikes. The feed and the target
+  panel wait until that has played. The feed waits for every other action, too.
 - Dice are rolled, so it cannot be undone. Auto-strike never searches, and the
   question before End turn does not count it.
 - A UAV's search is free, repeats every turn and covers 19 hexes instead of 7, so
   this stays the last resort. A bot that spends spare drones on last-seen markers
   wins no more often than one that does not.
+
+### 6.25 Placing a unit shows its area and terrain (Build 30)
+
+- Right after a unit is placed or moved in planning the map shows what it covers
+  from there: an FPV spot's range, where a wing can send its UAV, or the hexes an
+  outpost sees. It goes when something else is chosen or building ends.
+- Under the order the rail names the terrain and what it does **for that unit**,
+  e.g. `Forest: enemy hits −10% · forest hides 3 hexes · slows trucks ×2 · enemy
+  infantry prefers it`. Cover and view are named for outposts only: enemy units
+  that reach an FPV spot or a recon wing destroy it without a roll. The sheet of a
+  unit in planning has the same line.
+- **UAV routes and planned areas** are thin dashed light blue lines, so that they
+  differ from the white routes of placement orders and the blue ones of trucks.
 
 ## 7. Future ideas (backlog, not scheduled)
 

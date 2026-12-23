@@ -799,8 +799,8 @@ export const uk: Texts = {
     removePoint: (name) => `${name} · торкнись точки, щоб прибрати`,
     search: 'Торкнись гекса',
     searchSub: (name, range) => `${name} · у межах ${within(range)} · 1 дрон`,
-    searchFind: (find) => `Знайти ${find}`,
-    searchHit: (hit) => `потім влучити ${hit}`,
+    searchFind: (find) => `Виявлення ${find}`,
+    searchHit: (hit) => `Шанс враження ${hit}`,
     searchArea: 'цей гекс і всі сусідні',
     searchGo: 'ПОШУК',
     undoNothing: 'Скасовувати ще нічого.',
@@ -962,6 +962,15 @@ export const uk: Texts = {
     ready: (terrain) => `готово · ${terrain}`,
   },
 
+  site: {
+    noCover: 'без захисту',
+    cover: (points) => `влучання ворога −${pct(points)}`,
+    hidden: (n) => `ліс закриває ${hexes(n)}`,
+    trucks: (cost) => `сповільнює вантажівки ×${cost}`,
+    nothing: 'нічого не змінює',
+    infantry: 'тут охоче ходять підри',
+  },
+
   target: {
     clearChance: (chance, terrain) => `шанс знищити ${pct(chance)} · ${terrain}`,
     ew: 'РЕБ',
@@ -1073,6 +1082,7 @@ export const uk: Texts = {
     truckCost: (n) => `рух вантажівки ${n}`,
     byUav: 'Під наглядом БпЛА',
     byGround: 'Видно із землі',
+    bySearch: 'Цього ходу тут шукав дрон FPV',
     unseen: 'Не видно',
     memory: (danger) => `Пам’ять ворога ${danger}: наступні хвилі обходитимуть`,
     sapperRisk: 'Ризик мін: тут нещодавно їздили вантажівки',

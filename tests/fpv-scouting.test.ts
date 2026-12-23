@@ -3,6 +3,7 @@ import { checkAction } from '../src/core/actions.ts';
 import { legalActions } from '../src/core/legal.ts';
 import { findChance } from '../src/core/scouting.ts';
 import { getGrid, hexesWithin } from '../src/core/hex.ts';
+import { view } from '../src/core/view.ts';
 import { BASE_RULES as R } from '../src/data/index.ts';
 import {
   act,
@@ -68,6 +69,18 @@ describe('FPV scouting (DESIGN.md 6.24)', () => {
     expect(r.state.enemies[0]?.detected).toBe(false);
     const again = tryAct(r.state, { type: 'scout', unitId: 1, hex: hexOf(s, 5, 6) });
     expect(again.ok).toBe(false);
+  });
+
+  it('the searched area is out of the fog until the turn ends, also if nothing is found', () => {
+    const s = scenario(spec());
+    const r = search(s, 5, 6, [justOver(0.5)]);
+    expect(r.state.units[0]).toMatchObject({ searched: hexOf(s, 5, 6) });
+    const area = [hexOf(s, 5, 6), hexOf(s, 4, 6), hexOf(s, 6, 6)];
+    expect(area.map((h) => view(s).coverage[h])).toEqual([0, 0, 0]);
+    expect(area.map((h) => view(r.state).coverage[h])).toEqual([3, 3, 3]);
+    const next = act(r.state, { type: 'endTurn' });
+    expect(next.state.units[0]).toMatchObject({ searched: null });
+    expect(view(next.state).coverage[hexOf(s, 5, 6)]).toBe(0);
   });
 
   it('a found unit that is missed stays in sight', () => {

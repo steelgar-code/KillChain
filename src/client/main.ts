@@ -130,6 +130,7 @@ function boot(): void {
       labels: controller.labels,
       showMemory: controller.showMemory,
       showSapperRisk: controller.showSapperRisk,
+      placed: controller.placed,
       targets: controller.targets(),
       hover,
       pill: controller.pill,
@@ -167,6 +168,7 @@ function boot(): void {
     if (!effects.moving(now)) return false;
     effects.skip(now);
     renderer.invalidate();
+    ui.tellResults();
     return true;
   }
 

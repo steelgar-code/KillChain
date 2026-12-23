@@ -51,7 +51,7 @@ Labels in **bold** were given by the owner.
 | Hold & spot | Стежити | Fly through | Летіти далі |
 | Auto-launch | Автозапуск | Wait for order | Чекати наказу |
 | Auto-strike | Автоудар | | |
-| Search (FPV scouting) | Пошук | | |
+| Search (FPV scouting) | Пошук | Find 35–50% / then hit 55–75% | **Виявлення** / **Шанс враження** |
 | Cover | Захист | | |
 | Plan mission | Спланувати місію | Edit mission | Змінити місію |
 

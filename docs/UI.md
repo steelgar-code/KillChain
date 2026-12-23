@@ -93,7 +93,10 @@ explanations sit behind an (i) popover.
   The type stays armed for the next tap; tapping the chip again or Escape
   disarms it, and it disarms on its own when no more can be placed. Tapping
   a game unit while armed disarms and selects it. `+ Truck` buys a truck at
-  once. No sheet has to be closed by hand between orders.
+  once. No sheet has to be closed by hand between orders. After a unit was
+  placed or moved, a second line names what the terrain does for it (`Forest:
+  enemy hits −10% · slows trucks ×2`) and the map shows its area; the rail keeps
+  room for both, so its height does not change (DESIGN.md 6.25).
 - **Planning, unit or order selected:** Move, Cancel order (free), Return to
   base (`pack 1 · travel 2 · +8 on arrival`), each with its timing tag. Once
   the chosen action is complete (the new hex picked for Move, an order
@@ -140,12 +143,15 @@ explanations sit behind an (i) popover.
   shows the whole range. A tap on a mission point removes it.
 - **Searching with an FPV drone (DESIGN.md 6.24):** `Search a hex` in the sheet of
   an FPV spot opens the same kind of bar: `Tap a hex to search` (Cancel). The map
-  outside the spot's reach is dimmed. A tap outlines the seven searched hexes in
-  Signal Brass and writes the chance to find on each. The bar then shows the two
+  outside the spot's reach is dimmed. A tap outlines the seven searched hexes with a
+  thin light blue line and writes the chance to find on each, as plain figures
+  without a chip. The bar then shows the two
   rolls one under the other, `Find 35–50%` and `then hit 55–75%`, with `this hex and
   all next to it` or `last seen here: raider`, a cross and the crimson SEARCH
-  (Enter or Space). The drone flies out; `NOTHING`, or `FOUND` and after half a
-  second the strike.
+  (Enter or Space). The drone flies out, the fog lifts over the area; `NOTHING`, or
+  the found units with `FOUND` and after a second the strike. The area stays
+  clear, tinted like a UAV's, until the turn ends. The target panel opens only
+  after that.
 - **Zoom is for the map only:** a pinch, a trackpad pinch or Ctrl + wheel over a
   panel, menu or card does nothing, and the page itself never zooms by touch;
   lists still scroll. Browser zoom from the keyboard or its menu works.
@@ -249,7 +255,11 @@ explanations sit behind an (i) popover.
   their hex with a 1 px dark halo, never across a token's border, each with
   a 40 x 40 px touch target.
 - **Lines:** the action line from the acting unit to its target is dashed
-  Signal Brass; truck routes are dashed Cartography Blue.
+  Signal Brass; truck routes are dashed Cartography Blue. UAV routes, planned UAV
+  areas and a wing's range are thin dashed light blue lines (light brick in a
+  known AA range), what an outpost sees a thin dashed green one.
+- **A unit just placed** in planning: its area is tinted and outlined, and the rims
+  of the free hexes are fainter meanwhile.
 - **Threat rings** appear only in context: AA ranges when a recon wing or an
   AA team is selected; EW cover when an FPV spot is selected or acting.
 - **Motion:** enemy units, then trucks and travelling game units, slide hex by
@@ -262,7 +272,7 @@ explanations sit behind an (i) popover.
   overlay wait until it has played. The menu's Animations setting (Normal,
   Fast, Off) is saved; with Off or reduced motion nothing slides.
 - **Results** (HIT, MISS, UAV down) float briefly at the hex where they
-  happen, as well as in the event feed.
+  happen; the event feed has them once the action has played.
 - **UAV last turn of flight** (it returns to recharge after this turn): an
   important feed line `Wing 2: UAV returns to recharge after this turn`; its
   area ring turns dashed Alert Orange with a `LAST TURN` tag, and the wing's

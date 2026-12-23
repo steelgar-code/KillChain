@@ -20,6 +20,7 @@ import {
   migrateV6ToV7,
   migrateV7ToV8,
   migrateV8ToV9,
+  migrateV9ToV10,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -140,6 +141,7 @@ const MIGRATED_FIELDS = [
   'deploy',
   'destination',
   'dudStreak',
+  'searched',
   'swept',
   'mines',
   'truckTraffic',
@@ -153,9 +155,9 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 9 with migrations from versions 1 to 8', () => {
-    expect(STATE_VERSION).toBe(9);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+  it('is at version 10 with migrations from versions 1 to 9', () => {
+    expect(STATE_VERSION).toBe(10);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
@@ -164,13 +166,14 @@ describe('migrations', () => {
     expect(MIGRATIONS[6]).toBe(migrateV6ToV7);
     expect(MIGRATIONS[7]).toBe(migrateV7ToV8);
     expect(MIGRATIONS[8]).toBe(migrateV8ToV9);
+    expect(MIGRATIONS[9]).toBe(migrateV9ToV10);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(9);
+    expect(s.version).toBe(10);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -193,7 +196,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(9);
+    expect(next.version).toBe(10);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -355,6 +358,17 @@ describe('migrations', () => {
         { id: 1, kind: 'recon', supplyWait: true },
         { id: 2, kind: 'fpv', stock: 3 },
       ],
+    });
+  });
+
+  it('version 10 adds the searched hex of FPV spots (DESIGN.md 6.24)', () => {
+    const units = [
+      { id: 1, kind: 'fpv', stock: 3 },
+      { id: 2, kind: 'outpost', hp: 2 },
+    ];
+    expect(migrateV9ToV10({ version: 9, units })).toEqual({
+      version: 10,
+      units: [{ id: 1, kind: 'fpv', stock: 3, searched: null }, units[1]],
     });
   });
 

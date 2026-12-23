@@ -3,7 +3,7 @@
  * floating texts, tracers, pings and movement tweens, and when.
  */
 import { describe, expect, it } from 'vitest';
-import { view, type GameEvent } from '../../src/core/index.ts';
+import { view, type GameEvent, type PlayerView } from '../../src/core/index.ts';
 import {
   DEFAULT_TIMING,
   EffectQueue,
@@ -568,7 +568,7 @@ describe('a searching drone (DESIGN.md 6.24)', () => {
     const kill = { ...strike('kill'), from: 71, target: 71 } as GameEvent;
     const fx = scheduleEffects([search(1), spotted, kill], AFTER, 0, DEFAULT_TIMING, before);
     const there = DEFAULT_TIMING.strikeMs;
-    const struck = there + DEFAULT_TIMING.discoverMs;
+    const struck = there + DEFAULT_TIMING.foundMs;
     expect(texts(fx).map((t) => [t.text, t.start])).toEqual([
       ['FOUND', there],
       ['KILL', struck],
@@ -578,5 +578,36 @@ describe('a searching drone (DESIGN.md 6.24)', () => {
     const ghost = fx.find((e) => e.kind === 'ghost');
     expect(ghost).toMatchObject({ start: there, duration: struck - there });
     expect(ghost).toMatchObject({ enemy: { id: 5, kind: 'infantry', hex: 71 } });
+  });
+
+  it('keeps the area in the fog, with its markers, until the drone is there', () => {
+    const at = (state: 'before' | 'after'): PlayerView =>
+      view(
+        scenario({
+          units: [{ kind: 'fpv', at: [5, 9], searched: state === 'after' ? [5, 6] : null }],
+          enemies: [
+            {
+              kind: 'infantry',
+              at: [5, 6],
+              detected: state === 'after',
+              lastSeen: { at: [5, 6], turn: 1 },
+            },
+          ],
+          turn: 2,
+        }),
+      );
+    const q = new EffectQueue();
+    q.push(scheduleEffects([search(0)], at('after'), 0, DEFAULT_TIMING, at('before')));
+    const there = DEFAULT_TIMING.strikeMs;
+    expect(q.veils(there - 1)).toMatchObject([{ density: 1 }]);
+    expect(q.veils(there - 1)[0]?.hexes).toHaveLength(7);
+    expect(q.oldMarkers(there - 1)).toMatchObject([{ hex: 71 }]);
+    // Then it lifts, and the new state shows.
+    expect(q.veils(there + 100)[0]?.density).toBeLessThan(1);
+    expect(q.oldMarkers(there + 1)).toEqual([]);
+    expect(q.veils(there + 300)).toEqual([]);
+    // Without motion nothing is held back.
+    const still = scheduleEffects([search(0)], at('after'), 0, REDUCED, at('before'));
+    expect(still.some((e) => e.kind === 'veil')).toBe(false);
   });
 });

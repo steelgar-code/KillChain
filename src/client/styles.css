@@ -251,8 +251,19 @@ button {
   color: var(--brass);
 }
 
+/* The chance to find on a searched hex: plain figures on the map, no chip. */
 .mtag.find {
-  border-color: var(--brass);
+  height: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(244, 241, 232, 0.92);
+  text-shadow:
+    0 0 3px rgba(12, 16, 13, 0.95),
+    0 0 6px rgba(12, 16, 13, 0.7);
 }
 
 .mtag.warn {
@@ -1796,6 +1807,29 @@ button.down {
   color: var(--green);
 }
 
+/* The last order and what the terrain there does; the height stays the same. */
+.railnote {
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.railnote .railstatus {
+  margin: 4px 0 0;
+}
+
+.site {
+  margin: 0;
+  font: 500 13px/1.25 var(--font);
+  color: var(--quiet);
+}
+
+.site b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 /* Trucks sheet. */
 .trkrow {
   display: flex;
@@ -2235,6 +2269,7 @@ button.down {
 }
 
 .mbtext b {
+  white-space: nowrap;
   font: 700 19px/1 var(--cond);
   letter-spacing: 0.03em;
   color: var(--brass);
@@ -2260,6 +2295,22 @@ button.down {
   flex: none;
   min-width: 120px;
   padding: 0 18px;
+}
+
+/* Narrow phones: the longest words of the search bar still fit one line. */
+@media (max-width: 379px) {
+  .mbtext b {
+    font-size: 17px;
+  }
+
+  .mbtext small.then {
+    font-size: 14px;
+  }
+
+  .dock.modebar .btn.strike {
+    min-width: 104px;
+    padding: 0 12px;
+  }
 }
 
 /* A ready UAV waits for the player. */

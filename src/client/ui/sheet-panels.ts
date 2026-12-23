@@ -31,7 +31,7 @@ import {
 } from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
-import { sheetHead, unitCost, unitTravelTurns, type SheetContent } from './sheet-kit.ts';
+import { sheetHead, siteLine, unitCost, unitTravelTurns, type SheetContent } from './sheet-kit.ts';
 import { truckEta } from './sheet-units.ts';
 import { button, note, sectionLabel, tag, toggle } from './widgets.ts';
 
@@ -504,12 +504,17 @@ export function planningSheet(c: GameController): SheetContent {
         chips,
       ),
       h(
-        'p',
-        {
-          class: `hint railstatus${c.railNote !== null ? ' done' : ''}`,
-          attrs: { role: 'status', 'data-testid': 'rail-status' },
-        },
-        railStatus(c),
+        'div',
+        { class: 'railnote' },
+        h(
+          'p',
+          {
+            class: `hint railstatus${c.railNote !== null ? ' done' : ''}`,
+            attrs: { role: 'status', 'data-testid': 'rail-status' },
+          },
+          railStatus(c),
+        ),
+        c.placed ? siteLine(v, c.placed.kind, c.placed.hex) : null,
       ),
     ],
   };
