@@ -27,6 +27,7 @@
  *
  * @module
  */
+import { txt } from '../i18n/index.ts';
 import type { EnemyView, LastSeenMarker, TruckView, UnitView, Wreck } from '../../core/index.ts';
 import { rechargeProgress } from '../text.ts';
 import { MAP } from '../theme.ts';
@@ -45,9 +46,6 @@ import {
   type PieceName,
   type StandOptions,
 } from './pieces.ts';
-
-/** Font stack for map letters and floating texts. */
-export const MAP_FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
 
 /** Hex radius below which tokens drop their badges and pips. */
 export const COMPACT_SIZE = 15;
@@ -171,7 +169,7 @@ function glyph(ctx: Ctx2D, kind: string, alpha = 1): void {
       }
       break;
     default:
-      ctx.font = `700 17px ${MAP_FONT}`;
+      ctx.font = `700 17px ${txt.mapFont}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(kind.charAt(0).toUpperCase() || '?', 0, 1);
@@ -193,7 +191,7 @@ function smallTag(ctx: Ctx2D, x: number, y: number, text: string, fill: string):
   ctx.strokeStyle = 'rgba(244, 241, 232, 0.7)';
   ctx.stroke();
   ctx.fillStyle = MAP.ink;
-  ctx.font = `700 9.5px ${MAP_FONT}`;
+  ctx.font = `700 9.5px ${txt.mapFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y + 0.6);
@@ -201,7 +199,7 @@ function smallTag(ctx: Ctx2D, x: number, y: number, text: string, fill: string):
 
 /** A name on a dark plate (local units) centred on (x, y). */
 function nameTag(ctx: Ctx2D, x: number, y: number, text: string): void {
-  ctx.font = `700 9px ${MAP_FONT}`;
+  ctx.font = `700 9px ${txt.mapFont}`;
   const w = ctx.measureText(text).width + 8;
   roundRectPath(ctx, x - w / 2, y - 6, w, 12, 3);
   ctx.fillStyle = MAP.halo;
@@ -616,7 +614,7 @@ function turnsPip(ctx: Ctx2D, text: string): void {
   ctx.strokeStyle = MAP.green;
   ctx.stroke();
   ctx.fillStyle = MAP.ink;
-  ctx.font = `700 9.5px ${MAP_FONT}`;
+  ctx.font = `700 9.5px ${txt.mapFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, -15, -17.2);
@@ -674,7 +672,7 @@ export function drawWarehouseTags(
     glyph(ctx, 'truck');
     ctx.restore();
     ctx.fillStyle = MAP.ink;
-    ctx.font = `700 10px ${MAP_FONT}`;
+    ctx.font = `700 10px ${txt.mapFont}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(idleTrucks), 6, 0.6);
@@ -1054,7 +1052,7 @@ export function drawLastSeen(
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = '#EBB5AB';
-  ctx.font = `700 13px ${MAP_FONT}`;
+  ctx.font = `700 13px ${txt.mapFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`${kindLetter}?`, 0, 1);

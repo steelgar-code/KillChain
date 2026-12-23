@@ -164,6 +164,54 @@ for (const [name, size] of [
   });
 }
 
+test.describe('in Ukrainian', () => {
+  test.use({ locale: 'uk-UA', viewport: PHONE });
+
+  test('starts in the browser language, fits the screen, and keeps a switch', async ({ page }) => {
+    const errors = trackErrors(page);
+    await freshGame(page, 'e2e-layout');
+    const card = page.getByTestId('brief-card');
+    await expect(card).toContainText('Захисти свою землю!');
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe('uk');
+    await checkTargets(page, PHONE);
+    await keyed(page, 'plan-wave').click();
+    // The longest labels of the top bar, on common and on narrow phones.
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: PHONE.height });
+      await checkTargets(page, { width, height: PHONE.height });
+      const right = await page.locator('.wavepill b').evaluate((b) => {
+        const before = b.textContent;
+        b.textContent = 'Хв 10/10 · Хід 16';
+        const bar = b.closest('.topbar')?.lastElementChild?.getBoundingClientRect().right ?? 0;
+        b.textContent = before;
+        return bar;
+      });
+      expect(right).toBeLessThanOrEqual(width);
+    }
+    await page.setViewportSize(PHONE);
+    for (const key of ['trucks', 'wave']) {
+      await keyed(page, key).click();
+      await checkTargets(page, PHONE);
+      await keyed(page, key).click();
+    }
+    // The bundled font has the Ukrainian letters.
+    expect(
+      await page.evaluate(async () => {
+        const font = getComputedStyle(document.body).fontFamily;
+        const faces = await document.fonts.load(`500 14px ${font}`, 'їєґ');
+        return faces.length;
+      }),
+    ).toBeGreaterThan(0);
+    await keyed(page, 'menu').click();
+    await keyed(page, 'lang-en').click();
+    await expect(keyed(page, 'main')).toContainText('START WAVE 1');
+    await page.reload();
+    await page.waitForFunction(() => window.__KILLCHAIN__ !== undefined);
+    await expect(keyed(page, 'main')).toContainText('START WAVE 1');
+    expect(errors).toEqual([]);
+  });
+});
+
 test('the map pans, zooms and fits', async ({ page }) => {
   const errors = trackErrors(page);
   await page.setViewportSize(PHONE);

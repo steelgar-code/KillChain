@@ -499,6 +499,10 @@ const glossary = {
 export const en = {
   /** Language tag for `<html lang>`. */
   lang: 'en' as string,
+  /** The language's own name, for the switch in the Menu. */
+  ownName: 'English',
+  /** Font stack of the texts drawn on the map (the page's fonts are in `styles.css`). */
+  mapFont: '"Barlow Condensed", "Arial Narrow", sans-serif',
 
   // ---- names ---------------------------------------------------------------
 
@@ -557,6 +561,14 @@ export const en = {
       NE: 'north-east',
       W: 'west',
       E: 'east',
+    } satisfies Readonly<Record<SectorId, string>>,
+    /** The same on the edge of the map, as short as they read well. */
+    sectorOnMap: {
+      NW: 'NORTH-WEST',
+      N: 'NORTH',
+      NE: 'NORTH-EAST',
+      W: 'WEST',
+      E: 'EAST',
     } satisfies Readonly<Record<SectorId, string>>,
     mapSize: {
       small: 'Small',

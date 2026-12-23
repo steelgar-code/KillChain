@@ -18,6 +18,16 @@ import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
+import '@fontsource/fira-sans-condensed/cyrillic-400.css';
+import '@fontsource/fira-sans-condensed/latin-400.css';
+import '@fontsource/fira-sans-condensed/cyrillic-500.css';
+import '@fontsource/fira-sans-condensed/latin-500.css';
+import '@fontsource/fira-sans-condensed/cyrillic-600.css';
+import '@fontsource/fira-sans-condensed/latin-600.css';
+import '@fontsource/fira-sans-extra-condensed/cyrillic-600.css';
+import '@fontsource/fira-sans-extra-condensed/latin-600.css';
+import '@fontsource/fira-sans-extra-condensed/cyrillic-700.css';
+import '@fontsource/fira-sans-extra-condensed/latin-700.css';
 import './styles.css';
 import type { HexIndex, PlayerView } from '../core/index.ts';
 import {
@@ -31,6 +41,7 @@ import {
 import { EffectQueue, scheduleEffects, timingFor } from './effects.ts';
 import { txt } from './i18n/index.ts';
 import { attachInput, blockPageZoom } from './input.ts';
+import { startLanguage, switchLanguage } from './language.ts';
 import { reconWing, uavReach } from './missions.ts';
 import type { Camera } from './render/camera.ts';
 import { MapRenderer } from './render/renderer.ts';
@@ -92,9 +103,12 @@ function boot(): void {
   const root = document.getElementById('app');
   if (!root) throw new Error('Missing #app element');
   applyCssVariables(document.documentElement);
+  const store = browserStore();
+  startLanguage(store, navigator.languages);
+  document.documentElement.lang = txt.lang;
 
   const controller = new GameController({
-    store: browserStore(),
+    store,
     seed: seedFromSearch(location.search),
   });
   const ui = mountUi(root, controller);
@@ -277,6 +291,18 @@ function boot(): void {
     ui.readout.textContent = txt.menu.readoutLine(s);
   }, 500);
   // Canvas text needs the bundled fonts: redraw once they are ready.
+  const loadMapFont = (): void => {
+    void document.fonts.load(`700 14px ${txt.mapFont}`, txt.menu.title).then(() => {
+      renderer.invalidate();
+    });
+  };
+  loadMapFont();
+  ui.language = (id) => {
+    switchLanguage(store, id);
+    document.documentElement.lang = txt.lang;
+    loadMapFont();
+    renderer.invalidate();
+  };
   void document.fonts.ready.then(() => {
     renderer.invalidate();
   });

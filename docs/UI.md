@@ -62,8 +62,8 @@ explanations sit behind an (i) popover.
   beside the card close everything.
 - **Menu:** four large buttons in two columns, New game (primary brass, first),
   How to play, Glossary, Briefing; then the switches under `On the map` (Enemy
-  memory, Event feed) and `Settings` (Pause on alerts, Animations, Speed
-  readout). It fits 360 x 640 without scrolling.
+  memory, Event feed) and `Settings` (Language, Pause on alerts, Animations,
+  Speed readout). It fits 360 x 640 without scrolling.
 - **New game (DESIGN.md 6.14):** opened by New game in the menu and on the game
   over screen, and by Map size on the briefing. Six buttons: the five map sizes
   with their hexes, and Custom, which adds two sliders (columns, rows). The
@@ -306,7 +306,8 @@ App background `#141A15`.
   Secondary: Smoked Slate with a brass hairline (Trucks, Move,
   Go to spot, chips). Quiet: transparent with a faint hairline (Undo,
   Recall, Cancel order).
-- **Type:** Barlow and Barlow Condensed; `font-variant-numeric: tabular-nums`
+- **Type:** Barlow and Barlow Condensed (in Ukrainian Fira Sans Condensed and
+  Fira Sans Extra Condensed); `font-variant-numeric: tabular-nums`
   for counters, supply, hit chances and timing tags; no interface text below
   12 px (numbers and letters drawn inside map tokens may be smaller).
 - **Surfaces:** crisp hairlines and translucent scrims, `backdrop-filter:

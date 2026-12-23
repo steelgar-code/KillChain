@@ -198,7 +198,7 @@ function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] 
         el.setAttribute('aria-label', label);
         el.setAttribute('aria-pressed', String(isChosen));
         el.setAttribute('aria-keyshortcuts', i < 9 ? String(i + 1) : '');
-        const sig = `${text}|${t.jammed ? 1 : 0}`;
+        const sig = `${text}|${t.jammed ? txt.target.ew : ''}`;
         if (el.dataset['sig'] === sig) return;
         el.dataset['sig'] = sig;
         el.replaceChildren(
@@ -281,8 +281,12 @@ function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
     const others: Point[] = [];
     for (const [id, q] of scene.units) if (id !== u.id) others.push(q);
     others.push(...scene.enemies.values(), ...scene.trucks.values(), scene.warehouse);
-    const at = badgeSpot(p, scene.k, text, others, placed, under);
-    if (!inside(scene.free, at)) continue;
+    const spot = badgeSpot(p, scene.k, text, others, placed, under);
+    if (!inside(scene.free, spot)) continue;
+    // Near the side of the screen the badge moves in, so all of it is readable.
+    const { x, w } = scene.free;
+    const half = Math.min(badgeBox(spot, text).w, w) / 2;
+    const at = { x: Math.max(x + half, Math.min(x + w - half, spot.x)), y: spot.y };
     placed.push(badgeBox(at, text));
     out.push({
       key: `badge:${u.id}`,
@@ -339,7 +343,7 @@ function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] 
   if (!inside(scene.free, at, 40)) return [];
   const text = pillText(v, hex);
   const labels = watchers.map((w) => observerLabel(c.name(w.unitId), w.turnsLeft));
-  const sig = [text, ...labels].join('|');
+  const sig = [text, txt.common.details, ...labels].join('|');
   return [
     {
       key: 'pill',

@@ -3,7 +3,7 @@
  * deliberate silence) for every engine event type, a message for every reject
  * reason, and the helpers the panels use.
  */
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   newGame,
   view,
@@ -58,6 +58,8 @@ import {
   waveLabel,
 } from '../../src/client/text.ts';
 import { en } from '../../src/client/i18n/en.ts';
+import { setLanguage } from '../../src/client/i18n/index.ts';
+import { uk } from '../../src/client/i18n/uk.ts';
 import { inSentence, plural } from '../../src/client/i18n/format.ts';
 import { Labels } from '../../src/client/labels.ts';
 import { greedyPolicy, playGame, randomPolicy } from '../helpers/bots.ts';
@@ -913,5 +915,52 @@ describe('scouts, sappers, mines and strikes', () => {
     expect(mineDescription()).toContain('An FPV strike clears it');
     expect(enemyDescription('scout', RULES)).toContain('revealing outposts');
     expect(enemyDescription('sapper', RULES)).toContain('Mines hexes your trucks used');
+  });
+});
+
+describe('log lines and reject reasons in Ukrainian', () => {
+  beforeAll(() => {
+    setLanguage('uk');
+  });
+  afterAll(() => {
+    setLanguage('en');
+  });
+
+  it('says every event the English log says, without missing values or English words', () => {
+    const ctx = textContext([UNITS_VIEW]);
+    for (const ev of ALL_SAMPLES) {
+      const line = eventLine(ev, ctx);
+      setLanguage('en');
+      const english = eventLine(ev, ctx);
+      setLanguage('uk');
+      expect(line === null, ev.type).toBe(english === null);
+      if (line === null) continue;
+      expect(line.text, ev.type).not.toMatch(BROKEN);
+      expect(line.text.replace(/\b(FPV|HP)\b/g, ''), ev.type).not.toMatch(/[A-Za-z]/);
+    }
+  });
+
+  it('names units first, by the names the owner chose', () => {
+    const ctx = textContext([UNITS_VIEW]);
+    expect(eventLine(sample(SAMPLES.strike, 1), ctx)?.text).toBe(
+      'FPV 1 · Перехоплювачі: знищено (75%).',
+    );
+    expect(uk.names.enemy).toMatchObject({
+      infantry: 'Підри',
+      raider: 'Мотопідр',
+      aa: 'Перехоплювачі',
+      ew: 'РЕБ прикриття',
+      scout: 'Підркрило',
+    });
+    expect(unitKindName('recon')).toBe('Розвідкрило');
+  });
+
+  it('has its own sentence for every reject reason', () => {
+    const said = (Object.keys(en.reject) as RejectReason[]).map((r) => rejectText(r));
+    expect(new Set(said).size).toBe(said.length);
+    for (const text of said) {
+      expect(text).toMatch(/^[А-ЯІЇЄҐF].*\.$/);
+      expect(text.replace(/FPV/g, '')).not.toMatch(/[A-Za-z]/);
+    }
   });
 });

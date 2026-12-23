@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 25),
+This is the complete description of the game **as it works today** (Build 26),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1177,7 +1177,8 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   the wave begins, a flash runs over the main button and the wave pill, and `Turn
   4` (or `Wave 2`) stands over the map for about a second.
 - **Menu:** New game, How to play, Glossary and Briefing as large buttons, then
-  the settings: Enemy memory overlay, Event feed, Pause on alerts,
+  the settings: Enemy memory overlay, Event feed, Language (English or
+  Ukrainian; the first start follows the browser), Pause on alerts,
   Animations, Speed readout (off by default; frame times of the map); the seed
   and the map size are shown.
 - **Modal cards:** the menu, New game, How to play and the briefing dim the map,

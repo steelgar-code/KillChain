@@ -7,11 +7,12 @@
  *
  * @module
  */
+import { txt } from '../i18n/index.ts';
 import type { Effect } from '../effects.ts';
 import { FX_BORDERS, FX_COLORS, MAP } from '../theme.ts';
 import { roundRectPath, type Ctx2D } from './draw.ts';
 import { hexCenter, type HexLayout, type Point } from './layout.ts';
-import { drawDrone, MAP_FONT, tokenScale } from './symbols.ts';
+import { drawDrone, tokenScale } from './symbols.ts';
 
 /**
  * An FPV drone on its way: it speeds up towards the target, on a slight arc,
@@ -72,7 +73,7 @@ export function drawEffects(
         const rise = reducedMotion ? 0 : p * s * 0.8;
         const y = c.y - s * 0.95 - e.slot * 24 - rise;
         ctx.globalAlpha = Math.max(0, p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3);
-        ctx.font = `700 14px ${MAP_FONT}`;
+        ctx.font = `700 14px ${txt.mapFont}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const w = ctx.measureText(e.text).width + 14;

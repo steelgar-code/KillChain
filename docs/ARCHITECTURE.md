@@ -426,7 +426,9 @@ bar, an event feed, one bottom sheet at a time (a right-side panel from
 | `labels.ts` | Per-kind numbers (`FPV 4`, `Wing 1`, `Truck 2`), kept for a unit's whole life and saved with the game. |
 | `save.ts`, `seed.ts` | Autosave envelope around `serialize`/`deserialize` (corrupt or old saves start a new game); crypto seeds and `?seed=`. |
 | `i18n/en.ts` | Every player-facing text in English, grouped by place. Sentences with values are functions of them, so each language has its own word order. Its type `Texts` is what every other language file must have, so a missing text is a compile error. |
-| `i18n/index.ts` | `txt`: the texts of the current language. Read it when drawing, never at module load. |
+| `i18n/uk.ts` | The same in Ukrainian (docs/LOCALIZATION.md: style, owner's labels, how to add a language). |
+| `i18n/index.ts` | `txt`: the texts of the current language, and `setLanguage`. Read `txt` when drawing, never at module load. |
+| `language.ts` | Which language to start in (stored choice, browser, English) and remembering a switch. |
 | `text.ts` | Chooses among the texts: `EVENT_TONE` and `EVENT_IMPORTANT` (which events are logged, and how), reject messages with numbers, notices, timing tags, status lines, names by kind. No words of its own; `tests/client/i18n-source.test.ts` fails on a text outside `i18n`. |
 | `glossary.ts` | The glossary's entries for game units, enemy units and terrain, with their numbers from the rules. |
 | `effects.ts` | Pure timeline of map effects from visible events, plus the `EffectQueue`. |
@@ -469,12 +471,10 @@ proper look add a picture to the sheet (`tools/art/pieces`) and to
 `UNIT_PIECES` or `ENEMY_PIECES`, a case to `glyph` (`render/symbols.ts`,
 shown until the pictures have loaded), an entry to
 `GLYPHS` (`ui/icons.ts`) and a case to the `unitSheet` switch
-(`ui/sheet-units.ts`); enemies take `name`, `letter`, `description`,
-`antiAir`/`jammer` from data. A new enemy kind fails to compile until
-the language files (`i18n`: its name, letter, role and glossary text) covers it; a new
-engine event type or reject reason fails to compile until `EVENT_TEXT` /
-`REJECT_TEXT` (and the test sample table in `tests/client/text.test.ts`)
-cover it.
+(`ui/sheet-units.ts`); enemies take `antiAir`/`jammer` from data. A new unit
+or enemy kind, engine event type or reject reason fails to compile until every
+language file (`i18n`: names, letter, role, glossary text, log line, message)
+and, for events, the test sample table in `tests/client/text.test.ts` cover it.
 
 **Camera and big maps.** The renderer draws in screen coordinates through a
 `HexLayout` made from the camera, so drawing helpers do not know about

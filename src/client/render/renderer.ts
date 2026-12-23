@@ -34,7 +34,8 @@ import { enemyKey, truckKey, unitKey, type EffectQueue } from '../effects.ts';
 import { shortKind, type Labels } from '../labels.ts';
 import { uavReach, uavsInDanger } from '../missions.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
-import { enemyKindName, enemyLetter, sectorName } from '../text.ts';
+import { txt } from '../i18n/index.ts';
+import { enemyKindName, enemyLetter } from '../text.ts';
 import { MAP } from '../theme.ts';
 import {
   cameraLayout,
@@ -1020,7 +1021,7 @@ export function approachSides(v: PlayerView, layout: HexLayout, free: Rect): App
     const hexes = v.sectors[id];
     if (hexes.length === 0) continue;
     const pts = hexes.map((h) => hexCenter(layout, h));
-    const label = sectorName(id).toUpperCase();
+    const label = txt.names.sectorOnMap[id];
     if (id === 'W' || id === 'E') {
       const ys = pts.map((p) => p.y);
       const span = clampSpan(Math.min(...ys) - s, Math.max(...ys) + s, free.y, free.y + free.h, 90);

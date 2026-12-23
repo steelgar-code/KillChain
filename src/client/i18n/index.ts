@@ -6,6 +6,7 @@
  * @module
  */
 import { en, type Texts } from './en.ts';
+import { uk } from './uk.ts';
 
 export type { Texts } from './en.ts';
 export type {
@@ -22,6 +23,16 @@ export type {
 } from './types.ts';
 export { capitalize, pct, sizeText } from './format.ts';
 
+/** The languages of the game. */
+export type LanguageId = 'en' | 'uk';
+
+/** Every language, in the order the Menu lists them. */
+export const LANGUAGES: Readonly<Record<LanguageId, Texts>> = { en, uk };
+
 /** Every text in the current language (a live binding). */
-// eslint-disable-next-line prefer-const -- replaced by the language switch
 export let txt: Texts = en;
+
+/** Switches {@link txt}; the caller draws everything again. */
+export function setLanguage(id: LanguageId): void {
+  txt = LANGUAGES[id];
+}

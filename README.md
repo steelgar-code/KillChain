@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 25) on top of the deterministic
+Status: playable one-screen game (Build 26) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -21,6 +21,9 @@ pinch or scroll to zoom; the Map button opens the minimap with Fit), the top
 bar shows the wave, supply and the warehouse, the latest events show at the
 top left (tap them for the field log), and details open in one sheet at a
 time above the dock (on a desktop, in a panel on the right).
+
+The game speaks English and Ukrainian: it starts in the language the browser
+prefers, and the menu switches it (docs/LOCALIZATION.md).
 
 New game, the first button of the menu, lets you pick the map size: Small, Standard (the
 default, and the only one the game is tuned for), Large, Very large, Huge or a

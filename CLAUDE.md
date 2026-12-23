@@ -11,7 +11,8 @@ trucks restocks the player's units.
 - `docs/DESIGN.md`: game rules and decisions. Section 6 (owner decisions)
   supersedes earlier sections where they conflict.
 - `docs/ARCHITECTURE.md`: code structure. `docs/ROADMAP.md`: plan and slices.
-- `docs/LOCALIZATION.md`: plan for languages (Ukrainian next).
+- `docs/LOCALIZATION.md`: languages (English, Ukrainian), wording and labels.
+  Every player-facing text goes into `src/client/i18n`, in every language.
 - `docs/UI.md`: the game screen specification (layout, panels, tokens, colors).
 - `src/core`, `src/data`: pure deterministic rules engine (no DOM, no
   `Math.random`, no `Date`). `src/sim`: bots and simulator. `src/client`:

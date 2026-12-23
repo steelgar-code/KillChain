@@ -26,7 +26,9 @@
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",
-    "@fontsource/barlow-condensed": "^5.3.1"
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/fira-sans-condensed": "^5.3.1",
+    "@fontsource/fira-sans-extra-condensed": "^5.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

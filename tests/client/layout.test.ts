@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { getGrid, hexDistance, neighbours } from '../../src/core/index.ts';
+import { topLabelStarts } from '../../src/client/render/overlays.ts';
 import {
   SQRT3,
   alongPath,
@@ -170,5 +171,32 @@ describe('alongPath', () => {
     expect(alongPath(layout, [4], 0.7)).toEqual(hexCenter(layout, 4));
     expect(alongPath(layout, [0, 1], -1)).toEqual(hexCenter(layout, 0));
     expect(alongPath(layout, [0, 1], 2)).toEqual(hexCenter(layout, 1));
+  });
+});
+
+describe('labels of the likely directions on the top edge', () => {
+  it('start right of their arrows, clear of the event feed toggle', () => {
+    expect(topLabelStarts([{ at: 200, width: 50 }], 104, 384)).toEqual([212]);
+    expect(topLabelStarts([{ at: 70, width: 50 }], 104, 384)).toEqual([104]);
+  });
+
+  it('turn to the left of the arrow near the right end', () => {
+    expect(topLabelStarts([{ at: 330, width: 80 }], 104, 384)).toEqual([238]);
+  });
+
+  it('never cover each other, for all three directions on a narrow phone', () => {
+    const labels = [
+      { at: 65, width: 82 },
+      { at: 180, width: 38 },
+      { at: 295, width: 76 },
+    ];
+    const starts = topLabelStarts(labels, 104, 354);
+    labels.forEach((label, i) => {
+      const from = starts[i] ?? 0;
+      expect(from).toBeGreaterThanOrEqual(104);
+      expect(from + label.width).toBeLessThanOrEqual(354);
+      const next = starts[i + 1];
+      if (next !== undefined) expect(next).toBeGreaterThan(from + label.width);
+    });
   });
 });

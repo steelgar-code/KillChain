@@ -38,7 +38,7 @@ import {
 import { hexCenter, SQRT3, type HexLayout, type Point } from './layout.ts';
 import type { Rect } from './camera.ts';
 import { pieceSize } from './pieces.ts';
-import { MAP_FONT, uavShape } from './symbols.ts';
+import { uavShape } from './symbols.ts';
 
 /** A dark halo under a line, then the line itself. */
 function haloStroke(ctx: Ctx2D, color: string, width: number, dash: readonly number[]): void {
@@ -58,7 +58,7 @@ function haloStroke(ctx: Ctx2D, color: string, width: number, dash: readonly num
 
 /** A map label: condensed caps with a dark outline, centred on (x, y). */
 export function mapLabel(ctx: Ctx2D, x: number, y: number, text: string, color: string): void {
-  ctx.font = `700 12px ${MAP_FONT}`;
+  ctx.font = `700 12px ${txt.mapFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
@@ -78,7 +78,7 @@ export function mapTagCanvas(
   color: string,
   dashed = false,
 ): void {
-  ctx.font = `700 12px ${MAP_FONT}`;
+  ctx.font = `700 12px ${txt.mapFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const w = ctx.measureText(text).width + 14;
@@ -150,7 +150,7 @@ export function drawMemory(
   const s = layout.size;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `600 ${Math.max(9, Math.round(s * 0.42))}px ${MAP_FONT}`;
+  ctx.font = `600 ${Math.max(9, Math.round(s * 0.42))}px ${txt.mapFont}`;
   for (const h of hexes) {
     const d = view.danger[h] ?? 0;
     if (d <= 0.05) continue;
@@ -538,7 +538,7 @@ export function drawMissionPoints(
     ctx.lineWidth = risky ? 2.4 : 1.6;
     ctx.strokeStyle = risky ? MAP.threat : MAP.uavRingPicked;
     ctx.stroke();
-    ctx.font = `700 13px ${MAP_FONT}`;
+    ctx.font = `700 13px ${txt.mapFont}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isNext ? MAP.brassInk : MAP.ink;
@@ -697,7 +697,7 @@ function uavNumber(ctx: Ctx2D, x: number, y: number, text: string, picked: boole
   ctx.lineWidth = 1;
   ctx.strokeStyle = picked ? MAP.uavRingPicked : MAP.uavRing;
   ctx.stroke();
-  ctx.font = `700 11px ${MAP_FONT}`;
+  ctx.font = `700 11px ${txt.mapFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = picked ? MAP.ink : MAP.uavRing;
@@ -870,6 +870,13 @@ export interface ApproachSide {
  * part of the screen the chrome leaves free).
  */
 export function drawApproach(ctx: Ctx2D, rect: Rect, sides: readonly ApproachSide[]): void {
+  const top = sides.filter((a) => a.side === 'top').sort((a, b) => a.from - b.from);
+  ctx.font = `700 12px ${txt.mapFont}`;
+  const starts = topLabelStarts(
+    top.map((a) => ({ at: (a.from + a.to) / 2, width: ctx.measureText(a.label).width })),
+    FEED_TOGGLE_END,
+    rect.x + rect.w - 6,
+  );
   for (const a of sides) {
     const len = a.to - a.from;
     if (len < 24) continue;
@@ -900,9 +907,7 @@ export function drawApproach(ctx: Ctx2D, rect: Rect, sides: readonly ApproachSid
       const cx = (a.from + a.to) / 2;
       chev(cx, y + 9, Math.PI / 2, 1);
       chev(cx, y + 16, Math.PI / 2, 0.6);
-      ctx.textAlign = 'left';
-      // Keep the label clear of the event feed toggle at the top left.
-      mapLabelAt(ctx, Math.max(cx + 12, 196), y + 14, a.label, 'left');
+      mapLabelAt(ctx, starts[top.indexOf(a)] ?? cx + 12, y + 14, a.label, 'left');
     } else {
       const left = a.side === 'left';
       const x0 = left ? rect.x : rect.x + rect.w - 28;
@@ -927,8 +932,30 @@ export function drawApproach(ctx: Ctx2D, rect: Rect, sides: readonly ApproachSid
   }
 }
 
+/** Where the event feed toggle at the top left ends, with some space, in px. */
+const FEED_TOGGLE_END = 104;
+
+/**
+ * Where the labels of the top edge start: right of their arrows (`at`, sorted
+ * from left to right), else left of them near the right end, inside
+ * [`lo`, `hi`] and never over the label before.
+ */
+export function topLabelStarts(
+  labels: readonly { readonly at: number; readonly width: number }[],
+  lo: number,
+  hi: number,
+): number[] {
+  let free = lo;
+  return labels.map(({ at, width }) => {
+    const right = Math.max(at + 12, free);
+    const x = right + width <= hi ? right : Math.max(free, Math.min(at - 12, hi) - width);
+    free = x + width + 10;
+    return x;
+  });
+}
+
 function mapLabelAt(ctx: Ctx2D, x: number, y: number, text: string, align: 'left' | 'right'): void {
-  ctx.font = `700 12px ${MAP_FONT}`;
+  ctx.font = `700 12px ${txt.mapFont}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';

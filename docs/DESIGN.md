@@ -748,8 +748,8 @@ These supersede the sections above where they conflict.
       engine, and the Sapper risk overlay and the help text are hidden while
       no wave has them, so putting them back is a change of the wave table.
       They return as the air unit of section 7, item 5.
-13. **Localization: Ukrainian is the next language** (planned, not built).
-    The plan is in docs/LOCALIZATION.md; it follows the balance pass.
+13. **Localization: Ukrainian is the next language** (built in Build 26,
+    section 6.20; docs/LOCALIZATION.md).
 14. **Support units and map sizes** (built).
     - **AA teams, EW trucks and scout drones are support only.** A wave is
       over when no fighting enemy unit (infantry, raider, armor; sappers
@@ -881,6 +881,17 @@ These supersede the sections above where they conflict.
       on the main button and the wave pill, and `Turn 4` over the map for about a
       second, also when no enemy unit is in sight.
     - AA teams and EW trucks: the texts say `Withdraws when no fighters are left`.
+
+### 6.20 Ukrainian (Build 26)
+
+- The player is addressed as "ти".
+- Some names are not translated directly; the owner gave these labels: Recon
+  wing = Розвідкрило, Infantry = Підри, Raider = Мотопідр, AA team =
+  Перехоплювачі, EW truck = РЕБ прикриття, Scout drone = Підркрило. Outpost =
+  СП and Hold fire = Тільки розвідка were decided earlier. The rest of the
+  wording is a proposal until the owner has reviewed it.
+- The game starts in Ukrainian if the browser prefers it; the Menu switches
+  between the languages. Everything else is in docs/LOCALIZATION.md.
 
 ## 7. Future ideas (backlog, not scheduled)
 

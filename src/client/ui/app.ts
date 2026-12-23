@@ -22,7 +22,7 @@
  */
 import { MAP_SIZES, type HexIndex } from '../../core/index.ts';
 import type { GameController, Question } from '../controller.ts';
-import { txt, type Texts } from '../i18n/index.ts';
+import { setLanguage, txt, type LanguageId, type Texts } from '../i18n/index.ts';
 import { reconWing, waitingWings } from '../missions.ts';
 import { endTurnQuestion, startWaveQuestion, turnLabel, waveLabel } from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
@@ -86,9 +86,15 @@ export interface UiShell {
   insets(): Insets;
   /** Re-renders the chrome from the controller. */
   render(): void;
+  /** Switches the language (the Menu); replace to remember it and redraw the map. */
+  language: (id: LanguageId) => void;
   /** Handles a key press (desktop shortcuts); returns true if it acted. */
-  key(ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): boolean;
+  key(ev: KeyPress): boolean;
 }
+
+/** What the shortcuts need of a key press. */
+export type KeyPress = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'> &
+  Partial<Pick<KeyboardEvent, 'code'>>;
 
 /** How long a notice stays, in ms. */
 export const NOTICE_MS = 3500;
@@ -191,6 +197,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
   let noticeShown = -1;
   const menu: MenuState = {
+    language: (id) => {
+      shell.language(id);
+      render();
+    },
     size: null,
     custom: { width: MAP_SIZES.standard.width, height: MAP_SIZES.standard.height },
     readout: false,
@@ -230,6 +240,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       return mapOpen;
     },
     map: NO_MAP,
+    language: setLanguage,
     insets,
     render,
     key,
@@ -895,10 +906,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
 
   // ---- keyboard ------------------------------------------------------------
 
-  function key(
-    ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
-  ): boolean {
-    const k = ev.key;
+  function key(ev: KeyPress): boolean {
+    // On a layout without Latin letters (Ukrainian) a letter key counts by its place.
+    const latin = /^Key([A-Z])$/.exec(ev.code ?? '')?.[1]?.toLowerCase();
+    const k = latin !== undefined && !/^[a-z]$/i.test(ev.key) ? latin : ev.key;
     // An open question takes Enter (Yes) and Escape (No), and nothing else.
     if (c.question !== null) {
       const onAnswer = alertLayer.querySelector('button:focus') !== null;

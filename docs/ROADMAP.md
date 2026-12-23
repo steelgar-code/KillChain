@@ -40,7 +40,7 @@ deploys every push to the work branch).
 | 7d | FPV scouting, then unit experience; other candidates in DESIGN.md section 7, each confirmed by the owner first | Chances noted in DESIGN.md 7.1 to 7.3; not started, the owner sends more notes first |
 | G | Faster map rendering and polished graphics (docs/RENDERING.md): quick zoom fix, style sample, GPU renderer, new art | Quick zoom fix done (Build 11); the owner's drawn pieces are in the game (Build 16); the new map engine for big maps after the owner's approval |
 | 8 | Balance pass (balanced bot at 52% of 200 quick games after 7a, but 31 of the losses are in waves 1 and 2, and wave 3 is easier than wave 2), full e2e run | After the weekly usage reset |
-| L1–L3 | Localization, Ukrainian first (docs/LOCALIZATION.md): move all text into one place, Ukrainian build with its own font and a language switch, owner review | After the balance pass |
+| L1–L3 | Localization, Ukrainian first (docs/LOCALIZATION.md): all text in one place (Build 25), Ukrainian with its own font and a language switch (Build 26); the owner's review of the wording is open | Now |
 | Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, animations and sound, tutorial, menus (difficulty, seeds); backlog in DESIGN.md section 7 | Planned |
 
 Status is tracked in the commit history; this table is updated when a

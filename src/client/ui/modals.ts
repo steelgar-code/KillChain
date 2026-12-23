@@ -16,7 +16,7 @@ import { MAP_LIMITS, MAP_SIZES, type CustomMapSize, type MapSizeId } from '../..
 import type { GameController, Panel } from '../controller.ts';
 import { ANIMATION_SPEEDS } from '../effects.ts';
 import { glossary, type GlossaryEntry, type OwnId } from '../glossary.ts';
-import { txt } from '../i18n/index.ts';
+import { LANGUAGES, txt, type LanguageId } from '../i18n/index.ts';
 import type { PieceName } from '../render/pieces.ts';
 import { howToPlay, sizeText, type HelpItem } from '../text.ts';
 import { reopenedBriefing } from './briefing.ts';
@@ -31,8 +31,12 @@ export type HelpTab = 'rules' | 'units' | 'enemies' | 'terrain';
 
 const HELP_TABS: readonly HelpTab[] = ['rules', 'units', 'enemies', 'terrain'];
 
+const LANGUAGE_IDS = Object.keys(LANGUAGES) as LanguageId[];
+
 /** UI-only state of the modal cards. */
 export interface MenuState {
+  /** Switches the language and draws everything again. */
+  readonly language: (id: LanguageId) => void;
   /** The size picked in New game, `null` before a pick. */
   size: MapSizeId | 'custom' | null;
   /** The custom size of the two sliders. */
@@ -207,6 +211,18 @@ function menuCard(c: GameController, menu: MenuState, onChange: () => void): HTM
       h(
         'div',
         { class: 'orows' },
+        choice(
+          txt.menu.language,
+          LANGUAGE_IDS.map((id) => ({
+            key: `lang-${id}`,
+            label: LANGUAGES[id].ownName,
+            on: LANGUAGES[id] === txt,
+          })),
+          (key) => {
+            const id = LANGUAGE_IDS.find((x) => key === `lang-${x}`);
+            if (id) menu.language(id);
+          },
+        ),
         toggle(txt.menu.alerts, c.pauseOnAlerts, {
           key: 'pause-alerts',
           sub: txt.menu.alertsSub,

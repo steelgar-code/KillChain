@@ -17,6 +17,12 @@
   color-scheme: dark;
 }
 
+/* Barlow has no Cyrillic letters; a browser loads only the fonts it uses. */
+:root[lang='uk'] {
+  --font: 'Fira Sans Condensed', system-ui, sans-serif;
+  --cond: 'Fira Sans Extra Condensed', 'Fira Sans Condensed', system-ui, sans-serif;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -396,8 +402,13 @@ button.pill {
     gap: 4px;
   }
 
-  .wavepill svg {
+  /* Ukrainian words are longer: the arrow and some padding make room. */
+  :root[lang='uk'] .wavepill svg.ic {
     display: none;
+  }
+
+  :root[lang='uk'] .pill:not(.group) {
+    padding: 0 5px;
   }
 }
 
@@ -1143,6 +1154,10 @@ button.down {
 .pill:focus-visible,
 .feedlines:focus-visible,
 .qrow button:focus-visible,
+.trkrow > .btn {
+  flex: none;
+}
+
 .trkmain:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
@@ -1807,7 +1822,7 @@ button.down {
 }
 
 .trkrow .btn {
-  width: 96px;
+  min-width: 96px;
 }
 
 .qrow {
