@@ -161,6 +161,16 @@ explanations sit behind an (i) popover.
   intel sheet: the estimated count, the enemy kinds and the likely approach
   sides; kinds met for the first time are marked NEW with one line on what
   they do.
+- **Questions (DESIGN.md 6.19):** a card like a notice popup with a brass left
+  edge: `Strikes left` at End turn, `Unused supply` at Start wave, two short
+  lines, `No` (secondary) and `Yes` (primary) side by side. The map is dimmed and
+  nothing under it reacts; Enter is Yes, Escape or a tap beside it No.
+- **Press and new turn (DESIGN.md 6.19):** every button shrinks a little and
+  darkens while it is pressed, from the moment the finger lands. When a turn or
+  wave begins, a pale brass flash (0.6 s) runs over the main button and the wave
+  pill, and a brass framed tag stands over the upper map for 1.3 s (`Turn 4`, below
+  it `Wave 2`); it takes no taps. With reduced motion buttons only darken and the
+  tag only fades.
 - **Area cleared card:** when a wave is cleared, the map stays clear for
   about 1.4 seconds so the last hit is seen (a tap or Enter skips the
   pause; other keys do nothing), then a centred card opens above the dimmed

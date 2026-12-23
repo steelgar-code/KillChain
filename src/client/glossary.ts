@@ -135,9 +135,9 @@ export function enemyText(kind: EnemyKind, rules: PlayerRules): string {
     case 'armor':
       return 'Tough. Hunts revealed outposts directly. Outposts rarely hit it.';
     case 'aa':
-      return `Escorts infantry or armor. Shoots at UAVs within ${hexes(def.antiAir?.range ?? 0)}. Withdraws if alone.`;
+      return `Escorts infantry or armor. Shoots at UAVs within ${hexes(def.antiAir?.range ?? 0)}. Withdraws when no fighters are left.`;
     case 'ew':
-      return `Escorts infantry or armor. Jams FPVs and hides enemies within ${hexes(def.jammer?.range ?? 0)}. Withdraws if alone.`;
+      return `Escorts infantry or armor. Jams FPVs and hides enemies within ${hexes(def.jammer?.range ?? 0)}. Withdraws when no fighters are left.`;
     case 'scout':
       return `Flies over your base to reveal outposts within ${hexes(def.revealer?.radius ?? 0)}, then leaves. Harmless; only FPVs can stop it.`;
     case 'sapper':

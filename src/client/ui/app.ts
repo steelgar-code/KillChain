@@ -21,9 +21,9 @@
  * @module
  */
 import { MAP_SIZES, type HexIndex } from '../../core/index.ts';
-import type { GameController } from '../controller.ts';
+import type { GameController, Question } from '../controller.ts';
 import { reconWing, waitingWings } from '../missions.ts';
-import { plural, turnLabel, waveLabel } from '../text.ts';
+import { endTurnQuestion, plural, startWaveQuestion, turnLabel, waveLabel } from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { renderBriefCard, renderOverlay } from './overlay.ts';
@@ -134,11 +134,17 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const waiting = h('div', { class: 'waiting' });
   const col = h('div', { class: 'col' }, toast, pop, waiting, sheet, dock);
   const over = h('div', { class: 'over' });
+  // `Turn 4` over the map for a moment, so ending a turn is always seen.
+  const turnTag = h('div', { class: 'turntag', attrs: { role: 'status' } });
+  turnTag.addEventListener('animationend', () => {
+    renderInto(turnTag);
+  });
   // Notice popups (losses, supply waits) sit above everything; a tap closes them.
   const alertLayer = h('div', { class: 'alertover', attrs: { hidden: true } });
   alertLayer.addEventListener('click', (ev) => {
     if (ev.target !== alertLayer) return;
-    if (playTimer !== null) skipPlay();
+    if (c.question !== null) c.answer(false);
+    else if (playTimer !== null) skipPlay();
     else c.dismissAlert();
   });
   // A tap on the dimmed map around a card closes it; during the pause
@@ -149,8 +155,24 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     else c.closePanel();
   });
   const readout = h('div', { class: 'readout', attrs: { hidden: true, 'aria-hidden': 'true' } });
-  renderInto(root, stage, top, feed, mapPop, col, readout, over, alertLayer);
+  renderInto(root, stage, top, feed, mapPop, col, readout, turnTag, over, alertLayer);
   root.classList.add('kc');
+
+  // A pressed button goes down at once, on touch screens too, where `:active`
+  // comes late or not at all.
+  let down: Element | null = null;
+  const release = (): void => {
+    down?.classList.remove('down');
+    down = null;
+  };
+  root.addEventListener('pointerdown', (ev) => {
+    release();
+    const el = ev.target instanceof Element ? ev.target.closest('button') : null;
+    if (el === null || el.getAttribute('aria-disabled') === 'true') return;
+    el.classList.add('down');
+    down = el;
+  });
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release);
 
   let mapOpen = false;
   let info: InfoDetail | null = null;
@@ -171,6 +193,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   let playTimer: ReturnType<typeof setTimeout> | null = null;
   /** An action was just played: check on the next render whether popups wait. */
   let justActed = false;
+  /** A turn or a wave just began: the next render flashes the main button and the wave pill. */
+  let turned = false;
 
   root.addEventListener(BLOCKED_EVENT, (ev) => {
     if (ev instanceof CustomEvent && typeof ev.detail === 'string') c.explain(ev.detail);
@@ -205,10 +229,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   }
 
   function mainAction(): void {
-    const v = c.view;
-    if (v.phase === 'planning') c.dispatch({ type: 'startWave' });
-    else if (v.phase === 'wave') c.dispatch({ type: 'endTurn' });
-    else c.togglePanel('newGame');
+    if (c.view.phase === 'over') c.togglePanel('newGame');
+    else c.proceed();
   }
 
   // ---- top bar -----------------------------------------------------------
@@ -223,7 +245,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       h(
         'button',
         {
-          class: `pill wavepill${c.panel === 'wave' ? ' on' : ''}`,
+          class: `pill wavepill${c.panel === 'wave' ? ' on' : ''}${turned ? ' fired' : ''}`,
           key: 'wave',
           attrs: {
             type: 'button',
@@ -547,7 +569,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       button([label, h('span', { class: 'play' }, icon('play', 14))], {
         key: 'main',
         tier: striking ? 'secondary' : 'primary',
-        class: 'main',
+        class: turned ? 'main fired' : 'main',
         sub,
         shortcut: 'Enter',
         disabledReason: reason,
@@ -604,6 +626,53 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         h('p', null, d.text),
       ),
     ];
+  }
+
+  /** Yes or No before the turn or the planning ends (DESIGN.md 6.19). */
+  function renderQuestion(q: Question): HTMLElement {
+    const t =
+      q.kind === 'endTurn'
+        ? endTurnQuestion(q.spots.map((id) => c.name(id)))
+        : startWaveQuestion(q.supply);
+    return h(
+      'div',
+      {
+        class: 'alertcard ask',
+        key: 'question',
+        attrs: {
+          role: 'alertdialog',
+          tabindex: '-1',
+          'aria-labelledby': 'question-title',
+          'data-testid': 'question',
+        },
+      },
+      h(
+        'h2',
+        { attrs: { id: 'question-title' } },
+        icon(q.kind === 'endTurn' ? 'target' : 'crate', 18),
+        h('span', null, t.title),
+      ),
+      t.lines.map((l) => h('p', null, l)),
+      h(
+        'div',
+        { class: 'alertfoot' },
+        button('No', {
+          key: 'question-no',
+          shortcut: 'Esc',
+          onClick: () => {
+            c.answer(false);
+          },
+        }),
+        button('Yes', {
+          key: 'question-yes',
+          tier: 'primary',
+          shortcut: 'Enter',
+          onClick: () => {
+            c.answer(true);
+          },
+        }),
+      ),
+    );
   }
 
   function renderAlert(): Child[] {
@@ -703,7 +772,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     over.classList.toggle('brief', card.length > 0);
     // Under a card nothing takes focus, keys or taps.
     for (const el of [stage, top, feed, mapPop, col]) {
-      el.toggleAttribute('inert', card.length > 0);
+      el.toggleAttribute('inert', card.length > 0 || c.question !== null);
     }
     if (modal !== null) {
       const scroller = over.querySelector('[data-scroll]');
@@ -711,9 +780,26 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       if (!over.contains(document.activeElement)) modal.card.focus({ preventScroll: true });
     }
     lastModal = modal?.id ?? null;
-    renderInto(alertLayer, playing ? [] : renderAlert());
-    alertLayer.hidden = c.alert === null && !playing;
-    alertLayer.classList.toggle('pausing', playing);
+    const question = c.question === null ? null : renderQuestion(c.question);
+    renderInto(alertLayer, question ?? (playing ? [] : renderAlert()));
+    alertLayer.hidden = question === null && c.alert === null && !playing;
+    alertLayer.classList.toggle('pausing', playing && question === null);
+    if (question && !question.contains(document.activeElement)) {
+      question.focus({ preventScroll: true });
+    }
+    if (turned) {
+      turned = false;
+      const first = v.turn === 1;
+      renderInto(
+        turnTag,
+        h(
+          'p',
+          null,
+          h('b', null, first ? `Wave ${v.wave}` : `Turn ${v.turn}`),
+          h('small', null, first ? 'Turn 1' : `Wave ${v.wave}`),
+        ),
+      );
+    }
     root.classList.toggle('aiming', c.mode.kind !== 'none');
     root.dataset['phase'] = v.phase;
   }
@@ -747,10 +833,11 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   }
 
   // Runs before the change listener, so the first render already pauses.
-  c.onEvents((events) => {
+  c.onEvents((events, before, after) => {
     stopClearedPause();
     stopPlayPause();
     justActed = true;
+    turned = after.phase === 'wave' && (before.phase !== 'wave' || before.turn !== after.turn);
     if (c.panel === 'brief' && events.some((e) => e.type === 'waveCleared')) {
       clearedTimer = setTimeout(endClearedPause, CLEARED_DELAY_MS);
     }
@@ -784,6 +871,14 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
   ): boolean {
     const k = ev.key;
+    // An open question takes Enter (Yes) and Escape (No), and nothing else.
+    if (c.question !== null) {
+      const onAnswer = alertLayer.querySelector('button:focus') !== null;
+      if (k === 'Tab' || (onAnswer && (k === 'Enter' || k === ' '))) return false;
+      if (k === 'Enter') c.answer(true);
+      else if (k === 'Escape') c.answer(false);
+      return true;
+    }
     if (playTimer !== null) {
       if (k === 'Enter' || k === ' ' || k === 'Escape') skipPlay();
       return true;

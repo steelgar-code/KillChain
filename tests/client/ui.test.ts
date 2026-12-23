@@ -39,6 +39,9 @@ function fresh(seed = 'ui-test', brief = false): GameController {
   return c;
 }
 
+/** An enemy unit still to arrive, so the wave does not end. */
+const LATER: ScenarioSpec['queue'] = [{ kind: 'infantry', sector: 'W' }];
+
 function fromScenario(spec: ScenarioSpec): GameController {
   return new GameController({ initialState: scenario(spec), store: null });
 }
@@ -573,6 +576,136 @@ describe('planning orders (DESIGN.md 6.6)', () => {
   });
 });
 
+describe('questions before the turn goes on (DESIGN.md 6.19)', () => {
+  const card = (): Element | null => root.querySelector('[data-testid="question"]');
+  const main = (): void => {
+    keyed('main')?.click();
+  };
+  const inReach: ScenarioSpec = {
+    units: [
+      { kind: 'fpv', at: [5, 9] },
+      { kind: 'fpv', at: [1, 13] },
+      { kind: 'fpv', at: [6, 9], stock: 0 },
+    ],
+    enemies: [{ kind: 'infantry', at: [5, 6], detected: true }],
+  };
+
+  it('End turn asks while an FPV spot can still strike an enemy unit', () => {
+    const c = fromScenario(inReach);
+    const ui = mount(c);
+    main();
+    expect(c.view.turn).toBe(1);
+    // It names the spots that can: not the one out of reach, nor the empty one.
+    expect(card()?.textContent).toContain('You still have units that can target enemies: FPV 1.');
+    expect(card()?.textContent).toContain('Are you sure you want to end your turn?');
+    // Nothing under it reacts.
+    expect(root.querySelector('.stage')?.hasAttribute('inert')).toBe(true);
+    expect(root.querySelector('.col')?.hasAttribute('inert')).toBe(true);
+    for (const k of ['t', 'l', 'm', ' ']) expect(press(ui, k)).toBe(true);
+    expect(c.panel).toBe('none');
+    // No, Escape and a tap beside the card go back to the turn.
+    keyed('question-no')?.click();
+    expect(card()).toBeNull();
+    expect(root.querySelector('.stage')?.hasAttribute('inert')).toBe(false);
+    main();
+    press(ui, 'Escape');
+    expect(card()).toBeNull();
+    main();
+    root.querySelector<HTMLElement>('.alertover')?.click();
+    expect(card()).toBeNull();
+    expect(c.view.turn).toBe(1);
+    // Yes ends it; from the keyboard that is Enter, twice.
+    main();
+    keyed('question-yes')?.click();
+    expect(c.question).toBeNull();
+    expect(c.view.turn).toBe(2);
+  });
+
+  it('End turn from the keyboard: Enter asks, Enter again is Yes', () => {
+    const c = fromScenario(inReach);
+    const ui = mount(c);
+    press(ui, 'Enter');
+    expect(card()).not.toBeNull();
+    press(ui, 'Enter');
+    expect(c.view.turn).toBe(2);
+  });
+
+  it('End turn does not ask for a mine, a hidden outpost or a used spot', () => {
+    const c = fromScenario({
+      units: [
+        { kind: 'fpv', at: [5, 9], stock: 0 },
+        { kind: 'fpv', at: [2, 9] },
+        { kind: 'outpost', at: [8, 5], holdFire: true },
+      ],
+      enemies: [{ kind: 'infantry', at: [8, 4], detected: true }],
+      queue: LATER,
+      mines: [{ at: [2, 7], revealed: true }],
+    });
+    mount(c);
+    main();
+    expect(card()).toBeNull();
+    expect(c.view.turn).toBe(2);
+  });
+
+  it('Start wave asks while the supply pays for a game unit or a truck', () => {
+    const c = fresh();
+    mount(c);
+    main();
+    expect(c.view.phase).toBe('planning');
+    expect(card()?.textContent).toContain('You still have available resources: 30 supply.');
+    expect(card()?.textContent).toContain('Start the wave anyway?');
+    keyed('question-no')?.click();
+    expect(c.view.phase).toBe('planning');
+    main();
+    keyed('question-yes')?.click();
+    expect(c.view.phase).toBe('wave');
+    // With too little for the cheapest order, the wave starts at once.
+    const poor = fromScenario({ phase: 'planning', supply: 5, queue: LATER });
+    mount(poor);
+    main();
+    expect(card()).toBeNull();
+    expect(poor.view.phase).toBe('wave');
+  });
+});
+
+describe('a press and a turn are seen (DESIGN.md 6.19)', () => {
+  it('puts a pressed button down until it is let go', () => {
+    mount(fresh());
+    const fire = (el: EventTarget | null, type: string): void => {
+      el?.dispatchEvent(new Event(type, { bubbles: true }));
+    };
+    const main = keyed('main');
+    fire(main?.querySelector('.lbl') ?? null, 'pointerdown');
+    expect(main?.classList.contains('down')).toBe(true);
+    fire(window, 'pointerup');
+    expect(main?.classList.contains('down')).toBe(false);
+    // A disabled button does not move.
+    fire(keyed('undo'), 'pointerdown');
+    expect(root.querySelector('.down')).toBeNull();
+  });
+
+  it('flashes the main button and names the turn when it goes on', () => {
+    const c = fromScenario({ units: [], enemies: [{ kind: 'infantry', at: [1, 1] }] });
+    mount(c);
+    expect(text('.turntag')).toBe('');
+    expect(root.querySelector('.fired')).toBeNull();
+    keyed('main')?.click();
+    expect(text('.turntag b')).toBe('Turn 2');
+    expect(keyed('main')?.classList.contains('fired')).toBe(true);
+    expect(root.querySelector('.wavepill')?.classList.contains('fired')).toBe(true);
+    // Once: a later render does not flash again.
+    c.togglePanel('trucks');
+    expect(root.querySelector('.fired')).toBeNull();
+    root.querySelector('.turntag')?.dispatchEvent(new Event('animationend'));
+    expect(text('.turntag')).toBe('');
+    // A new wave names the wave.
+    const next = fromScenario({ phase: 'planning', supply: 0, queue: LATER });
+    mount(next);
+    keyed('main')?.click();
+    expect(text('.turntag b')).toBe('Wave 1');
+  });
+});
+
 describe('notice popups', () => {
   it('wait until the turn has played on the map; a tap or Enter shows them at once', () => {
     vi.useFakeTimers();
@@ -1027,6 +1160,8 @@ describe('wave', () => {
   it('ends the turn with Enter, groups the field log by turn', () => {
     const c = fromScenario(spec);
     const ui = mount(c);
+    // FPV 1 has a target: Enter asks first, and Enter again is Yes.
+    expect(press(ui, 'Enter')).toBe(true);
     expect(press(ui, 'Enter')).toBe(true);
     expect(c.view.turn).toBe(2);
     c.togglePanel('log');

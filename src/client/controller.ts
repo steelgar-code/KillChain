@@ -302,6 +302,14 @@ export interface Alert extends AlertText {
   readonly id: number;
 }
 
+/**
+ * A question before the turn or the planning ends (DESIGN.md 6.19): FPV spots
+ * that can still strike an enemy unit, or supply left for a game unit or truck.
+ */
+export type Question =
+  | { readonly kind: 'endTurn'; readonly spots: readonly number[] }
+  | { readonly kind: 'startWave'; readonly supply: number };
+
 /** Called after anything the UI shows has changed. */
 export type ChangeListener = () => void;
 
@@ -418,6 +426,7 @@ export class GameController {
   #logShowAll = false;
   /** Notice popups waiting to be shown, the open one first. */
   #alerts: Alert[] = [];
+  #question: Question | null = null;
   /** Mission changes made since plan mode began (what its Undo can take back). */
   #planSteps = 0;
   /** "Pause on alerts": losses and supply waits open notice popups (a saved preference). */
@@ -645,6 +654,11 @@ export class GameController {
     return this.#alerts[0] ?? null;
   }
 
+  /** The open question before End turn or Start wave, or `null`. */
+  get question(): Question | null {
+    return this.#question;
+  }
+
   /** Notice popups still waiting behind the open one. */
   get alertsQueued(): number {
     return Math.max(0, this.#alerts.length - 1);
@@ -807,6 +821,7 @@ export class GameController {
     } else {
       this.#undo = [];
     }
+    this.#question = null;
     this.#state = result.state;
     this.#legal = null;
     this.#setView(view(result.state));
@@ -889,6 +904,50 @@ export class GameController {
     }
     this.#emitChange();
     return true;
+  }
+
+  /**
+   * The main button: starts the wave or ends the turn. When something useful
+   * would be left undone it opens a {@link Question} first (DESIGN.md 6.19).
+   */
+  proceed(): void {
+    const { phase } = this.#view;
+    if (phase === 'over') return;
+    const action: Action = { type: phase === 'planning' ? 'startWave' : 'endTurn' };
+    const question = this.reasonText(action) === null ? this.#leftUndone() : null;
+    if (question === null) {
+      this.dispatch(action);
+      return;
+    }
+    this.#question = question;
+    this.#emitChange();
+  }
+
+  /** Answers the open question: Yes goes on, No goes back to the game. */
+  answer(yes: boolean): void {
+    const q = this.#question;
+    if (q === null) return;
+    this.#question = null;
+    if (!yes || !this.dispatch({ type: q.kind })) this.#emitChange();
+  }
+
+  /**
+   * What the player could still do now, worth a question: supply for a game
+   * unit or a truck while planning; during a wave, FPV strikes on enemy units.
+   * Mines and the surprise attacks of hidden outposts do not count: a hidden
+   * outpost holds its fire because the player wants it to.
+   */
+  #leftUndone(): Question | null {
+    const v = this.#view;
+    if (v.phase === 'planning') {
+      const buys = this.legalActions().some((a) => a.type === 'place' || a.type === 'buyTruck');
+      return buys ? { kind: 'startWave', supply: v.supply } : null;
+    }
+    const spots = v.units
+      .filter((u) => u.kind === 'fpv')
+      .filter((u) => strikeTargets(v, u.id).some((t) => t.kind === 'enemy'))
+      .map((u) => u.id);
+    return spots.length > 0 ? { kind: 'endTurn', spots } : null;
   }
 
   /**
@@ -1347,6 +1406,7 @@ export class GameController {
     this.#panel = 'brief';
     this.#undo = [];
     this.#alerts = [];
+    this.#question = null;
     this.#notice = null;
     this.#log = [];
     this.#pushLog(this.#welcome());

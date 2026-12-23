@@ -254,6 +254,11 @@ function boot(): void {
     // A slider keeps its own keys; Escape still closes its panel.
     const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
     if (typing && ev.key !== 'Escape') return;
+    // Enter held down must not end turn after turn, nor answer the question it opened.
+    if (ev.key === 'Enter' && ev.repeat) {
+      ev.preventDefault();
+      return;
+    }
     if (ui.key(ev)) ev.preventDefault();
   });
   window.addEventListener('resize', () => {

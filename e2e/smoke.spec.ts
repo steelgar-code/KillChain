@@ -203,6 +203,33 @@ test('the map pans, zooms and fits', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('Start wave asks about unused supply; a press and the new wave are seen', async ({ page }) => {
+  const errors = trackErrors(page);
+  const phone = { width: 393, height: 760 };
+  await page.setViewportSize(phone);
+  await freshGame(page, 'e2e-question');
+  await keyed(page, 'plan-wave').click();
+  const start = mainButton(page);
+  const box = await start.boundingBox();
+  if (!box) throw new Error('no main button');
+  // The button goes down under the finger, and the question opens on release.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(start).toHaveClass(/down/);
+  await page.mouse.up();
+  const question = page.getByTestId('question');
+  await expect(question).toContainText('30 supply');
+  expect((await view(page)).phase).toBe('planning');
+  await checkTargets(page, phone);
+  // Enter is Yes.
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  expect((await view(page)).phase).toBe('wave');
+  await expect(page.locator('.turntag')).toContainText('Wave 1');
+  await expect(page.locator('.turntag p')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('the menu cards cover the game: nothing under them reacts, and they fit', async ({ page }) => {
   const errors = trackErrors(page);
   const small = { width: 360, height: 640 };

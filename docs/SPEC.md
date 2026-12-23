@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 23),
+This is the complete description of the game **as it works today** (Build 24),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -752,8 +752,10 @@ The player sees only what their sensors know. The engine's player view
 - **Recall:** ordering it changes When ready to Wait for order at once. The
   player may switch it back; cancelling or replacing the recall before End turn
   brings the earlier setting back.
-- **Shot down:** When ready changes to Wait for order. After a flight, a recall or the
-  end of the wave, the next flight starts at point 1 with no hold.
+- **Shot down:** When ready stays as it was: on Auto-launch the delivered UAV
+  launches to point 1 by itself, on Wait for order it waits. After a flight, a
+  recall, a loss or the end of the wave, the next flight starts at point 1 with
+  no hold.
 - **Danger:** AA teams change nothing in the mission. A wing whose UAV will be
   within 3 hexes of a spotted AA team when AA teams fire next is marked.
 
@@ -1164,6 +1166,16 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   Wing 2.`), and a new UAV waiting for supply gets its own
   card. At most one is open; the rest queue. The menu's **Pause on alerts**
   (on by default) turns them off.
+- **Questions before going on:** End turn asks `You still have units that can
+  target enemies: FPV 1. Are you sure you want to end your turn?` while an FPV
+  spot can still strike a spotted enemy unit (not for mines, and not for a hidden
+  outpost next to an enemy unit). Start wave asks `You still have available
+  resources: 12 supply. Start the wave anyway?` while the supply pays for a game
+  unit or a truck that can be ordered. Yes (or Enter) goes on; No, Escape or a tap
+  beside the card goes back. They do not depend on Pause on alerts.
+- **A press and a turn are seen:** a pressed button goes down; when the turn or
+  the wave begins, a flash runs over the main button and the wave pill, and `Turn
+  4` (or `Wave 2`) stands over the map for about a second.
 - **Menu:** New game, How to play, Glossary and Briefing as large buttons, then
   the settings: Enemy memory overlay, Event feed, Pause on alerts,
   Animations, Speed readout (off by default; frame times of the map); the seed

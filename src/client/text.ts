@@ -289,11 +289,9 @@ export const EVENT_TEXT: { readonly [K in GameEventType]: EventFormatter<K> } = 
     ),
   autoLaunchSet: (e, c) =>
     neutral(
-      e.cause === 'uavDown'
-        ? `${c.unit(e.unitId)}: after the loss the new UAV waits for your order.`
-        : e.cause === 'recall' && !e.autoLaunch
-          ? `${c.unit(e.unitId)}: after the recall the UAV waits for your order.`
-          : `${c.unit(e.unitId)}: a ready UAV ${e.autoLaunch ? 'launches by itself' : 'waits for your order'}.`,
+      e.cause === 'recall' && !e.autoLaunch
+        ? `${c.unit(e.unitId)}: after the recall the UAV waits for your order.`
+        : `${c.unit(e.unitId)}: a ready UAV ${e.autoLaunch ? 'launches by itself' : 'waits for your order'}.`,
     ),
   watchContactsToggled: (e, c) =>
     neutral(
@@ -455,7 +453,7 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   uavOrdered: false,
   missionChanged: false,
   missionHoldToggled: false,
-  autoLaunchSet: (e) => e.cause === 'uavDown',
+  autoLaunchSet: false,
   watchContactsToggled: false,
   uavWatching: true,
   holdFireToggled: false,
@@ -556,6 +554,31 @@ function lossText(ev: GameEvent, ctx: TextContext): string | null {
     default:
       return null;
   }
+}
+
+/** A question with Yes and No (DESIGN.md 6.19). */
+export interface QuestionText {
+  readonly title: string;
+  readonly lines: readonly string[];
+}
+
+/** Asked at End turn while `spots` (names of FPV spots) can still strike an enemy unit. */
+export function endTurnQuestion(spots: readonly string[]): QuestionText {
+  return {
+    title: 'Strikes left',
+    lines: [
+      `You still have units that can target enemies: ${spots.join(', ')}.`,
+      'Are you sure you want to end your turn?',
+    ],
+  };
+}
+
+/** Asked at Start wave while the supply still pays for a game unit or a truck. */
+export function startWaveQuestion(supply: number): QuestionText {
+  return {
+    title: 'Unused supply',
+    lines: [`You still have available resources: ${supply} supply.`, 'Start the wave anyway?'],
+  };
 }
 
 /**

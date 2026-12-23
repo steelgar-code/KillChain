@@ -310,6 +310,7 @@ button {
 }
 
 .pill {
+  position: relative;
   height: 38px;
   display: inline-flex;
   align-items: center;
@@ -999,6 +1000,97 @@ svg.mini.target .mini-letter {
   letter-spacing: 0;
   opacity: 0.85;
   white-space: nowrap;
+}
+
+/* Pressed: down at once, and back with a short spring. */
+button {
+  transition:
+    transform 0.14s,
+    filter 0.14s;
+}
+
+button.down {
+  transform: scale(0.95);
+  filter: brightness(0.78);
+  transition-duration: 0.03s;
+}
+
+/* The turn went on: a flash runs over the main button and the wave pill. */
+.fired::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: #fff3cf;
+  opacity: 0;
+  pointer-events: none;
+  animation: fired 0.6s ease-out;
+}
+
+@keyframes fired {
+  from {
+    opacity: 0.85;
+    box-shadow: 0 0 0 0 rgba(255, 226, 150, 0.9);
+  }
+  to {
+    opacity: 0;
+    box-shadow: 0 0 0 12px rgba(255, 226, 150, 0);
+  }
+}
+
+/* `Turn 4` over the map for a moment. */
+.turntag {
+  position: absolute;
+  z-index: 3;
+  top: 24%;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.turntag p {
+  margin: 0;
+  padding: 9px 26px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--brass);
+  background: var(--surface-solid);
+  text-align: center;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  animation: turntag 1.3s ease-out;
+}
+
+.turntag b {
+  display: block;
+  font: 700 30px/1 var(--cond);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.turntag small {
+  display: block;
+  margin-top: 4px;
+  font: 600 13px/1 var(--font);
+  color: var(--quiet);
+}
+
+@keyframes turntag {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  12%,
+  68% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
 }
 
 .btn.primary {
@@ -2647,6 +2739,10 @@ svg.mini.target .mini-letter {
     width: 180px;
   }
 
+  .turntag {
+    right: 388px;
+  }
+
   .feed {
     max-width: 460px;
   }
@@ -2655,6 +2751,28 @@ svg.mini.target .mini-letter {
 @media (prefers-reduced-motion: reduce) {
   .knob::after {
     transition: none;
+  }
+
+  button {
+    transition: none;
+  }
+
+  button.down {
+    transform: none;
+  }
+
+  .turntag p {
+    animation-name: turntag-still;
+  }
+
+  @keyframes turntag-still {
+    0%,
+    68% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
   }
 }
 
@@ -2694,6 +2812,11 @@ svg.mini.target .mini-letter {
   border-left-color: var(--orange);
 }
 
+.alertcard.ask {
+  border-left-color: var(--brass);
+  outline: none;
+}
+
 .alertcard h2 {
   display: flex;
   align-items: center;
@@ -2707,6 +2830,14 @@ svg.mini.target .mini-letter {
 
 .alertcard.supply h2 {
   color: var(--orange);
+}
+
+.alertcard.ask h2 {
+  color: var(--brass);
+}
+
+.alertcard.ask .alertfoot .btn {
+  flex: 1;
 }
 
 .alertcard h2 svg {

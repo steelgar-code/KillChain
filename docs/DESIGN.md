@@ -787,7 +787,7 @@ These supersede the sections above where they conflict.
       to; points left out of range by a move are skipped.
     - **Launch: Auto** (default: a ready UAV launches by itself at End turn and
       Start wave) **or By hand** (it waits for Launch mission). When its UAV
-      is shot down the wing switches to By hand.
+      is shot down the wing switches to By hand (until Build 24: item 19).
     - **On contact: Watch** (default) **or Keep flying.** Watching, the UAV
       stays while it sees an enemy unit in its area at End turn, and flies on
       by itself once none is left. Two UAVs never hold their missions for the
@@ -814,16 +814,16 @@ These supersede the sections above where they conflict.
     - **After Build 18** (built): a lost UAV is always ordered again, at End
       turn or Start wave. The Auto-order UAV switch and the Order new UAV
       button are gone; a save with the switch off is changed to the new rule.
-      As before, the new UAV waits for the player's order (When ready changes
-      to Wait for order). The wing's sheet follows the owner's mock-up: what
+      As before, the new UAV waits for the player's order (until Build 24:
+      item 19). The wing's sheet follows the owner's mock-up: what
       the UAV does now with a small tag (`Paused`), the battery as one
       bar per turn with when a recall would have it ready, orders in two
       columns, then the settings. New names: Continue route is **Resume
       mission**; On contact is **Hold & spot** (was Watch) or **Fly through**
       (was Keep flying); Launch is **When ready: Auto-launch** (was Auto) or
       **Wait for order** (was By hand).
-    - **After Build 19** (built): a recall changes When ready to Wait for order,
-      as a loss does. It changes as soon as the recall is ordered, so the
+    - **After Build 19** (built): a recall changes When ready to Wait for order.
+      It changes as soon as the recall is ordered, so the
       player sees it and may switch it back; cancelling the recall brings the
       earlier setting back.
     - Later (section 7, item 6): following a target, two UAVs taking turns, a
@@ -866,6 +866,21 @@ These supersede the sections above where they conflict.
       revealed**; enemies avoid hexes where they took heavy losses **and look
       for easy targets or breaches in the defense**.
     - Every number still comes from the rules.
+19. **Turn flow** (owner, after Build 23; built in Build 24).
+    - **A lost UAV keeps the launch setting:** on Auto-launch the replacement
+      launches to the first mission point by itself, on Wait for order it waits.
+      Only a recall still changes the setting. With no mission a UAV has nowhere
+      to go and waits, whatever the setting.
+    - **End turn asks** while an FPV spot can still strike a spotted enemy unit,
+      and names the spots. Hidden outposts do not count, since they hold their
+      fire because the player wants it; neither do mines.
+    - **Start wave asks** while the supply pays for a game unit or a truck.
+    - Both are Yes and No; Enter is Yes, Escape is No. Enter held down neither
+      ends turns nor answers.
+    - **Pressing a button is seen** (it goes down), and so is a new turn: a flash
+      on the main button and the wave pill, and `Turn 4` over the map for about a
+      second, also when no enemy unit is in sight.
+    - AA teams and EW trucks: the texts say `Withdraws when no fighters are left`.
 
 ## 7. Future ideas (backlog, not scheduled)
 

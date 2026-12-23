@@ -136,12 +136,12 @@ export type GameEvent =
   | { type: 'missionChanged'; unitId: number; points: number }
   /** The player put the mission on hold (`hold`) or continued it. */
   | { type: 'missionHoldToggled'; unitId: number; hold: boolean }
-  /** Auto-launch went on or off: set by the player, or after a loss or a recall. */
+  /** Auto-launch went on or off: set by the player, or by a recall. */
   | {
       type: 'autoLaunchSet';
       unitId: number;
       autoLaunch: boolean;
-      cause: 'player' | 'uavDown' | 'recall';
+      cause: 'player' | 'recall';
     }
   | { type: 'watchContactsToggled'; unitId: number; watchContacts: boolean }
   /** After detection: the UAV holds its mission to watch enemy units. */

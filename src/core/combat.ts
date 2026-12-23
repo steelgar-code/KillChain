@@ -9,7 +9,7 @@
 import type { EnemyKind, Rules } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
-import { endFlight, setAutoLaunch } from './mission.ts';
+import { endFlight } from './mission.ts';
 import { isAirborne, isJammed } from './queries.ts';
 import type { Enemy, FpvSpot, GameState, Outpost } from './state.ts';
 import { leaveWreck } from './wrecks.ts';
@@ -190,8 +190,6 @@ export function aaFire(ctx: Ctx): void {
         u.uav = { status: 'lost', ordered: false };
         endFlight(u);
         emit(ctx, { type: 'uavDown', unitId: u.id, center, enemyId: e.id });
-        // The replacement waits for the player (DESIGN.md 6.15).
-        setAutoLaunch(ctx, u, false, 'uavDown');
         break;
       }
     }

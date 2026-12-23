@@ -221,20 +221,25 @@ describe('Launch: Auto or By hand', () => {
     expect(why({ kind: 'fpv', at: [5, 11] })).toBe('wrongUnitKind');
   });
 
-  it('switches to By hand when the UAV is shot down; the mission is kept', () => {
-    const s = wave([wing({ mission: [A], uav: flying(...A), lastPoint: A })], {
-      enemies: [{ kind: 'aa', at: [5, 6], detected: true }],
-    });
-    const r = end(s, ALWAYS);
-    expect(reconOf(r.state)).toMatchObject({
-      uav: { status: 'lost' },
-      autoLaunch: false,
-      mission: [at(...A)],
-    });
-    expect(eventsOf(r.events, 'autoLaunchSet')).toEqual([
-      { type: 'autoLaunchSet', unitId: 1, autoLaunch: false, cause: 'uavDown' },
-    ]);
-  });
+  it.each([true, false])(
+    'keeps the launch setting (Auto: %s) and the mission when the UAV is shot down',
+    (autoLaunch) => {
+      const lost = end(
+        wave([wing({ autoLaunch, mission: [A], uav: flying(...A), lastPoint: A })], {
+          enemies: [{ kind: 'aa', at: [5, 6], detected: true }],
+        }),
+        ALWAYS,
+      );
+      expect(reconOf(lost.state)).toMatchObject({ uav: { status: 'lost' }, autoLaunch });
+      expect(eventsOf(lost.events, 'autoLaunchSet')).toHaveLength(0);
+      // The delivered UAV goes by that setting: it starts the mission over, or waits.
+      const s = structuredClone(lost.state);
+      reconOf(s).uav = { status: 'ready' };
+      s.enemies = s.enemies.filter((e) => e.kind !== 'aa');
+      expect(planOf(s)).toEqual({ kind: autoLaunch ? 'launch' : 'await', hex: at(...A) });
+      expect(where(end(s).state)).toBe(autoLaunch ? at(...A) : 'ready');
+    },
+  );
 
   it('known AA does not change the route: the player decides', () => {
     const s = wave([wing({ mission: [A, B], uav: flying(...B), lastPoint: B })], {

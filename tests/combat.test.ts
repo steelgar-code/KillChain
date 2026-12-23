@@ -418,8 +418,6 @@ describe('AA fire (turn step 2)', () => {
     expect(down.s.units[0]).toMatchObject({ uav: { status: 'lost', ordered: false } });
     expect(down.events).toEqual([
       { type: 'uavDown', unitId: 1, center: hexOf(base, 5, 5), enemyId: 3 },
-      // The launch switches to By hand (DESIGN.md 6.15).
-      { type: 'autoLaunchSet', unitId: 1, autoLaunch: false, cause: 'uavDown' },
     ]);
     const safe = createCtx(scenario(spec), scripted([justOver(0.3)]));
     aaFire(safe);

@@ -188,7 +188,7 @@ export function setAutoLaunch(
   ctx: Ctx,
   wing: ReconWing,
   autoLaunch: boolean,
-  cause: 'player' | 'uavDown' | 'recall',
+  cause: 'player' | 'recall',
 ): void {
   if (wing.autoLaunch === autoLaunch) return;
   wing.autoLaunch = autoLaunch;

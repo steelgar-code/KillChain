@@ -181,7 +181,6 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   ],
   autoLaunchSet: [
     { type: 'autoLaunchSet', unitId: 2, autoLaunch: true, cause: 'player' },
-    { type: 'autoLaunchSet', unitId: 2, autoLaunch: false, cause: 'uavDown' },
     { type: 'autoLaunchSet', unitId: 2, autoLaunch: false, cause: 'recall' },
   ],
   watchContactsToggled: [
@@ -527,7 +526,6 @@ describe('field log', () => {
         'uavOrderWaiting',
         // A UAV watches enemy units; a new one that waits for an order (DESIGN.md 6.15).
         'uavWatching',
-        'autoLaunchSet',
         // The wave starting and ending.
         'waveStarted',
         'waveCleared',

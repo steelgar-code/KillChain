@@ -24,6 +24,7 @@ import {
   endTurn,
   freshGame,
   keyed,
+  mainButton,
   planMission,
   nearest,
   place,
@@ -187,6 +188,13 @@ test('unit-first strikes: choose with a chip, confirm with STRIKE', async ({ pag
   const spot = v.units.find((u) => u.id === enemy.strikers[0]);
   if (spot?.kind !== 'fpv') throw new Error('no FPV spot in reach');
   const strikesBefore = v.stats.strikes;
+
+  // End turn asks first while a spot can still strike; No goes back to the turn.
+  await mainButton(page).click();
+  await expect(page.getByTestId('question')).toContainText('can target enemies: FPV 1');
+  await keyed(page, 'question-no').click();
+  await expect(page.getByTestId('question')).toHaveCount(0);
+  expect((await view(page)).turn).toBe(v.turn);
 
   // Tapping the enemy unit first opens the target panel with the best spot
   // previewed (DESIGN.md 6.9): spot chips and STRIKE naming that spot.
