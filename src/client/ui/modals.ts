@@ -16,8 +16,9 @@ import { MAP_LIMITS, MAP_SIZES, type CustomMapSize, type MapSizeId } from '../..
 import type { GameController, Panel } from '../controller.ts';
 import { ANIMATION_SPEEDS } from '../effects.ts';
 import { glossary, type GlossaryEntry, type OwnId } from '../glossary.ts';
+import { txt } from '../i18n/index.ts';
 import type { PieceName } from '../render/pieces.ts';
-import { MAP_SIZE_NAME, howToPlay, sizeText, type HelpItem } from '../text.ts';
+import { howToPlay, sizeText, type HelpItem } from '../text.ts';
 import { reopenedBriefing } from './briefing.ts';
 import { h, type Child } from './dom.ts';
 import type { IconName } from './icons.ts';
@@ -28,12 +29,7 @@ import { button, choice, iconButton, note, rich, sectionLabel, toggle } from './
 /** The tabs of How to play. */
 export type HelpTab = 'rules' | 'units' | 'enemies' | 'terrain';
 
-const HELP_TABS: readonly (readonly [HelpTab, string])[] = [
-  ['rules', 'Rules'],
-  ['units', 'Your units'],
-  ['enemies', 'Enemies'],
-  ['terrain', 'Terrain'],
-];
+const HELP_TABS: readonly HelpTab[] = ['rules', 'units', 'enemies', 'terrain'];
 
 /** UI-only state of the modal cards. */
 export interface MenuState {
@@ -102,7 +98,7 @@ function card(c: GameController, o: CardOptions): HTMLElement {
       'header',
       { class: 'm-head' },
       c.canGoBack
-        ? iconButton('chevLeft', 'Back', {
+        ? iconButton('chevLeft', txt.common.back, {
             key: 'modal-back',
             shortcut: 'Escape',
             onClick: () => {
@@ -116,7 +112,7 @@ function card(c: GameController, o: CardOptions): HTMLElement {
         h('h2', { attrs: { id: 'modal-title' } }, o.title),
         o.frag !== undefined ? h('small', null, o.frag) : null,
       ),
-      iconButton('close', 'Close', {
+      iconButton('close', txt.common.close, {
         key: 'modal-close',
         onClick: () => {
           c.closePanel();
@@ -160,69 +156,69 @@ function menuCard(c: GameController, menu: MenuState, onChange: () => void): HTM
   };
   return card(c, {
     kind: 'menu',
-    title: 'Menu',
+    title: txt.menu.title,
     frag: [
-      'Seed ',
+      `${txt.menu.seed} `,
       h('code', { attrs: { 'data-testid': 'seed' } }, c.seed),
-      ` · map ${sizeText(c.view)}`,
+      ` · ${txt.menu.map(sizeText(c.view))}`,
     ],
     body: [
       h(
         'div',
         { class: 'menugrid' },
-        open('new-game', 'New game', 'pick a map size', 'plus', () => {
+        open('new-game', txt.menu.newGame, txt.menu.newGameSub, 'plus', () => {
           c.togglePanel('newGame');
         }),
-        open('help', 'How to play', 'rules and keys', 'info', help('rules')),
-        open('glossary', 'Glossary', 'units and terrain', 'list', help('units')),
-        open('briefing', 'Briefing', 'forces and strategy', 'star', () => {
+        open('help', txt.menu.help, txt.menu.helpSub, 'info', help('rules')),
+        open('glossary', txt.menu.glossary, txt.menu.glossarySub, 'list', help('units')),
+        open('briefing', txt.menu.briefing, txt.menu.briefingSub, 'star', () => {
           c.togglePanel('intro');
         }),
       ),
-      sectionLabel('On the map'),
+      sectionLabel(txt.menu.onMap),
       h(
         'div',
         { class: 'orows' },
-        toggle('Enemy memory', c.showMemory, {
+        toggle(txt.menu.memory, c.showMemory, {
           key: 'memory',
-          sub: 'where enemy units lost units before',
+          sub: txt.menu.memorySub,
           onClick: () => {
             c.toggleMemory();
           },
         }),
         c.kindsInPlay.has('sapper')
-          ? toggle('Sapper risk', c.showSapperRisk, {
+          ? toggle(txt.menu.sapperRisk, c.showSapperRisk, {
               key: 'sapper-risk',
-              sub: 'hexes your trucks used recently',
+              sub: txt.menu.sapperRiskSub,
               onClick: () => {
                 c.toggleSapperRisk();
               },
             })
           : null,
-        toggle('Event feed', !c.feedHidden, {
+        toggle(txt.menu.feed, !c.feedHidden, {
           key: 'feed',
-          sub: 'latest events at the top left',
+          sub: txt.menu.feedSub,
           onClick: () => {
             c.toggleFeed();
           },
         }),
       ),
-      sectionLabel('Settings'),
+      sectionLabel(txt.menu.settings),
       h(
         'div',
         { class: 'orows' },
-        toggle('Pause on alerts', c.pauseOnAlerts, {
+        toggle(txt.menu.alerts, c.pauseOnAlerts, {
           key: 'pause-alerts',
-          sub: 'a notice for losses and for a new UAV waiting for supply',
+          sub: txt.menu.alertsSub,
           onClick: () => {
             c.togglePauseOnAlerts();
           },
         }),
         choice(
-          'Animations',
+          txt.menu.animations,
           ANIMATION_SPEEDS.map((speed) => ({
             key: `anim-${speed}`,
-            label: { normal: 'Normal', fast: 'Fast', off: 'Off' }[speed],
+            label: txt.menu.speed[speed],
             on: c.animation === speed,
           })),
           (key) => {
@@ -231,18 +227,18 @@ function menuCard(c: GameController, menu: MenuState, onChange: () => void): HTM
           },
         ),
         deviceReducesMotion() && c.animation !== 'off'
-          ? h('small', { class: 'setnote' }, 'Off for now: your device is set to reduce motion.')
+          ? h('small', { class: 'setnote' }, txt.menu.reducedMotion)
           : null,
-        toggle('Speed readout', menu.readout, {
+        toggle(txt.menu.readout, menu.readout, {
           key: 'readout',
-          sub: 'how smoothly the map runs on this device',
+          sub: txt.menu.readoutSub,
           onClick: () => {
             menu.readout = !menu.readout;
             onChange();
           },
         }),
       ),
-      note('Progress is saved in this browser.'),
+      note(txt.menu.saved),
     ],
   });
 }
@@ -293,7 +289,7 @@ function newGameCard(c: GameController, menu: MenuState, onChange: () => void): 
   const size = menu.size ?? (typeof now === 'string' ? now : 'custom');
   if (menu.size === null && typeof now !== 'string') menu.custom = { ...now };
   const free = nothingToLose(c);
-  const start = (): string => `START · ${sizeText(pickedSize(size, menu.custom))}`;
+  const start = (): string => txt.newGame.start(sizeText(pickedSize(size, menu.custom)));
   const pick = (id: MapSizeId | 'custom', label: string, sub: string): HTMLButtonElement =>
     button(label, {
       key: `size-${id}`,
@@ -310,7 +306,7 @@ function newGameCard(c: GameController, menu: MenuState, onChange: () => void): 
     tier: free ? 'primary' : 'strike',
     class: 'big',
     icon: 'play',
-    sub: free ? undefined : 'ends the current game',
+    sub: free ? undefined : txt.newGame.endsCurrent,
     onClick: () => {
       menu.size = null;
       c.newGame(undefined, size === 'custom' ? { ...menu.custom } : size);
@@ -323,26 +319,24 @@ function newGameCard(c: GameController, menu: MenuState, onChange: () => void): 
   const presets = Object.entries(MAP_SIZES) as [MapSizeId, CustomMapSize][];
   return card(c, {
     kind: 'newGame',
-    title: 'New game',
-    frag: 'Map size in hexes, columns × rows',
+    title: txt.newGame.title,
+    frag: txt.newGame.frag,
     body: [
       h(
         'div',
-        { class: 'sizegrid', attrs: { role: 'group', 'aria-label': 'Map size' } },
-        presets.map(([id, m]) => pick(id, MAP_SIZE_NAME[id], sizeText(m))),
-        pick('custom', 'Custom', 'your own size'),
+        { class: 'sizegrid', attrs: { role: 'group', 'aria-label': txt.newGame.size } },
+        presets.map(([id, m]) => pick(id, txt.names.mapSize[id], sizeText(m))),
+        pick('custom', txt.newGame.custom, txt.newGame.customSub),
       ),
       size === 'custom'
         ? h(
             'div',
             { class: 'sizesliders' },
-            sizeSlider('Columns', 'width', menu, relabel),
-            sizeSlider('Rows', 'height', menu, relabel),
+            sizeSlider(txt.newGame.columns, 'width', menu, relabel),
+            sizeSlider(txt.newGame.rows, 'height', menu, relabel),
           )
         : null,
-      note(
-        'The game is tuned for Standard. On larger maps waves last longer and trucks drive further; the enemy waves stay the same.',
-      ),
+      note(txt.newGame.note),
     ],
     foot: startButton,
   });
@@ -413,7 +407,7 @@ function helpBody(c: GameController, tab: HelpTab): Child {
     case 'units':
       return entries(g.own, (id) => piecePicture(OWN_PIECES[id], 'own', 54));
     case 'enemies':
-      return entries(g.enemies, (id) => enemyPicture(id, v.rules, 54));
+      return entries(g.enemies, (id) => enemyPicture(id, 54));
     case 'terrain':
       return [entries(g.terrain, terrainPicture), helpList(g.terrainNotes)];
   }
@@ -422,11 +416,11 @@ function helpBody(c: GameController, tab: HelpTab): Child {
 function helpCard(c: GameController, menu: MenuState, onChange: () => void): HTMLElement {
   return card(c, {
     kind: 'help',
-    title: 'How to play',
+    title: txt.help.title,
     tabs: h(
       'div',
-      { class: 'tabs', attrs: { role: 'tablist', 'aria-label': 'How to play' } },
-      HELP_TABS.map(([id, label]) =>
+      { class: 'tabs', attrs: { role: 'tablist', 'aria-label': txt.help.title } },
+      HELP_TABS.map((id) =>
         h(
           'button',
           {
@@ -438,7 +432,7 @@ function helpCard(c: GameController, menu: MenuState, onChange: () => void): HTM
               onChange();
             },
           },
-          label,
+          txt.help.tabs[id],
         ),
       ),
     ),

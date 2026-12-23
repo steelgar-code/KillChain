@@ -29,6 +29,7 @@ import {
   type UiMode,
 } from './controller.ts';
 import { EffectQueue, scheduleEffects, timingFor } from './effects.ts';
+import { txt } from './i18n/index.ts';
 import { attachInput, blockPageZoom } from './input.ts';
 import { reconWing, uavReach } from './missions.ts';
 import type { Camera } from './render/camera.ts';
@@ -273,7 +274,7 @@ function boot(): void {
   setInterval(() => {
     if (ui.readout.hidden) return;
     const s = renderer.stats.summary();
-    ui.readout.textContent = `${s.fps} fps · worst ${s.worstMs} ms · draw ${s.drawMs} ms · tiles ${s.tiles}`;
+    ui.readout.textContent = txt.menu.readoutLine(s);
   }, 500);
   // Canvas text needs the bundled fonts: redraw once they are ready.
   void document.fonts.ready.then(() => {

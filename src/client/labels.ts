@@ -12,6 +12,7 @@
  * @module
  */
 import type { PlayerView } from '../core/index.ts';
+import { capitalize, txt } from './i18n/index.ts';
 
 /** Kind key of a numbered thing: a unit kind or `truck`. */
 export type LabelKind = string;
@@ -25,17 +26,9 @@ export interface Label {
 /** Saved form: `[id, kind, number]` triples. */
 export type SavedLabels = readonly (readonly [number, string, number])[];
 
-/** Short display names per kind; unknown kinds use the kind id, capitalised. */
-const SHORT: Readonly<Partial<Record<string, string>>> = {
-  fpv: 'FPV',
-  recon: 'Wing',
-  outpost: 'Outpost',
-  truck: 'Truck',
-};
-
-/** Short display name of a kind, e.g. `FPV` or `Wing`. */
+/** Short display name of a kind, e.g. `FPV` or `Wing`; unknown kinds use the kind id. */
 export function shortKind(kind: LabelKind): string {
-  return SHORT[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
+  return (txt.names.label as Readonly<Partial<Record<string, string>>>)[kind] ?? capitalize(kind);
 }
 
 /** Immutable map from ids to per-kind numbers. */
@@ -72,7 +65,7 @@ export class Labels {
   }
 
   /** Display name of an id, e.g. `FPV 4`; `fallback` if it was never seen. */
-  name(id: number, fallback = `Unit ${id}`): string {
+  name(id: number, fallback = txt.names.unknownUnit(id)): string {
     const l = this.#byId.get(id);
     return l ? `${shortKind(l.kind)} ${l.n}` : fallback;
   }

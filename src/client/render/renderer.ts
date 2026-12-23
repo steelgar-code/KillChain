@@ -679,7 +679,7 @@ export class MapRenderer {
     }
     for (const m of v.lastSeen) {
       if (!visible.has(m.hex)) continue;
-      drawLastSeen(ctx, m, hexCenter(layout, m.hex), s, enemyLetter(m.enemyKind, v.rules));
+      drawLastSeen(ctx, m, hexCenter(layout, m.hex), s, enemyLetter(m.enemyKind));
     }
     // Pieces stand up from their bases, so everything on the ground is drawn
     // from the back of the map to the front, and all tags after it.
@@ -743,8 +743,8 @@ export class MapRenderer {
     };
     const enemyPaint = (e: (typeof v.enemies)[number]): EnemyPaint => ({
       size: s,
-      letter: enemyLetter(e.kind, v.rules),
-      name: enemyKindName(e.kind, v.rules),
+      letter: enemyLetter(e.kind),
+      name: enemyKindName(e.kind),
       look: lookOf(e.id),
       airborne: flies(v, e.kind),
       paired: paired.has(e.id),

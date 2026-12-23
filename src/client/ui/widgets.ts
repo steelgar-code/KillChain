@@ -6,6 +6,7 @@
  *
  * @module
  */
+import { txt } from '../i18n/index.ts';
 import { h, type Child } from './dom.ts';
 import { icon, type IconName } from './icons.ts';
 
@@ -66,7 +67,7 @@ export function button(label: Child, o: ButtonOptions): HTMLButtonElement {
   if (o.pressed === true) classes.push('on');
   const reason = o.disabledReason ?? null;
   if (reason !== null) classes.push('off');
-  const title = reason ?? (o.shortcut ? `Key: ${o.shortcut}` : undefined);
+  const title = reason ?? (o.shortcut ? txt.aria.key(o.shortcut) : undefined);
   return h(
     'button',
     {
@@ -114,7 +115,7 @@ export function iconButton(
       attrs: {
         type: 'button',
         'aria-label': label,
-        title: o.shortcut ? `${label} (key: ${o.shortcut})` : label,
+        title: o.shortcut ? txt.aria.labelKey(label, o.shortcut) : label,
         'aria-pressed': o.pressed === undefined ? undefined : String(o.pressed),
         'aria-keyshortcuts': o.shortcut,
       },
@@ -133,7 +134,11 @@ export function infoButton(title: string, text: string): HTMLButtonElement {
     {
       class: 'ibtn info',
       key: 'info',
-      attrs: { type: 'button', 'aria-label': `${title}: how it works`, title: 'How it works' },
+      attrs: {
+        type: 'button',
+        'aria-label': txt.aria.howItWorks(title),
+        title: txt.aria.howItWorksTip,
+      },
       onClick: (ev) => {
         if (ev.currentTarget instanceof HTMLElement) {
           ev.currentTarget.dispatchEvent(
@@ -237,7 +242,7 @@ export function pipRow(n: number, max: number, kind: 'ok' | 'cut' | 'hp' = 'ok')
   }
   return h(
     'span',
-    { class: `pips ${kind}`, attrs: { role: 'img', 'aria-label': `${n} of ${max}` } },
+    { class: `pips ${kind}`, attrs: { role: 'img', 'aria-label': txt.aria.ofMax(n, max) } },
     pips,
   );
 }

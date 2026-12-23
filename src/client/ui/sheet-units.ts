@@ -30,6 +30,7 @@ import type {
 } from '../../core/index.ts';
 import { recallRechargeTurns } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
+import { txt } from '../i18n/index.ts';
 import { aaThreatAt, nextArea, uavReach, type ReconView } from '../missions.ts';
 import { isHiddenOutpost } from '../render/symbols.ts';
 import {
@@ -52,7 +53,6 @@ import {
   moveTimingText,
   noStrikeText,
   pct,
-  plural,
   readyBadgeText,
   returnTimingText,
   ruleText,
@@ -132,51 +132,39 @@ function unitGlyph(u: UnitView): SVGSVGElement {
 
 /** Display name of a strike target, e.g. `AA team` or `Mine`. */
 function targetName(c: GameController, t: StrikeTarget | { kind: 'enemy'; id: number }): string {
-  if (t.kind === 'mine') return 'Mine';
+  if (t.kind === 'mine') return txt.names.mine;
   const e = c.view.enemies.find((x) => x.id === t.id);
-  return e ? enemyKindName(e.kind, c.view.rules) : 'Enemy unit';
+  return e ? enemyKindName(e.kind) : txt.names.enemyUnit;
 }
 
 /** Glyph of a strike target for the sheet. */
 function targetGlyph(c: GameController, t: StrikeTarget, chosen: boolean): SVGSVGElement {
   if (t.kind === 'mine') return miniMine(22);
   const e = c.view.enemies.find((x) => x.id === t.id);
-  return miniDiamond(e ? enemyLetter(e.kind, c.view.rules) : '?', 22, chosen);
+  return miniDiamond(e ? enemyLetter(e.kind) : '?', 22, chosen);
 }
 
 /** Supply line of a unit: pips and `3/4 drones · a truck can reach it`. */
-function supplyLine(
-  c: GameController,
-  u: UnitView,
-  have: number,
-  max: number,
-  what: string,
-): HTMLElement {
+function supplyLine(c: GameController, u: UnitView, have: number, max: number): HTMLElement {
   const ctx = textContext([c.view], c.labels);
   const ok = u.servedBy !== null || u.reachable;
   return h(
     'p',
     { class: `line${ok ? '' : ' warn'}` },
     pipRow(have, max, ok ? 'ok' : 'cut'),
-    h('span', null, `${have}/${max} ${what} · ${supplyStatusText(u, ctx)}`),
+    h('span', null, txt.fpv.supply(have, max, supplyStatusText(u, ctx))),
   );
 }
 
 /** The Priority switch of a unit (trucks serve priority units first). */
 function priorityToggle(c: GameController, u: UnitView & { priority: boolean }): HTMLButtonElement {
   const rank = c.view.requests.findIndex((r) => r.unitId === u.id);
-  return toggle('Priority supply', u.priority, {
+  return toggle(txt.trucks.priority, u.priority, {
     key: 'priority',
-    sub: rank >= 0 ? `${ordinal(rank + 1)} in the truck queue` : 'trucks serve it first',
+    sub: rank >= 0 ? txt.fpv.queue(rank + 1) : txt.fpv.queueNone,
     disabledReason: c.reasonText({ type: 'togglePriority', unitId: u.id }),
     onClick: () => c.dispatch({ type: 'togglePriority', unitId: u.id }),
   });
-}
-
-/** `1st`, `2nd`, `11th`. */
-export function ordinal(n: number): string {
-  const teen = n % 100 >= 11 && n % 100 <= 13;
-  return `${n}${teen ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 }
 
 /** `on the way · ready T18` for a unit that is not ready, else `null`. */
@@ -217,8 +205,8 @@ function targetSheet(
   const head =
     enemy !== undefined
       ? sheetHead({
-          glyph: miniDiamond(enemyLetter(enemy.kind, v.rules), 26, chosen !== null),
-          title: enemyKindName(enemy.kind, v.rules),
+          glyph: miniDiamond(enemyLetter(enemy.kind), 26, chosen !== null),
+          title: enemyKindName(enemy.kind),
           frag: [
             pipRow(enemy.hp, enemy.maxHp, 'hp'),
             ` ${enemy.hp}/${enemy.maxHp} · ${terrainAt(v, enemy.hex)}`,
@@ -228,14 +216,14 @@ function targetSheet(
         })
       : sheetHead({
           glyph: miniMine(24),
-          title: 'Mine',
-          frag: `clear chance ${pct(odds.strikeChance)} · ${terrainAt(v, odds.hex)}`,
-          info: ['Mine', ruleText('mine', v.rules)],
+          title: txt.names.mine,
+          frag: txt.target.clearChance(odds.strikeChance, terrainAt(v, odds.hex)),
+          info: [txt.names.mine, ruleText('mine', v.rules)],
           close: closer(c),
         });
   const body: Child[] = [];
   if (odds.jammed) {
-    body.push(h('p', { class: 'line ew' }, tag('EW'), 'A spotted EW team jams strikes here'));
+    body.push(h('p', { class: 'line ew' }, tag(txt.target.ew), txt.target.jammed));
   }
   if (v.phase !== 'wave') return { kind: 'target', head, body };
   const options = spotOptions(v, ref);
@@ -247,13 +235,13 @@ function targetSheet(
   body.push(
     h(
       'div',
-      { class: 'spotchips', attrs: { role: 'group', 'aria-label': 'Game units in reach' } },
+      { class: 'spotchips', attrs: { role: 'group', 'aria-label': txt.target.inReach } },
       options.map((o) =>
         button(spotChipText(c.name(o.unitId), o), {
           key: `spot-${o.unitId}`,
           class: `spotchip${o.used ? ' used' : ''}`,
           pressed: o.unitId === spotId,
-          disabledReason: o.used ? `${c.name(o.unitId)} has already launched this turn.` : null,
+          disabledReason: o.used ? txt.target.launched(c.name(o.unitId)) : null,
           onClick: () => {
             c.chooseStrike(o.unitId, ref);
           },
@@ -267,7 +255,7 @@ function targetSheet(
     body.push(
       button(
         spot?.kind === 'outpost'
-          ? `ATTACK ${pct(chosen.target.chance)}`
+          ? txt.target.attack(chosen.target.chance)
           : strikeLabel(chosen.target.chance),
         {
           key: 'strike',
@@ -276,8 +264,8 @@ function targetSheet(
           class: 'strike',
           sub:
             spot?.kind === 'outpost'
-              ? `surprise attack · reveals ${c.name(spotId)}`
-              : `from ${c.name(spotId)} · uses 1 of ${plural(stock, 'drone')}`,
+              ? txt.target.attackSub(c.name(spotId))
+              : txt.target.strikeSub(c.name(spotId), stock),
           shortcut: 'Space',
           onClick: () => {
             c.confirmStrike();
@@ -286,11 +274,11 @@ function targetSheet(
       ),
     );
   } else if (options.some((o) => o.surprise)) {
-    body.push(note('No FPV spot ready in reach. Tap the hidden outpost for a surprise attack.'));
+    body.push(note(txt.target.onlyOutpost));
   } else if (bestSpot(options) === null) {
-    body.push(note('No FPV spot left in reach this turn'));
+    body.push(note(txt.target.none));
   } else {
-    body.push(note('Tap a spot to preview its strike.'));
+    body.push(note(txt.target.pick));
   }
   return { kind: 'target', head, body };
 }
@@ -300,14 +288,14 @@ function targetSheet(
  * `Outpost 2 · 75% · surprise`.
  */
 export function spotChipText(name: string, o: SpotOption): string {
-  if (o.used || o.chance === null) return `${name} · used`;
-  return `${name} · ${pct(o.chance)} · ${o.surprise ? 'surprise' : o.stock}`;
+  if (o.used || o.chance === null) return txt.target.used(name);
+  return `${name} · ${pct(o.chance)} · ${o.surprise ? txt.target.surprise : o.stock}`;
 }
 
 /** The (i) popover of an enemy unit: its name and what it does. */
 function enemyInfo(c: GameController, e: EnemyView): [string, string] {
   const v = c.view;
-  const name = enemyKindName(e.kind, v.rules);
+  const name = enemyKindName(e.kind);
   const tip = enemyTip(e.kind, v.rules);
   return [name, `${enemyDescription(e.kind, v.rules)}${tip ? ` ${tip}` : ''}`];
 }
@@ -332,7 +320,7 @@ function unitSheet(c: GameController, u: UnitView): SheetContent {
           glyph: unitGlyph(other),
           title: c.name(other.id),
           frag: readinessText(c, other) ?? terrainAt(c.view, other.hex),
-          info: [unitKindName(other.kind, c.view.rules), unitDescription(other.kind, c.view.rules)],
+          info: [unitKindName(other.kind), unitDescription(other.kind, c.view.rules)],
           close: closer(c),
         }),
         body: [],
@@ -359,7 +347,7 @@ function targetList(
           attrs: {
             type: 'button',
             'aria-keyshortcuts': i < 9 ? String(i + 1) : undefined,
-            title: i < 9 ? `Key: ${i + 1}` : undefined,
+            title: i < 9 ? txt.aria.key(String(i + 1)) : undefined,
           },
           onClick: () => {
             c.chooseStrike(
@@ -370,7 +358,7 @@ function targetList(
         },
         targetGlyph(c, t, false),
         h('span', { class: 'lbl' }, `${targetName(c, t)} · ${terrainAt(c.view, t.hex)}`),
-        t.jammed ? tag('EW', 'ew') : null,
+        t.jammed ? tag(txt.target.ew, 'ew') : null,
         h('b', { class: 'pct' }, pct(t.chance)),
       ),
     ),
@@ -381,28 +369,28 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
   const v = c.view;
   const fpv = v.rules.units.fpv;
   const name = c.name(u.id);
-  const info: [string, string] = ['FPV spot', ruleText('strike', v.rules)];
+  const info: [string, string] = [txt.names.unit.fpv, ruleText('strike', v.rules)];
   const launched = u.launches >= fpv.launchesPerTurn;
   const targets = v.phase === 'wave' ? c.strikeTargets(u.id) : [];
   const streak = streakStatusText(u, v.rules);
   const ready = readinessText(c, u);
   const body: Child[] = [];
   if (targets.length > 0) {
-    body.push(sectionLabel(`Targets in reach · ${targets.length}`), targetList(c, u.id, targets));
+    body.push(sectionLabel(txt.fpv.targets(targets.length)), targetList(c, u.id, targets));
   } else if (v.phase === 'wave') {
     body.push(
       note(
         notReady(u)
-          ? 'Not ready: it strikes once it has arrived and dug in.'
+          ? txt.fpv.notReady
           : u.stock <= 0
-            ? 'Out of drones: a truck is needed.'
+            ? txt.fpv.empty
             : launched
-              ? 'Already launched this turn.'
-              : 'No spotted enemy unit or revealed mine in reach.',
+              ? txt.fpv.launched
+              : txt.fpv.noTarget,
       ),
     );
   }
-  body.push(supplyLine(c, u, u.stock, fpv.maxStock, 'drones'));
+  body.push(supplyLine(c, u, u.stock, fpv.maxStock));
   if (streak !== null)
     body.push(h('p', { class: 'line' }, u.streakBonus > 0 ? status(streak, 'good') : streak));
   body.push(priorityToggle(c, u));
@@ -411,7 +399,7 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
     head: sheetHead({
       glyph: unitGlyph(u),
       title: name,
-      frag: ready ?? `${u.stock}/${fpv.maxStock} drones · ${terrainAt(v, u.hex)}`,
+      frag: ready ?? txt.fpv.frag(u.stock, fpv.maxStock, terrainAt(v, u.hex)),
       info,
       close: closer(c),
     }),
@@ -422,7 +410,7 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
 /** `Point 2 of 4` of a wing's mission, or `its area` for another hex. */
 function pointName(u: ReconView, hex: HexIndex): string {
   const i = u.mission.indexOf(hex);
-  return i < 0 ? 'its area' : `point ${i + 1} of ${u.mission.length}`;
+  return i < 0 ? txt.recon.itsArea : txt.recon.point(i + 1, u.mission.length);
 }
 
 /** What a wing's UAV is doing: the line under its name, with a small tag. */
@@ -437,7 +425,7 @@ function wingStatus(c: GameController, u: ReconView): WingStatus {
   const v = c.view;
   const { plan, uav } = u;
   const planning = v.phase === 'planning';
-  const next = planning ? 'Wave start' : 'Next turn';
+  const next = planning ? txt.recon.waveStart : txt.recon.nextTurn;
   const status = (
     text: string,
     label: string | null = null,
@@ -448,42 +436,42 @@ function wingStatus(c: GameController, u: ReconView): WingStatus {
   if (ready !== null) return status(ready);
   if (u.order !== null) {
     const what = {
-      launch: 'Launch ordered',
-      mission: 'Launch ordered',
-      retask: 'New spot ordered',
-      recall: 'Recall ordered',
+      launch: txt.recon.launchOrdered,
+      mission: txt.recon.launchOrdered,
+      retask: txt.recon.spotOrdered,
+      recall: txt.recon.recallOrdered,
     }[u.order.kind];
     return status(what, next, 'warn');
   }
-  if (lastFlightTurn(uav, v.phase)) return status('Returns to recharge', 'Last turn', 'warn');
+  if (lastFlightTurn(uav, v.phase)) return status(txt.recon.toRecharge, txt.recon.lastTurn, 'warn');
   switch (plan.kind) {
     case 'launch':
-      return status(`Launches to ${pointName(u, plan.hex)}`, next, 'good');
+      return status(txt.recon.launchesTo(pointName(u, plan.hex)), next, 'good');
     case 'await':
-      return status('UAV ready', 'Waits for your order', 'warn');
+      return status(txt.recon.ready, txt.recon.waits, 'warn');
     case 'move':
-      return status(`Flies to ${pointName(u, plan.hex)}`, next);
+      return status(txt.recon.fliesTo(pointName(u, plan.hex)), next);
     case 'stay':
-      return status('Stays at its point');
+      return status(txt.recon.staysPoint);
     case 'watch':
-      return status(`Watching ${plural(plan.enemyIds.length, 'enemy unit')}`, 'Paused', 'warn');
+      return status(txt.recon.watching(plan.enemyIds.length), txt.recon.paused, 'warn');
     case 'paused':
-      return status('Stays at this spot', 'Paused', 'warn');
+      return status(txt.recon.staysSpot, txt.recon.paused, 'warn');
     case 'none':
       break;
   }
   switch (uav.status) {
     case 'ready':
       return u.mission.length === 0
-        ? status('UAV ready', 'No mission', 'warn')
-        : status('UAV ready');
+        ? status(txt.recon.ready, txt.recon.noMission, 'warn')
+        : status(txt.recon.ready);
     case 'flying':
-      return status('UAV in the air');
+      return status(txt.recon.inAir);
     case 'recharging':
-      return status('UAV recharging');
+      return status(txt.recon.recharging);
     case 'lost':
-      if (u.supplyWait) return status('UAV shot down', 'Waits for supply', 'warn');
-      return status('UAV shot down', uav.ordered ? 'New one ordered' : null);
+      if (u.supplyWait) return status(txt.recon.down, txt.recon.waitsSupply, 'warn');
+      return status(txt.recon.down, uav.ordered ? txt.recon.ordered : null);
   }
 }
 
@@ -497,24 +485,18 @@ function wingFrag(c: GameController, u: ReconView): Child[] {
 function missionHint(c: GameController, u: ReconView): Child {
   if (u.mission.length === 0) {
     return u.uav.status === 'ready' && u.destination !== c.view.warehouse
-      ? note('Choose points on the map: the UAV flies from one to the next, one turn each.')
+      ? note(txt.recon.hintPoints)
       : null;
   }
   if (!notReady(u) && u.destination === null) return null;
-  return note(
-    u.autoLaunch
-      ? 'Launches once the wing is ready.'
-      : 'Waits for your order once the wing is ready.',
-  );
+  return note(u.autoLaunch ? txt.recon.hintAuto : txt.recon.hintWait);
 }
 
 /** Points a move left out of the wing's range: the UAV skips them. */
 function outOfRangeLine(v: PlayerView, u: ReconView): Child {
   const reach = new Set(uavReach(v, u));
   const out = u.mission.filter((hex) => !reach.has(hex)).length;
-  return out === 0
-    ? null
-    : note(`${out} of ${plural(u.mission.length, 'point')} out of range: skipped`);
+  return out === 0 ? null : note(txt.recon.skipped(out, u.mission.length));
 }
 
 /** The UAV will be in range of a spotted AA team: the player decides (DESIGN.md 6.15). */
@@ -527,7 +509,7 @@ function dangerLine(v: PlayerView, u: ReconView): Child {
     'p',
     { class: 'aawarn', attrs: { role: 'note' } },
     icon('warn', 16),
-    `${stays ? 'UAV in danger: in AA range' : 'Danger: next area in AA range'} · ${pct(aa)} a turn`,
+    stays ? txt.recon.dangerNow(aa) : txt.recon.dangerNext(aa),
   );
 }
 
@@ -580,13 +562,13 @@ function batteryRow(c: GameController, u: ReconView): Child {
       'span',
       { class: 'btxt' },
       icon('battery', 18),
-      `${uav.turnsLeft}/${plural(recon.flightTurns, 'turn')} left`,
+      txt.recon.turnsLeft(uav.turnsLeft, recon.flightTurns),
       last
         ? null
         : h(
             'span',
             { class: 'bnote' },
-            `Recall: ready in ${plural(recallRechargeTurns(recon, uav.turnsLeft), 'turn')}`,
+            txt.recon.recallReady(recallRechargeTurns(recon, uav.turnsLeft)),
           ),
     ),
   );
@@ -606,7 +588,7 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
   // First the one button for what the UAV waits for, or to change its next step.
   if (c.check(act('launchMission')) === null) {
     btns.push(
-      button('Launch mission', {
+      button(txt.recon.launch, {
         key: 'launch-mission',
         tier: 'primary',
         icon: 'play',
@@ -615,7 +597,7 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
     );
   } else if (plan.kind === 'watch' || plan.kind === 'paused') {
     btns.push(
-      button('Resume mission', {
+      button(txt.recon.resume, {
         key: 'resume-mission',
         tier: 'primary',
         icon: 'play',
@@ -624,7 +606,7 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
     );
   } else if (plan.kind === 'move') {
     btns.push(
-      button('Stay here', {
+      button(txt.recon.stay, {
         key: 'stay-here',
         icon: 'pause',
         onClick: () => c.dispatch(act('toggleMissionHold')),
@@ -633,7 +615,7 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
   }
   if (order !== null) {
     btns.push(
-      button('Cancel order', {
+      button(txt.recon.cancel, {
         key: 'cancel-order',
         icon: 'cancel',
         onClick: () => c.dispatch(act('cancelUavOrder')),
@@ -642,7 +624,7 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
   }
   if (uav.status === 'flying') {
     btns.push(
-      button('Go to spot', {
+      button(txt.recon.goTo, {
         key: 'retask',
         icon: 'target',
         disabledReason: c.legalActions().some((a) => a.type === 'retaskUav' && a.unitId === u.id)
@@ -655,7 +637,7 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
     );
   }
   btns.push(
-    button(hasMission ? 'Edit mission' : 'Plan mission', {
+    button(hasMission ? txt.recon.edit : txt.recon.plan, {
       key: 'plan-mission',
       tier: hasMission || uav.status !== 'ready' ? 'secondary' : 'primary',
       icon: 'route',
@@ -671,11 +653,11 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
   if (uav.status === 'flying') {
     const saved = recon.rechargeTurns - recallRechargeTurns(recon, uav.turnsLeft);
     btns.push(
-      button('Recall', {
+      button(txt.recon.recall, {
         key: 'recall-uav',
         tier: 'quiet',
         icon: 'recall',
-        sub: saved > 0 ? `saves ${plural(saved, 'turn')}` : null,
+        sub: saved > 0 ? txt.recon.recallSaves(saved) : null,
         disabledReason: c.reasonText({ type: 'recallUav', unitId: u.id }),
         onClick: () => c.dispatch({ type: 'recallUav', unitId: u.id }),
       }),
@@ -703,18 +685,18 @@ function wingSettings(c: GameController, u: ReconView): HTMLElement {
       ? null
       : [
           choice(
-            'On contact',
+            txt.recon.onContact,
             [
-              { key: 'contact-watch', label: 'Hold & spot', icon: 'eye', on: u.watchContacts },
-              { key: 'contact-fly', label: 'Fly through', icon: 'plane', on: !u.watchContacts },
+              { key: 'contact-watch', label: txt.recon.hold, icon: 'eye', on: u.watchContacts },
+              { key: 'contact-fly', label: txt.recon.through, icon: 'plane', on: !u.watchContacts },
             ],
             () => c.dispatch({ type: 'toggleWatchContacts', unitId: u.id }),
           ),
           choice(
-            'When ready',
+            txt.recon.whenReady,
             [
-              { key: 'launch-auto', label: 'Auto-launch', icon: 'loop', on: u.autoLaunch },
-              { key: 'launch-hand', label: 'Wait for order', icon: 'hand', on: !u.autoLaunch },
+              { key: 'launch-auto', label: txt.recon.auto, icon: 'loop', on: u.autoLaunch },
+              { key: 'launch-hand', label: txt.recon.wait, icon: 'hand', on: !u.autoLaunch },
             ],
             () => c.dispatch({ type: 'toggleAutoLaunch', unitId: u.id }),
           ),
@@ -727,14 +709,10 @@ function wingSettings(c: GameController, u: ReconView): HTMLElement {
 /** What happens to a lost UAV, before and after the loss. */
 function replacementText(c: GameController, u: ReconView): string {
   const { rules, phase } = c.view;
-  const cost = `${rules.units.recon.replacementCrates * rules.logistics.crateCost} supply`;
-  if (u.uav.status !== 'lost') {
-    return `If shot down, a new UAV is ordered by itself · ${cost}`;
-  }
-  if (u.supplyWait) return `The new UAV waits until there is enough supply (${cost}).`;
-  return u.uav.ordered
-    ? 'A truck brings the new UAV.'
-    : `A new UAV is ordered at ${phase === 'planning' ? 'Start wave' : 'End turn'} · ${cost}.`;
+  const cost = rules.units.recon.replacementCrates * rules.logistics.crateCost;
+  if (u.uav.status !== 'lost') return txt.recon.ifLost(cost);
+  if (u.supplyWait) return txt.recon.newWaits(cost);
+  return u.uav.ordered ? txt.recon.newOnTruck : txt.recon.newOrdered(phase === 'planning', cost);
 }
 
 function reconSheet(c: GameController, u: ReconView): SheetContent {
@@ -745,7 +723,7 @@ function reconSheet(c: GameController, u: ReconView): SheetContent {
       title: c.name(u.id),
       frag: wingFrag(c, u),
       stacked: true,
-      info: ['Recon wing', ruleText('recon', c.view.rules)],
+      info: [txt.names.unit.recon, ruleText('recon', c.view.rules)],
       close: closer(c),
     }),
     body: [...reconOrders(c, u), wingSettings(c, u)],
@@ -753,13 +731,13 @@ function reconSheet(c: GameController, u: ReconView): SheetContent {
 }
 
 function holdToggle(c: GameController, u: UnitOf<'outpost'>): HTMLButtonElement {
-  return toggle('Hold fire', u.holdFire, {
+  return toggle(txt.outpost.holdFire, u.holdFire, {
     key: 'hold',
     sub: u.revealed
-      ? 'not while revealed · move it to hide it again'
+      ? txt.outpost.holdRevealed
       : u.holdFire
-        ? 'hidden, only watches · it stops nobody'
-        : 'pins and shoots adjacent enemy units · reveals itself',
+        ? txt.outpost.holdOn
+        : txt.outpost.holdOff,
     disabledReason: c.reasonText({ type: 'toggleHold', unitId: u.id }),
     onClick: () => c.dispatch({ type: 'toggleHold', unitId: u.id }),
   });
@@ -777,16 +755,16 @@ function outpostSheet(c: GameController, u: UnitOf<'outpost'>): SheetContent {
       title: c.name(u.id),
       frag: ready ?? [
         pipRow(u.hp, op.maxHp, 'hp'),
-        ` ${u.hp}/${op.maxHp} · ${u.revealed ? 'revealed' : 'hidden'} · ${terrainAt(v, u.hex)}`,
+        ` ${u.hp}/${op.maxHp} · ${u.revealed ? txt.outpost.revealed : txt.outpost.hidden} · ${terrainAt(v, u.hex)}`,
       ],
-      info: ['Outpost', ruleText('outpost', v.rules)],
+      info: [txt.names.unit.outpost, ruleText('outpost', v.rules)],
       close: closer(c),
     }),
     body: [
-      notReady(u) ? note('Not ready: it watches and fires once it has arrived and dug in.') : null,
-      u.revealed ? h('p', { class: 'line bad' }, status('Revealed to the enemy', 'bad')) : null,
+      notReady(u) ? note(txt.outpost.notReady) : null,
+      u.revealed ? h('p', { class: 'line bad' }, status(txt.outpost.isRevealed, 'bad')) : null,
       targets.length > 0
-        ? [sectionLabel('Surprise attack · reveals it'), targetList(c, u.id, targets)]
+        ? [sectionLabel(txt.outpost.surprise), targetList(c, u.id, targets)]
         : null,
       holdToggle(c, u),
     ],
@@ -807,16 +785,19 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
   const reserve = u.deploy === 'reserve';
   let moveTag: string;
   if (u.destination !== null && !home) moveTag = moveTimingText(turns, !reserve);
-  else moveTag = reserve ? 'free' : 'pack 1 · travel · dig in 1';
+  else
+    moveTag = reserve
+      ? txt.timing.free
+      : [txt.timing.pack, txt.timing.travelUnknown, txt.timing.digIn].join(' · ');
   rows.push(
     optionRow({
       key: 'move-unit',
       icon: icon(reserve ? 'edit' : 'move', 18),
       label: reserve
-        ? 'Change hex'
+        ? txt.plan.changeHex
         : u.destination !== null && !home
-          ? 'Change destination'
-          : 'Move',
+          ? txt.plan.changeDestination
+          : txt.plan.move,
       tag: moveTag,
       disabledReason: canMove
         ? null
@@ -832,8 +813,8 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
         key: 'cancel-unit-order',
         icon: icon('cancel', 18),
         tier: 'quiet',
-        label: 'Cancel order',
-        tag: reserve ? `free · +${cost} back` : 'free',
+        label: txt.plan.cancel,
+        tag: reserve ? txt.timing.freeBack(cost) : txt.timing.free,
         disabledReason: c.reasonText({ type: 'cancelUnitOrder', unitId: u.id }),
         onClick: () => c.dispatch({ type: 'cancelUnitOrder', unitId: u.id }),
       }),
@@ -848,7 +829,7 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
         key: 'return-unit',
         icon: icon('recall', 18),
         tier: 'quiet',
-        label: 'Return to base',
+        label: txt.plan.return,
         tag: returnTimingText(backTurns, cost),
         disabledReason: c.reasonText({ type: 'returnUnit', unitId: u.id }),
         onClick: () => c.dispatch({ type: 'returnUnit', unitId: u.id }),
@@ -861,7 +842,7 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
   if (u.kind === 'fpv') extras.push(priorityToggle(c, u));
   if (u.kind === 'outpost') extras.push(holdToggle(c, u));
   if (u.kind === 'recon') extras.push(...reconOrders(c, u), wingSettings(c, u));
-  const status = deployStatusText(u, v.warehouse) ?? `ready · ${terrainAt(v, u.hex)}`;
+  const status = deployStatusText(u, v.warehouse) ?? txt.plan.ready(terrainAt(v, u.hex));
   return {
     kind: 'planning-unit',
     head: sheetHead({
@@ -870,7 +851,7 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
       frag: u.kind === 'recon' ? wingFrag(c, u) : status,
       stacked: u.kind === 'recon',
       info: [
-        unitKindName(u.kind, v.rules),
+        unitKindName(u.kind),
         `${unitDescription(u.kind, v.rules)} ${ruleText('deploy', v.rules)}`,
       ],
       close: closer(c),
@@ -886,12 +867,10 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
 /** One-line route summary of a truck: `4 hexes · arrives in 2 turns`. */
 export function truckEta(c: GameController, t: TruckView): string | null {
   if (t.status === 'idle') return null;
-  if (t.route === null) return 'no safe route · waiting';
+  if (t.route === null) return txt.trucks.noSafeRoute;
   const turns = truckTravelTurns(c.view, t.route);
-  const hexes = plural(t.route.length, 'hex', 'hexes');
-  if (turns === null) return hexes;
-  const verb = t.status === 'outbound' ? 'arrives' : 'home';
-  return `${hexes} · ${verb} in ${plural(turns, 'turn')}`;
+  if (turns === null) return txt.trucks.route(t.route.length);
+  return txt.trucks.eta(t.route.length, turns, t.status === 'outbound');
 }
 
 function truckSheet(c: GameController, t: TruckView): SheetContent {
@@ -905,7 +884,7 @@ function truckSheet(c: GameController, t: TruckView): SheetContent {
       glyph: miniTile('truck', 28),
       title: c.name(t.id),
       frag: truckStatusText(t, ctx),
-      info: ['Trucks', ruleText('trucks', v.rules)],
+      info: [txt.trucks.title, ruleText('trucks', v.rules)],
       close: closer(c),
     }),
     body: [
@@ -914,18 +893,21 @@ function truckSheet(c: GameController, t: TruckView): SheetContent {
         { class: 'line' },
         h(
           'span',
-          { class: 'crates', attrs: { role: 'img', 'aria-label': `${t.cargo} of ${cap} crates` } },
+          {
+            class: 'crates',
+            attrs: { role: 'img', 'aria-label': txt.trucks.cargoOf(t.cargo, cap) },
+          },
           Array.from({ length: cap }, (_, i) =>
             h('i', { class: `crate${i < t.cargo ? ' full' : ''}` }),
           ),
         ),
-        h('span', null, `${plural(t.cargo, 'crate')}${eta ? ` · ${eta}` : ''}`),
+        h('span', null, `${txt.trucks.cargo(t.cargo)}${eta ? ` · ${eta}` : ''}`),
       ),
       h(
         'div',
         { class: 'btnrow' },
         t.status === 'outbound'
-          ? button('Recall', {
+          ? button(txt.trucks.recall, {
               key: `recall-truck-${t.id}`,
               tier: 'quiet',
               icon: 'recall',
@@ -933,7 +915,7 @@ function truckSheet(c: GameController, t: TruckView): SheetContent {
               onClick: () => c.dispatch({ type: 'recallTruck', truckId: t.id }),
             })
           : null,
-        button('All trucks', {
+        button(txt.trucks.all, {
           key: 'all-trucks',
           icon: 'list',
           onClick: () => {
@@ -951,9 +933,9 @@ function warehouseSheet(c: GameController): SheetContent {
     kind: 'warehouse',
     head: sheetHead({
       glyph: miniTile('warehouse', 28),
-      title: 'Warehouse',
-      frag: `${v.warehouseHits}/${v.warehouseMaxHits} hits left · +${v.income} a turn`,
-      info: ['Warehouse', ruleText('warehouse', v.rules)],
+      title: txt.names.warehouse,
+      frag: txt.warehouse.frag(v.warehouseHits, v.warehouseMaxHits, v.income),
+      info: [txt.names.warehouse, ruleText('warehouse', v.rules)],
       close: closer(c),
     }),
     body: [
@@ -961,16 +943,12 @@ function warehouseSheet(c: GameController): SheetContent {
         'p',
         { class: 'line' },
         pipRow(v.warehouseHits, v.warehouseMaxHits, 'ok'),
-        h(
-          'span',
-          null,
-          `Supply ${v.supply}/${v.supplyCap} · +${v.rules.economy.waveBonus} per cleared wave`,
-        ),
+        h('span', null, txt.warehouse.supply(v.supply, v.supplyCap, v.rules.economy.waveBonus)),
       ),
       h(
         'div',
         { class: 'btnrow' },
-        button(`Trucks ${v.fleet.idle}/${v.fleet.trucks} idle`, {
+        button(txt.warehouse.trucks(v.fleet.idle, v.fleet.trucks), {
           key: 'open-trucks',
           icon: 'truck',
           onClick: () => {
@@ -990,11 +968,11 @@ function hexSheet(c: GameController, hex: number): SheetContent {
   )[id];
   const facts: string[] = [];
   if (def && !def.passable) {
-    facts.push('impassable');
+    facts.push(txt.hex.impassable);
   } else if (def) {
-    facts.push(`UAV spot ${pct(def.uavSpotChance)}`);
+    facts.push(txt.hex.uavSpot(def.uavSpotChance));
     const vehicle = def.moveCost.vehicle;
-    facts.push(vehicle === null ? 'no trucks' : `truck cost ${vehicle}`);
+    facts.push(vehicle === null ? txt.hex.noTrucks : txt.hex.truckCost(vehicle));
   }
   const lines: Child[] = [];
   const cov = v.coverage[hex] ?? 0;
@@ -1002,34 +980,25 @@ function hexSheet(c: GameController, hex: number): SheetContent {
     h(
       'p',
       { class: 'line' },
-      cov === 2 ? 'Observed by a UAV' : cov === 1 ? 'Observed by ground sensors' : 'Not observed',
+      cov === 2 ? txt.hex.byUav : cov === 1 ? txt.hex.byGround : txt.hex.unseen,
     ),
   );
   const danger = v.danger[hex] ?? 0;
-  if (danger > 0.05)
-    lines.push(
-      h('p', { class: 'line' }, `Enemy memory ${danger.toFixed(1)}: later waves avoid it`),
-    );
+  if (danger > 0.05) lines.push(h('p', { class: 'line' }, txt.hex.memory(danger.toFixed(1))));
   if (c.kindsInPlay.has('sapper') && v.recentTruckHexes.includes(hex)) {
-    lines.push(
-      h('p', { class: 'line warn' }, status('Sapper risk: your trucks used it recently', 'warn')),
-    );
+    lines.push(h('p', { class: 'line warn' }, status(txt.hex.sapperRisk, 'warn')));
   }
   for (const m of v.lastSeen.filter((x) => x.hex === hex)) {
-    lines.push(
-      h(
-        'p',
-        { class: 'line' },
-        `Last seen: ${enemyKindName(m.enemyKind, v.rules)}, ${plural(m.age, 'turn')} ago`,
-      ),
-    );
+    lines.push(h('p', { class: 'line' }, txt.hex.lastSeen(enemyKindName(m.enemyKind), m.age)));
   }
   if (v.phase === 'planning') {
     lines.push(
       h(
         'p',
         { class: 'line' },
-        v.buildable.includes(hex) ? status('Buildable', 'good') : status('Not buildable', 'bad'),
+        v.buildable.includes(hex)
+          ? status(txt.hex.buildable, 'good')
+          : status(txt.hex.notBuildable, 'bad'),
       ),
     );
   }

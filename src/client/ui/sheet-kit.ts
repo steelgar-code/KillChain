@@ -8,6 +8,7 @@
  */
 import { travelTurns, type HexIndex, type PlayerView, type UnitView } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
+import { txt } from '../i18n/index.ts';
 import { terrainName } from '../text.ts';
 import { h, type Child } from './dom.ts';
 import { BLOCKED_EVENT, iconButton, infoButton } from './widgets.ts';
@@ -51,7 +52,11 @@ export function sheetHead(o: HeadOptions): HTMLElement {
     o.extra ?? null,
     o.info ? infoButton(o.info[0], o.info[1]) : null,
     o.close
-      ? iconButton('close', 'Close', { key: 'sheet-close', onClick: o.close, shortcut: 'Escape' })
+      ? iconButton('close', txt.common.close, {
+          key: 'sheet-close',
+          onClick: o.close,
+          shortcut: 'Escape',
+        })
       : null,
   );
 }
@@ -73,7 +78,7 @@ export function unitCost(v: PlayerView, kind: string): number {
 
 /** Display name of the terrain on a hex. */
 export function terrainAt(v: PlayerView, hex: HexIndex): string {
-  return terrainName(v.terrain[hex] ?? 'field', v.rules);
+  return terrainName(v.terrain[hex] ?? 'field');
 }
 
 /** Move points a unit of this kind travels per turn (DESIGN.md 6.6). */

@@ -1,7 +1,7 @@
 # Localization plan
 
-Status: planned, not built. English is the only language today. **Ukrainian
-(`uk`) is the next one** (owner decision). The plan is written so that a third
+Status: L1 is built (Build 25): every text is in `src/client/i18n/en.ts`.
+**Ukrainian (`uk`) is the next language** (owner decision). The plan is written so that a third
 language needs only a new text file.
 
 ## 1. Where the text is today

@@ -36,6 +36,7 @@ import type {
   TruckView,
   UnitView,
 } from '../core/index.ts';
+import { txt } from './i18n/index.ts';
 import type { FxTone } from './theme.ts';
 
 /** A floating text over a hex (HIT, KILL, MISS, LOST, ...). */
@@ -473,7 +474,7 @@ export function scheduleEffects(
     switch (ev.type) {
       case 'strike':
         strike(at, 'drone', ev.from, ev.target, {
-          label: ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'MISS',
+          label: txt.map.fx[ev.outcome === 'dud' ? 'miss' : ev.outcome],
           tone: ev.outcome === 'dud' ? 'neutral' : 'good',
           hit: ev.outcome !== 'dud',
           destroyedId: ev.outcome === 'kill' ? ev.enemyId : null,
@@ -481,7 +482,7 @@ export function scheduleEffects(
         break;
       case 'outpostFired':
         strike(at, 'shot', ev.hex, ev.target, {
-          label: ev.outcome === 'kill' ? 'KILL' : ev.outcome === 'hit' ? 'HIT' : 'MISS',
+          label: txt.map.fx[ev.outcome],
           tone: ev.outcome === 'miss' ? 'neutral' : 'good',
           hit: ev.outcome !== 'miss',
           destroyedId: ev.outcome === 'kill' ? ev.enemyId : null,
@@ -497,7 +498,7 @@ export function scheduleEffects(
         const back = shotLands === null ? at : Math.max(at, shotLands + HIT_BACK_MS);
         fightEnds = Math.max(fightEnds, back);
         if (ev.type === 'outpostMissed') {
-          text(back, ev.hex, 'MISS', 'neutral');
+          text(back, ev.hex, txt.map.fx.miss, 'neutral');
           break;
         }
         burst(back, ev.hex, 'bad');
@@ -506,23 +507,23 @@ export function scheduleEffects(
           if (ev.hp > 0) text(back, ev.hex, `−${ev.damage}`, 'bad');
         } else {
           lose(back, ev.hex, ev.unitId, 'unit');
-          text(back, ev.hex, 'LOST', 'bad');
+          text(back, ev.hex, txt.map.fx.lost, 'bad');
         }
         break;
       }
       case 'unitOverrun':
         lose(at, ev.hex, ev.unitId, 'unit');
         burst(at, ev.hex, 'bad');
-        text(at, ev.hex, 'LOST', 'bad');
+        text(at, ev.hex, txt.map.fx.lost, 'bad');
         break;
       case 'truckOverrun':
         lose(at, ev.hex, ev.truckId, 'truck');
         burst(at, ev.hex, 'bad');
-        text(at, ev.hex, 'LOST', 'bad');
+        text(at, ev.hex, txt.map.fx.lost, 'bad');
         break;
       case 'outpostBumped':
         // A hidden outpost that is bumped into reads FOUND instead.
-        if (!found.has(ev.unitId)) text(at, ev.hex, 'CONTACT', 'bad');
+        if (!found.has(ev.unitId)) text(at, ev.hex, txt.map.fx.contact, 'bad');
         break;
       case 'uavDown': {
         // It is shot down where it flew to, by a visible shot if the AA team is known.
@@ -553,23 +554,23 @@ export function scheduleEffects(
           });
         }
         burst(down, ev.center, 'bad');
-        text(down, ev.center, 'UAV DOWN', 'bad');
+        text(down, ev.center, txt.map.fx.uavDown, 'bad');
         break;
       }
       case 'warehouseHit':
         burst(at, ev.hex, 'bad');
-        text(at, ev.hex, 'WAREHOUSE HIT', 'bad');
+        text(at, ev.hex, txt.map.fx.warehouseHit, 'bad');
         break;
       case 'truckAmbushed':
       case 'unitAmbushed':
         if (ev.type === 'truckAmbushed') lose(at, ev.hex, ev.truckId, 'truck');
         else lose(at, ev.hex, ev.unitId, 'unit');
         burst(at, ev.hex, 'bad');
-        text(at, ev.hex, 'AMBUSH', 'bad');
+        text(at, ev.hex, txt.map.fx.ambush, 'bad');
         break;
       case 'mineStrike':
         strike(at, 'drone', ev.from, ev.hex, {
-          label: ev.outcome === 'cleared' ? 'CLEARED' : 'MISS',
+          label: ev.outcome === 'cleared' ? txt.map.fx.cleared : txt.map.fx.miss,
           tone: ev.outcome === 'cleared' ? 'good' : 'neutral',
           hit: ev.outcome === 'cleared',
         });
@@ -579,22 +580,22 @@ export function scheduleEffects(
         if (ev.type === 'truckMined') lose(at, ev.hex, ev.truckId, 'truck');
         else lose(at, ev.hex, ev.unitId, 'unit');
         burst(at, ev.hex, 'bad');
-        text(at, ev.hex, 'MINED', 'bad');
+        text(at, ev.hex, txt.map.fx.mined, 'bad');
         break;
       case 'minePlanted':
       case 'mineRevealed':
         ping(at, ev.hex, 'bad');
         break;
       case 'outpostRevealed':
-        if (ev.cause === 'scouted') text(at, ev.hex, 'SCOUTED', 'bad');
+        if (ev.cause === 'scouted') text(at, ev.hex, txt.map.fx.scouted, 'bad');
         if (ev.cause === 'bumped') {
           ping(at, ev.hex, 'bad');
-          text(at, ev.hex, 'FOUND', 'bad');
+          text(at, ev.hex, txt.map.fx.found, 'bad');
           discovered = motion;
         }
         break;
       case 'truckDelivered':
-        text(at, ev.hex, 'DELIVERED', 'supply');
+        text(at, ev.hex, txt.map.fx.delivered, 'supply');
         break;
       case 'enemySpotted':
         ping(at, ev.hex, 'bad');

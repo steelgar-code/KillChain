@@ -10,11 +10,11 @@
  * @module
  */
 import type { GameController } from '../controller.ts';
+import { txt } from '../i18n/index.ts';
 import type { PieceName } from '../render/pieces.ts';
 import {
   briefing,
   capitalize,
-  plural,
   sectorName,
   shortIntel,
   sizeText,
@@ -108,16 +108,16 @@ function shortBody(c: GameController): Child {
   return h(
     'div',
     { class: 'in-forecast' },
-    h('div', { class: 'bc-label' }, `Wave ${v.wave} of ${v.totalWaves}`),
+    h('div', { class: 'bc-label' }, txt.wave.of(v.wave, v.totalWaves)),
     h(
       'p',
       { class: 'bc-count' },
-      h('b', null, `~${plural(it.estimatedCount, 'enemy', 'enemies')}`),
-      it.sectors.length > 0 ? h('span', { class: 'mute' }, ' likely from') : null,
+      h('b', null, txt.wave.aboutEnemies(it.estimatedCount)),
+      it.sectors.length > 0 ? h('span', { class: 'mute' }, ` ${txt.wave.likelyFrom}`) : null,
     ),
     h(
       'ul',
-      { class: 'bc-sides', attrs: { 'aria-label': 'Likely approach sides' } },
+      { class: 'bc-sides', attrs: { 'aria-label': txt.wave.sides } },
       it.sectors.map((s) => h('li', null, capitalize(sectorName(s)))),
     ),
   );
@@ -130,7 +130,7 @@ export function newGameBriefing(c: GameController): HTMLElement {
   return introCard(c, 'brief-card', short ? shortBody(c) : fullBody(c), [
     short
       ? null
-      : h('p', { class: 'in-intel' }, h('b', null, `Wave ${v.wave}:`), ` ${shortIntel(v)}`),
+      : h('p', { class: 'in-intel' }, h('b', null, txt.wave.intro(v.wave)), ` ${shortIntel(v)}`),
     button(briefing(v.rules).start, {
       key: 'plan-wave',
       tier: 'primary',
@@ -143,7 +143,7 @@ export function newGameBriefing(c: GameController): HTMLElement {
     h(
       'div',
       { class: 'btnrow' },
-      button('Map size', {
+      button(txt.briefingCard.mapSize, {
         key: 'brief-new-game',
         tier: 'quiet',
         icon: 'map',
@@ -153,20 +153,20 @@ export function newGameBriefing(c: GameController): HTMLElement {
         },
       }),
       short
-        ? button('Full briefing', {
+        ? button(txt.briefingCard.full, {
             key: 'brief-full',
             tier: 'quiet',
             icon: 'list',
-            sub: 'forces and strategy',
+            sub: txt.briefingCard.fullSub,
             onClick: () => {
               c.togglePanel('intro');
             },
           })
-        : button('How to play', {
+        : button(txt.briefingCard.help, {
             key: 'brief-help',
             tier: 'quiet',
             icon: 'info',
-            sub: 'rules and glossary',
+            sub: txt.briefingCard.helpSub,
             onClick: () => {
               c.togglePanel('help');
             },
@@ -181,7 +181,7 @@ export function reopenedBriefing(c: GameController): HTMLElement {
     c,
     'intro-card',
     fullBody(c),
-    button(c.canGoBack ? 'Back' : 'Close', {
+    button(c.canGoBack ? txt.common.back : txt.common.close, {
       key: 'intro-close',
       tier: 'primary',
       class: 'big',

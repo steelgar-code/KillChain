@@ -54,6 +54,7 @@ import {
   type UnitView,
 } from '../core/index.ts';
 import type { AnimationSpeed } from './effects.ts';
+import { txt } from './i18n/index.ts';
 import { Labels } from './labels.ts';
 import { reconWing } from './missions.ts';
 import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
@@ -478,7 +479,7 @@ export class GameController {
         });
       }
       this.#feedSeen = this.#nextId - 1;
-      this.#pushLog([{ text: 'Game resumed.', tone: 'neutral' }]);
+      this.#pushLog([{ text: txt.resumed, tone: 'neutral' }]);
       return;
     }
     const seed = wanted ?? this.#makeSeed();
@@ -487,9 +488,7 @@ export class GameController {
     // The intel brief opens at the start of every planning phase (DESIGN.md 6.8).
     this.#panel = 'brief';
     if (loaded.kind === 'error') {
-      this.#pushLog([
-        { text: 'The saved game could not be loaded.', tone: 'bad', important: true },
-      ]);
+      this.#pushLog([{ text: txt.loadFailed, tone: 'bad', important: true }]);
     }
     this.#pushLog(this.#welcome());
     this.#save();
@@ -1109,7 +1108,7 @@ export class GameController {
   confirmStrike(): boolean {
     const chosen = this.chosenStrike();
     if (chosen === null) {
-      this.#setNotice('Choose a target first: tap one with a hit chance on the map.', 'neutral');
+      this.#setNotice(txt.explain.chooseTarget, 'neutral');
       this.#emitChange();
       return false;
     }
@@ -1214,10 +1213,7 @@ export class GameController {
     if (plan && !this.canUndo) return false;
     const step = this.#undo.pop();
     if (!step) {
-      this.#setNotice(
-        'Nothing to undo: strikes, End turn and Start wave cannot be undone.',
-        'neutral',
-      );
+      this.#setNotice(txt.explain.nothingToUndo, 'neutral');
       this.#emitChange();
       return false;
     }
@@ -1259,7 +1255,7 @@ export class GameController {
         unit,
         hex: this.#view.buildable[0] ?? this.#view.warehouse,
       };
-      this.#setNotice(this.reasonText(probe) ?? 'No free hex to build on.', 'bad');
+      this.#setNotice(this.reasonText(probe) ?? txt.explain.noFreeHexBuild, 'bad');
       this.#emitChange();
       return;
     }
@@ -1302,7 +1298,7 @@ export class GameController {
     if (!legal) {
       const hex = this.#view.units.find((u) => u.id === unitId)?.hex ?? this.#view.warehouse;
       const probe: Action = { type: types[0] ?? 'retaskUav', unitId, hex };
-      this.#setNotice(this.reasonText(probe) ?? 'The UAV can’t be sent now.', 'bad');
+      this.#setNotice(this.reasonText(probe) ?? txt.explain.uavCantGo, 'bad');
       this.#emitChange();
       return;
     }
@@ -1331,7 +1327,7 @@ export class GameController {
         unitId,
         hex: this.#view.buildable[0] ?? this.#view.warehouse,
       };
-      this.#setNotice(this.reasonText(probe) ?? 'No free hex to move to.', 'bad');
+      this.#setNotice(this.reasonText(probe) ?? txt.explain.noFreeHexMove, 'bad');
       this.#emitChange();
       return;
     }
@@ -1435,9 +1431,9 @@ export class GameController {
 
   #welcome(): LogLine[] {
     return [
-      { text: `New game. Seed ${this.seed}.`, tone: 'neutral' },
+      { text: txt.welcome(this.seed), tone: 'neutral' },
       {
-        text: 'Order your first game units onto the map, then start the wave. Try an outpost and an FPV spot covering the likely approach, and a recon wing behind them.',
+        text: txt.welcomeTip,
         tone: 'neutral',
       },
     ];

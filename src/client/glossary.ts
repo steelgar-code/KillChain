@@ -13,7 +13,8 @@ import {
   type PlayerRules,
   type TerrainId,
 } from '../core/index.ts';
-import { enemyKindName, pct, plural, terrainName, unitKindName, type HelpItem } from './text.ts';
+import { pct, txt, type HelpItem } from './i18n/index.ts';
+import { enemyKindName, enemyLetter, terrainName, unitKindName } from './text.ts';
 
 /** One plate of an entry: `Reach` `4`; the label is empty where the value says it all. */
 export interface Fact {
@@ -44,161 +45,140 @@ export interface Glossary {
 }
 
 const fact = (label: string, value: string | number): Fact => ({ label, value: String(value) });
-const hexes = (n: number): string => plural(n, 'hex', 'hexes');
 
 function ownEntries(rules: PlayerRules): GlossaryEntry<OwnId>[] {
   const { fpv, recon, outpost } = rules.units;
   const { logistics: l, economy: e, sensors } = rules;
-  const sp = fpv.streakProtection;
+  const { own, fact: f } = txt.glossary;
   return [
     {
       id: 'fpv',
-      name: unitKindName('fpv', rules),
-      text: `Strikes any spotted target in range. Uses 1 drone per shot. After ${plural(sp.duds, 'miss', 'misses')} in a row, gets **+${pct(sp.bonus)} hit chance** until it hits. Destroyed if overrun.`,
+      name: unitKindName('fpv'),
+      text: own.fpv(rules),
       facts: [
-        fact('Cost', fpv.cost),
-        fact('Reach', fpv.range),
-        fact('Hit', `${pct(fpv.hitChance)} (${pct(fpv.jammedHitChance)} jammed)`),
-        fact('', `${fpv.launchesPerTurn}/turn`),
-        fact('Drones', `${fpv.startStock}/${fpv.maxStock}`),
+        fact(f.cost, fpv.cost),
+        fact(f.reach, fpv.range),
+        fact(f.hit, f.hitJammed(fpv.hitChance, fpv.jammedHitChance)),
+        fact('', f.perTurn(fpv.launchesPerTurn)),
+        fact(f.drones, `${fpv.startStock}/${fpv.maxStock}`),
       ],
     },
     {
       id: 'recon',
-      name: unitKindName('recon', rules),
-      text: `Launches a UAV to reveal enemies. Flies a route (up to ${plural(recon.missionPoints, 'point')}) and pauses over contacts unless set to *Fly through*. Use *Go to spot* for quick detours. Auto-reorders if shot down. Destroyed if overrun.`,
+      name: unitKindName('recon'),
+      text: own.recon(rules),
       facts: [
-        fact('Cost', recon.cost),
-        fact('Reach', recon.uavRange),
-        fact('Vision', recon.loiterRadius),
-        fact('Flies', `${recon.flightTurns}t`),
-        fact('Recharge', `${recon.rechargeTurns}t`),
-        fact('New UAV:', plural(recon.replacementCrates, 'crate')),
+        fact(f.cost, recon.cost),
+        fact(f.reach, recon.uavRange),
+        fact(f.vision, recon.loiterRadius),
+        fact(f.flies, f.turnsShort(recon.flightTurns)),
+        fact(f.recharge, f.turnsShort(recon.rechargeTurns)),
+        fact(f.newUav, f.crates(recon.replacementCrates)),
       ],
     },
     {
       id: 'outpost',
-      name: 'Outpost',
-      text: `Blocks and pins adjacent enemies. Starts hidden on *Hold fire*: switch it off to shoot and pin, revealing it. Hidden outposts get one **surprise attack** (+${pct(outpost.surpriseBonus)} hit). Moving hides it again. Heals between waves.`,
+      name: txt.names.unit.outpost,
+      text: own.outpost(rules),
       facts: [
-        fact('Cost', outpost.cost),
-        fact('HP', outpost.maxHp),
-        fact('Hit', `${pct(outpost.hitChance)} (${pct(outpost.armoredHitChance)} armor)`),
-        fact('Surprise', `+${pct(outpost.surpriseBonus)}`),
-        fact('Vision', sensors.groundRange),
+        fact(f.cost, outpost.cost),
+        fact(f.hp, outpost.maxHp),
+        fact(f.hit, f.hitArmor(outpost.hitChance, outpost.armoredHitChance)),
+        fact(f.surprise, `+${pct(outpost.surpriseBonus)}`),
+        fact(f.vision, sensors.groundRange),
       ],
     },
     {
       id: 'truck',
-      name: 'Truck',
-      text: 'Delivers drones and replacement UAVs automatically (priority stars first, then emptiest FPVs). Routes around spotted enemies; destroyed if ambushed.',
+      name: txt.names.truck,
+      text: own.truck(rules),
       facts: [
-        fact('Cost', l.truckCost),
-        fact('Cargo', plural(l.truckCapacity, 'crate')),
-        fact('1 crate =', `${l.crateCost} supply`),
-        fact('Speed', l.truckMovePoints),
-        fact('Max', l.maxFleet),
+        fact(f.cost, l.truckCost),
+        fact(f.cargo, f.crates(l.truckCapacity)),
+        fact(f.oneCrate, f.supply(l.crateCost)),
+        fact(f.speed, l.truckMovePoints),
+        fact(f.max, l.maxFleet),
       ],
     },
     {
       id: 'warehouse',
-      name: 'Warehouse',
-      text: `Stores supply and dispatches trucks and new units. Sees like an outpost, does not shoot. **${plural(e.warehouseHits, 'hit')} = defeat.**`,
+      name: txt.names.warehouse,
+      text: own.warehouse(rules),
       facts: [
-        fact('Hits', e.warehouseHits),
-        fact('Max', `${e.supplyCap} supply`),
-        fact('', `+${e.incomePerTurn}/turn`),
-        fact('', `+${e.waveBonus}/wave`),
+        fact(f.hits, e.warehouseHits),
+        fact(f.max, f.supply(e.supplyCap)),
+        fact('', f.perTurn(`+${e.incomePerTurn}`)),
+        fact('', f.perWave(`+${e.waveBonus}`)),
       ],
     },
   ];
 }
-
-const MOVES: Readonly<Record<EnemyDef['movement'], string>> = {
-  foot: 'Foot',
-  vehicle: 'Vehicle',
-  air: 'Air',
-};
 
 /** What an enemy kind does: its glossary text, and its introduction on the wave card. */
 export function enemyText(kind: EnemyKind, rules: PlayerRules): string {
   const def = rules.enemies[kind];
   const { goal } = def;
-  const reach = 'range' in goal ? hexes(goal.range) : '';
+  const say = txt.glossary.enemy;
   switch (kind) {
-    case 'infantry': {
-      const near = goal.kind === 'warehouse' && goal.lockOn ? hexes(goal.lockOn.range) : '1 hex';
-      return `Slow. Uses forest/ruins to slip past outposts toward your warehouse or nearby FPVs/wings (within ${near}).`;
-    }
+    case 'infantry':
+      return say.infantry(goal.kind === 'warehouse' && goal.lockOn ? goal.lockOn.range : 1);
     case 'raider':
-      return `Fast. Avoids revealed outposts and hunts FPVs, wings, and trucks within ${reach}.`;
-    case 'armor':
-      return 'Tough. Hunts revealed outposts directly. Outposts rarely hit it.';
+      return say.raider('range' in goal ? goal.range : 0);
     case 'aa':
-      return `Escorts infantry or armor. Shoots at UAVs within ${hexes(def.antiAir?.range ?? 0)}. Withdraws when no fighters are left.`;
+      return say.aa(def.antiAir?.range ?? 0);
     case 'ew':
-      return `Escorts infantry or armor. Jams FPVs and hides enemies within ${hexes(def.jammer?.range ?? 0)}. Withdraws when no fighters are left.`;
+      return say.ew(def.jammer?.range ?? 0);
     case 'scout':
-      return `Flies over your base to reveal outposts within ${hexes(def.revealer?.radius ?? 0)}, then leaves. Harmless; only FPVs can stop it.`;
+      return say.scout(def.revealer?.radius ?? 0);
+    case 'armor':
     case 'sapper':
-      return 'Slow. Mines hexes your trucks used, then heads for the warehouse.';
+      return say[kind]();
   }
 }
 
 function enemyEntry(def: EnemyDef, rules: PlayerRules): GlossaryEntry<EnemyKind> {
+  const f = txt.glossary.fact;
   const facts = [
-    fact('HP', def.maxHp),
-    fact('Speed', def.movePoints),
-    fact('', MOVES[def.movement]),
+    fact(f.hp, def.maxHp),
+    fact(f.speed, def.movePoints),
+    fact('', f.moves[def.movement]),
   ];
-  if (def.damage > 0) facts.push(fact('Outpost dmg:', `${def.damage} (${pct(def.hitChance)})`));
-  if (def.antiAir) {
-    facts.push(fact('', `${pct(def.antiAir.chance)} vs UAV (${hexes(def.antiAir.range)})`));
-  }
+  if (def.damage > 0) facts.push(fact(f.outpostDamage, `${def.damage} (${pct(def.hitChance)})`));
+  if (def.antiAir) facts.push(fact('', f.againstUav(def.antiAir.chance, def.antiAir.range)));
   if (def.jammer) {
-    const jammed = pct(rules.units.fpv.jammedHitChance);
-    facts.push(fact('Jam', `${hexes(def.jammer.range)} (FPV ${jammed})`));
+    facts.push(fact(f.jam, f.jamValue(def.jammer.range, rules.units.fpv.jammedHitChance)));
   }
-  if (def.revealer) facts.push(fact('Reveals outposts', `(${hexes(def.revealer.radius)})`));
+  if (def.revealer) facts.push(fact(f.reveals, f.range(def.revealer.radius)));
   return {
     id: def.kind,
-    name: enemyKindName(def.kind, rules),
-    letter: def.letter,
+    name: enemyKindName(def.kind),
+    letter: enemyLetter(def.kind),
     text: enemyText(def.kind, rules),
     facts,
   };
 }
 
-/** What each terrain means for the player, besides its numbers. */
-const TERRAIN_TEXT: Readonly<Record<TerrainId, string>> = {
-  field: 'Fast to cross. Nowhere to hide.',
-  forest: 'Best cover for enemies. Slows vehicles and your trucks.',
-  ruins: 'Some cover from UAVs. Slows vehicles and your trucks a little.',
-  village: 'A little cover from UAVs. No other effect.',
-  ford: 'The only way across the river on the ground. Slows everyone.',
-  river: 'Blocks all ground units. Drones and UAVs fly over it.',
-};
-
 function terrainEntry(id: TerrainId, rules: PlayerRules): GlossaryEntry<TerrainId> {
-  const t = rules.terrain[id];
+  const def = rules.terrain[id];
+  const { fact: f, terrain, infantryLikes } = txt.glossary;
   const liked = rules.enemies.infantry.terrainPreference?.preferred.includes(id) === true;
-  const { foot, vehicle } = t.moveCost;
+  const { foot, vehicle } = def.moveCost;
   const facts: Fact[] = [];
-  if (foot !== null) facts.push(fact('Foot:', `${foot} move`));
-  if (vehicle !== null) facts.push(fact('Vehicles:', `${vehicle} move`));
-  if (t.passable) {
+  if (foot !== null) facts.push(fact(f.foot, f.move(foot)));
+  if (vehicle !== null) facts.push(fact(f.vehicles, f.move(vehicle)));
+  if (def.passable) {
     facts.push(
-      fact('UAV spots', pct(t.uavSpotChance)),
-      fact('Outpost spots', `${pct(t.groundSpotChance)} (${hexes(rules.sensors.groundRange)})`),
+      fact(f.uavSpots, pct(def.uavSpotChance)),
+      fact(f.outpostSpots, f.chanceWithin(def.groundSpotChance, rules.sensors.groundRange)),
     );
   } else {
-    facts.push(fact('', 'No crossing'));
+    facts.push(fact('', f.noCrossing));
   }
-  if (!t.buildable) facts.push(fact('', 'No building'));
+  if (!def.buildable) facts.push(fact('', f.noBuilding));
   return {
     id,
-    name: terrainName(id, rules),
-    text: `${TERRAIN_TEXT[id]}${liked ? ' Infantry prefers it.' : ''}`,
+    name: terrainName(id),
+    text: `${terrain[id]}${liked ? ` ${infantryLikes}` : ''}`,
     facts,
   };
 }
@@ -206,24 +186,12 @@ function terrainEntry(id: TerrainId, rules: PlayerRules): GlossaryEntry<TerrainI
 /** The whole glossary; `kinds` are the enemy kinds the waves can bring. */
 export function glossary(rules: PlayerRules, kinds: ReadonlySet<EnemyKind>): Glossary {
   const { sensors } = rules;
-  const near =
-    sensors.groundSureRange === 1 ? 'next to' : `within ${hexes(sensors.groundSureRange)} of`;
   return {
     own: ownEntries(rules),
     enemies: Object.values(rules.enemies)
       .filter((d) => kinds.has(d.kind))
       .map((d) => enemyEntry(d, rules)),
     terrain: TERRAIN_IDS.map((id) => terrainEntry(id, rules)),
-    terrainNotes: [
-      {
-        term: 'Spotting',
-        text: `Rolled every turn. Enemies ${near} an outpost/warehouse are always seen.`,
-      },
-      {
-        term: enemyKindName('ew', rules),
-        text: `Nearby, spot chances drop to ${pct(sensors.jammedDetectionMultiplier)} of normal.`,
-      },
-      { term: 'Your units', text: 'Terrain gives them no cover and does not change hit chances.' },
-    ],
+    terrainNotes: txt.glossary.notes(sensors.groundSureRange, sensors.jammedDetectionMultiplier),
   };
 }

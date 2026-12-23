@@ -24,6 +24,7 @@ import {
   type UnitView,
 } from '../../core/index.ts';
 import type { FlightEffect } from '../effects.ts';
+import { txt } from '../i18n/index.ts';
 import { aaThreatAt, nextArea, nextAreaMark, uavReach, type ReconView } from '../missions.ts';
 import { LAND, MAP } from '../theme.ts';
 import {
@@ -342,10 +343,10 @@ export function drawThreats(
     const c = hexCenter(layout, e.hex);
     const rings: [number, string, string][] = [];
     if (def.antiAir && (filter.aa || own)) {
-      rings.push([def.antiAir.range, MAP.threat, `AA RANGE · ${def.antiAir.range}`]);
+      rings.push([def.antiAir.range, MAP.threat, txt.map.tag.aa(def.antiAir.range)]);
     }
     if (def.jammer && (filter.ew || own)) {
-      rings.push([def.jammer.range, MAP.ew, `EW RANGE · ${def.jammer.range}`]);
+      rings.push([def.jammer.range, MAP.ew, txt.map.tag.ew(def.jammer.range)]);
     }
     for (const [range, color, label] of rings) {
       const radius = SQRT3 * s * (range + 0.45);
@@ -427,8 +428,8 @@ export function drawUavAreas(
     ctx.setLineDash([]);
     if (flight) {
       // No tag until it is there.
-    } else if (last) mapTagCanvas(ctx, c.x, c.y + radius, 'LAST TURN', MAP.orange);
-    else if (watching) mapTagCanvas(ctx, c.x, c.y + radius, 'WATCHING', MAP.brass);
+    } else if (last) mapTagCanvas(ctx, c.x, c.y + radius, txt.map.tag.lastTurn, MAP.orange);
+    else if (watching) mapTagCanvas(ctx, c.x, c.y + radius, txt.map.tag.watching, MAP.brass);
     ctx.restore();
   }
 }
@@ -450,14 +451,14 @@ export function drawPlannedUavAreas(
 ): void {
   const s = layout.size;
   const radius = SQRT3 * s * (view.rules.units.recon.loiterRadius + 0.35);
-  const when = view.phase === 'planning' ? 'WAVE START' : 'NEXT TURN';
+  const when = view.phase === 'planning' ? txt.map.tag.waveStart : txt.map.tag.nextTurn;
   for (const u of view.units) {
     if (u.kind !== 'recon') continue;
     const now = u.uav.status === 'flying' ? u.uav.center : null;
     if (u.order?.kind === 'recall') {
       if (now === null) continue;
       const c = hexCenter(layout, now);
-      mapTagCanvas(ctx, c.x, c.y + radius, 'RECALL · NEXT TURN', MAP.ink, true);
+      mapTagCanvas(ctx, c.x, c.y + radius, txt.map.tag.recall, MAP.ink, true);
       continue;
     }
     const hex = nextArea(u);

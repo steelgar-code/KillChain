@@ -26,13 +26,21 @@
  */
 import type { EnemyView, HexIndex, PlayerView, UnitView } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
+import { txt } from '../i18n/index.ts';
 import type { MapScene } from '../render/renderer.ts';
 import type { Point } from '../render/layout.ts';
 import type { Rect } from '../render/camera.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
 import { hexCenter } from '../render/layout.ts';
 import { NAME_SIZE } from '../render/symbols.ts';
-import { enemyLetter, moveTimingText, pct, readyBadgeText, returnTimingText } from '../text.ts';
+import {
+  enemyLetter,
+  moveTimingText,
+  pct,
+  readyBadgeText,
+  returnTimingText,
+  enemyKindName,
+} from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond } from './icons.ts';
 import { terrainAt, unitCost, unitTravelTurns } from './sheet-kit.ts';
@@ -185,7 +193,7 @@ function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] 
           },
         }),
       update: (el) => {
-        const label = `${name}: ${text} hit chance${t.jammed ? ', in EW cover' : ''}${isChosen ? ' (chosen)' : ''}`;
+        const label = txt.target.hitChance(name, text, t.jammed, isChosen);
         el.classList.toggle('chosen', isChosen);
         el.setAttribute('aria-label', label);
         el.setAttribute('aria-pressed', String(isChosen));
@@ -194,7 +202,7 @@ function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] 
         if (el.dataset['sig'] === sig) return;
         el.dataset['sig'] = sig;
         el.replaceChildren(
-          h('span', null, text, t.jammed ? h('span', { class: 'ewtag' }, 'EW') : null),
+          h('span', null, text, t.jammed ? h('span', { class: 'ewtag' }, txt.target.ew) : null),
         );
       },
     });
@@ -203,14 +211,9 @@ function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] 
 }
 
 function targetName(v: PlayerView, t: StrikeTarget): string {
-  if (t.kind === 'mine') return 'Mine';
+  if (t.kind === 'mine') return txt.names.mine;
   const e = v.enemies.find((x) => x.id === t.id);
-  return e ? enemyName(v, e) : 'Enemy unit';
-}
-
-function enemyName(v: PlayerView, e: EnemyView): string {
-  const defs = v.rules.enemies as Readonly<Partial<Record<string, { name: string }>>>;
-  return defs[e.kind]?.name ?? e.kind;
+  return e ? enemyKindName(e.kind) : txt.names.enemyUnit;
 }
 
 // ---------------------------------------------------------------------------
@@ -310,12 +313,14 @@ export function pillText(v: PlayerView, hex: HexIndex): string {
   )[id];
   const name = terrainAt(v, hex);
   if (!def) return name;
-  return def.passable ? `${name} · UAV spot ${pct(def.uavSpotChance)}` : `${name} · impassable`;
+  return def.passable
+    ? `${name} · ${txt.hex.uavSpot(def.uavSpotChance)}`
+    : `${name} · ${txt.hex.impassable}`;
 }
 
 /** Label of an observer chip: `Wing 1 · 2 turns left` (`last turn` on the last one). */
 export function observerLabel(name: string, turnsLeft: number): string {
-  return `${name} · ${turnsLeft <= 1 ? 'last turn' : `${turnsLeft} turns left`}`;
+  return `${name} · ${turnsLeft <= 1 ? txt.map.lastTurn : txt.map.turnsLeft(turnsLeft)}`;
 }
 
 /**
@@ -351,14 +356,14 @@ function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] 
             attrs: {
               type: 'button',
               'data-testid': 'terrain-pill',
-              'aria-label': `${text}: show terrain details`,
+              'aria-label': txt.map.terrainDetails(text),
             },
             onClick: () => {
               c.pillDetails();
             },
           },
           h('span', { class: 'ptxt' }, text),
-          h('span', { class: 'pmore' }, 'Details', icon('chevRight', 14)),
+          h('span', { class: 'pmore' }, txt.common.details, icon('chevRight', 14)),
         );
         if (watchers.length === 0) {
           el.replaceChildren(pill);
@@ -366,7 +371,7 @@ function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] 
         }
         const chips = h(
           'div',
-          { class: 'tpchips', attrs: { 'aria-label': 'UAVs watching this hex' } },
+          { class: 'tpchips', attrs: { 'aria-label': txt.map.watchers } },
           watchers.map((w, i) =>
             h(
               'button',
@@ -405,13 +410,6 @@ export function edgeOf(r: Rect, p: Point): Edge | null {
   return dy < 0 ? 'top' : 'bottom';
 }
 
-const EDGE_WORD: Readonly<Record<Edge, string>> = {
-  left: 'west',
-  right: 'east',
-  top: 'north',
-  bottom: 'south',
-};
-
 const CHEVRON = {
   left: 'chevLeft',
   right: 'chevRight',
@@ -445,8 +443,8 @@ function edgeArrows(
     if (!near) continue;
     const pos = edgePoint(free, side, near.p);
     const n = list.length;
-    const letter = enemyLetter(near.e.kind, v.rules);
-    const label = `${n === 1 ? '1 enemy unit' : `${n} enemy units`} off screen to the ${EDGE_WORD[side]}: show ${n === 1 ? 'it' : 'the nearest'}`;
+    const letter = enemyLetter(near.e.kind);
+    const label = txt.map.offScreen(n, side);
     out.push({
       key: `edge:${side}`,
       x: pos.x,
@@ -490,7 +488,7 @@ function edgeArrows(
             class: `edgebtn home ${wSide}`,
             attrs: {
               type: 'button',
-              'aria-label': `Warehouse off screen to the ${EDGE_WORD[wSide]}: show it`,
+              'aria-label': txt.map.warehouseOff(wSide),
               'data-testid': 'edge-warehouse',
             },
             onClick: () => {

@@ -19,10 +19,9 @@ import {
 import { ENEMY_KINDS, WAVES, kindsIn } from '../../src/data/index.ts';
 import {
   EVENT_IMPORTANT,
-  EVENT_TEXT,
+  EVENT_TONE,
   alertTexts,
   briefing,
-  REJECT_TEXT,
   isImportant,
   enemyDescription,
   enemyKindName,
@@ -30,14 +29,11 @@ import {
   enemyTip,
   eventLine,
   howToPlay,
-  inSentence,
-  listOr,
   logLines,
   mineDescription,
   noStrikeText,
   outcomeSummary,
   outcomeTitle,
-  plural,
   rejectText,
   statLines,
   streakStatusText,
@@ -61,6 +57,8 @@ import {
   ruleText,
   waveLabel,
 } from '../../src/client/text.ts';
+import { en } from '../../src/client/i18n/en.ts';
+import { inSentence, plural } from '../../src/client/i18n/format.ts';
 import { Labels } from '../../src/client/labels.ts';
 import { greedyPolicy, playGame, randomPolicy } from '../helpers/bots.ts';
 import { scenario } from '../helpers/scenario.ts';
@@ -80,7 +78,7 @@ const CTX = textContext([UNITS_VIEW]);
 
 /**
  * At least one sample of every event type. The mapped type makes this table
- * fail to compile when the engine adds an event type, as `EVENT_TEXT` does.
+ * fail to compile when the engine adds an event type, as `EVENT_TONE` does.
  */
 const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   unitPlaced: [{ type: 'unitPlaced', unitId: 1, unitKind: 'fpv', hex: 3, cost: 8 }],
@@ -367,7 +365,7 @@ const BROKEN = /undefined|NaN|null|\[object|Unrecognised/;
 
 describe('field log', () => {
   it('has a formatter for exactly the engine event types', () => {
-    expect(Object.keys(EVENT_TEXT).sort()).toEqual(Object.keys(SAMPLES).sort());
+    expect(Object.keys(EVENT_TONE).sort()).toEqual(Object.keys(SAMPLES).sort());
   });
 
   it.each(ALL_SAMPLES.map((e) => [e.type, e] as const))(
@@ -657,18 +655,18 @@ describe('notice popups (DESIGN.md 6.9)', () => {
 });
 
 describe('reject reasons', () => {
-  const reasons = Object.keys(REJECT_TEXT) as RejectReason[];
+  const reasons = Object.keys(en.reject) as RejectReason[];
 
   it.each(reasons)('has a sentence for %s', (reason) => {
     const text = rejectText(reason);
-    expect(text).toBe(REJECT_TEXT[reason]);
+    expect(text).toBe(en.reject[reason]);
     expect(text).toMatch(/^[A-Z].*\.$/);
   });
 
   it('covers every reason the engine can return', () => {
-    // Compile-time list: adding a reason to the engine breaks REJECT_TEXT's type.
+    // Compile-time list: adding a reason to the engine breaks the type of `reject`.
     expect(reasons).toHaveLength(39);
-    expect(new Set(Object.values(REJECT_TEXT)).size).toBe(reasons.length);
+    expect(new Set(Object.values(en.reject)).size).toBe(reasons.length);
   });
 
   it('adds numbers where they help', () => {
@@ -719,15 +717,15 @@ describe('names and status texts', () => {
   });
 
   it('reads names and letters from the rules, with fallbacks for unknown kinds', () => {
-    expect(enemyKindName('aa', RULES)).toBe('AA team');
-    expect(enemyLetter('armor', RULES)).toBe('T');
-    expect(enemyLetter('drone swarm', RULES)).toBe('D');
-    expect(enemyKindName('drone swarm', RULES)).toBe('Drone swarm');
+    expect(enemyKindName('aa')).toBe('AA team');
+    expect(enemyLetter('armor')).toBe('T');
+    expect(enemyLetter('drone swarm')).toBe('D');
+    expect(enemyKindName('drone swarm')).toBe('Drone swarm');
     expect(enemyDescription('drone swarm', RULES)).toBe('Unknown enemy type.');
-    expect(unitKindName('outpost', RULES)).toBe('Hidden outpost');
-    expect(unitKindName('mortar', RULES)).toBe('Mortar');
-    expect(terrainName('ford', RULES)).toBe('Ford (river crossing)');
-    expect(terrainName('forest', RULES)).toBe('Forest');
+    expect(unitKindName('outpost')).toBe('Hidden outpost');
+    expect(unitKindName('mortar')).toBe('Mortar');
+    expect(terrainName('ford')).toBe('Ford (river crossing)');
+    expect(terrainName('forest')).toBe('Forest');
     for (const kind of ['fpv', 'recon', 'outpost']) {
       expect(unitDescription(kind, RULES)).not.toMatch(BROKEN);
     }
@@ -915,12 +913,5 @@ describe('scouts, sappers, mines and strikes', () => {
     expect(mineDescription()).toContain('An FPV strike clears it');
     expect(enemyDescription('scout', RULES)).toContain('revealing outposts');
     expect(enemyDescription('sapper', RULES)).toContain('Mines hexes your trucks used');
-  });
-
-  it('lists sectors with commas and "or"', () => {
-    expect(listOr([])).toBe('');
-    expect(listOr(['north'])).toBe('north');
-    expect(listOr(['north', 'west'])).toBe('north or west');
-    expect(listOr(['north-west', 'north', 'east'])).toBe('north-west, north or east');
   });
 });

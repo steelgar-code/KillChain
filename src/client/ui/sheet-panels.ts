@@ -16,20 +16,18 @@
  */
 import type { RankedRequest } from '../../core/index.ts';
 import type { GameController, LogEntry } from '../controller.ts';
+import { txt } from '../i18n/index.ts';
 import {
   enemyKindName,
   enemyLetter,
   enemyRole,
-  inSentence,
   intelLine,
   moveTimingText,
-  plural,
   returnTimingText,
   ruleText,
   sectorName,
   capitalize,
   shortUnitName,
-  turnLabel,
 } from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
@@ -71,16 +69,15 @@ export function dispatchPlan(c: GameController): {
 } {
   const v = c.view;
   const idle = v.trucks.filter((t) => t.status === 'idle').sort((a, b) => a.id - b.id);
-  const when = v.phase === 'planning' ? 'at wave start' : 'this turn';
   const leaves = new Map<number, number>();
   let k = 0;
   const statuses = v.requests.map((r) => {
-    if (!r.reachable) return 'no truck route';
-    if (v.holdConvoy) return 'convoy on hold';
+    if (!r.reachable) return txt.trucks.noRoute;
+    if (v.holdConvoy) return txt.trucks.onHold;
     const truck = idle[k++];
-    if (!truck) return 'next free truck';
+    if (!truck) return txt.trucks.nextFree;
     leaves.set(truck.id, r.unitId);
-    return `${c.name(truck.id)} · ${when}`;
+    return txt.trucks.leavesAt(c.name(truck.id), v.phase === 'planning');
   });
   return { statuses, leaves };
 }
@@ -95,8 +92,12 @@ function requestRow(
   const unit = v.units.find((u) => u.id === r.unitId);
   const max = r.unitKind === 'fpv' ? v.rules.units.fpv.maxStock : null;
   const stock =
-    r.cargo === 'uav' ? 'new UAV' : max !== null && r.stock !== null ? `${r.stock}/${max}` : '';
-  const warn = statusText === 'no truck route';
+    r.cargo === 'uav'
+      ? txt.trucks.newUav
+      : max !== null && r.stock !== null
+        ? `${r.stock}/${max}`
+        : '';
+  const warn = !r.reachable;
   const reason = c.reasonText({ type: 'togglePriority', unitId: r.unitId });
   return h(
     'div',
@@ -109,9 +110,9 @@ function requestRow(
         attrs: {
           type: 'button',
           'aria-pressed': String(r.priority),
-          'aria-label': `Priority supply for ${c.name(r.unitId)}`,
+          'aria-label': txt.trucks.priorityFor(c.name(r.unitId)),
           'aria-disabled': reason !== null ? 'true' : undefined,
-          title: reason ?? 'Priority supply',
+          title: reason ?? txt.trucks.priority,
         },
         onClick: () => {
           if (reason === null) c.dispatch({ type: 'togglePriority', unitId: r.unitId });
@@ -144,26 +145,25 @@ function trucksSheet(c: GameController): SheetContent {
   const f = v.fleet;
   const trucks = [...v.trucks].sort((a, b) => a.id - b.id);
   const { statuses, leaves } = dispatchPlan(c);
-  const when = v.phase === 'planning' ? 'when the wave starts' : 'at the end of the turn';
   const rows = trucks.map((t) => {
     const name = c.name(t.id);
     const dest = t.targetUnitId !== null ? c.name(t.targetUnitId) : null;
     const title =
       t.status === 'outbound'
-        ? `${name} > ${dest ?? 'the front'}`
+        ? txt.trucks.outbound(name, dest)
         : t.status === 'returning'
-          ? `${name} returning`
-          : `${name} idle`;
+          ? txt.trucks.returning(name)
+          : txt.trucks.idle(name);
     const going = leaves.get(t.id);
     const eta = truckEta(c, t);
     const sub =
       t.status === 'idle'
         ? going !== undefined
-          ? `leaves for ${c.name(going)} ${when}`
+          ? txt.trucks.leavesFor(c.name(going), v.phase === 'planning')
           : v.holdConvoy
-            ? 'convoy on hold'
-            : 'waiting at the warehouse'
-        : `${plural(t.cargo, 'crate')}${eta !== null ? ` · ${eta}` : ''}`;
+            ? txt.trucks.onHold
+            : txt.trucks.waiting
+        : `${txt.trucks.cargo(t.cargo)}${eta !== null ? ` · ${eta}` : ''}`;
     return h(
       'div',
       { class: 'trkrow' },
@@ -181,7 +181,7 @@ function trucksSheet(c: GameController): SheetContent {
         h('span', { class: 'txt' }, h('b', null, title), h('small', null, sub)),
       ),
       t.status === 'outbound'
-        ? button('Recall', {
+        ? button(txt.trucks.recall, {
             key: `recall-truck-${t.id}`,
             tier: 'quiet',
             icon: 'recall',
@@ -197,30 +197,28 @@ function trucksSheet(c: GameController): SheetContent {
     kind: 'trucks',
     head: sheetHead({
       glyph: miniTile('truck', 28),
-      title: 'Trucks',
-      frag: `${f.idle} of ${f.trucks} idle · up to ${f.max}${f.onOrder > 0 ? ` · ${f.onOrder} on order` : ''}`,
-      info: ['Trucks', ruleText('trucks', v.rules)],
+      title: txt.trucks.title,
+      frag: txt.trucks.frag(f.idle, f.trucks, f.max, f.onOrder),
+      info: [txt.trucks.title, ruleText('trucks', v.rules)],
       close: closePanel(c),
     }),
     body: [
       h('div', { class: 'trklist' }, rows),
-      sectionLabel('Request queue', h('span', { class: 'mute' }, 'tap a star for priority')),
-      queue.length > 0
-        ? h('div', { class: 'qlist' }, queue)
-        : note('No game unit needs supply now.'),
+      sectionLabel(txt.trucks.queue, h('span', { class: 'mute' }, txt.trucks.queueTip)),
+      queue.length > 0 ? h('div', { class: 'qlist' }, queue) : note(txt.trucks.queueEmpty),
       h(
         'div',
         { class: 'btnrow' },
-        button(`Truck ${nextTruck}`, {
+        button(txt.trucks.buy(nextTruck), {
           key: 'buy-truck',
           icon: 'plus',
-          sub: `${f.truckCost} supply`,
+          sub: txt.trucks.cost(f.truckCost),
           disabledReason: c.reasonText({ type: 'buyTruck' }),
           onClick: () => c.dispatch({ type: 'buyTruck' }),
         }),
-        toggle('Hold convoy', v.holdConvoy, {
+        toggle(txt.trucks.hold, v.holdConvoy, {
           key: 'hold-convoy',
-          sub: v.holdConvoy ? 'no new trips' : 'trucks leave on their own',
+          sub: v.holdConvoy ? txt.trucks.holdOn : txt.trucks.holdOff,
           disabledReason: c.reasonText({ type: 'toggleHoldConvoy' }),
           onClick: () => c.dispatch({ type: 'toggleHoldConvoy' }),
         }),
@@ -235,8 +233,8 @@ function trucksSheet(c: GameController): SheetContent {
 
 /** Title of a field-log group, e.g. `Turn 15 · Enemy turn` or `Wave 4 · Planning`. */
 export function groupTitle(e: Pick<LogEntry, 'wave' | 'turn' | 'side'>): string {
-  if (e.side === 'plan') return `Wave ${e.wave} · Planning`;
-  return `Wave ${e.wave} · Turn ${e.turn} · ${e.side === 'enemy' ? 'Enemy turn' : 'Your turn'}`;
+  if (e.side === 'plan') return txt.log.planning(e.wave);
+  return txt.log.turn(e.wave, e.turn, e.side === 'enemy');
 }
 
 /**
@@ -266,8 +264,13 @@ function logSheet(c: GameController): SheetContent {
     kind: 'log',
     head: sheetHead({
       glyph: h('span', { class: 'hglyph' }, icon('list', 20)),
-      title: 'Field log',
-      frag: `${v.phase === 'wave' ? `Turn ${v.turn}` : turnLabel(v) === 'PLAN' ? `Wave ${v.wave} planning` : 'Game over'} · newest first`,
+      title: txt.log.title,
+      frag:
+        v.phase === 'wave'
+          ? txt.log.fragTurn(v.turn)
+          : v.phase === 'planning'
+            ? txt.log.fragPlanning(v.wave)
+            : txt.log.fragOver,
       close: closePanel(c),
     }),
     body: [
@@ -280,13 +283,13 @@ function logSheet(c: GameController): SheetContent {
             c.toggleLogShowAll();
           },
         }),
-        h('span', null, 'Show all'),
-        h('small', { class: 'mute' }, 'adds trucks, moves and orders'),
+        h('span', null, txt.log.showAll),
+        h('small', { class: 'mute' }, txt.log.showAllSub),
       ),
-      groups.length === 0 ? note('Nothing important yet. Tick Show all for every line.') : null,
+      groups.length === 0 ? note(txt.log.empty) : null,
       h(
         'div',
-        { class: 'loglist', attrs: { role: 'log', 'aria-label': 'Field log' } },
+        { class: 'loglist', attrs: { role: 'log', 'aria-label': txt.log.title } },
         groups.map((g) =>
           h(
             'section',
@@ -332,54 +335,48 @@ function waveSheet(c: GameController): SheetContent {
     kind: 'wave',
     head: sheetHead({
       glyph: h('span', { class: 'hglyph' }, icon('wave', 20)),
-      title: planning ? `Wave ${wave} intel` : `Wave ${wave} of ${v.totalWaves}`,
+      title: planning ? txt.wave.intel(wave) : txt.wave.of(wave, v.totalWaves),
       frag: planning
-        ? `of ${v.totalWaves} · planning`
+        ? txt.wave.planningOf(v.totalWaves)
         : v.phase === 'wave'
-          ? `turn ${v.turn}`
-          : 'game over',
-      info: ['Wave intel', ruleText('wave', v.rules)],
+          ? txt.wave.turn(v.turn)
+          : txt.wave.over,
+      info: [txt.wave.info, ruleText('wave', v.rules)],
       close: closePanel(c),
     }),
     body: [
-      h('p', { class: 'line' }, h('b', null, `~${plural(it.estimatedCount, 'enemy unit')}`)),
-      sides.length > 0
-        ? h('p', { class: 'line' }, `Likely from ${sides.join(', ')} (glow on the map edge)`)
-        : null,
+      h('p', { class: 'line' }, h('b', null, txt.wave.aboutUnits(it.estimatedCount))),
+      sides.length > 0 ? h('p', { class: 'line' }, txt.wave.from(sides)) : null,
       it.kinds.length > 0
         ? h(
             'ul',
-            { class: 'kindlist', attrs: { 'aria-label': 'Enemy kinds expected' } },
+            { class: 'kindlist', attrs: { 'aria-label': txt.wave.kinds } },
             it.kinds.map((k) => {
               const isNew = fresh.has(k);
               const role = enemyRole(k);
               return h(
                 'li',
                 { class: `kindrow${isNew ? ' new' : ''}` },
-                miniDiamond(enemyLetter(k, v.rules), 22),
+                miniDiamond(enemyLetter(k), 22),
                 h(
                   'span',
                   { class: 'ktxt' },
-                  h('b', null, enemyKindName(k, v.rules)),
+                  h('b', null, enemyKindName(k)),
                   isNew && role !== null ? h('small', null, role) : null,
                 ),
-                isNew ? tag('NEW', 'plain') : null,
+                isNew ? tag(txt.wave.new, 'plain') : null,
               );
             }),
           )
         : null,
       v.phase === 'wave'
-        ? h(
-            'p',
-            { class: 'line' },
-            `${plural(v.enemiesToArrive, 'enemy unit')} still to arrive · ${plural(v.enemies.length, 'spotted now', 'spotted now')}`,
-          )
+        ? h('p', { class: 'line' }, txt.wave.toArrive(v.enemiesToArrive, v.enemies.length))
         : null,
       planning
         ? h(
             'div',
             { class: 'btnrow' },
-            button('Plan the wave', {
+            button(txt.wave.planThis, {
               key: 'plan-wave',
               icon: 'chevRight',
               onClick: () => {
@@ -410,21 +407,19 @@ export function railStatus(c: GameController): string {
     if (u && note.action !== 'launchMission' && note.action !== 'cancelUavOrder') {
       const turns = unitTravelTurns(v, u.kind, u.route);
       const name = c.name(u.id);
-      if (u.deploy === 'reserve') return `${name} ordered · ${moveTimingText(turns, false)}`;
+      if (u.deploy === 'reserve') return txt.plan.ordered(name, moveTimingText(turns, false));
       if (u.destination === v.warehouse) {
-        return `${name} returns to base · ${returnTimingText(turns, unitCost(v, u.kind))}`;
+        return txt.plan.returns(name, returnTimingText(turns, unitCost(v, u.kind)));
       }
-      if (u.destination !== null) return `${name} will move · ${moveTimingText(turns, true)}`;
+      if (u.destination !== null) return txt.plan.moves(name, moveTimingText(turns, true));
     }
     if (note.text !== '') return note.text;
   }
   if (mode.kind === 'build') {
-    return `Tap a marked hex for ${inSentence(shortUnitName(mode.unit, v.rules))} · tap the chip again to stop`;
+    return txt.plan.tapFor(mode.unit);
   }
   const orders = v.units.filter((u) => u.destination !== null).length;
-  return orders > 0
-    ? `${plural(orders, 'order')} set · tap a game unit to change it`
-    : 'Tap an order, then a marked hex';
+  return orders > 0 ? txt.plan.set(orders) : txt.plan.start;
 }
 
 /**
@@ -456,7 +451,7 @@ export function planningSheet(c: GameController): SheetContent {
           type: 'button',
           'aria-pressed': String(o.on),
           'aria-disabled': o.reason !== null ? 'true' : undefined,
-          'aria-label': `${o.label}, ${o.cost} supply`,
+          'aria-label': txt.plan.chip(o.label, o.cost),
           title: o.reason ?? undefined,
         },
         onClick: o.act,
@@ -469,13 +464,13 @@ export function planningSheet(c: GameController): SheetContent {
     const legal = c.legalActions().some((a) => a.type === 'place' && a.unit === k);
     return chip({
       key: `build-${k}`,
-      label: shortUnitName(k, v.rules),
+      label: shortUnitName(k),
       cost: unitCost(v, k),
       on: mode.kind === 'build' && mode.unit === k,
       reason: legal
         ? null
         : (c.reasonText({ type: 'place', unit: k, hex: v.buildable[0] ?? v.warehouse }) ??
-          'No free hex to build on.'),
+          txt.explain.noFreeHexBuild),
       act: () => {
         c.beginBuild(k);
       },
@@ -485,7 +480,7 @@ export function planningSheet(c: GameController): SheetContent {
   chips.push(
     chip({
       key: 'build-truck',
-      label: 'Truck',
+      label: txt.names.truck,
       cost: v.fleet.truckCost,
       on: false,
       reason: truckReason,
@@ -498,12 +493,16 @@ export function planningSheet(c: GameController): SheetContent {
   return {
     kind: 'planning',
     head: sheetHead({
-      title: `Wave ${v.wave} orders`,
+      title: txt.plan.title(v.wave),
       frag: intelLine(v),
-      info: ['Planning', ruleText('planning', v.rules)],
+      info: [txt.plan.info, ruleText('planning', v.rules)],
     }),
     body: [
-      h('div', { class: 'buildbar', attrs: { role: 'group', 'aria-label': 'Orders' } }, chips),
+      h(
+        'div',
+        { class: 'buildbar', attrs: { role: 'group', 'aria-label': txt.plan.orders } },
+        chips,
+      ),
       h(
         'p',
         {

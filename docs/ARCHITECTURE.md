@@ -425,7 +425,9 @@ bar, an event feed, one bottom sheet at a time (a right-side panel from
 | `targets.ts` | Unit-first striking: what a selected FPV spot can strike now, with its hit chances, read from the view (`strikeTargets`, `strikeTargetAt`); shared by the controller, the sheet, the chip layer and the renderer. |
 | `labels.ts` | Per-kind numbers (`FPV 4`, `Wing 1`, `Truck 2`), kept for a unit's whole life and saved with the game. |
 | `save.ts`, `seed.ts` | Autosave envelope around `serialize`/`deserialize` (corrupt or old saves start a new game); crypto seeds and `?seed=`. |
-| `text.ts` | Every player-facing string: `EVENT_TEXT` (one formatter per event type), `REJECT_TEXT` (one message per reject reason), rule texts, timing tags, enemy roles for the intel brief. |
+| `i18n/en.ts` | Every player-facing text in English, grouped by place. Sentences with values are functions of them, so each language has its own word order. Its type `Texts` is what every other language file must have, so a missing text is a compile error. |
+| `i18n/index.ts` | `txt`: the texts of the current language. Read it when drawing, never at module load. |
+| `text.ts` | Chooses among the texts: `EVENT_TONE` and `EVENT_IMPORTANT` (which events are logged, and how), reject messages with numbers, notices, timing tags, status lines, names by kind. No words of its own; `tests/client/i18n-source.test.ts` fails on a text outside `i18n`. |
 | `glossary.ts` | The glossary's entries for game units, enemy units and terrain, with their numbers from the rules. |
 | `effects.ts` | Pure timeline of map effects from visible events, plus the `EffectQueue`. |
 | `theme.ts` | Palette (docs/UI.md section 5) for CSS and canvas. |
@@ -469,7 +471,7 @@ shown until the pictures have loaded), an entry to
 `GLYPHS` (`ui/icons.ts`) and a case to the `unitSheet` switch
 (`ui/sheet-units.ts`); enemies take `name`, `letter`, `description`,
 `antiAir`/`jammer` from data. A new enemy kind fails to compile until
-`ENEMY_ROLE` (`text.ts`, its line in the intel brief) covers it; a new
+the language files (`i18n`: its name, letter, role and glossary text) covers it; a new
 engine event type or reject reason fails to compile until `EVENT_TEXT` /
 `REJECT_TEXT` (and the test sample table in `tests/client/text.test.ts`)
 cover it.

@@ -22,8 +22,9 @@
  */
 import { MAP_SIZES, type HexIndex } from '../../core/index.ts';
 import type { GameController, Question } from '../controller.ts';
+import { txt, type Texts } from '../i18n/index.ts';
 import { reconWing, waitingWings } from '../missions.ts';
-import { endTurnQuestion, plural, startWaveQuestion, turnLabel, waveLabel } from '../text.ts';
+import { endTurnQuestion, startWaveQuestion, turnLabel, waveLabel } from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { renderBriefCard, renderOverlay } from './overlay.ts';
@@ -111,26 +112,22 @@ const NO_MAP: MapHooks = {
 export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const canvas = h('canvas', {
     class: 'map',
-    attrs: {
-      role: 'img',
-      'aria-label':
-        'Game map. Drag to pan, pinch or scroll to zoom, tap a hex to select it; details appear in the sheet.',
-    },
+    attrs: { role: 'img' },
   });
   const chips = h('div', { class: 'chips' });
   const edges = h('div', { class: 'edges' });
   const stage = h('div', { class: 'stage' }, canvas, chips, edges);
   const top = h('header', { class: 'topbar' });
-  const feed = h('section', { class: 'feed', attrs: { 'aria-label': 'Latest events' } });
+  const feed = h('section', { class: 'feed' });
   const minimap = h('canvas', {
     class: 'minimap',
-    attrs: { role: 'img', 'aria-label': 'Minimap: tap to move the view' },
+    attrs: { role: 'img' },
   });
   const mapPop = h('div', { class: 'mappop', attrs: { hidden: true } });
   const toast = h('div', { class: 'toast', attrs: { 'aria-live': 'polite' } });
   const pop = h('div', { class: 'pop', attrs: { hidden: true } });
-  const sheet = h('section', { class: 'sheet', attrs: { 'aria-label': 'Details' } });
-  const dock = h('nav', { class: 'dock', attrs: { 'aria-label': 'Turn controls' } });
+  const sheet = h('section', { class: 'sheet' });
+  const dock = h('nav', { class: 'dock' });
   const waiting = h('div', { class: 'waiting' });
   const col = h('div', { class: 'col' }, toast, pop, waiting, sheet, dock);
   const over = h('div', { class: 'over' });
@@ -157,6 +154,21 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   const readout = h('div', { class: 'readout', attrs: { hidden: true, 'aria-hidden': 'true' } });
   renderInto(root, stage, top, feed, mapPop, col, readout, turnTag, over, alertLayer);
   root.classList.add('kc');
+
+  /** Names the fixed parts of the shell for screen readers, again when the language changes. */
+  let labelled: Texts | null = null;
+  function labelShell(): void {
+    if (labelled === txt) return;
+    labelled = txt;
+    const parts: [Element, string][] = [
+      [canvas, txt.aria.map],
+      [feed, txt.aria.feed],
+      [minimap, txt.aria.minimap],
+      [sheet, txt.aria.details],
+      [dock, txt.aria.dock],
+    ];
+    for (const [el, label] of parts) el.setAttribute('aria-label', label);
+  }
 
   // A pressed button goes down at once, on touch screens too, where `:active`
   // comes late or not at all.
@@ -249,7 +261,12 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
           key: 'wave',
           attrs: {
             type: 'button',
-            'aria-label': `Wave ${Math.min(v.wave, v.totalWaves)} of ${v.totalWaves}, ${v.phase === 'wave' ? `turn ${v.turn}` : turnLabel(v).toLowerCase()}: wave info`,
+            'aria-label': txt.top.waveInfo(
+              Math.min(v.wave, v.totalWaves),
+              v.totalWaves,
+              v.phase === 'wave' ? v.turn : null,
+              v.phase === 'planning',
+            ),
             'aria-pressed': String(c.panel === 'wave'),
           },
           onClick: () => {
@@ -265,8 +282,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
           class: 'pill supply',
           attrs: {
             role: 'group',
-            'aria-label': `Supply ${v.supply} of ${v.supplyCap}, +${v.income} a turn`,
-            title: `Supply ${v.supply} of ${v.supplyCap}; +${v.income} every wave turn`,
+            'aria-label': txt.top.supply(v.supply, v.supplyCap, v.income),
+            title: txt.top.supplyTip(v.supply, v.supplyCap, v.income),
           },
         },
         icon('crate', 17),
@@ -279,8 +296,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
           class: `pill whpill${v.warehouseHits <= 1 ? ' low' : ''}`,
           attrs: {
             role: 'img',
-            'aria-label': `Warehouse: ${v.warehouseHits} of ${v.warehouseMaxHits} hits left`,
-            title: `Warehouse: ${v.warehouseHits} of ${v.warehouseMaxHits} hits left`,
+            'aria-label': txt.top.warehouse(v.warehouseHits, v.warehouseMaxHits),
+            title: txt.top.warehouse(v.warehouseHits, v.warehouseMaxHits),
           },
         },
         icon('house', 17),
@@ -290,13 +307,13 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       h(
         'div',
         { class: 'pill group' },
-        iconButton('map', 'Minimap', {
+        iconButton('map', txt.top.minimap, {
           key: 'minimap',
           pressed: mapOpen,
           shortcut: 'M',
           onClick: toggleMap,
         }),
-        iconButton('menu', 'Menu', {
+        iconButton('menu', txt.top.menu, {
           key: 'menu',
           pressed: c.modal,
           onClick: () => {
@@ -320,7 +337,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         attrs: {
           type: 'button',
           'aria-pressed': String(!hidden),
-          'aria-label': hidden ? 'Show the event feed' : 'Hide the event feed',
+          'aria-label': hidden ? txt.feed.show : txt.feed.hide,
         },
         onClick: () => {
           c.toggleFeed();
@@ -331,7 +348,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         'span',
         { class: 'pill' },
         icon(hidden ? 'eye' : 'eyeOff', 16),
-        h('span', null, hidden && unseen > 0 ? `Events · ${unseen} new` : 'Events'),
+        h('span', null, hidden && unseen > 0 ? txt.feed.unseen(unseen) : txt.feed.events),
       ),
     );
     if (hidden) return [toggleBtn];
@@ -347,7 +364,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
             {
               class: 'feedlines',
               key: 'feed-open',
-              attrs: { type: 'button', 'aria-label': 'Latest events: open the field log' },
+              attrs: { type: 'button', 'aria-label': txt.feed.open },
               onClick: () => {
                 c.togglePanel('log');
               },
@@ -373,7 +390,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       h(
         'div',
         { class: 'mpbtns' },
-        button('Fit', {
+        button(txt.minimap.fit, {
           key: 'fit',
           icon: 'fit',
           shortcut: 'F',
@@ -381,21 +398,21 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
             shell.map.fit();
           },
         }),
-        iconButton('zoomOut', 'Zoom out', {
+        iconButton('zoomOut', txt.minimap.zoomOut, {
           key: 'zoom-out',
           shortcut: '-',
           onClick: () => {
             shell.map.zoom(1 / 1.4);
           },
         }),
-        iconButton('zoomIn', 'Zoom in', {
+        iconButton('zoomIn', txt.minimap.zoomIn, {
           key: 'zoom-in',
           shortcut: '+',
           onClick: () => {
             shell.map.zoom(1.4);
           },
         }),
-        iconButton('close', 'Close the minimap', { key: 'minimap-close', onClick: toggleMap }),
+        iconButton('close', txt.minimap.close, { key: 'minimap-close', onClick: toggleMap }),
       ),
     ];
   }
@@ -438,39 +455,49 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       );
     if (mode.kind === 'move') {
       return [
-        text(`Tap a hex for ${c.name(mode.unitId)}`, 'free to change until the wave starts'),
-        button('Cancel', { key: 'mode-cancel', icon: 'close', shortcut: 'Esc', onClick: leave }),
+        text(txt.mode.move(c.name(mode.unitId)), txt.mode.moveSub),
+        button(txt.common.cancel, {
+          key: 'mode-cancel',
+          icon: 'close',
+          shortcut: 'Esc',
+          onClick: leave,
+        }),
       ];
     }
-    const range = plural(c.view.rules.units.recon.uavRange, 'hex', 'hexes');
+    const range = c.view.rules.units.recon.uavRange;
     if (mode.kind === 'aim') {
       return [
-        text('Tap the new spot', `${c.name(mode.unitId)} · within ${range}`),
-        button('Cancel', { key: 'mode-cancel', icon: 'close', shortcut: 'Esc', onClick: leave }),
+        text(txt.mode.spot, txt.mode.within(c.name(mode.unitId), range)),
+        button(txt.common.cancel, {
+          key: 'mode-cancel',
+          icon: 'close',
+          shortcut: 'Esc',
+          onClick: leave,
+        }),
       ];
     }
     const points = reconWing(c.view, mode.unitId)?.mission.length ?? 0;
     const max = c.view.rules.units.recon.missionPoints;
     return [
       text(
-        points < max ? `Tap point ${points + 1}` : `All ${max} points set`,
+        points < max ? txt.mode.point(points + 1) : txt.mode.pointsFull(max),
         points === 0
-          ? `${c.name(mode.unitId)} · within ${range}`
-          : `${c.name(mode.unitId)} · tap a point to remove it`,
+          ? txt.mode.within(c.name(mode.unitId), range)
+          : txt.mode.removePoint(c.name(mode.unitId)),
       ),
-      button('Undo', {
+      button(txt.dock.undo, {
         key: 'plan-undo',
         tier: 'quiet',
         class: 'undo',
         icon: 'undo',
         shortcut: 'Z',
-        disabledReason: c.canUndo ? null : 'Nothing to undo yet.',
+        disabledReason: c.canUndo ? null : txt.mode.undoNothing,
         onClick: () => {
           c.undo();
         },
       }),
       points > 0
-        ? button('Clear', {
+        ? button(txt.mode.clear, {
             key: 'plan-clear',
             tier: 'quiet',
             class: 'undo',
@@ -478,7 +505,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
             onClick: () => c.dispatch({ type: 'clearMission', unitId: mode.unitId }),
           })
         : null,
-      button(points > 0 ? 'Done' : 'Cancel', {
+      button(points > 0 ? txt.mode.done : txt.common.cancel, {
         key: 'plan-done',
         tier: points > 0 ? 'primary' : 'secondary',
         shortcut: 'Enter',
@@ -499,8 +526,10 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     if (!first) return [];
     const text =
       waiting.length === 1
-        ? `${c.name(first.id)}: UAV ${first.mission.length > 0 ? 'waits for launch' : 'has no mission'}`
-        : `${plural(waiting.length, 'UAV')} wait for you`;
+        ? first.mission.length > 0
+          ? txt.dock.uavWaits(c.name(first.id))
+          : txt.dock.uavNoMission(c.name(first.id))
+        : txt.dock.uavsWait(waiting.length);
     return [
       button(text, {
         key: 'uav-waiting',
@@ -522,15 +551,15 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     let sub: string | undefined;
     let reason: string | null = null;
     if (v.phase === 'planning') {
-      label = `START WAVE ${v.wave}`;
+      label = txt.dock.startWave(v.wave);
       const orders = v.units.filter((u) => u.destination !== null).length;
-      sub = orders > 0 ? `${plural(orders, 'order')} set off` : 'no orders yet';
+      sub = orders > 0 ? txt.dock.orders(orders) : txt.dock.noOrders;
       reason = c.reasonText({ type: 'startWave' });
     } else if (v.phase === 'wave') {
-      label = 'END TURN';
+      label = txt.dock.endTurn;
       reason = c.reasonText({ type: 'endTurn' });
     } else {
-      label = 'NEW GAME';
+      label = txt.dock.newGame;
     }
     return [
       h(
@@ -541,8 +570,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
           attrs: {
             type: 'button',
             'aria-pressed': String(c.panel === 'trucks'),
-            'aria-label': `Trucks: ${f.idle} of ${f.trucks} idle${cut ? '; a game unit has no truck route' : ''}`,
-            title: 'Trucks (key: T)',
+            'aria-label': txt.dock.trucksInfo(f.idle, f.trucks, cut),
+            title: txt.dock.trucksTip,
             'aria-keyshortcuts': 'T',
           },
           onClick: () => {
@@ -550,18 +579,16 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
           },
         },
         h('span', { class: 'trow1' }, icon('truck', 18), h('b', null, `${f.idle}/${f.trucks}`)),
-        h('small', null, 'Trucks'),
+        h('small', null, txt.dock.trucks),
         cut ? h('i', { class: 'alertdot', attrs: { 'aria-hidden': 'true' } }) : null,
       ),
-      button('Undo', {
+      button(txt.dock.undo, {
         key: 'undo',
         tier: 'quiet',
         class: 'undo',
         icon: 'undo',
         shortcut: 'Z',
-        disabledReason: c.canUndo
-          ? null
-          : 'Nothing to undo. Orders and other actions with no dice roll can be undone; strikes, End turn and Start wave cannot.',
+        disabledReason: c.canUndo ? null : txt.dock.undoNothing,
         onClick: () => {
           c.undo();
         },
@@ -615,7 +642,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
           'div',
           { class: 'pophead' },
           h('b', null, d.title),
-          iconButton('close', 'Close', {
+          iconButton('close', txt.common.close, {
             key: 'pop-close',
             onClick: () => {
               info = null;
@@ -656,14 +683,14 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       h(
         'div',
         { class: 'alertfoot' },
-        button('No', {
+        button(txt.question.no, {
           key: 'question-no',
           shortcut: 'Esc',
           onClick: () => {
             c.answer(false);
           },
         }),
-        button('Yes', {
+        button(txt.question.yes, {
           key: 'question-yes',
           tier: 'primary',
           shortcut: 'Enter',
@@ -696,8 +723,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         h(
           'div',
           { class: 'alertfoot' },
-          more > 0 ? h('small', null, plural(more, 'more notice')) : h('span'),
-          button('OK', {
+          more > 0 ? h('small', null, txt.alert.more(more)) : h('span'),
+          button(txt.alert.ok, {
             key: 'alert-ok',
             tier: 'primary',
             shortcut: 'Enter',
@@ -714,6 +741,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
 
   function render(): void {
     const v = c.view;
+    labelShell();
     renderInto(top, renderTop());
     renderInto(feed, renderFeed());
     feed.classList.toggle('hidden', c.feedHidden);
@@ -795,8 +823,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         h(
           'p',
           null,
-          h('b', null, first ? `Wave ${v.wave}` : `Turn ${v.turn}`),
-          h('small', null, first ? 'Turn 1' : `Wave ${v.wave}`),
+          h('b', null, first ? txt.turnTag.wave(v.wave) : txt.turnTag.turn(v.turn)),
+          h('small', null, first ? txt.turnTag.turn(1) : txt.turnTag.wave(v.wave)),
         ),
       );
     }
