@@ -1023,13 +1023,30 @@ it, for both sides:
 - Right after a unit is placed or moved in planning the map shows what it covers
   from there: an FPV spot's range, where a wing can send its UAV, or the hexes an
   outpost sees. It goes when something else is chosen or building ends.
-- Under the order the rail names the terrain and what it does **for that unit**,
-  e.g. `Forest: enemy hits −10% · forest hides 3 hexes · slows trucks ×2 · enemy
-  infantry prefers it`. Cover and view are named for outposts only: enemy units
-  that reach an FPV spot or a recon wing destroy it without a roll. The sheet of a
-  unit in planning has the same line.
+- Under the order the rail names the terrain and what it does **for that unit**
+  (Build 31, the owner's playtest: `enemy hits −20%` was not intuitive): one line
+  per effect with an icon, green for good and orange for bad. An outpost in a
+  forest: `Harder to hit (−10%)`, `Forest blocks its view (3 hexes)`, `Trucks slower
+  (×2)`, `Infantry often comes this way`. FPV spots and recon wings get `Cover
+  helps outposts only`: enemy units that reach them destroy them without a roll.
+  The sheet of a unit in planning has the same lines.
+- The popup of a tapped hex and its details list the effects for everyone there in
+  the same way: `UAV finds enemies (55%)`, `Harder to hit (−10%)` or `No cover`,
+  `Blocks the view from the ground`, `Vehicles slower (×2)`. The glossary's terrain
+  page uses the same icons.
 - **UAV routes and planned areas** are thin dashed light blue lines, so that they
   differ from the white routes of placement orders and the blue ones of trucks.
+
+### 6.26 At most one armor per hex (Build 31, owner)
+
+- Two ground enemy units may share a hex, but only one of them may be armor: two
+  armor units in one hex destroyed a full outpost in one turn in about 88% of
+  cases (two attacks at 65%, 2 damage each).
+- It holds for steps, for making way (a swap must leave both hexes within the
+  limits) and for the entry hexes. Armor that finds armor on its next hex waits
+  there, as before a full hex. Two in one hex of an older save move apart as they
+  go on.
+- The simulator comparison comes with the balance pass, once the owner asks for it.
 
 ## 7. Future ideas (backlog, not scheduled)
 
@@ -1094,12 +1111,7 @@ In priority order:
 11. **Camouflaged infantry** (owner, Dec 22). A new enemy kind: the same as
     infantry but harder to discover. Later, once thermal cameras are an
     upgrade, infantry in anti-thermal covers that they do not see better.
-12. **At most one armor per hex** (owner, Dec 22). Two ground enemy units may
-    still share a hex, but only one of them may be armor. Today two armor units
-    in one hex destroy a full outpost in one turn in about 88% of cases (two
-    attacks at 65%, 2 damage each). To be built with the balance pass, since it
-    slows down big waves; it applies to steps, to making way and to entry
-    hexes.
+12. **At most one armor per hex** (owner, Dec 22). Built in Build 31, see 6.26.
 
 ### 7.1 Camouflaged infantry: chances to find it
 

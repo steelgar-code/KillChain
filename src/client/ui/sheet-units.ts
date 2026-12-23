@@ -65,10 +65,12 @@ import {
   unitDescription,
   unitKindName,
 } from '../text.ts';
+import { terrainEffects } from '../site.ts';
 import { h, type Child } from './dom.ts';
 import { icon, miniDiamond, miniMine, miniTile } from './icons.ts';
 import {
   closer,
+  effectList,
   notReady,
   optionRow,
   sheetHead,
@@ -992,20 +994,7 @@ function warehouseSheet(c: GameController): SheetContent {
 
 function hexSheet(c: GameController, hex: number): SheetContent {
   const v = c.view;
-  const id = v.terrain[hex] ?? 'field';
-  const def = (
-    v.rules.terrain as Readonly<Partial<Record<string, (typeof v.rules.terrain)['field']>>>
-  )[id];
-  const facts: string[] = [];
-  if (def && !def.passable) {
-    facts.push(txt.hex.impassable);
-  } else if (def) {
-    facts.push(txt.hex.uavSpot(def.spot.quiet.uav));
-    if (def.cover > 0) facts.push(txt.hex.cover(def.cover));
-    const vehicle = def.moveCost.vehicle;
-    facts.push(vehicle === null ? txt.hex.noTrucks : txt.hex.truckCost(vehicle));
-  }
-  const lines: Child[] = [];
+  const lines: Child[] = [effectList(terrainEffects(v, hex))];
   const cov = v.coverage[hex] ?? 0;
   lines.push(
     h(
@@ -1037,7 +1026,6 @@ function hexSheet(c: GameController, hex: number): SheetContent {
     kind: 'hex',
     head: sheetHead({
       title: terrainAt(v, hex),
-      frag: facts.join(' · '),
       close: closer(c),
     }),
     body: lines,

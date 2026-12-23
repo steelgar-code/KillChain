@@ -183,6 +183,19 @@ describe('waves, spawning and intel', () => {
     expect(next.s.enemies[2]?.hex).toBe(hexOf(s, 0, 4));
   });
 
+  it('armor never arrives on a hex with other armor (DESIGN.md 6.26)', () => {
+    const s = scenario({
+      turn: 2,
+      queue: [
+        { kind: 'armor', sector: 'W' },
+        { kind: 'armor', sector: 'W' },
+      ],
+    });
+    const ctx = createCtx(s, scripted([0, 0]));
+    spawnEnemies(ctx);
+    expect(ctx.s.enemies.map((e) => e.hex)).toEqual([hexOf(s, 0, 3), hexOf(s, 0, 4)]);
+  });
+
   it('wave 1 opens with 3 enemy units, then 2 a turn; other waves 2 (DESIGN.md 6.11)', () => {
     const spawned = (wave: number, turn: number): number => {
       const queue = Array.from({ length: 5 }, () => ({ kind: 'infantry', sector: 'W' }) as const);

@@ -52,14 +52,22 @@ const PATHS = {
   map: '<path d="M3.5 6.5l5.5-2.5 6 2.5 5.5-2.5v13.5l-5.5 2.5-6-2.5-5.5 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
   hourglass:
     '<path d="M6.5 3.5h11M6.5 20.5h11"/><path d="M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5"/>',
+  shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 7.8-7.5 9.5-4.3-1.7-7.5-4.9-7.5-9.5V6z"/>',
+  shieldOff:
+    '<path d="M8 4.6L12 3l7.5 3v5.5c0 1.7-.4 3.2-1.2 4.5M15.9 18.7A15 15 0 0 1 12 21c-4.3-1.7-7.5-4.9-7.5-9.5V6"/><path d="M3.5 3.5l17 17"/>',
+  walk: '<circle cx="13.5" cy="4.3" r="1.9"/><path d="M12.5 8.5L10.8 14l3.2 2.7 1 4.3M10.8 14l-1.6 3.7L5.5 20M12.5 8.5L8.8 10 7.5 13.3M12.5 8.5l2.3 3 3.4.7"/>',
   zoomIn: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5M10.5 7.5v6M7.5 10.5h6"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/>',
   zoomOut: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5M7.5 10.5h6"/>',
 } as const;
 
+const PLANE =
+  'M0,-8.5L1.2,-4.2L8.5,-1L8.5,0.8L1.2,-0.4L1,4.8L3.8,6.8L3.8,8L0,7.2L-3.8,8L-3.8,6.8L-1,4.8L-1.2,-0.4L-8.5,0.8L-8.5,-1L-1.2,-4.2Z';
+
 /** Filled icons (fill: currentColor). */
 const FILLED = {
   play: '<path d="M7 4.5v15l12.5-7.5z"/>',
+  uav: `<path transform="translate(12 12.3) scale(1.28)" d="${PLANE}"/>`,
   star: '<path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" stroke="#161D17" stroke-width="1.2" stroke-linejoin="round"/>',
   warn: '<path d="M12 3L22 20.5H2z" stroke="#161D17" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 9.5v5.5M12 17.6v.4" stroke="#161D17" stroke-width="2.2" stroke-linecap="round"/>',
 } as const;
@@ -97,9 +105,6 @@ export function starLine(size = 14): SVGSVGElement {
     '<path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
   );
 }
-
-const PLANE =
-  'M0,-8.5L1.2,-4.2L8.5,-1L8.5,0.8L1.2,-0.4L1,4.8L3.8,6.8L3.8,8L0,7.2L-3.8,8L-3.8,6.8L-1,4.8L-1.2,-0.4L-8.5,0.8L-8.5,-1L-1.2,-4.2Z';
 
 /** Unit glyphs centred on (0, 0), about 18 px across, white on the tile. */
 const GLYPHS: Readonly<Record<string, string>> = {

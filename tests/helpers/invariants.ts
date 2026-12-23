@@ -124,6 +124,7 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
   // Enemies. Flyers may hover over a river and do not count for stacking
   // (DESIGN.md 5.27).
   const perHex = new Map<number, number>();
+  const armorAt = new Set<number>();
   for (const e of s.enemies) {
     const flies = R.enemies[e.kind].movement === 'air';
     if (!flies && terrainAt(e.hex) === 'river') fail(`enemy ${e.id} on river`);
@@ -137,6 +138,10 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
     if (!Number.isInteger(e.mines) || e.mines < 0 || e.mines > carry)
       fail(`enemy mines ${e.mines}`);
     if (!flies) perHex.set(e.hex, (perHex.get(e.hex) ?? 0) + 1);
+    if (e.kind === 'armor') {
+      if (armorAt.has(e.hex)) fail('two armor units in one hex');
+      armorAt.add(e.hex);
+    }
   }
   if ([...perHex.values()].some((n) => n > R.ai.maxEnemiesPerHex)) fail('stacking limit');
 

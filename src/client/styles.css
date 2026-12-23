@@ -144,8 +144,10 @@ button {
   border: 1px solid var(--ew);
 }
 
+/* Above the chips and the edge arrows of the map. */
 .tpwrap {
   position: absolute;
+  z-index: 1;
   left: 0;
   top: 0;
   transform: translate(-50%, -50%);
@@ -185,14 +187,12 @@ button {
 
 .tpill {
   pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
+  display: grid;
+  gap: 5px;
   max-width: 300px;
   margin: 0;
-  padding: 0 6px 0 14px;
-  border-radius: 20px;
+  padding: 7px 12px 9px;
+  border-radius: 12px;
   border: 1px solid var(--hairline-btn);
   background: var(--surface-solid);
   box-shadow: 0 0 0 1px rgba(12, 16, 13, 0.88);
@@ -200,30 +200,52 @@ button {
   white-space: nowrap;
 }
 
-.tpill .ptxt {
+.tpill .phead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.tpill .phead b {
+  font: 700 15px/1 var(--cond);
+}
+
+/* Terrain effects: one per line, each with its icon. */
+.effects {
   display: grid;
-  gap: 3px;
-  min-width: 0;
+  gap: 2px;
+  font: 500 13px/17px var(--font);
   text-align: left;
+  color: var(--ink);
 }
 
-.tpill .ptxt b {
-  font: 700 14px/1 var(--cond);
+.eff {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
 }
 
-.tpill .ptxt small {
-  font: 500 12px/1.1 var(--font);
-  color: var(--quiet);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.eff .ic {
+  flex: none;
+  margin-top: 1px;
+  color: var(--blue-light);
+}
+
+.eff.good .ic {
+  color: var(--green);
+}
+
+.eff.bad .ic {
+  color: var(--orange);
 }
 
 .tpill .pmore {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 4px 4px 8px;
-  border-left: 1px solid var(--hairline);
+  padding: 4px 0;
+  margin-right: -4px;
   font: 600 12px/1 var(--font);
   color: var(--brass);
 }
@@ -1809,10 +1831,10 @@ button.down {
 
 /* The last order and what the terrain there does; the height stays the same. */
 .railnote {
-  min-height: 60px;
+  min-height: 82px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .railnote .railstatus {
@@ -1820,14 +1842,14 @@ button.down {
 }
 
 .site {
-  margin: 0;
-  font: 500 13px/1.25 var(--font);
-  color: var(--quiet);
+  display: grid;
+  grid-template-columns: minmax(auto, 84px) 1fr;
+  gap: 10px;
 }
 
 .site b {
+  font: 600 14px/17px var(--font);
   color: var(--ink);
-  font-weight: 600;
 }
 
 /* Trucks sheet. */
@@ -2147,6 +2169,14 @@ button.down {
   background: rgba(244, 241, 232, 0.07);
   font: 500 13px/1.2 var(--font);
   color: var(--quiet);
+}
+
+/* An effect's icon in front of its plate, as in the terrain popup. */
+.facts .ic {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -2px;
+  color: var(--blue-light);
 }
 
 .facts b {

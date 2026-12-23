@@ -431,7 +431,8 @@ const glossary = {
       `Slow. Uses forest/ruins to slip past outposts toward your warehouse or nearby FPVs/wings (within ${hexes(near)}).`,
     raider: (reach: number): string =>
       `Fast. Avoids revealed outposts and hunts FPVs, wings, and trucks within ${hexes(reach)}.`,
-    armor: (): string => 'Tough. Hunts revealed outposts directly. Outposts rarely hit it.',
+    armor: (): string =>
+      'Tough. Hunts revealed outposts directly. Outposts rarely hit it. Never two in one hex.',
     aa: (range: number): string =>
       `Escorts infantry or armor. Shoots at UAVs within ${hexes(range)}. Withdraws when no fighters are left.`,
     ew: (range: number): string =>
@@ -500,13 +501,13 @@ const glossary = {
     foot: 'Foot:',
     vehicles: 'Vehicles:',
     move: (n: number): string => `${n} move`,
-    uavSpots: 'UAV spots',
+    uavSpots: 'UAV finds',
     outpostSpots: 'Outpost spots',
     nearFar: (near: number, far: number): string => `${pct(near)} (2 hexes: ${pct(far)})`,
     droneFinds: 'FPV search',
     search: (chance: number, marked: number): string =>
       `${pct(chance)} (last seen: ${pct(marked)})`,
-    cover: 'Hits',
+    cover: 'Harder to hit',
     points: (cover: number): string => `−${pct(cover)}`,
     noCrossing: 'No crossing',
     noBuilding: 'No building',
@@ -1027,13 +1028,19 @@ export const en = {
   },
 
   /** What the terrain does for a game unit placed on it. */
-  site: {
-    noCover: 'no cover',
-    cover: (points: number): string => `enemy hits −${pct(points)}`,
-    hidden: (n: number): string => `forest hides ${hexes(n)}`,
-    trucks: (cost: number): string => `slows trucks ×${cost}`,
-    nothing: 'no effect',
-    infantry: 'enemy infantry prefers it',
+  effect: {
+    uav: (chance: number): string => `UAV finds enemies (${pct(chance)})`,
+    cover: (points: number): string => `Harder to hit (−${pct(points)})`,
+    noCover: 'No cover',
+    coverOutposts: 'Cover helps outposts only',
+    blocksView: 'Blocks the view from the ground',
+    viewBlocked: (n: number): string => `Forest blocks its view (${hexes(n)})`,
+    trucks: (cost: number): string => `Trucks slower (×${cost})`,
+    vehicles: (cost: number): string => `Vehicles slower (×${cost})`,
+    everyone: (cost: number): string => `Everyone slower (×${cost})`,
+    infantry: 'Infantry often comes this way',
+    impassable: 'Ground units can’t cross',
+    nothing: 'No terrain effects',
   },
 
   // ---- strikes and game units ---------------------------------------------------------------
@@ -1154,13 +1161,8 @@ export const en = {
     trucks: (idle: number, all: number): string => `Trucks ${idle}/${all} idle`,
   },
   hex: {
-    impassable: 'impassable',
-    uavSpot: (chance: number): string => `UAV spot ${pct(chance)}`,
-    cover: (points: number): string => `hits −${pct(points)}`,
     search: (name: string): string => `Search · ${name}`,
     seenHere: (enemy: string): string => `last seen here: ${inSentence(enemy)}`,
-    noTrucks: 'no trucks',
-    truckCost: (n: number): string => `truck cost ${n}`,
     byUav: 'Observed by a UAV',
     byGround: 'Observed by ground sensors',
     bySearch: 'Searched by an FPV drone this turn',

@@ -91,12 +91,12 @@ describe('the glossary (DESIGN.md 6.17)', () => {
     expect(plates(all.terrain, 'forest')).toEqual([
       'Foot: 1 move',
       'Vehicles: 2 move',
-      'UAV spots 55%',
+      'UAV finds 55%',
       'Outpost spots 60% (2 hexes: 25%)',
       'FPV search 20% (last seen: 40%)',
-      'Hits −10%',
+      'Harder to hit −10%',
     ]);
-    expect(plates(all.terrain, 'field')).not.toContain('Hits −0%');
+    expect(plates(all.terrain, 'field')).not.toContain('Harder to hit −0%');
     expect(plates(all.terrain, 'river')).toEqual(['No crossing', 'No building']);
     const liked = all.terrain.filter((e) => e.text.includes('Infantry prefers')).map((e) => e.id);
     expect(liked).toEqual(['forest', 'ruins']);
@@ -106,6 +106,6 @@ describe('the glossary (DESIGN.md 6.17)', () => {
       { ...RULES, terrain: { ...RULES.terrain, forest } },
       new Set(ENEMY_KINDS),
     );
-    expect(plates(changed.terrain, 'forest')).toContain('UAV spots 65%');
+    expect(plates(changed.terrain, 'forest')).toContain('UAV finds 65%');
   });
 });

@@ -372,7 +372,9 @@ export interface AiRules {
   /** Move-point bank cap = move points + this. */
   readonly bankExtra: number;
   readonly maxStepsPerTurn: number;
+  /** Ground enemies per hex, and how many of them may be armor (DESIGN.md 6.26). */
   readonly maxEnemiesPerHex: number;
+  readonly maxArmorPerHex: number;
   /**
    * Lane spread (original spec, "(v1) improvements"; DESIGN.md 5.25): path
    * cost added to a hex per enemy that already planned its route through it

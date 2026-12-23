@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 30),
+This is the complete description of the game **as it works today** (Build 31),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -911,8 +911,8 @@ Special abilities:
   (cost 2) every other turn.
 - A **pinned** enemy unit (next to a firing outpost) does not move, gains no
   move points and plans no route.
-- **Stacking:** at most 2 ground enemy units per hex. A full hex blocks the
-  step (see making way, 9.6). Scout drones ignore stacking and do not count
+- **Stacking:** at most 2 ground enemy units per hex, and at most one of them
+  armor. A hex without room blocks the step (see making way, 9.6). Scout drones ignore stacking and do not count
   for it.
 - The goal and the route are **re-evaluated before every step**.
 
@@ -989,11 +989,13 @@ then:
 4. **Bump:** the next hex holds a standing outpost: the outpost is revealed
    and switches to firing, and the enemy unit stops with an empty bank
    (ground enemy units only; 8.4).
-5. **Full hex:** the next hex holds 2 ground enemy units: the mover waits,
+5. **Full hex:** the next hex holds 2 ground enemy units, or an armor unit when
+   the mover is armor: the mover waits,
    unless one of them **makes way** by swapping places with it. It does so
    if it is not pinned, can enter the mover's hex, and either is an escort
    waiting for its leader or wants to step into the mover's hex itself (two
-   groups meeting head-on pass each other). The first such enemy unit in
+   groups meeting head-on pass each other). The swap must leave at most one
+   armor unit on each hex. The first such enemy unit in
    spawn order makes way; it spends no move points and the hex it enters
    applies as usual.
 6. It moves and pays the cost; the hex it entered applies:
@@ -1096,7 +1098,8 @@ the finale from three sectors.
   one of the wave's sectors at random.
 - **Spawning** (step 7 of every turn, and at wave start): up to **2** queued
   enemy units (3 in turn 1 of wave 1) appear, each on a random hex of its sector holding fewer than
-  2 ground enemy units (a scout drone may use any hex of its sector). If the
+  2 ground enemy units, for armor also no other armor (a scout drone may use any
+  hex of its sector). If the
   head of the queue has no free hex, spawning stops for this turn.
 - Spawning onto a hex overruns what is there (9.7); a scout drone spawning
   reveals outposts around it instead.
@@ -1218,11 +1221,13 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   wing and the other wings dimmed. While hexes are chosen (mission points,
   Go to spot, Move) a slim bar replaces the dock and the sheet. `Wing 2: UAV
   waits for launch` above the dock (during a wave) opens a wing that waits for
-  the player. Tapping terrain shows a one-line pill
-  with observer chips for the recon wings watching that hex.
+  the player. Tapping terrain shows a popup with
+  its effects, one per line with an icon (`Harder to hit (−20%)`),
+  and observer chips for the recon wings watching that hex.
 - **Planning, a unit just placed or moved:** the map shows its area (FPV range, UAV
-  range or what an outpost sees) and the rail what the terrain does for it
-  (`Forest: enemy hits −10% · slows trucks ×2`; DESIGN.md 6.25).
+  range or what an outpost sees) and the rail what the terrain does
+  for it, one line per effect with an icon (`Harder to hit (−10%)`,
+  `Trucks slower (×2)`; DESIGN.md 6.25).
 - **Planning:** the Orders rail (`+ FPV spot 8`, `+ Recon wing 10`,
   `+ Outpost 6`, `+ Truck 6`); arm a kind, tap hexes to place orders with
   timing tags; selected game units offer Move, Cancel order and Return to
@@ -1457,7 +1462,7 @@ Built in Build 29: see 8.2.1.
 
 ### 16.10 Other backlog (not prioritized)
 
-At most one armor per hex (DESIGN.md section 7, item 12). Camouflaged infantry, a
+Camouflaged infantry, a
 new enemy kind that is harder to find (0.7 times the chances of 7.1; DESIGN.md 7.1).
 
 From the roadmap and the original pitch: combat changes after an owner

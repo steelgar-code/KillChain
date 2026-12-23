@@ -22,6 +22,7 @@ import { mineTargetHex, tryPlantMine } from './mines.ts';
 import { MovePlanner, type RouteTarget } from './planner.ts';
 import {
   groundEnemiesAt,
+  hasRoomFor,
   isAirborne,
   isExposedTraveller,
   isInTransit,
@@ -327,13 +328,14 @@ function bump(ctx: Ctx, enemy: Enemy, outpostId: number): void {
 }
 
 /**
- * An enemy on the full hex `hex` that makes way for `mover` by swapping
+ * An enemy on `hex`, which has no room for `mover`, that makes way for `mover` by swapping
  * places with it (DESIGN.md 5.30), or `undefined`. It must not be pinned and
  * must be able to enter the mover's hex, and either
  * - be an escort waiting for its leader (it would not move on its own), or
  * - want to step into the mover's hex itself (head-on: they pass).
  *
- * The first such enemy in spawn order.
+ * The swap must leave both hexes within the limits (DESIGN.md 6.26). The
+ * first such enemy in spawn order.
  */
 function yielderAt(ctx: Ctx, planner: MovePlanner, hex: HexIndex, mover: Enemy): Enemy | undefined {
   const { s, rules, grid } = ctx;
@@ -341,7 +343,9 @@ function yielderAt(ctx: Ctx, planner: MovePlanner, hex: HexIndex, mover: Enemy):
   return groundEnemiesAt(s, rules, hex).find((e) => {
     if (
       isPinned(s, rules, grid, e) ||
-      !Number.isFinite(moveCost(rules, rules.enemies[e.kind].movement, terrain))
+      !Number.isFinite(moveCost(rules, rules.enemies[e.kind].movement, terrain)) ||
+      !hasRoomFor(s, rules, hex, mover.kind, e) ||
+      !hasRoomFor(s, rules, mover.hex, e.kind, mover)
     ) {
       return false;
     }
@@ -381,9 +385,9 @@ function makeWay(ctx: Ctx, yielder: Enemy, to: HexIndex): void {
  * - a sapper on a minable hex plants a mine and stops (DESIGN.md 5.28);
  * - within `stopWithin` of the goal (escorts): stop;
  * - next hex holds an outpost: bump, stop (ground enemies only);
- * - next hex holds 2 ground enemies: stop, unless one of them makes way by
- *   swapping places (a waiting escort, or head-on; DESIGN.md 5.30) (ground
- *   enemies only);
+ * - next hex holds 2 ground enemies, or another armor for armor: stop, unless
+ *   one of them makes way by swapping places (a waiting escort, or head-on;
+ *   DESIGN.md 5.30, 6.26) (ground enemies only);
  * - move, then apply the hex (warehouse hit, overrun; for a
  *   scout: reveal outposts, sweep, leave);
  * - a sapper now on a minable hex plants a mine and stops;
@@ -424,7 +428,7 @@ function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
       return;
     }
     let yielder: Enemy | undefined;
-    if (!flies && groundEnemiesAt(s, rules, next).length >= rules.ai.maxEnemiesPerHex) {
+    if (!flies && !hasRoomFor(s, rules, next, enemy.kind)) {
       yielder = yielderAt(ctx, planner, next, enemy);
       if (!yielder) {
         return;

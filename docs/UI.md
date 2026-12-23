@@ -94,17 +94,22 @@ explanations sit behind an (i) popover.
   disarms it, and it disarms on its own when no more can be placed. Tapping
   a game unit while armed disarms and selects it. `+ Truck` buys a truck at
   once. No sheet has to be closed by hand between orders. After a unit was
-  placed or moved, a second line names what the terrain does for it (`Forest:
-  enemy hits −10% · slows trucks ×2`) and the map shows its area; the rail keeps
-  room for both, so its height does not change (DESIGN.md 6.25).
+  placed or moved, the terrain's name and its effects on the unit follow, one per
+  line with an icon (shield `Harder to hit (−10%)`, truck `Trucks slower (×2)`),
+  green for good, orange for bad, and the map shows its area. The rail keeps room
+  for three effects, so its height does not change; only an outpost in a forest
+  can have four (DESIGN.md 6.25).
 - **Planning, unit or order selected:** Move, Cancel order (free), Return to
   base (`pack 1 · travel 2 · +8 on arrival`), each with its timing tag. Once
   the chosen action is complete (the new hex picked for Move, an order
   cancelled, Return to base or a UAV order given) the sheet returns to the
   Orders rail on its own, which confirms the order.
 - **Terrain tap:** with nothing armed, tapping plain terrain shows a
-  pill at the hex (`Forest`, under it `UAV spot 55% · hits −10%`) with a Details chevron
-  that opens the full terrain sheet; no sheet opens for a plain terrain tap.
+  popup at the hex: the name with a Details chevron that opens the full terrain
+  sheet, and under it one line per effect with a light blue icon (`UAV finds
+  enemies (55%)`, `Harder to hit (−10%)`). It sits above the hex, or below where
+  there is no room, on top of the map's other tags. No sheet opens for a plain
+  terrain tap.
   When the hex lies inside one or more UAV areas, one chip per observing
   recon wing sits under the pill (`Wing 1 · 2 turns left`, `Wing 2 · last
   turn`); one tap on a chip selects that wing, so the player can find which

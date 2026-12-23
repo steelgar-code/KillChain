@@ -22,6 +22,7 @@ import { howToPlay, sizeText, type HelpItem } from '../text.ts';
 import { reopenedBriefing } from './briefing.ts';
 import { h, type Child } from './dom.ts';
 import type { IconName } from './icons.ts';
+import { icon } from './icons.ts';
 import { enemyPicture, piecePicture } from './piece-picture.ts';
 import { terrainPicture } from './terrain-picture.ts';
 import { button, choice, iconButton, note, rich, sectionLabel, toggle } from './widgets.ts';
@@ -393,7 +394,13 @@ function entries<Id extends string>(
           'ul',
           { class: 'facts' },
           e.facts.map((f) =>
-            h('li', null, f.label !== '' ? `${f.label} ` : null, h('b', null, f.value)),
+            h(
+              'li',
+              null,
+              f.icon ? icon(f.icon, 14) : null,
+              f.label !== '' ? `${f.label} ` : null,
+              h('b', null, f.value),
+            ),
           ),
         ),
       ),

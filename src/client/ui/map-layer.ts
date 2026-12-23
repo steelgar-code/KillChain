@@ -10,9 +10,9 @@
  * - **Timing badges:** `ready T18`, `digging in`, or in planning the order's
  *   timing tag (`pack 1 · travel 3 · dig in 1`), under the selected game
  *   unit, and under every unit that is not ready when the map is zoomed in.
- * - **Terrain pill:** a plain terrain tap shows one line at the hex (terrain
- *   name and UAV spot chance) with a Details chevron that opens the full
- *   terrain sheet.
+ * - **Terrain pill:** a plain terrain tap shows the terrain's name and its
+ *   effects at the hex, one per line with an icon, and a Details chevron that
+ *   opens the full terrain sheet.
  * - **Off-screen arrows:** detected enemy units outside the free part of
  *   the screen are grouped per screen edge into one button with the nearest
  *   unit's letter and a count; it pans to and selects the nearest. The
@@ -31,6 +31,7 @@ import type { MapScene } from '../render/renderer.ts';
 import type { Point } from '../render/layout.ts';
 import type { Rect } from '../render/camera.ts';
 import { searchOdds, searcherFor } from '../scouting.ts';
+import { terrainEffects } from '../site.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
 import { hexCenter } from '../render/layout.ts';
 import { NAME_SIZE } from '../render/symbols.ts';
@@ -44,7 +45,7 @@ import {
 } from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond } from './icons.ts';
-import { terrainAt, unitCost, unitTravelTurns } from './sheet-kit.ts';
+import { effectList, terrainAt, unitCost, unitTravelTurns } from './sheet-kit.ts';
 
 /** Zoom (hex radius) from which every unit that is not ready shows its badge. */
 export const BADGE_ZOOM = 34;
@@ -331,17 +332,10 @@ function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
 // Terrain pill
 // ---------------------------------------------------------------------------
 
-/** The terrain pill's text: `Forest · UAV spot 55% · hits −10%`, or `River · impassable`. */
+/** The terrain pill in one line, for screen readers: `Village: UAV finds enemies (60%), …`. */
 export function pillText(v: PlayerView, hex: HexIndex): string {
-  const id = v.terrain[hex] ?? 'field';
-  const def = (
-    v.rules.terrain as Readonly<Partial<Record<string, (typeof v.rules.terrain)['field']>>>
-  )[id];
-  const name = terrainAt(v, hex);
-  if (!def) return name;
-  if (!def.passable) return `${name} · ${txt.hex.impassable}`;
-  const cover = def.cover > 0 ? ` · ${txt.hex.cover(def.cover)}` : '';
-  return `${name} · ${txt.hex.uavSpot(def.spot.quiet.uav)}${cover}`;
+  const effects = terrainEffects(v, hex).map((e) => e.text);
+  return `${terrainAt(v, hex)}: ${effects.join(', ')}`;
 }
 
 /** Label of an observer chip: `Wing 1 · 2 turns left` (`last turn` on the last one). */
@@ -363,24 +357,31 @@ function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] 
   // An FPV spot that could search this unseen hex (DESIGN.md 6.24).
   const searcher = searcherFor(v, hex);
   const p = hexCenter(scene.layout, hex);
+  if (!inside(scene.free, p, 24 * scene.k)) return [];
+  const effects = terrainEffects(v, hex);
   // Two observer chips per row, each row 40 px with its gap: keep the hex clear.
   const chipRows = searcher !== null ? 1 : Math.ceil(watchers.length / 2);
-  const lift = 24 * scene.k + 22 + chipRows * 20;
-  const at =
-    p.y - lift - 40 >= scene.free.y ? { x: p.x, y: p.y - lift } : { x: p.x, y: p.y + lift };
-  if (!inside(scene.free, at, 40)) return [];
+  const high = 42 + effects.length * 19 + chipRows * 40;
+  const lift = 24 * scene.k + 4 + high / 2;
+  const { free } = scene;
+  // Above the hex, below it, or on the roomier side as far as it fits.
+  const above = p.y - lift - high / 2 >= free.y;
+  const below = p.y + lift + high / 2 <= free.y + free.h;
+  const up = above || (!below && p.y - free.y > free.y + free.h - p.y);
+  const y = Math.max(
+    free.y + high / 2,
+    Math.min(free.y + free.h - high / 2, up ? p.y - lift : p.y + lift),
+  );
   const text = pillText(v, hex);
-  // The name, and under it what the terrain does.
-  const [name = '', ...facts] = text.split(' · ');
-  const half = Math.min(PILL_WIDTH, facts.join(' · ').length * 6 + 110) / 2;
+  const half = Math.min(PILL_WIDTH, Math.max(...effects.map((e) => e.text.length)) * 7 + 48) / 2;
   const labels = watchers.map((w) => observerLabel(c.name(w.unitId), w.turnsLeft));
   const search = searcher === null ? null : txt.hex.search(c.name(searcher));
   const sig = [text, txt.common.details, search ?? '', ...labels].join('|');
   return [
     {
       key: 'pill',
-      x: Math.max(scene.free.x + half, Math.min(scene.free.x + scene.free.w - half, at.x)),
-      y: at.y,
+      x: Math.max(scene.free.x + half, Math.min(scene.free.x + scene.free.w - half, p.x)),
+      y,
       make: () => h('div', { class: 'tpwrap' }),
       update: (el) => {
         if (el.dataset['sig'] === sig) return;
@@ -398,8 +399,13 @@ function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] 
               c.pillDetails();
             },
           },
-          h('span', { class: 'ptxt' }, h('b', null, name), h('small', null, facts.join(' · '))),
-          h('span', { class: 'pmore' }, txt.common.details, icon('chevRight', 14)),
+          h(
+            'span',
+            { class: 'phead' },
+            h('b', null, terrainAt(v, hex)),
+            h('span', { class: 'pmore' }, txt.common.details, icon('chevRight', 14)),
+          ),
+          effectList(effects),
         );
         if (searcher !== null && search !== null) {
           const go = h(

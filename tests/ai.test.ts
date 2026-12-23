@@ -468,6 +468,41 @@ describe('no permanent stalls (simulator finding; DESIGN.md 5.30)', () => {
     expect(hit).toBe(true);
   });
 
+  it('armor waits behind other armor, but shares a hex with another kind (DESIGN.md 6.26)', () => {
+    const follow = (kind: 'armor' | 'infantry'): Ctx =>
+      move({
+        map: corridor,
+        // Whatever stands on (5, 6) is pinned by the outpost.
+        units: [{ kind: 'outpost', at: [5, 7] }],
+        enemies: [
+          { kind: 'armor', at: [5, 5] },
+          { kind, at: [5, 6] },
+        ],
+      });
+    const behind = follow('armor');
+    expect(behind.s.enemies.map((e) => e.hex)).toEqual([
+      hexOf(behind.s, 5, 5),
+      hexOf(behind.s, 5, 6),
+    ]);
+    const beside = follow('infantry');
+    expect(beside.s.enemies[0]?.hex).toBe(hexOf(beside.s, 5, 6));
+  });
+
+  it('an escort makes way for armor only where no other armor is', () => {
+    const swap = (kind: 'armor' | 'infantry'): Ctx =>
+      move({
+        map: corridor,
+        enemies: [
+          { kind: 'armor', at: [5, 5] }, // id 2
+          { kind, at: [5, 6] }, // id 3
+          { kind: 'aa', at: [5, 6] }, // id 4, waiting for its leader
+        ],
+      });
+    const moved = (ctx: Ctx): number[] => eventsOf(ctx.events, 'enemyMoved').map((e) => e.enemyId);
+    expect(moved(swap('infantry')).slice(0, 2)).toEqual([2, 4]);
+    expect(moved(swap('armor'))).not.toContain(2);
+  });
+
   it('two pairs meeting head-on pass each other', () => {
     const ctx = move({
       map: corridor,

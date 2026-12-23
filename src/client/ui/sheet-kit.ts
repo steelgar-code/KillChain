@@ -15,9 +15,10 @@ import {
 } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { txt } from '../i18n/index.ts';
-import { siteFacts } from '../site.ts';
+import { siteEffects, type TerrainEffect } from '../site.ts';
 import { terrainName } from '../text.ts';
 import { h, type Child } from './dom.ts';
+import { icon } from './icons.ts';
 import { BLOCKED_EVENT, iconButton, infoButton } from './widgets.ts';
 
 /** What the sheet shows: a head and a body; `kind` names the state (tests, CSS). */
@@ -132,13 +133,22 @@ export interface OptionRow {
   readonly disabledReason?: string | null;
 }
 
-/** `Forest: enemy hits −10% · truck cost 2`: the terrain a unit stands on (DESIGN.md 6.25). */
+/** Effects of the terrain, one per line with its icon (DESIGN.md 6.25). */
+export function effectList(effects: readonly TerrainEffect[]): HTMLElement {
+  return h(
+    'span',
+    { class: 'effects' },
+    effects.map((e) => h('span', { class: `eff ${e.tone}` }, icon(e.icon, 15), e.text)),
+  );
+}
+
+/** The terrain a unit stands on, and what it does for the unit (DESIGN.md 6.25). */
 export function siteLine(v: PlayerView, kind: UnitKind, hex: HexIndex): HTMLElement {
   return h(
-    'p',
-    { class: 'hint site', attrs: { 'data-testid': 'site' } },
-    h('b', null, `${terrainAt(v, hex)}: `),
-    siteFacts(v, kind, hex).join(' · '),
+    'div',
+    { class: 'site', attrs: { 'data-testid': 'site' } },
+    h('b', null, terrainAt(v, hex)),
+    effectList(siteEffects(v, kind, hex)),
   );
 }
 

@@ -33,6 +33,8 @@ function count(n: number, [one, few, many]: Forms): string {
   return `${n} ${form === 'one' ? one : form === 'few' ? few : many}`;
 }
 
+/** A number with the decimal comma: `1,5`. */
+const comma = (n: number): string => String(n).replace('.', ',');
 const turns = (n: number): string => count(n, ['хід', 'ходи', 'ходів']);
 const hexes = (n: number): string => count(n, ['гекс', 'гекси', 'гексів']);
 /** After «у межах», «до»: `1 гекса`, `4 гексів`. */
@@ -489,7 +491,8 @@ const glossary: Texts['glossary'] = {
       `Повільні. Через ліс і руїни обходять СП і йдуть до складу або до позицій FPV і розвідкрил поруч (у межах ${within(near)}).`,
     raider: (reach) =>
       `Швидкий. Оминає виявлені СП і полює на позиції FPV, розвідкрила та вантажівки в межах ${within(reach)}.`,
-    armor: () => 'Міцна. Йде просто на виявлені СП. СП рідко влучає по ній.',
+    armor: () =>
+      'Міцна. Йде просто на виявлені СП. СП рідко влучає по ній. Ніколи не стоїть по дві на гексі.',
     aa: (range) =>
       `Супроводжують підрів або броню. Стріляють по БпЛА в межах ${within(range)}. Відступають, коли бойових юнітів не лишилося.`,
     ew: (range) =>
@@ -558,13 +561,13 @@ const glossary: Texts['glossary'] = {
     range: (n) => `(${hexes(n)})`,
     foot: 'Пішки:',
     vehicles: 'Техніка:',
-    move: (n) => `рух ${n}`,
-    uavSpots: 'БпЛА бачить',
+    move: (n) => `рух ${comma(n)}`,
+    uavSpots: 'БпЛА знаходить',
     outpostSpots: 'СП бачить',
     nearFar: (near, far) => `${pct(near)} (за 2 гекси ${pct(far)})`,
     droneFinds: 'Пошук FPV',
     search: (chance, marked) => `${pct(chance)} (по сліду ${pct(marked)})`,
-    cover: 'Влучання',
+    cover: 'Важче влучити',
     points: (cover) => `−${pct(cover)}`,
     noCrossing: 'Непрохідно',
     noBuilding: 'Без розміщення',
@@ -962,13 +965,19 @@ export const uk: Texts = {
     ready: (terrain) => `готово · ${terrain}`,
   },
 
-  site: {
-    noCover: 'без захисту',
-    cover: (points) => `влучання ворога −${pct(points)}`,
-    hidden: (n) => `ліс закриває ${hexes(n)}`,
-    trucks: (cost) => `сповільнює вантажівки ×${cost}`,
-    nothing: 'нічого не змінює',
-    infantry: 'тут охоче ходять підри',
+  effect: {
+    uav: (chance) => `БпЛА знаходить ворогів (${pct(chance)})`,
+    cover: (points) => `Важче влучити (−${pct(points)})`,
+    noCover: 'Немає захисту',
+    coverOutposts: 'Захист діє лише для СП',
+    blocksView: 'Закриває огляд із землі',
+    viewBlocked: (n) => `Ліс закриває огляд (${hexes(n)})`,
+    trucks: (cost) => `Вантажівки повільніші (×${comma(cost)})`,
+    vehicles: (cost) => `Техніка повільніша (×${comma(cost)})`,
+    everyone: (cost) => `Усі повільніші (×${comma(cost)})`,
+    infantry: 'Тут часто ходять підри',
+    impassable: 'Наземні юніти не пройдуть',
+    nothing: 'Місцевість не впливає',
   },
 
   target: {
@@ -1073,13 +1082,8 @@ export const uk: Texts = {
     trucks: (idle, all) => `Вантажівки: вільних ${idle} з ${all}`,
   },
   hex: {
-    impassable: 'непрохідно',
-    uavSpot: (chance) => `БпЛА бачить ${pct(chance)}`,
-    cover: (points) => `влучання −${pct(points)}`,
     search: (name) => `Пошук · ${name}`,
     seenHere: (enemy) => `тут бачили: ${enemy}`,
-    noTrucks: 'без вантажівок',
-    truckCost: (n) => `рух вантажівки ${n}`,
     byUav: 'Під наглядом БпЛА',
     byGround: 'Видно із землі',
     bySearch: 'Цього ходу тут шукав дрон FPV',

@@ -8,7 +8,7 @@ import { ENEMY_KINDS, SECTOR_IDS } from '../data/index.ts';
 import type { EnemyKind, SectorId, WaveDef } from '../data/index.ts';
 import { overrunSupportAt } from './ai.ts';
 import { emit, type Ctx } from './context.ts';
-import { groundEnemiesAt, isAirborne } from './queries.ts';
+import { hasRoomFor, isAirborne } from './queries.ts';
 import { shuffle } from './rng.ts';
 import { revealAround } from './scout.ts';
 import type { Enemy, QueuedEnemy } from './state.ts';
@@ -101,7 +101,8 @@ export function withdrawSupport(ctx: Ctx): void {
 /**
  * Turn step 7: up to `maxSpawnsPerTurn` queued enemies (in turn 1 the wave's
  * own `firstTurnSpawns`, if set; DESIGN.md 6.11) appear on a random hex
- * of their sector holding fewer than 2 ground enemies. If the head of the
+ * of their sector with room for them: fewer than 2 ground enemies, and no
+ * other armor for armor (DESIGN.md 6.26). If the head of the
  * queue has no free hex, spawning stops for this turn. Spawning onto a truck
  * destroys it (DESIGN.md 5.14). A flying enemy may spawn on any hex of its
  * sector, destroys nothing and reveals the outposts around it at once
@@ -121,7 +122,7 @@ export function spawnEnemies(ctx: Ctx): void {
     }
     const flies = isAirborne(rules, head.kind);
     const free = s.map.sectors[head.sector].filter(
-      (h) => flies || groundEnemiesAt(s, rules, h).length < rules.ai.maxEnemiesPerHex,
+      (h) => flies || hasRoomFor(s, rules, h, head.kind),
     );
     if (free.length === 0) {
       return;

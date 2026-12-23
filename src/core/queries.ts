@@ -100,6 +100,25 @@ export function groundEnemiesAt(state: GameState, rules: Rules, hex: HexIndex): 
 }
 
 /**
+ * True if a ground enemy of `kind` fits on `hex`: at most 2 per hex, and at
+ * most one of them armor (DESIGN.md 6.26). `leaving` is an enemy that gives
+ * up its place there in the same step (a swap).
+ */
+export function hasRoomFor(
+  state: GameState,
+  rules: Rules,
+  hex: HexIndex,
+  kind: EnemyKind,
+  leaving: Enemy | null = null,
+): boolean {
+  const there = groundEnemiesAt(state, rules, hex).filter((e) => e !== leaving);
+  if (there.length >= rules.ai.maxEnemiesPerHex) return false;
+  return (
+    kind !== 'armor' || there.filter((e) => e.kind === 'armor').length < rules.ai.maxArmorPerHex
+  );
+}
+
+/**
  * True if a jammer (EW truck) is within its range of `hex` (original spec,
  * "FPV spot" and "Detection"). With `onlyDetected`, only jammers the player
  * can see count: that is the chance the player is shown.

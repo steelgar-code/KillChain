@@ -1504,13 +1504,16 @@ describe('map layer placement', () => {
     expect(taken.y).toBeLessThan(p.y);
   });
 
-  it('writes the terrain pill: terrain name and UAV spot chance', () => {
+  it('writes the terrain pill: terrain name and its effects', () => {
     const c = fromScenario({ phase: 'planning' });
     const v = c.view;
     const ford = v.terrain.indexOf('ford');
     const field = v.terrain.indexOf('field');
-    if (ford >= 0) expect(pillText(v, ford)).toMatch(/^Ford \(river crossing\) · UAV spot \d+%$/);
-    expect(pillText(v, field)).toMatch(/^Open field · UAV spot \d+%$/);
+    if (ford >= 0)
+      expect(pillText(v, ford)).toMatch(
+        /^Ford \(river crossing\): UAV finds enemies \(\d+%\), No cover/,
+      );
+    expect(pillText(v, field)).toMatch(/^Open field: UAV finds enemies \(\d+%\), No cover$/);
     // The full terrain sheet says "Buildable" in plain words.
     mount(c);
     c.select({ kind: 'hex', hex: v.buildable[0] ?? 0 });

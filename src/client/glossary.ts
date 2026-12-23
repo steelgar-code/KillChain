@@ -14,12 +14,15 @@ import {
   type TerrainId,
 } from '../core/index.ts';
 import { pct, txt, type HelpItem } from './i18n/index.ts';
+import type { IconName } from './ui/icons.ts';
 import { enemyKindName, enemyLetter, terrainName, unitKindName } from './text.ts';
 
 /** One plate of an entry: `Reach` `4`; the label is empty where the value says it all. */
 export interface Fact {
   readonly label: string;
   readonly value: string;
+  /** Icon of a terrain effect, the same as in the terrain popup. */
+  readonly icon?: IconName;
 }
 
 /** One entry of the glossary. */
@@ -44,7 +47,11 @@ export interface Glossary {
   readonly terrainNotes: readonly HelpItem[];
 }
 
-const fact = (label: string, value: string | number): Fact => ({ label, value: String(value) });
+const fact = (label: string, value: string | number, icon?: IconName): Fact => ({
+  label,
+  value: String(value),
+  ...(icon ? { icon } : {}),
+});
 
 function ownEntries(rules: PlayerRules): GlossaryEntry<OwnId>[] {
   const { fpv, recon, outpost } = rules.units;
@@ -164,17 +171,17 @@ function terrainEntry(id: TerrainId, rules: PlayerRules): GlossaryEntry<TerrainI
   const liked = rules.enemies.infantry.terrainPreference?.preferred.includes(id) === true;
   const { foot, vehicle } = def.moveCost;
   const facts: Fact[] = [];
-  if (foot !== null) facts.push(fact(f.foot, f.move(foot)));
-  if (vehicle !== null) facts.push(fact(f.vehicles, f.move(vehicle)));
+  if (foot !== null) facts.push(fact(f.foot, f.move(foot), 'walk'));
+  if (vehicle !== null) facts.push(fact(f.vehicles, f.move(vehicle), 'truck'));
   if (def.passable) {
     facts.push(
-      fact(f.uavSpots, pct(def.spot.quiet.uav)),
-      fact(f.outpostSpots, f.nearFar(def.spot.quiet.near, def.spot.quiet.far)),
-      fact(f.droneFinds, f.search(def.spot.quiet.scout, def.spot.quiet.scoutMarked)),
+      fact(f.uavSpots, pct(def.spot.quiet.uav), 'uav'),
+      fact(f.outpostSpots, f.nearFar(def.spot.quiet.near, def.spot.quiet.far), 'eye'),
+      fact(f.droneFinds, f.search(def.spot.quiet.scout, def.spot.quiet.scoutMarked), 'search'),
     );
-    if (def.cover > 0) facts.push(fact(f.cover, f.points(def.cover)));
+    if (def.cover > 0) facts.push(fact(f.cover, f.points(def.cover), 'shield'));
   } else {
-    facts.push(fact('', f.noCrossing));
+    facts.push(fact('', f.noCrossing, 'cancel'));
   }
   if (!def.buildable) facts.push(fact('', f.noBuilding));
   return {
