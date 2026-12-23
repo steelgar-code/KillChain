@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createCtx } from '../src/core/context.ts';
 import { runDetection } from '../src/core/detection.ts';
 import { coverage, lastSeenMarkers } from '../src/core/knowledge.ts';
+import { getGrid, hexDistance, hexesWithin, neighbours, type HexIndex } from '../src/core/hex.ts';
+import { groundSight } from '../src/core/sight.ts';
 import { BASE_RULES } from '../src/data/index.ts';
 import {
   NEVER,
@@ -13,6 +15,7 @@ import {
   openMap,
   scenario,
   scripted,
+  type At,
   type ScenarioSpec,
 } from './helpers/scenario.ts';
 
@@ -24,18 +27,20 @@ function detect(spec: ScenarioSpec, random: () => number) {
 }
 
 // 11 x 15 open map; warehouse at (5, 13). Enemies far from it unless noted.
-const forestAt = (c: number, r: number): string[] => {
+const withHexes = (hexes: readonly (readonly [number, number, string])[]): string[] => {
   const rows = openMap();
-  const row = rows[r] ?? '';
-  rows[r] = row.slice(0, c) + 'F' + row.slice(c + 1);
+  for (const [c, r, ch] of hexes) {
+    const row = rows[r] ?? '';
+    rows[r] = row.slice(0, c) + ch + row.slice(c + 1);
+  }
   return rows;
 };
 
 describe('ground sensors (outposts and warehouse)', () => {
-  it('always spot enemies 1 hex away without rolling', () => {
+  it('surely spot enemies next to a firing outpost', () => {
     const ctx = detect(
       {
-        units: [{ kind: 'outpost', at: [5, 5] }],
+        units: [{ kind: 'outpost', at: [5, 5], holdFire: false }],
         enemies: [{ kind: 'infantry', at: [6, 5] }],
       },
       scripted([]),
@@ -43,15 +48,56 @@ describe('ground sensors (outposts and warehouse)', () => {
     expect(ctx.s.enemies[0]?.detected).toBe(true);
   });
 
-  it('also spot when holding fire', () => {
-    const ctx = detect(
-      {
+  it.each([
+    ['field', '.', 'infantry', 0.9],
+    ['village', 'V', 'infantry', 0.75],
+    ['ruins', 'R', 'infantry', 0.75],
+    ['forest', 'F', 'infantry', 0.6],
+  ] as const)(
+    'next to an outpost on Hold fire: on %s (%s) %s is a roll (DESIGN.md 6.23)',
+    (_name, ch, kind, chance) => {
+      const spec: ScenarioSpec = {
+        map: withHexes([[6, 5, ch]]),
         units: [{ kind: 'outpost', at: [5, 5], holdFire: true }],
-        enemies: [{ kind: 'infantry', at: [6, 5] }],
-      },
-      scripted([]),
-    );
-    expect(ctx.s.enemies[0]?.detected).toBe(true);
+        enemies: [{ kind, at: [6, 5] }],
+      };
+      expect(detect(spec, scripted([justUnder(chance)])).s.enemies[0]?.detected).toBe(true);
+      expect(detect(spec, scripted([justOver(chance)])).s.enemies[0]?.detected).toBe(false);
+    },
+  );
+
+  it('raiders and armor next to an outpost on Hold fire are always heard', () => {
+    for (const ch of ['.', 'F', 'V', 'R']) {
+      const spec: ScenarioSpec = {
+        map: withHexes([[6, 5, ch]]),
+        units: [{ kind: 'outpost', at: [5, 5], holdFire: true }],
+        enemies: [{ kind: 'raider', at: [6, 5] }],
+      };
+      expect(detect(spec, scripted([0.9999])).s.enemies[0]?.detected).toBe(true);
+    }
+  });
+
+  it('forest blocks the view of the hex behind it, unless there is a way around', () => {
+    // (7, 5) is behind (6, 5) in a straight line; (7, 6) can be seen past either neighbour.
+    const spec = (map: string[], at: At): ScenarioSpec => ({
+      map,
+      units: [{ kind: 'outpost', at: [5, 5] }],
+      enemies: [{ kind: 'infantry', at }],
+    });
+    const wall = withHexes([[6, 5, 'F']]);
+    expect(detect(spec(wall, [7, 5]), scripted([])).s.enemies[0]?.detected).toBe(false);
+    const grid = getGrid(11, 15);
+    const s = scenario({ map: wall });
+    const from = hexOf(s, 5, 5);
+    const between = (to: HexIndex) =>
+      neighbours(grid, from).filter((n) => hexDistance(grid, n, to) === 1);
+    const seen = new Set(groundSight(BASE_RULES, grid, s.map.terrain, from));
+    for (const to of hexesWithin(grid, from, 2)) {
+      if (hexDistance(grid, from, to) < 2) expect(seen.has(to)).toBe(true);
+      else expect(seen.has(to)).toBe(between(to).some((n) => s.map.terrain[n] !== 'forest'));
+    }
+    // One forest hides only the hex straight behind it.
+    expect(hexesWithin(grid, from, 2).length - seen.size).toBe(1);
   });
 
   it('spot at 2 hexes with 60% on open ground', () => {
@@ -63,14 +109,25 @@ describe('ground sensors (outposts and warehouse)', () => {
     expect(detect(spec, scripted([justOver(0.6)])).s.enemies[0]?.detected).toBe(false);
   });
 
-  it('spot at 2 hexes with 30% in forest', () => {
+  it('hear raiders and armor better: 90% at 2 hexes on open ground (DESIGN.md 6.23)', () => {
+    for (const kind of ['raider', 'armor'] as const) {
+      const spec: ScenarioSpec = {
+        units: [{ kind: 'outpost', at: [5, 5] }],
+        enemies: [{ kind, at: [7, 5] }],
+      };
+      expect(detect(spec, scripted([justUnder(0.9)])).s.enemies[0]?.detected).toBe(true);
+      expect(detect(spec, scripted([justOver(0.9)])).s.enemies[0]?.detected).toBe(false);
+    }
+  });
+
+  it('spot at 2 hexes with 25% in forest', () => {
     const spec: ScenarioSpec = {
-      map: forestAt(7, 5),
+      map: withHexes([[7, 5, 'F']]),
       units: [{ kind: 'outpost', at: [5, 5] }],
       enemies: [{ kind: 'infantry', at: [7, 5] }],
     };
-    expect(detect(spec, scripted([justUnder(0.3)])).s.enemies[0]?.detected).toBe(true);
-    expect(detect(spec, scripted([justOver(0.3)])).s.enemies[0]?.detected).toBe(false);
+    expect(detect(spec, scripted([justUnder(0.25)])).s.enemies[0]?.detected).toBe(true);
+    expect(detect(spec, scripted([justOver(0.25)])).s.enemies[0]?.detected).toBe(false);
   });
 
   it('multiply the 2-hex chance by 0.6 when an EW truck is within 3 hexes', () => {
@@ -86,10 +143,10 @@ describe('ground sensors (outposts and warehouse)', () => {
     expect(detect(spec, scripted([justOver(0.36)])).s.enemies[0]?.detected).toBe(false);
   });
 
-  it('do not jam the sure 1-hex spot', () => {
+  it('do not jam the sure spot next to a firing outpost', () => {
     const ctx = detect(
       {
-        units: [{ kind: 'outpost', at: [5, 5] }],
+        units: [{ kind: 'outpost', at: [5, 5], holdFire: false }],
         enemies: [
           { kind: 'infantry', at: [6, 5] },
           { kind: 'ew', at: [7, 4] },
@@ -131,9 +188,9 @@ describe('UAV detection', () => {
 
   it.each([
     ['field', '.', 0.9],
-    ['forest', 'F', 0.4],
+    ['forest', 'F', 0.55],
     ['ruins', 'R', 0.6],
-    ['village', 'V', 0.75],
+    ['village', 'V', 0.6],
     ['ford', '=', 0.9],
   ])('rolls the terrain chance on %s', (_name, ch, chance) => {
     const rows = openMap();
@@ -142,6 +199,20 @@ describe('UAV detection', () => {
       map: rows,
       units: [{ kind: 'recon', at: [5, 9], uav: flying([4, 3]) }],
       enemies: [{ kind: 'infantry', at: [3, 3] }],
+    };
+    expect(detect(spec, scripted([justUnder(chance)])).s.enemies[0]?.detected).toBe(true);
+    expect(detect(spec, scripted([justOver(chance)])).s.enemies[0]?.detected).toBe(false);
+  });
+
+  it.each([
+    ['field', '.', 0.95],
+    ['forest', 'F', 0.7],
+    ['village', 'V', 0.8],
+  ])('finds loud enemy units easier on %s (DESIGN.md 6.23)', (_name, ch, chance) => {
+    const spec: ScenarioSpec = {
+      map: withHexes([[3, 3, ch]]),
+      units: [{ kind: 'recon', at: [5, 9], uav: flying([4, 3]) }],
+      enemies: [{ kind: 'armor', at: [3, 3] }],
     };
     expect(detect(spec, scripted([justUnder(chance)])).s.enemies[0]?.detected).toBe(true);
     expect(detect(spec, scripted([justOver(chance)])).s.enemies[0]?.detected).toBe(false);
@@ -200,9 +271,9 @@ describe('detection step', () => {
 
   it.each([
     ['field', '.', 0.975],
-    ['forest', 'F', 0.85],
+    ['forest', 'F', 0.8875],
     ['ruins', 'R', 0.9],
-    ['village', 'V', 0.9375],
+    ['village', 'V', 0.9],
   ])('keeps a watched enemy unit in sight of a UAV on %s (DESIGN.md 6.21)', (_name, ch, chance) => {
     const rows = openMap();
     rows[3] = `...${ch}.......`;
@@ -241,7 +312,7 @@ describe('detection step', () => {
     const ctx = detect(
       {
         turn: 4,
-        units: [{ kind: 'outpost', at: [5, 5] }],
+        units: [{ kind: 'outpost', at: [5, 5], holdFire: false }],
         enemies: [
           { kind: 'infantry', at: [6, 5] },
           { kind: 'raider', at: [4, 5], detected: true },
@@ -307,5 +378,16 @@ describe('coverage', () => {
     expect(c[hexOf(s, 2, 7)]).toBe(1);
     expect(c[hexOf(s, 5, 13)]).toBe(1);
     expect(c[hexOf(s, 0, 0)]).toBe(0);
+  });
+
+  it('leaves out what forest hides from an outpost (DESIGN.md 6.23)', () => {
+    const s = scenario({
+      map: withHexes([[6, 5, 'F']]),
+      units: [{ kind: 'outpost', at: [5, 5] }],
+    });
+    const c = coverage(s, BASE_RULES, createCtx(s).grid);
+    expect(c[hexOf(s, 6, 5)]).toBe(1);
+    expect(c[hexOf(s, 7, 5)]).toBe(0);
+    expect(c[hexOf(s, 3, 5)]).toBe(1);
   });
 });

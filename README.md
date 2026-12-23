@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 28) on top of the deterministic
+Status: playable one-screen game (Build 29) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -41,7 +41,9 @@ for free. Game units already on the map can be moved or returned to base
 START WAVE.
 
 During a wave, select an FPV spot: every target it can reach shows its hit
-chance on the map. Tap one to choose it, then press STRIKE. A new outpost
+chance on the map. Tap one to choose it, then press STRIKE. Forest, villages
+and ruins hide enemy units and protect whoever stands there. With no target in
+sight, Search a hex sends a drone to look for one and strike it. A new outpost
 holds fire: it stays hidden, only watches and stops nobody. Switch Hold fire
 off to let it block the way, or make a surprise attack on an enemy unit next
 to it from the target panel. Select a recon
@@ -54,7 +56,7 @@ of every game unit, enemy unit and terrain, are under Menu, How to play.
 Progress autosaves in the browser.
 
 Keys on a desktop: Enter (START WAVE / END TURN), 1 to 9 (choose a target),
-Space (STRIKE), Esc (back), Z or Ctrl+Z (undo), T (trucks), L (field log),
+Space (STRIKE or SEARCH), Esc (back), Z or Ctrl+Z (undo), T (trucks), L (field log),
 M (map), F (fit), + and - (zoom).
 
 | Wave intel | Planning orders | Trucks | Field log | Glossary |

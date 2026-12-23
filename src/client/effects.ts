@@ -30,6 +30,7 @@
  */
 import type {
   EnemyView,
+  EventOfType,
   GameEvent,
   HexIndex,
   PlayerView,
@@ -257,6 +258,24 @@ interface MoveBlock {
 /** Highest stacking slot of floating texts on one hex (0 is the lowest). */
 export const MAX_TEXT_SLOT = 3;
 
+/** A just found enemy unit to draw, also when the same drone then destroys it. */
+function foundEnemy(ev: EventOfType<'enemySpotted'>, after: PlayerView): EnemyView {
+  const left = after.enemies.find((e) => e.id === ev.enemyId);
+  if (left) return left;
+  return {
+    id: ev.enemyId,
+    kind: ev.enemyKind,
+    hex: ev.hex,
+    hp: 1,
+    maxHp: after.rules.enemies[ev.enemyKind].maxHp,
+    strikeChance: 0,
+    jammed: false,
+    cover: null,
+    strikers: [],
+    strikerChances: [],
+  };
+}
+
 /** Who an event moves, or `null` if it is not a movement step. */
 function moveKey(ev: GameEvent): { key: string; side: Side } | null {
   if (ev.type === 'enemyMoved') return { key: enemyKey(ev.enemyId), side: 'enemy' };
@@ -359,6 +378,8 @@ export function scheduleEffects(
     result: { label: string; tone: FxTone; hit: boolean; destroyedId?: number | null },
   ): void => {
     const enemy = motion ? before?.enemies.find((e) => e.id === result.destroyedId) : undefined;
+    // An enemy unit that a search has just found (DESIGN.md 6.24): the drone is there.
+    const justFound = searched.find((e) => e.id === result.destroyedId);
     if (enemy && enemy.hex !== to) {
       // It moved this turn before it was destroyed (its steps are not in the
       // visible events): slide it from where the player last saw it.
@@ -373,9 +394,17 @@ export function scheduleEffects(
         duration: slide,
       });
     }
-    const ms = by === 'drone' ? timing.strikeMs : SHOT_MS;
-    out.push({ kind: 'trail', by, from, to, tone: 'good', start: at, duration: ms });
+    const ms = from === to ? 0 : by === 'drone' ? timing.strikeMs : SHOT_MS;
+    if (ms > 0) out.push({ kind: 'trail', by, from, to, tone: 'good', start: at, duration: ms });
     const land = motion ? at + ms : at;
+    if (justFound && motion) {
+      out.push({
+        kind: 'ghost',
+        enemy: justFound.enemy,
+        start: justFound.at,
+        duration: land - justFound.at,
+      });
+    }
     if (enemy) {
       out.push({
         kind: 'ghost',
@@ -387,6 +416,9 @@ export function scheduleEffects(
     if (result.hit) burst(land, to, result.tone);
     text(land, to, result.label, result.tone);
   };
+
+  // Enemy units found by a searching drone, and when they show (DESIGN.md 6.24).
+  const searched: { id: number; at: number; enemy: EnemyView }[] = [];
 
   // Where each flying UAV is, and when it gets there.
   const uavs = new Map<number, { hex: HexIndex; at: number }>();
@@ -473,6 +505,8 @@ export function scheduleEffects(
     }
     switch (ev.type) {
       case 'strike':
+        // Time to see what a search found before the drone strikes it.
+        if (searched.length > 0 && motion) at += timing.discoverMs;
         strike(at, 'drone', ev.from, ev.target, {
           label: txt.map.fx[ev.outcome === 'dud' ? 'miss' : ev.outcome],
           tone: ev.outcome === 'dud' ? 'neutral' : 'good',
@@ -480,6 +514,23 @@ export function scheduleEffects(
           destroyedId: ev.outcome === 'kill' ? ev.enemyId : null,
         });
         break;
+      case 'fpvScouted': {
+        // The drone flies out and searches; what it finds shows once it is there.
+        out.push({
+          kind: 'trail',
+          by: 'drone',
+          from: ev.from,
+          to: ev.hex,
+          tone: 'good',
+          start: at,
+          duration: timing.strikeMs,
+        });
+        const there = motion ? at + timing.strikeMs : at;
+        ping(there, ev.hex, 'info');
+        if (ev.found === 0) text(there, ev.hex, txt.map.fx.nothing, 'neutral');
+        cursor = Math.max(cursor, there);
+        break;
+      }
       case 'outpostFired':
         strike(at, 'shot', ev.hex, ev.target, {
           label: txt.map.fx[ev.outcome],
@@ -601,6 +652,10 @@ export function scheduleEffects(
         ping(at, ev.hex, 'bad');
         if (motion && before && at > now && !before.enemies.some((e) => e.id === ev.enemyId)) {
           out.push({ kind: 'hidden', enemyId: ev.enemyId, start: now, duration: at - now });
+        }
+        if (ev.cause === 'scout') {
+          text(at, ev.hex, txt.map.fx.found, 'good');
+          searched.push({ id: ev.enemyId, at, enemy: foundEnemy(ev, after) });
         }
         break;
       case 'uavLaunched':

@@ -189,9 +189,9 @@ button {
   align-items: center;
   gap: 8px;
   min-height: 40px;
-  max-width: 240px;
+  max-width: 300px;
   margin: 0;
-  padding: 0 6px 0 12px;
+  padding: 0 6px 0 14px;
   border-radius: 20px;
   border: 1px solid var(--hairline-btn);
   background: var(--surface-solid);
@@ -201,7 +201,19 @@ button {
 }
 
 .tpill .ptxt {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  text-align: left;
+}
+
+.tpill .ptxt b {
   font: 700 14px/1 var(--cond);
+}
+
+.tpill .ptxt small {
+  font: 500 12px/1.1 var(--font);
+  color: var(--quiet);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -237,6 +249,10 @@ button {
 
 .mtag.next {
   color: var(--brass);
+}
+
+.mtag.find {
+  border-color: var(--brass);
 }
 
 .mtag.warn {
@@ -2229,8 +2245,21 @@ button.down {
   color: var(--quiet);
 }
 
+.mbtext small.then {
+  font: 700 15px/1.1 var(--cond);
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
 .dock.modebar .undo {
   width: 50px;
+}
+
+.dock.modebar .btn.strike {
+  width: auto;
+  flex: none;
+  min-width: 120px;
+  padding: 0 18px;
 }
 
 /* A ready UAV waits for the player. */

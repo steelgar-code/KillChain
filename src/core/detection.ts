@@ -3,18 +3,21 @@
  * "Formulas").
  *
  * Detection is rolled every turn after enemies move (turn step 9):
- * - an outpost or the warehouse always spots enemies within 1 hex;
- * - at 2 hexes it rolls the terrain's ground chance (60%, forest 30%);
- * - a flying UAV rolls the terrain's UAV chance for enemies within its loiter
- *   radius (field 90%, forest 40%, ruins 60%, village 75%, ford 90%);
+ * - the warehouse always spots enemies next to it, and a firing outpost the
+ *   ground enemies next to it (they are in a fight);
+ * - every other chance is in the terrain table, by the enemy's `signature`
+ *   (DESIGN.md 6.23): `near` for a quiet outpost next to it, `far` for an
+ *   outpost or the warehouse 2 hexes away with a view of the hex (forest
+ *   between them blocks it), `uav` for a flying UAV within its loiter radius;
  * - every rolled chance is multiplied by 0.6 if an EW truck is within 3 hexes
- *   of the enemy (the sure 1-hex spot is not affected);
+ *   of the enemy;
  * - an enemy unit in sight since the last turn is watched: the chance to miss
  *   it is a quarter of the usual, after jamming (UAV over a field 97.5%
- *   instead of 90%, over forest 85% instead of 40%; DESIGN.md 6.21). It can
- *   still be lost, and outside every sensor's range it is out of sight;
+ *   instead of 90%; DESIGN.md 6.21). It can still be lost, and outside every
+ *   sensor's range it is out of sight;
  * - a flying enemy (scout drone) gets no cover from terrain: it is rolled
- *   with the open-field chances wherever it is (DESIGN.md 5.27);
+ *   with the open-field chances wherever it is, and forest does not hide it
+ *   from an outpost (DESIGN.md 5.27);
  * - after the enemies, every hidden mine is rolled with the chances of an
  *   infantry on its hex; a detected mine stays revealed (DESIGN.md 5.28).
  *
@@ -24,26 +27,41 @@
  *
  * @module
  */
-import type { TerrainDef } from '../data/index.ts';
+import type { SpotChances, TerrainId } from '../data/index.ts';
+import { isFiring } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
 import { hexDistance, type HexIndex } from './hex.ts';
 import { isAirborne, isJammed, isReady } from './queries.ts';
 import type { SpotCause } from './events.ts';
 import { revealMine } from './mines.ts';
+import { groundSees } from './sight.ts';
 import type { Enemy } from './state.ts';
+
+/** An outpost or the warehouse, with what it surely sees next to it. */
+interface GroundSensor {
+  readonly hex: HexIndex;
+  readonly sure: 'all' | 'ground' | 'none';
+}
+
+/** Something to find: where it is, its chances, and whether it flies. */
+interface Hidden {
+  readonly hex: HexIndex;
+  readonly chances: SpotChances;
+  readonly flies: boolean;
+}
 
 /**
  * Ground sensors: ready outposts in unit order (idle ones do not detect,
  * DESIGN.md 6.6), then the warehouse.
  */
-function groundSensors(ctx: Ctx): HexIndex[] {
-  const out: HexIndex[] = [];
+function groundSensors(ctx: Ctx): GroundSensor[] {
+  const out: GroundSensor[] = [];
   for (const u of ctx.s.units) {
     if (u.kind === 'outpost' && isReady(u)) {
-      out.push(u.hex);
+      out.push({ hex: u.hex, sure: isFiring(u) ? 'ground' : 'none' });
     }
   }
-  out.push(ctx.s.map.warehouse);
+  out.push({ hex: ctx.s.map.warehouse, sure: 'all' });
   return out;
 }
 
@@ -59,11 +77,14 @@ function uavCenters(ctx: Ctx): HexIndex[] {
 }
 
 /**
- * The terrain whose spot chances apply to an enemy: its hex's terrain, or
- * open field for a flying enemy (no cover; DESIGN.md 5.27).
+ * An enemy unit to find: the chances of its hex's terrain, or of the open
+ * field for a flying one (no cover; DESIGN.md 5.27).
  */
-function coverOf(ctx: Ctx, enemy: Enemy): TerrainDef {
-  return isAirborne(ctx.rules, enemy.kind) ? ctx.rules.terrain.field : terrainOf(ctx, enemy.hex);
+function hiddenEnemy(ctx: Ctx, enemy: Enemy): Hidden {
+  const flies = isAirborne(ctx.rules, enemy.kind);
+  const { signature } = ctx.rules.enemies[enemy.kind];
+  const terrain = flies ? 'field' : terrainAt(ctx, enemy.hex);
+  return { hex: enemy.hex, chances: ctx.rules.terrain[terrain].spot[signature], flies };
 }
 
 /** Detection multiplier for an enemy's hex (jamming). */
@@ -94,20 +115,24 @@ export function markDetected(ctx: Ctx, enemy: Enemy, cause: SpotCause): void {
 }
 
 /**
- * Rolls whether something on `hex` with cover `t` is detected this turn.
- * Stops rolling at the first success. `watched`: it was in sight until now.
+ * Rolls whether something hidden is found this turn. Stops rolling at the
+ * first success. `watched`: it was in sight until now.
  */
 function rollSpot(
   ctx: Ctx,
-  hex: HexIndex,
-  t: TerrainDef,
-  ground: HexIndex[],
-  uavs: HexIndex[],
+  what: Hidden,
+  ground: readonly GroundSensor[],
+  uavs: readonly HexIndex[],
   watched = false,
 ): boolean {
-  const { sensors, units } = ctx.rules;
+  const { grid, rules } = ctx;
+  const { sensors, units } = rules;
+  const { hex, chances, flies } = what;
   for (const g of ground) {
-    if (hexDistance(ctx.grid, g, hex) <= sensors.groundSureRange) {
+    if (
+      hexDistance(grid, g.hex, hex) <= sensors.groundSureRange &&
+      (g.sure === 'all' || (g.sure === 'ground' && !flies))
+    ) {
       return true;
     }
   }
@@ -117,26 +142,23 @@ function rollSpot(
     return ctx.rng.chance(watched ? 1 - (1 - p) * sensors.watchedLossMultiplier : p);
   };
   for (const g of ground) {
-    const d = hexDistance(ctx.grid, g, hex);
-    if (d > sensors.groundSureRange && d <= sensors.groundRange) {
-      if (spots(t.groundSpotChance)) {
-        return true;
-      }
+    const d = hexDistance(grid, g.hex, hex);
+    if (d > sensors.groundRange) continue;
+    if (d <= sensors.groundSureRange) {
+      if (spots(chances.near)) return true;
+    } else if (flies || groundSees(rules, grid, ctx.s.map.terrain, g.hex, hex)) {
+      if (spots(chances.far)) return true;
     }
   }
   for (const c of uavs) {
-    if (hexDistance(ctx.grid, c, hex) <= units.recon.loiterRadius) {
-      if (spots(t.uavSpotChance)) {
-        return true;
-      }
-    }
+    if (hexDistance(grid, c, hex) <= units.recon.loiterRadius && spots(chances.uav)) return true;
   }
   return false;
 }
 
-/** The terrain of a hex (a mine's cover: as for an infantry there). */
-function terrainOf(ctx: Ctx, hex: HexIndex): TerrainDef {
-  return ctx.rules.terrain[ctx.s.map.terrain[hex] ?? 'field'];
+/** The terrain of a hex. */
+function terrainAt(ctx: Ctx, hex: HexIndex): TerrainId {
+  return ctx.s.map.terrain[hex] ?? 'field';
 }
 
 /**
@@ -147,14 +169,16 @@ export function runDetection(ctx: Ctx): void {
   const ground = groundSensors(ctx);
   const uavs = uavCenters(ctx);
   for (const e of ctx.s.enemies) {
-    if (rollSpot(ctx, e.hex, coverOf(ctx, e), ground, uavs, e.detected)) {
+    if (rollSpot(ctx, hiddenEnemy(ctx, e), ground, uavs, e.detected)) {
       markDetected(ctx, e, 'sensor');
     } else {
       e.detected = false;
     }
   }
   for (const m of ctx.s.mines) {
-    if (!m.revealed && rollSpot(ctx, m.hex, terrainOf(ctx, m.hex), ground, uavs)) {
+    if (m.revealed) continue;
+    const chances = ctx.rules.terrain[terrainAt(ctx, m.hex)].spot.quiet;
+    if (rollSpot(ctx, { hex: m.hex, chances, flies: false }, ground, uavs)) {
       revealMine(ctx, m, 'sensor');
     }
   }

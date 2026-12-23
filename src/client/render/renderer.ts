@@ -28,11 +28,20 @@
  *
  * @module
  */
-import type { EnemyView, HexIndex, PlayerView, TruckView } from '../../core/index.ts';
+import {
+  getGrid,
+  groundSight,
+  hexesWithin,
+  type EnemyView,
+  type HexIndex,
+  type PlayerView,
+  type TruckView,
+} from '../../core/index.ts';
 import { unitMapHex, type ChosenTarget, type Selection, type UiMode } from '../controller.ts';
 import { enemyKey, truckKey, unitKey, type EffectQueue } from '../effects.ts';
 import { shortKind, type Labels } from '../labels.ts';
 import { uavReach, uavsInDanger } from '../missions.ts';
+import { searchArea } from '../scouting.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
 import { txt } from '../i18n/index.ts';
 import { enemyKindName, enemyLetter } from '../text.ts';
@@ -87,6 +96,7 @@ import {
   drawPlannedUavAreas,
   drawPointArea,
   drawReach,
+  drawReachOf,
   drawRoutes,
   drawSapperRisk,
   drawSectors,
@@ -566,8 +576,18 @@ export class MapRenderer {
       else if (selUnit.kind === 'recon') {
         drawReach(ctx, layout, selHex, r.units.recon.uavRange, MAP.uavRing, true);
       } else {
-        drawReach(ctx, layout, selHex, r.sensors.groundRange, 'rgba(92, 184, 116, 0.85)', true);
+        // What it can see: forest hides the hex behind it (DESIGN.md 6.23).
+        const grid = getGrid(v.width, v.height);
+        const sight = groundSight(r, grid, v.terrain, selHex);
+        drawReachOf(ctx, layout, sight, 'rgba(92, 184, 116, 0.85)', true);
       }
+    }
+    if (selHex !== null && frame.mode.kind === 'scout') {
+      const grid = getGrid(v.width, v.height);
+      const range = hexesWithin(grid, selHex, v.rules.units.fpv.range);
+      drawUavReach(ctx, layout, new Set(range), visible);
+      const { hex } = frame.mode;
+      if (hex !== null) drawReachOf(ctx, layout, searchArea(v, hex), MAP.brass);
     }
     const wing = selUnit?.kind === 'recon' ? selUnit : null;
     if (wing && (frame.mode.kind === 'aim' || frame.mode.kind === 'plan')) {

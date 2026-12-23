@@ -35,7 +35,7 @@ import {
 } from './helpers.ts';
 
 const OUT = process.env['UPDATE_SCREENSHOTS'] ? 'docs/screenshots' : 'e2e/artifacts';
-const SEED = 'ridge-42';
+const SEED = 'ridge-56';
 const LATE_SEED = 'late-c-8';
 
 /**

@@ -51,6 +51,8 @@ Labels in **bold** were given by the owner.
 | Hold & spot | Стежити | Fly through | Летіти далі |
 | Auto-launch | Автозапуск | Wait for order | Чекати наказу |
 | Auto-strike | Автоудар | | |
+| Search (FPV scouting) | Пошук | | |
+| Cover | Захист | | |
 | Plan mission | Спланувати місію | Edit mission | Змінити місію |
 
 The letters on the map are unique per kind. Three names start with П, so

@@ -378,10 +378,10 @@ describe('scout detection: no cover (DESIGN.md 5.27)', () => {
     },
   ];
 
-  it('a UAV sees a scout over forest at the open-field chance (90%, not 40%)', () => {
+  it('a UAV sees a scout over forest at the open-field chance (90%, not 55%)', () => {
     const base = { map: forest, units: uav(5, 4) };
-    expect(detect({ ...base, enemies: [{ kind: 'scout', at: [5, 4] }] }, 0.5)).toBe(true);
-    expect(detect({ ...base, enemies: [{ kind: 'infantry', at: [5, 4] }] }, 0.5)).toBe(false);
+    expect(detect({ ...base, enemies: [{ kind: 'scout', at: [5, 4] }] }, 0.7)).toBe(true);
+    expect(detect({ ...base, enemies: [{ kind: 'infantry', at: [5, 4] }] }, 0.7)).toBe(false);
   });
 
   it('an outpost sees a scout 2 hexes away at 60% even over forest', () => {

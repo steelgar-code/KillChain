@@ -8,7 +8,7 @@ import { AI } from './ai.ts';
 import { ECONOMY } from './economy.ts';
 import { ENEMIES } from './enemies.ts';
 import { LOGISTICS } from './logistics.ts';
-import { SENSORS } from './sensors.ts';
+import { COVER, SENSORS } from './sensors.ts';
 import { TERRAIN } from './terrain.ts';
 import type { Rules } from './types.ts';
 import { UNITS } from './units.ts';
@@ -20,7 +20,7 @@ export { AI } from './ai.ts';
 export { ECONOMY } from './economy.ts';
 export { ENEMIES, ENEMY_KINDS } from './enemies.ts';
 export { LOGISTICS } from './logistics.ts';
-export { SENSORS } from './sensors.ts';
+export { COVER, SENSORS } from './sensors.ts';
 export { TERRAIN, TERRAIN_IDS } from './terrain.ts';
 export { UNITS, UNIT_KINDS } from './units.ts';
 export { INTEL, SPAWNING, WAVES, kindsIn } from './waves.ts';
@@ -47,6 +47,7 @@ export const BASE_RULES: Rules = deepFreeze({
   economy: ECONOMY,
   logistics: LOGISTICS,
   sensors: SENSORS,
+  cover: COVER,
   ai: AI,
   waves: WAVES,
   spawning: SPAWNING,

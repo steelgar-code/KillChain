@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 28),
+This is the complete description of the game **as it works today** (Build 29),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -119,14 +119,14 @@ the game is lost. One map is used for the whole game.
 
 ### 2.2 Terrain types
 
-| Terrain | Foot cost | Vehicle cost | Air cost | UAV spot chance | Ground spot chance (2 hexes) | Buildable | Notes |
+| Terrain | Foot cost | Vehicle cost | Air cost | UAV spot chance | Cover | Buildable | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Open field | 1 | 1 | 1 | 90% | 60% | yes | Default terrain. |
-| Forest | 1 | 2 | 1 | 40% | 30% | yes | Infantry prefer it. |
-| Ruins | 1 | 1.5 | 1 | 60% | 60% | yes | Infantry prefer it. |
+| Open field | 1 | 1 | 1 | 90% | — | yes | Default terrain. |
+| Forest | 1 | 2 | 1 | 55% | −10 points | yes | Hides best; blocks an outpost's view; infantry prefer it. |
+| Ruins | 1 | 1.5 | 1 | 60% | −20 points | yes | Protect best; infantry prefer them. |
 | River | — | — | 1 | — | — | no | Impassable on the ground. |
-| Ford | 1.5 | 1.5 | 1 | 90% | 60% | yes | The only ground crossings. |
-| Village | 1 | 1 | 1 | 75% | 60% | yes | Plain terrain: no income, no special effect. |
+| Ford | 1.5 | 1.5 | 1 | 90% | — | yes | The only ground crossings. |
+| Village | 1 | 1 | 1 | 60% | −20 points | yes | Protects best; no income. |
 
 - **Move costs** apply to enemy units by movement class (foot: infantry, AA
   team, sapper; vehicle: raider, armor, EW truck; air: scout drone) and to
@@ -135,7 +135,21 @@ the game is lost. One map is used for the whole game.
 - **Spot chances** are the chances to spot an enemy unit (or a hidden mine)
   standing on that terrain (section 7.1). A flying scout drone gets no cover:
   it is always rolled at the open-field chances.
-- Terrain does not affect the player's own game units yet (see 16.7).
+- The UAV spot chance above is for infantry; every chance to find an enemy unit is
+  in 7.1.
+- **Cover** lowers every hit roll against a unit standing there, for both sides:
+  FPV strikes, outpost shots, surprise attacks, and the attacks of enemy units on
+  an outpost. Forest takes 10 points, villages and ruins 20; **half of that** where
+  the chance is 40% or less. It counts after jamming and before the streak bonus.
+  Flying scout drones and mines have no cover.
+
+  | Hit roll | Open field, ford | Forest | Village, ruins |
+  | --- | ---: | ---: | ---: |
+  | FPV strike | 75% | 65% | 55% |
+  | FPV strike, jammed | 40% | 35% | 30% |
+  | Outpost (armor) | 55% (30%) | 45% (25%) | 35% (20%) |
+  | Surprise attack (armor) | 75% (50%) | 65% (40%) | 55% (30%) |
+  | Enemy unit on an outpost | 65% | 55% | 45% |
 
 ### 2.3 Map generation
 
@@ -201,7 +215,7 @@ sectors (section 10.2).
 
 | Game unit | Cost | Toughness | Reach | Key numbers |
 | --- | --- | --- | --- | --- |
-| FPV spot | 8 | Destroyed by the first enemy unit entering its hex | Strikes within 4 hexes | Starts with 2 drones, holds up to 4; 1 launch per turn; hit chance 75%, 40% when jammed; 1 damage; streak bonus +15% after 2 duds in a row (max 95%) |
+| FPV spot | 8 | Destroyed by the first enemy unit entering its hex | Strikes within 4 hexes | Starts with 2 drones, holds up to 4; 1 launch per turn; hit chance 75%, 40% when jammed; 1 damage; streak bonus +15% after 2 duds in a row (max 95%); can search a hex instead (8.2.1) |
 | Recon wing | 10 | Destroyed by the first enemy unit entering its hex | UAV loiter centre within 6 hexes of the wing | One UAV; loiter radius 2; 6 turns of flight; 3 turns of recharge; early recall recharge `max(1, 3 − floor(turns left / 2))`; replacement UAV = 2 crates (4 supply) |
 | Outpost | 6 | 2 HP; blocks its hex | Spots enemy units within 2 hexes; fires at adjacent ones | Hit chance 55%, 30% against armor; 1 damage; Hold fire toggle; pins adjacent enemy units while firing |
 | Warehouse | — | 3 hits | Spots enemy units within 2 hexes | Fixed; loading point; safe hex |
@@ -242,7 +256,8 @@ on the screen: `FPV 4`, `Wing 1`, `Outpost 2`, `Truck 1`.
 
 - The only game unit that blocks its hex and can stop enemy units.
 - **2 HP**; heals to full between waves; takes no supply.
-- A ground sensor: sure spot at 1 hex, a roll at 2 hexes (section 7.1).
+- A ground sensor: a roll at 1 hex (sure while it fires), a lower one at 2 hexes,
+  where forest blocks its view (section 7.1).
 - **Hold fire** (the default) or **firing** (section 8.4). A firing outpost
   shoots an adjacent enemy unit every turn, pins adjacent enemy units and is
   shot at by them.
@@ -564,10 +579,23 @@ struck, is drawn on the map) only on a turn when it was spotted.
 
 | Sensor | Range | Chance |
 | --- | --- | --- |
-| Ready outpost or the warehouse | 1 hex | Sure |
-| Ready outpost or the warehouse | 2 hexes | The terrain's ground spot chance (60%; forest 30%) |
-| Flying UAV | Within 2 hexes of its loiter centre | The terrain's UAV spot chance (field 90%, forest 40%, ruins 60%, village 75%, ford 90%) |
+| The warehouse; a firing outpost (ground units only) | 1 hex | Sure |
+| Any other ready outpost | 1 hex | *Outpost, 1 hex* below |
+| Ready outpost or the warehouse | 2 hexes, if it can see the hex | *Outpost, 2 hexes* below |
+| Flying UAV | Within 2 hexes of its loiter centre | *UAV* below |
 
+Chances by the terrain of the enemy unit's hex, for quiet units (infantry, AA
+teams, EW trucks, mines) and, after the slash, loud ones (raiders and armor). FPV
+search: 8.2.1.
+
+| On | UAV | Outpost, 1 hex | Outpost, 2 hexes | FPV search, marker | FPV search, no marker |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Open field, ford | 90 / 95% | 90 / 100% | 60 / 90% | 65 / 75% | 50 / 60% |
+| Village, ruins | 60 / 80% | 75 / 100% | 45 / 80% | 50 / 60% | 35 / 45% |
+| Forest | 55 / 70% | 60 / 100% | 25 / 50% | 40 / 50% | 20 / 30% |
+
+- **Forest blocks sight:** a hex 2 away from an outpost or the warehouse is seen
+  only if at least one of the hexes between them is not forest.
 - Sensors are checked in that order (sure spots, then ground rolls in unit
   order, then UAV rolls); the first success spots the enemy unit.
 - **Jamming:** every rolled chance (not the sure spot) is multiplied by 0.6
@@ -576,14 +604,15 @@ struck, is drawn on the map) only on a turn when it was spotted.
   turn is watched. As long as the hex it moved to is in the range of any
   sensor, the chance to miss it is a quarter of the usual (after jamming):
 
-  | A watched enemy unit stays in sight of | Field, ford | Village | Ruins | Forest |
-  | --- | ---: | ---: | ---: | ---: |
-  | A UAV | 97.5% | 94% | 90% | 85% |
-  | An outpost or the warehouse, 2 hexes away | 90% | 90% | 90% | 82.5% |
+  | Watched infantry stays in sight of | Field, ford | Village, ruins | Forest |
+  | --- | ---: | ---: | ---: |
+  | A UAV | 97.5% | 90% | 89% |
+  | An outpost on Hold fire, 1 hex away | 97.5% | 94% | 90% |
+  | An outpost or the warehouse, 2 hexes away | 90% | 86% | 81% |
 
   Once lost, it is rolled with the usual chances again.
 - **Scout drones** have no terrain cover: they are rolled at the open-field
-  chances wherever they are.
+  chances wherever they are, and forest does not hide them.
 - FPV spots and recon wings do not spot by themselves. Game units that are
   not ready do not spot.
 - A UAV sees its area only in the detection step: a launch or re-task takes
@@ -601,14 +630,14 @@ add +1.5 to truck routes (6.5).
 ### 7.3 Hidden mines
 
 After the enemy units, every hidden mine is rolled with the chances of
-spotting an infantry on that hex (sure within 1 hex of a ready outpost or the
-warehouse, the terrain's ground chance at 2 hexes, the terrain's UAV chance
-under a UAV, ×0.6 when jammed). A revealed mine stays revealed.
+spotting infantry on that hex (7.1), ×0.6 when jammed; next to the warehouse or
+a firing outpost it is found for sure. A revealed mine stays revealed.
 
 ### 7.4 Sensor coverage
 
-The map shades each hex by coverage: inside a flying UAV's area (2), within 2
-hexes of a ready outpost or the warehouse (1), or unobserved (0, fogged;
+The map shades each hex by coverage: inside a flying UAV's area (2), in the view
+of a ready outpost or the warehouse (1: up to 2 hexes, without what forest
+hides), or unobserved (0, fogged;
 darker during a wave than in planning).
 
 ### 7.5 The player view
@@ -651,6 +680,7 @@ The player sees only what their sensors know. The engine's player view
 | Place, move, return, cancel order | Planning | Section 5 |
 | START WAVE | Planning | Section 11.1 |
 | Strike (enemy unit or revealed mine) | Wave | Resolved at once (8.2) |
+| Search a hex with an FPV drone | Wave | Resolved at once (8.2.1) |
 | Surprise attack of a hidden outpost | Wave | Resolved at once (8.4) |
 | Launch, re-task, recall UAV; cancel UAV order | Planning (launch only) or wave | Carried out at the start of the enemy turn (8.3) |
 | Add or remove a mission point, clear the mission | Any | 8.3.1 |
@@ -671,7 +701,7 @@ The player sees only what their sensors know. The engine's player view
   within 4 hexes.
 - **Hit chance:** 75%, or 40% if an EW truck is within 3 hexes of the
   target. The chance shown counts only spotted EW trucks; the dice roll uses
-  the real chance. Terrain does not change it.
+  the real chance. The cover of the target's hex lowers it (2.2).
 - **Resolution:** at once, during the player's turn. One drone and the spot's
   launch for this turn are used. A hit does 1 damage; an enemy unit at 0 HP
   is destroyed and leaves danger memory (9.4). The end check runs after every
@@ -697,6 +727,24 @@ The player sees only what their sensors know. The engine's player view
   spot. If the target survives, the panel stays open, the spot that struck is
   shown as used and the next best spot is previewed. A destroyed target
   closes the panel. See UI.md section 3.
+
+#### 8.2.1 FPV scouting: search and strike
+
+- **Conditions:** as for a strike, but the target is any hex within 4 hexes of the
+  FPV spot (a river hex too), whatever is known about it.
+- The drone searches that hex and the hexes next to it. **First roll:** one per
+  hidden enemy unit there, with the *FPV search* chance of 7.1 (×0.6 when jammed).
+  The higher *marker* chance counts for a unit whose last-seen marker lies in the
+  searched area. Every unit found is spotted for the turn.
+- **Second roll:** the drone strikes the found unit nearest to the chosen hex
+  (ties: spawn order) with the usual hit chance (8.2).
+- One drone and the spot's launch for this turn are used, also when nothing is
+  found. Enemy units already in sight are neither searched for nor struck.
+- **On the screen:** `Search a hex` in the FPV spot's panel, or `Search · FPV 2` on
+  the label of a hex nobody sees or with a last-seen marker (the spot with the
+  most drones, then the nearest). A tap chooses the hex; every hex of the area
+  shows its chance to find, for infantry or for the unit of a last-seen marker.
+  The bar shows both rolls (`Find 35–50%`, `then hit 55–75%`); SEARCH launches.
 
 ### 8.3 Recon UAV orders
 
@@ -777,14 +825,15 @@ The player sees only what their sensors know. The engine's player view
 - **Firing**: a ready outpost that is not holding fire.
   - In outpost combat (step 4) it shoots the adjacent ground enemy unit with
     the lowest HP (ties: spawn order) at 55%, or 30% against armor, for 1
-    damage. Doing so reveals it.
+    damage (less in cover, 2.2). Doing so reveals it.
   - It **pins** every adjacent ground enemy unit: a pinned enemy unit does not
     move (and gains no move points) while that outpost stands, is ready and
     fires. An enemy unit that steps next to a firing outpost stops for the
     turn.
   - After the outposts fire, every ground enemy unit next to a firing outpost
     attacks the first such outpost (unit order): it hits **65%** of the time
-    for its damage value (9.1; armor 2, infantry and raiders 1). AA teams and
+    (less if the outpost stands in cover, 2.2) for its damage value (9.1; armor 2,
+    infantry and raiders 1). AA teams and
     EW trucks do not attack. An outpost at 0 HP is destroyed.
   - On average one outpost stops about two infantry units arriving one per
     turn; it nearly always loses to one armor.
@@ -819,7 +868,7 @@ Buy truck, Recall, Hold convoy and Priority are described in section 6.
 Undo (a client feature) takes back actions that rolled no dice and did not
 change the phase or turn: placement, move, return and cancel orders, UAV
 orders and their cancels, the Hold fire, Priority and Hold convoy toggles, Buy truck and Recall truck. Up to 30 steps
-are kept. Strikes, START WAVE and END TURN cannot be undone and clear the
+are kept. Strikes, searches, START WAVE and END TURN cannot be undone and clear the
 undo history.
 
 ## 9. Enemy units
@@ -1103,11 +1152,11 @@ Turn 1 has no upkeep: no income, no timers.
 
 | Step | What happens |
 | --- | --- |
-| 1. Player turn | Before END TURN: strikes and surprise attacks resolve at once (with an end check after each); orders, toggles, purchases and recalls. |
+| 1. Player turn | Before END TURN: strikes, searches and surprise attacks resolve at once (with an end check after each); orders, toggles, purchases and recalls. |
 | 1b. UAV orders | New UAVs are ordered for the wings that lost theirs (6.11). Then every pending launch, re-task and recall is carried out, and wings without an order fly their mission, in unit order (8.3). |
 | 2. AA fire | Each flying UAV is checked against every AA team within 3 hexes of its loiter centre, 30% each; the first success downs it. |
 | 3. Enemy movement | In spawn order (section 9): pinned units skip; banks fill; steps with bumps, making way, warehouse hits and overruns; scout drones reveal outposts and may leave; sappers plant mines. |
-| 4. Outpost combat | Firing outposts with adjacent ground enemy units reveal themselves and shoot; then every ground enemy unit next to a firing outpost attacks it, hitting 65% of the time (8.4). |
+| 4. Outpost combat | Firing outposts with adjacent ground enemy units reveal themselves and shoot; then every ground enemy unit next to a firing outpost attacks it, hitting 65% of the time, less in cover (8.4). |
 | 5. — | No step (kept for numbering). |
 | 6. Turn +1 | The new turn begins. |
 | 7. Spawn | Up to 2 queued enemy units appear (10.2). |
@@ -1201,7 +1250,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   - *The turn stays open,* with a notice, if a spotted enemy unit could enter the
     warehouse's hex on its next move. A tap anywhere, Enter, Space or Escape
     stops it before the next strike.
-  - No mines, no surprise attacks of outposts, no UAV orders.
+  - No mines, no searches, no surprise attacks of outposts, no UAV orders.
 - **A press and a turn are seen:** a pressed button goes down; when the turn or
   the wave begins, a flash runs over the main button and the wave pill, and `Turn
   4` (or `Wave 2`) stands over the map for about a second.
@@ -1233,7 +1282,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   section 5 (Signal Brass for the primary action, Crimson only for commit and
   threat).
 - **Keyboard (desktop):** Enter (START WAVE / END TURN), 1 to 9 (choose a
-  target), Space (STRIKE), A (Auto-strike), Esc (back one level), Z or Ctrl+Z (Undo), T
+  target), Space (STRIKE or SEARCH), A (Auto-strike), Esc (back one level), Z or Ctrl+Z (Undo), T
   (trucks), L (field log), M (map), F (fit), + and − (zoom).
 - **Autosave** after every action; a reload restores the game, the field log
   and the settings.
@@ -1295,7 +1344,9 @@ Built as a pause in the turn's playback (Build 14): the outpost is marked
 
 - Targets: **waves last 10 to 16 turns**; the **balanced bot wins 40 to 55%**
   of games; **no strategy wins over 60%**.
-- Current state (200 quick games, balanced bot): it wins 52%, down from 83%
+- Build 29 (120 quick games): the balanced bot wins 27 to 31%, 33% in Build 28;
+  most losses are in waves 1 and 2.
+- Before that (Build 8, 200 quick games, balanced bot): it won 52%, down from 83%
   before the 2 HP outposts and the harder first waves. Waves 1 and 2 now
   cost it 31 of 200 games (none before), and wave 3 (5 enemy units) is easier
   than wave 2 (7). Measured before the 65% enemy hit chance, the removal of
@@ -1342,7 +1393,7 @@ Pick 1 of 3 global upgrades after waves 3, 6 and 9:
 
 | Upgrade | Effect |
 | --- | --- |
-| Thermal cameras | UAV forest spot chance 40% → 65% |
+| Thermal cameras | UAV forest spot chance 55% → 75% (to be confirmed) |
 | Hardened datalinks | FPV jammed hit chance 40% → 55% |
 | Long-range batteries | UAV flight 6 → 9 turns |
 | Extended FPV range | FPV range 4 → 5 |
@@ -1386,14 +1437,8 @@ recharge); a stay time per mission point.
 
 ### 16.7 Terrain effects for all units
 
-Forest hides units and blocks sight (an outpost sees one hex into it, two over
-open land); ruins and villages hide and protect; hills add range to FPV spots,
-UAVs and outposts and make them easier to discover; outposts see well at one
-hex and less at two, mainly for infantry. Forest protects a little and villages
-and ruins more, for both sides: an FPV strike hits at 75%, 65% in forest and 55%
-in a village; an enemy attack on an outpost at 65%, 55% and 45%. All numbers,
-with FPV scouting and camouflaged infantry, are in DESIGN.md sections 7.1 to
-7.3 (agreed in outline, not built).
+Built in Build 29: see 2.2 and 7.1. Still open: **hills**, a new terrain that adds
+range to FPV spots, UAVs and outposts and makes them easier to discover.
 
 ### 16.8 EW trucks and AA teams as support only
 
@@ -1401,22 +1446,12 @@ Built in Build 10: see 1.2 and 9.5.
 
 ### 16.9 FPV scouting: search and strike
 
-An FPV spot sends a drone to a hex the player does not observe; it searches
-that hex and the hexes next to it and strikes an enemy unit it finds. It is
-the last resort for recon when no UAV is available.
-
-- Finding an enemy unit is a dice roll, always below a UAV's chance on the same
-  terrain, and higher where a last-seen marker shows it was spotted before.
-  With and without a marker: 65% and 50% in the open, 50% and 35% in villages
-  and ruins, 35% and 20% in forest (DESIGN.md 7.1 and 7.3).
-- The strike after finding has the same hit chance as any other strike.
-- Proposed: it uses the spot's launch and one drone even when nothing is found,
-  has the strike range of 4 hexes, and strikes the found unit nearest to the
-  chosen hex at the normal hit chance.
+Built in Build 29: see 8.2.1.
 
 ### 16.10 Other backlog (not prioritized)
 
-At most one armor per hex (DESIGN.md section 7, item 12).
+At most one armor per hex (DESIGN.md section 7, item 12). Camouflaged infantry, a
+new enemy kind that is harder to find (0.7 times the chances of 7.1; DESIGN.md 7.1).
 
 From the roadmap and the original pitch: combat changes after an owner
 discussion (outposts and enemy units exchanging fire), crowded unit markers

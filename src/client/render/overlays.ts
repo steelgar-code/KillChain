@@ -305,7 +305,18 @@ export function drawReach(
   dashed = false,
 ): void {
   const grid = getGrid(layout.cols, layout.rows);
-  const set = new Set(hexesWithin(grid, center, range));
+  drawReachOf(ctx, layout, hexesWithin(grid, center, range), color, dashed);
+}
+
+/** Outline of `hexes` in the style of {@link drawReach}. */
+export function drawReachOf(
+  ctx: Ctx2D,
+  layout: HexLayout,
+  hexes: readonly HexIndex[],
+  color: string,
+  dashed = false,
+): void {
+  const set = new Set(hexes);
   ctx.lineJoin = 'round';
   ctx.lineWidth = Math.max(3, layout.size * 0.16);
   ctx.strokeStyle = 'rgba(12, 16, 13, 0.4)';

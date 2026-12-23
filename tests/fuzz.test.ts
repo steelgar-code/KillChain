@@ -32,7 +32,8 @@ for (let i = 0; i < 20; i++) {
   CASES.push({
     name: `noisy greedy #${i}`,
     seed: `fuzz-greedy-${i}`,
-    policy: () => noisyGreedyPolicy(2000 + i, i % 2 ? 0.15 : 0.4),
+    // Little noise in every third game, so that some reach later waves.
+    policy: () => noisyGreedyPolicy(2000 + i, [0.4, 0.15, 0.02][i % 3]),
   });
 }
 

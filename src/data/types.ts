@@ -21,6 +21,26 @@ export type TerrainId = 'field' | 'forest' | 'ruins' | 'river' | 'ford' | 'villa
  */
 export type MovementClass = 'foot' | 'vehicle' | 'air';
 
+/**
+ * How easily an enemy unit gives itself away (DESIGN.md 6.23): raiders and
+ * armor are `loud` (and fast), all others `quiet`.
+ */
+export type Signature = 'quiet' | 'loud';
+
+/** Chances to find one enemy unit, side by side (DESIGN.md 6.23). */
+export interface SpotChances {
+  /** A flying UAV over it, every turn. */
+  readonly uav: number;
+  /** An outpost next to it. */
+  readonly near: number;
+  /** An outpost or the warehouse 2 hexes away. */
+  readonly far: number;
+  /** An FPV scouting drone, with a last-seen marker of the unit in its area. */
+  readonly scoutMarked: number;
+  /** An FPV scouting drone without a marker. */
+  readonly scout: number;
+}
+
 /** One row of the terrain table (original spec, "Map and terrain"). */
 export interface TerrainDef {
   readonly id: TerrainId;
@@ -30,10 +50,12 @@ export interface TerrainDef {
   readonly passable: boolean;
   /** Move cost per movement class; `null` when impassable. */
   readonly moveCost: Readonly<Record<MovementClass, number | null>>;
-  /** Chance that a flying UAV spots an enemy standing here. */
-  readonly uavSpotChance: number;
-  /** Chance that an outpost or the warehouse spots an enemy here at 2 hexes. */
-  readonly groundSpotChance: number;
+  /** Chances to find an enemy unit standing here, by how it gives itself away. */
+  readonly spot: Readonly<Record<Signature, SpotChances>>;
+  /** Points this terrain takes from every hit roll against a unit on it (DESIGN.md 6.23). */
+  readonly cover: number;
+  /** An outpost does not see past it to the second hex (forest; DESIGN.md 6.23). */
+  readonly blocksSight: boolean;
   /** Whether the player may build here (rows and zones are checked separately). */
   readonly buildable: boolean;
 }
@@ -78,6 +100,8 @@ export interface FpvDef extends UnitDefBase {
   readonly jammedHitChance: number;
   /** Damage of one hit. */
   readonly damage: number;
+  /** A scouting drone searches its hex and those within this range (DESIGN.md 6.24). */
+  readonly scoutRadius: number;
   /** Streak protection for strikes from this spot (DESIGN.md 5.23). */
   readonly streakProtection: StreakProtection;
 }
@@ -254,6 +278,8 @@ export interface EnemyDef {
    */
   readonly support: boolean;
   readonly movement: MovementClass;
+  /** How easily it is found (DESIGN.md 6.23). */
+  readonly signature: Signature;
   /** Weight of danger memory in the path cost. */
   readonly dangerWeight: number;
   readonly goal: EnemyGoal;
@@ -307,9 +333,13 @@ export interface LogisticsRules {
 
 /** Ground sensors (outposts and warehouse) and jamming (original spec, "Detection"). */
 export interface SensorRules {
-  /** Ground sensors always spot enemies within this range. */
+  /**
+   * The warehouse always spots enemy units within this range, and a firing
+   * outpost the ground units it fights there. A quiet outpost rolls the
+   * terrain's `near` chance (DESIGN.md 6.23).
+   */
   readonly groundSureRange: number;
-  /** Ground sensors roll (terrain groundSpotChance) up to this range. */
+  /** Ground sensors roll (terrain `far` chance) up to this range. */
   readonly groundRange: number;
   /** Multiplier on every rolled detection chance when the enemy is jammed. */
   readonly jammedDetectionMultiplier: number;
@@ -320,6 +350,14 @@ export interface SensorRules {
   readonly watchedLossMultiplier: number;
   /** Turns a last-seen marker stays after an enemy drops out of view. */
   readonly lastSeenTurns: number;
+}
+
+/** How cover works (DESIGN.md 6.23); the points per terrain are in the terrain table. */
+export interface CoverRules {
+  /** A hit chance of this or less loses only a part of the terrain's points. */
+  readonly lowChance: number;
+  /** That part. */
+  readonly lowFactor: number;
 }
 
 /** Enemy movement and memory (original spec, "Enemy AI and pathfinding"). */
@@ -388,6 +426,7 @@ export interface Rules {
   readonly economy: EconomyRules;
   readonly logistics: LogisticsRules;
   readonly sensors: SensorRules;
+  readonly cover: CoverRules;
   readonly ai: AiRules;
   readonly waves: readonly WaveDef[];
   readonly spawning: SpawnRules;

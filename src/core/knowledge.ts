@@ -10,7 +10,8 @@ import { hexDistance, neighbours, type Grid, type HexIndex } from './hex.ts';
 import { dijkstra, type CostField, type ShortestPaths } from './pathfinding.ts';
 import { isAirborne, isReady } from './queries.ts';
 import { moveCost } from './rules.ts';
-import type { GameState } from './state.ts';
+import { groundSight } from './sight.ts';
+import type { Enemy, GameState } from './state.ts';
 
 /** A "?" marker where an enemy was last seen (original spec, "Last seen"). */
 export interface LastSeenMarker {
@@ -21,17 +22,28 @@ export interface LastSeenMarker {
 }
 
 /**
+ * Turns since a hidden enemy was seen, while its last-seen marker is on the
+ * map (1 to `sensors.lastSeenTurns`), else `null`.
+ */
+export function lastSeenAge(
+  state: Pick<GameState, 'turn'>,
+  rules: Pick<Rules, 'sensors'>,
+  enemy: Pick<Enemy, 'detected' | 'lastSeenHex' | 'lastSeenTurn'>,
+): number | null {
+  if (enemy.detected || enemy.lastSeenHex === null || enemy.lastSeenTurn === null) return null;
+  const age = state.turn - enemy.lastSeenTurn;
+  return age >= 1 && age <= rules.sensors.lastSeenTurns ? age : null;
+}
+
+/**
  * Last-seen markers: enemies not detected now that were seen within the last
  * `sensors.lastSeenTurns` turns, at the hex where they were seen.
  */
 export function lastSeenMarkers(state: GameState, rules: Rules): LastSeenMarker[] {
   const out: LastSeenMarker[] = [];
   for (const e of state.enemies) {
-    if (e.detected || e.lastSeenHex === null || e.lastSeenTurn === null) {
-      continue;
-    }
-    const age = state.turn - e.lastSeenTurn;
-    if (age >= 1 && age <= rules.sensors.lastSeenTurns) {
+    const age = lastSeenAge(state, rules, e);
+    if (age !== null && e.lastSeenHex !== null) {
       out.push({ hex: e.lastSeenHex, enemyKind: e.kind, age });
     }
   }
@@ -102,8 +114,8 @@ export type Coverage = 0 | 1 | 2;
 
 /**
  * Observed coverage per hex (original spec, "Coverage shading"): 2 = within a
- * flying UAV's loiter radius, 1 = within ground-sensor range of a ready
- * outpost (DESIGN.md 6.6) or the warehouse, 0 = unobserved.
+ * flying UAV's loiter radius, 1 = in the view of a ready outpost (DESIGN.md
+ * 6.6) or the warehouse (forest blocks it, 6.23), 0 = unobserved.
  */
 export function coverage(state: GameState, rules: Rules, grid: Grid): Coverage[] {
   const out = new Array<Coverage>(grid.size).fill(0);
@@ -116,11 +128,12 @@ export function coverage(state: GameState, rules: Rules, grid: Grid): Coverage[]
       uavs.push(u.uav.center);
     }
   }
+  const seen = new Set(ground.flatMap((g) => groundSight(rules, grid, state.map.terrain, g)));
   const radius = rules.units.recon.loiterRadius;
   for (let h = 0; h < grid.size; h++) {
     if (uavs.some((c) => hexDistance(grid, c, h) <= radius)) {
       out[h] = 2;
-    } else if (ground.some((g) => hexDistance(grid, g, h) <= rules.sensors.groundRange)) {
+    } else if (seen.has(h)) {
       out[h] = 1;
     }
   }

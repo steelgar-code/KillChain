@@ -90,6 +90,11 @@ export type UiMode =
   | { readonly kind: 'aim'; readonly unitId: number }
   /** Tapping hexes adds and removes points of this wing's mission (DESIGN.md 6.15). */
   | { readonly kind: 'plan'; readonly unitId: number }
+  /**
+   * FPV scouting (DESIGN.md 6.24): tapping a hex chooses what this FPV spot
+   * searches; `confirmScout` launches the drone.
+   */
+  | { readonly kind: 'scout'; readonly unitId: number; readonly hex: HexIndex | null }
   /** Planning: tapping a hex orders this unit there (DESIGN.md 6.6). */
   | { readonly kind: 'move'; readonly unitId: number };
 
@@ -748,6 +753,8 @@ export class GameController {
         set.add(a.hex);
       } else if (mode.kind === 'plan' && a.type === 'addMissionPoint' && a.unitId === mode.unitId) {
         set.add(a.hex);
+      } else if (mode.kind === 'scout' && a.type === 'scout' && a.unitId === mode.unitId) {
+        set.add(a.hex);
       } else if (mode.kind === 'move' && a.type === 'moveUnit' && a.unitId === mode.unitId) {
         set.add(a.hex);
       }
@@ -894,6 +901,17 @@ export class GameController {
           ? { kind: 'mine', hex: action.hex }
           : { kind: 'enemy', id: action.enemyId },
       );
+    }
+    if (action.type === 'scout') {
+      // The drone struck what it found: go on with that target, if it is still there.
+      this.#mode = NO_MODE;
+      const struck = events.find((e) => e.type === 'strike');
+      if (struck && this.#view.phase === 'wave') {
+        this.#afterStrike({ kind: 'enemy', id: struck.enemyId });
+      } else {
+        this.#selection = null;
+        this.#target = null;
+      }
     }
     if (action.type === 'endTurn' || action.type === 'startWave') {
       this.#target = null;
@@ -1048,6 +1066,17 @@ export class GameController {
     }
     if (mode.kind === 'move') {
       this.dispatch({ type: 'moveUnit', unitId: mode.unitId, hex });
+      return;
+    }
+    if (mode.kind === 'scout') {
+      const why = this.reasonText({ type: 'scout', unitId: mode.unitId, hex });
+      if (why === null) {
+        this.#mode = { ...mode, hex };
+        this.#notice = null;
+      } else {
+        this.#setNotice(why, 'bad');
+      }
+      this.#emitChange();
       return;
     }
     const sel = this.#selection;
@@ -1354,6 +1383,34 @@ export class GameController {
     this.#beginUavMode({ kind: 'plan', unitId }, 'addMissionPoint', 'removeMissionPoint');
   }
 
+  /**
+   * Enters scout mode for an FPV spot (DESIGN.md 6.24), with `hex` already
+   * chosen if given. Explains why if the spot cannot launch now.
+   */
+  beginScout(unitId: number, hex: HexIndex | null = null): void {
+    const at = hex ?? this.#view.units.find((u) => u.id === unitId)?.hex ?? this.#view.warehouse;
+    const why = this.reasonText({ type: 'scout', unitId, hex: at });
+    if (why !== null) {
+      this.#setNotice(why, 'bad');
+      this.#emitChange();
+      return;
+    }
+    this.#mode = { kind: 'scout', unitId, hex };
+    this.#selection = { kind: 'unit', id: unitId };
+    this.#target = null;
+    this.#pill = null;
+    this.#panel = 'none';
+    this.#notice = null;
+    this.#emitChange();
+  }
+
+  /** Launches the drone at the hex chosen in scout mode. @returns true if it flew. */
+  confirmScout(): boolean {
+    const mode = this.#mode;
+    if (mode.kind !== 'scout' || mode.hex === null) return false;
+    return this.dispatch({ type: 'scout', unitId: mode.unitId, hex: mode.hex });
+  }
+
   /** Enters a recon wing's map mode if one of the actions it uses is legal, else says why not. */
   #beginUavMode(
     mode: Extract<UiMode, { kind: 'aim' | 'plan' }>,
@@ -1567,6 +1624,9 @@ export class GameController {
           (a.type === 'addMissionPoint' || a.type === 'removeMissionPoint') &&
           a.unitId === mode.unitId,
       );
+      if (!legal) this.#mode = NO_MODE;
+    } else if (mode.kind === 'scout') {
+      const legal = this.legalActions().some((a) => a.type === 'scout' && a.unitId === mode.unitId);
       if (!legal) this.#mode = NO_MODE;
     } else if (mode.kind === 'move') {
       const legal = this.legalActions().some(

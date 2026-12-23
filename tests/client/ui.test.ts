@@ -18,7 +18,7 @@ import {
 } from '../../src/client/ui/app.ts';
 import { badgeSpot, edgeOf, pillText } from '../../src/client/ui/map-layer.ts';
 import { ENEMY_KINDS } from '../../src/data/index.ts';
-import { scenario, type ScenarioSpec } from '../helpers/scenario.ts';
+import { openMap, scenario, type ScenarioSpec } from '../helpers/scenario.ts';
 
 let root: HTMLElement;
 
@@ -1488,5 +1488,61 @@ describe('map layer placement', () => {
     expect(edgeOf(r, { x: 500, y: 300 })).toBe('right');
     expect(edgeOf(r, { x: 200, y: -40 })).toBe('top');
     expect(edgeOf(r, { x: 200, y: 900 })).toBe('bottom');
+  });
+});
+
+describe('FPV scouting (DESIGN.md 6.24)', () => {
+  const spec: ScenarioSpec = {
+    units: [{ kind: 'fpv', at: [5, 9], stock: 2 }],
+    enemies: [{ kind: 'infantry', at: [5, 6] }],
+    queue: LATER,
+  };
+
+  it('Search a hex: the bar shows both odds, SEARCH launches', () => {
+    const c = fromScenario(spec);
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    buttonNamed('Search a hex').click();
+    expect(sheetKind()).toBeUndefined();
+    expect(text('.dock')).toContain('Tap a hex to search');
+    expect(keyed('scout-go')).toBeNull();
+    c.tapHex(6 * 11 + 5);
+    expect(text('.mbtext b')).toBe('Find 50%');
+    expect(text('.mbtext .then')).toBe('then hit 75%');
+    expect(text('.dock')).toContain('this hex and all next to it');
+    keyed('scout-go')?.click();
+    expect(c.mode.kind).toBe('none');
+    expect(c.view.units[0]).toMatchObject({ stock: 1, launches: 1 });
+  });
+
+  it('Space or Enter launches, Escape leaves; no search without drones', () => {
+    const c = fromScenario(spec);
+    const ui = mount(c);
+    c.beginScout(1);
+    press(ui, 'Enter');
+    expect(c.mode.kind).toBe('scout');
+    c.tapHex(6 * 11 + 5);
+    press(ui, 'Escape');
+    expect(c.mode.kind).toBe('none');
+    c.beginScout(1, 6 * 11 + 5);
+    press(ui, ' ');
+    expect(c.view.units[0]).toMatchObject({ stock: 1, launches: 1 });
+
+    const empty = fromScenario({ ...spec, units: [{ kind: 'fpv', at: [5, 9], stock: 0 }] });
+    mount(empty);
+    empty.select({ kind: 'unit', id: 1 });
+    expect(keyed('scout')?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('the target panel says how much the cover takes', () => {
+    const map = openMap().map((r, i) => (i === 6 ? '.....V.....' : r));
+    const c = fromScenario({
+      ...spec,
+      map,
+      enemies: [{ kind: 'infantry', at: [5, 6], detected: true }],
+    });
+    mount(c);
+    c.select({ kind: 'enemy', id: 3 });
+    expect(sheet()).toContain('Cover: village, hit chance −20%');
   });
 });

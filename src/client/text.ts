@@ -161,6 +161,8 @@ export const EVENT_TONE: {
   unitMined: 'bad',
   waveStarted: 'neutral',
   strike: (e) => (e.outcome === 'dud' ? 'neutral' : 'good'),
+  // What it found follows as sightings and the strike.
+  fpvScouted: (e) => (e.found > 0 ? 'good' : 'neutral'),
   uavOrderPlaced: 'neutral',
   uavOrderCancelled: 'neutral',
   uavLaunched: 'neutral',
@@ -244,6 +246,7 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   unitMined: true,
   waveStarted: true,
   strike: true,
+  fpvScouted: true,
   uavOrderPlaced: false,
   uavOrderCancelled: false,
   uavLaunched: false,

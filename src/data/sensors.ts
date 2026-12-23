@@ -4,7 +4,7 @@
  *
  * @module
  */
-import type { SensorRules } from './types.ts';
+import type { CoverRules, SensorRules } from './types.ts';
 
 /** Base sensor numbers. */
 export const SENSORS: SensorRules = {
@@ -14,3 +14,6 @@ export const SENSORS: SensorRules = {
   watchedLossMultiplier: 0.25,
   lastSeenTurns: 2,
 };
+
+/** Cover rounds down for low chances, so that no roll becomes hopeless (DESIGN.md 6.23). */
+export const COVER: CoverRules = { lowChance: 0.4, lowFactor: 0.5 };

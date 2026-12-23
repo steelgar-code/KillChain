@@ -52,7 +52,7 @@ function surpriseChance(view: PlayerView, unit: UnitView, enemy: EnemyView): num
   if (view.rules.enemies[enemy.kind].movement === 'air') return null;
   const grid = getGrid(view.width, view.height);
   if (hexDistance(grid, unit.hex, enemy.hex) !== 1) return null;
-  return outpostHitChance(view.rules, enemy.kind, true);
+  return outpostHitChance(view.rules, enemy.kind, view.terrain[enemy.hex] ?? 'field', true);
 }
 
 /**

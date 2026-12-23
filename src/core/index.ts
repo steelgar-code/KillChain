@@ -55,6 +55,8 @@ export type { CargoKind, RankedRequest, SupplyRequest } from './logistics.ts';
 export { ReplayError, canonicalJson, replay, stateHash } from './replay.ts';
 export type { Seed } from './rng.ts';
 export { isStanding } from './queries.ts';
+export { findChance } from './scouting.ts';
+export { groundSight } from './sight.ts';
 export { moveCost, rulesFor } from './rules.ts';
 export {
   MIGRATIONS,
@@ -93,7 +95,8 @@ export type {
   WaveIntel,
   Wreck,
 } from './state.ts';
-export { isFiring, outpostHitChance } from './combat.ts';
+export { hitChanceOn, isFiring, outpostHitChance } from './combat.ts';
+export { withCover } from './cover.ts';
 export { view } from './view.ts';
 export type {
   EnemyView,

@@ -22,7 +22,7 @@
  * @module
  */
 import type { Rules } from '../data/index.ts';
-import { fireDrone } from './combat.ts';
+import { launchDrone, rollHit } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
 import type { MineRevealCause } from './events.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
@@ -199,7 +199,8 @@ export function revealMine(ctx: Ctx, mine: Mine, cause: MineRevealCause): void {
  * (jamming and streak protection included). A hit clears the mine.
  */
 export function resolveMineStrike(ctx: Ctx, spot: FpvSpot, mine: Mine): void {
-  const shot = fireDrone(ctx, spot, mine.hex);
+  launchDrone(spot);
+  const shot = rollHit(ctx, spot, mine.hex, false);
   if (shot.hit) {
     ctx.s.mines = ctx.s.mines.filter((m) => m !== mine);
     ctx.s.stats.minesCleared++;

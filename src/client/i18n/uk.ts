@@ -81,6 +81,10 @@ const events: EventTexts = {
     const result = { kill: 'знищено', hit: 'влучання', dud: 'промах' }[e.outcome];
     return `${who} · ${c.enemy(e.enemyKind)}: ${result} (${pct(e.chance)}).`;
   },
+  fpvScouted: (e, c) =>
+    e.found === 0
+      ? `${c.unit(e.unitId)}, пошук: нікого не знайдено.`
+      : `${c.unit(e.unitId)}, пошук: знайдено ворогів: ${e.found}.`,
   uavOrderPlaced: (e, c) => {
     const what = {
       mission: 'виліт БпЛА на місію',
@@ -298,7 +302,7 @@ const unitAbout: Readonly<Record<UnitKind, (r: PlayerRules) => string>> = {
   recon: ({ units: { recon } }) =>
     `Запускає БпЛА, який бачить на ${hexes(recon.loiterRadius)} навколо точки, не далі ${within(recon.uavRange)} від крила. Летить ${turns(recon.flightTurns)}, заряджається ${turns(recon.rechargeTurns)}. Перехоплювачі можуть його збити.`,
   outpost: ({ units: { outpost } }) =>
-    `Завжди бачить ворогів поруч. Коли стріляє, зупиняє їх і б’є (${pct(outpost.hitChance)}, по броні ${pct(outpost.armoredHitChance)}), але видає себе. ${outpost.maxHp} HP, відновлюється між хвилями.`,
+    `Помічає ворогів поруч, а з меншим шансом і за 2 гекси. Коли стріляє, зупиняє їх і б’є (${pct(outpost.hitChance)}, по броні ${pct(outpost.armoredHitChance)}), але видає себе. ${outpost.maxHp} HP, відновлюється між хвилями.`,
 };
 
 const enemyAbout: Readonly<Record<EnemyKind, (r: PlayerRules) => string>> = {
@@ -319,12 +323,12 @@ const enemyAbout: Readonly<Record<EnemyKind, (r: PlayerRules) => string>> = {
 const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
   strike: ({ units: { fpv } }) => {
     const sp = fpv.streakProtection;
-    return `Позиція FPV дістає цілі в межах ${within(fpv.range)}. Шанс влучання ${pct(fpv.hitChance)}, або ${pct(fpv.jammedHitChance)}, якщо поруч із ціллю видно РЕБ. Після ${afterMisses(sp.duds)} поспіль позиція отримує +${pct(sp.bonus)} до першого влучання. Один запуск за хід, кожен удар витрачає один дрон.`;
+    return `Позиція FPV дістає цілі в межах ${within(fpv.range)}. Шанс влучання ${pct(fpv.hitChance)}, або ${pct(fpv.jammedHitChance)}, якщо поруч із ціллю видно РЕБ. Після ${afterMisses(sp.duds)} поспіль позиція отримує +${pct(sp.bonus)} до першого влучання. Один запуск за хід, кожен удар витрачає один дрон. Ліс, села й руїни захищають ціль. **Пошук**: дрон шукає прихованих ворогів на гексі та довкола нього й б’є по знайденому; один кидок, щоб знайти, другий, щоб влучити.`;
   },
   recon: ({ units: { recon } }) =>
     `БпЛА бачить на ${hexes(recon.loiterRadius)} навколо точки, не далі ${within(recon.uavRange)} від свого крила. Летить ${turns(recon.flightTurns)}, потім заряджається ${turns(recon.rechargeTurns)}. Місія це маршрут до ${upToPoints(recon.missionPoints)}: щоходу БпЛА перелітає до наступної. «Автозапуск» повторює місію після кожного заряджання, «Чекати наказу» (так починається кожна хвиля) лишає запуск тобі. При контакті «Стежити» тримає БпЛА над ворогом, поки той не зникне. Замість збитого БпЛА новий замовляється сам і зберігає це налаштування; після повернення за наказом наступний запуск чекає на тебе. Накази виконуються на початку ходу ворога, до вогню перехоплювачів: новий район видно з наступного ходу.`,
   outpost: ({ units: { outpost } }) =>
-    `Завжди бачить ворогів поруч. У режимі «Тільки розвідка» (типово) лишається прихованим, але нікого не зупиняє. Коли стріляє, зупиняє сусідніх ворогів і б’є (${pct(outpost.hitChance)}, по броні ${pct(outpost.armoredHitChance)}), але видає себе. Прихований СП може почати з раптової атаки (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, відновлюється між хвилями.`,
+    `Помічає ворогів поруч (напевно, коли веде вогонь), а з меншим шансом і за 2 гекси; ліс закриває огляд. У режимі «Тільки розвідка» (типово) лишається прихованим, але нікого не зупиняє. Коли стріляє, зупиняє сусідніх ворогів і б’є (${pct(outpost.hitChance)}, по броні ${pct(outpost.armoredHitChance)}), але видає себе. Прихований СП може почати з раптової атаки (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, відновлюється між хвилями.`,
   deploy: ({ units: { fpv } }) =>
     `Накази даються під час планування і виконуються, коли починається хвиля. Юніт згортається 1 хід, їде як вантажівка (рух ${fpv.travelMovePoints} за хід), потім окопується 1 хід. Поки не готовий, він нічого не робить, а в дорозі вразливий, як вантажівка.`,
   planning: () =>
@@ -469,7 +473,7 @@ const glossary: Texts['glossary'] = {
   own: {
     fpv: ({ units: { fpv } }) => {
       const sp = fpv.streakProtection;
-      return `Б’є по будь-якій виявленій цілі в межах дальності. 1 дрон на удар. Після ${afterMisses(sp.duds)} поспіль отримує **+${pct(sp.bonus)} до шансу** до першого влучання. Знищується, якщо ворог дійде до неї.`;
+      return `Б’є по будь-якій виявленій цілі в межах дальності. 1 дрон на удар. Після ${afterMisses(sp.duds)} поспіль отримує **+${pct(sp.bonus)} до шансу** до першого влучання. *Обшукати гекс*: дрон шукає прихованих ворогів і б’є. Знищується, якщо ворог дійде до неї.`;
     },
     recon: ({ units: { recon } }) =>
       `Запускає БпЛА, щоб бачити ворога. БпЛА летить за маршрутом (до ${upToPoints(recon.missionPoints)}) і затримується над ворогом, якщо не вибрано *Летіти далі*. *Летіти в точку* швидко змінює район. Збитий БпЛА замовляється сам. Крило знищується, якщо ворог дійде до нього.`,
@@ -496,18 +500,23 @@ const glossary: Texts['glossary'] = {
   },
   terrain: {
     field: 'Швидко перетнути, ніде сховатися.',
-    forest: 'Найкраще укриття для ворога. Сповільнює техніку й твої вантажівки.',
-    ruins: 'Часткове укриття від БпЛА. Трохи сповільнює техніку й твої вантажівки.',
-    village: 'Невелике укриття від БпЛА. Інших ефектів немає.',
+    forest: 'Найкраще приховує і трохи захищає. Сповільнює техніку й твої вантажівки.',
+    ruins: 'Найкраще захищають і трохи приховують. Трохи сповільнюють техніку й твої вантажівки.',
+    village: 'Найкраще захищає і трохи приховує.',
     ford: 'Єдиний наземний шлях через річку. Сповільнює всіх.',
     river: 'Непрохідна для наземних юнітів. Дрони й БпЛА перелітають.',
   },
   infantryLikes: 'Улюблене місце підрів.',
-  notes: (sureRange: number, jammed: number, watched: number): HelpItem[] => [
+  notes: (jammed: number, watched: number): HelpItem[] => [
     {
       term: 'Виявлення',
-      text: `Кидок кубика щоходу. Ворога ${sureRange === 1 ? 'на сусідньому гексі' : `у межах ${within(sureRange)}`} від СП чи складу видно завжди.`,
+      text: 'Кидок кубика щоходу. Шанси вказано для підрів; мотопідр і броня галасливі, їх помітити легше. Склад і СП, який веде вогонь, завжди бачать ворогів поруч.',
     },
+    {
+      term: 'Захист',
+      text: 'Зменшує шанс влучити в юніт на цьому гексі: і у ворожий, і у твій. Якщо шанс 40% або менший, то лише наполовину.',
+    },
+    { term: 'Ліс', text: 'Закриває для СП огляд гекса за ним.' },
     {
       term: 'Під наглядом',
       text: `За виявленим ворогом стежать: ризик його втратити у ${count(watched, ['раз', 'рази', 'разів'])} менший, поки його гекс у межах огляду БпЛА чи СП.`,
@@ -516,7 +525,6 @@ const glossary: Texts['glossary'] = {
       term: names.enemy.ew,
       text: `Поруч із ним шанс виявлення падає до ${pct(jammed)} від звичайного.`,
     },
-    { term: 'Твої юніти', text: 'Місцевість їх не прикриває і не змінює шанс влучання.' },
   ],
   fact: {
     cost: 'Ціна',
@@ -553,7 +561,11 @@ const glossary: Texts['glossary'] = {
     move: (n) => `рух ${n}`,
     uavSpots: 'БпЛА бачить',
     outpostSpots: 'СП бачить',
-    chanceWithin: (chance, range) => `${pct(chance)} (${hexes(range)})`,
+    nearFar: (near, far) => `${pct(near)} (за 2 гекси ${pct(far)})`,
+    droneFinds: 'Пошук FPV',
+    search: (chance, marked) => `${pct(chance)} (по сліду ${pct(marked)})`,
+    cover: 'Влучання',
+    points: (cover) => `−${pct(cover)}`,
     noCrossing: 'Непрохідно',
     noBuilding: 'Без розміщення',
   },
@@ -785,6 +797,12 @@ export const uk: Texts = {
     point: (n) => `Обери точку ${n}`,
     pointsFull: (max) => `Усі точки задано (${max})`,
     removePoint: (name) => `${name} · торкнись точки, щоб прибрати`,
+    search: 'Торкнись гекса',
+    searchSub: (name, range) => `${name} · у межах ${within(range)} · 1 дрон`,
+    searchFind: (find) => `Знайти ${find}`,
+    searchHit: (hit) => `потім влучити ${hit}`,
+    searchArea: 'цей гекс і всі сусідні',
+    searchGo: 'ПОШУК',
     undoNothing: 'Скасовувати ще нічого.',
     clear: 'Стерти',
     done: 'Готово',
@@ -948,6 +966,7 @@ export const uk: Texts = {
     clearChance: (chance, terrain) => `шанс знищити ${pct(chance)} · ${terrain}`,
     ew: 'РЕБ',
     jammed: 'РЕБ поруч глушить удари',
+    cover: (terrain, points) => `Захист: ${terrain.toLowerCase()}, шанс влучання −${pct(points)}`,
     inReach: 'Юніти, що дістають',
     launched: (name) => `${name}: цього ходу запуск уже був.`,
     strike: (chance) => `УДАР ${pct(chance)}`,
@@ -968,6 +987,8 @@ export const uk: Texts = {
     empty: 'Дрони закінчилися: потрібна вантажівка.',
     launched: 'Цього ходу запуск уже був.',
     noTarget: 'Немає виявлених ворогів чи мін у межах дальності.',
+    search: 'Обшукати гекс',
+    searchSub: 'знайти й ударити · 1 дрон',
     supply: (have, max, status) => `Дрони ${have}/${max} · ${status}`,
     frag: (stock, max, terrain) => `Дрони ${stock}/${max} · ${terrain}`,
     queue: (place) => `${place}-й у черзі вантажівок`,
@@ -1045,6 +1066,9 @@ export const uk: Texts = {
   hex: {
     impassable: 'непрохідно',
     uavSpot: (chance) => `БпЛА бачить ${pct(chance)}`,
+    cover: (points) => `влучання −${pct(points)}`,
+    search: (name) => `Пошук · ${name}`,
+    seenHere: (enemy) => `тут бачили: ${enemy}`,
     noTrucks: 'без вантажівок',
     truckCost: (n) => `рух вантажівки ${n}`,
     byUav: 'Під наглядом БпЛА',
@@ -1087,6 +1111,7 @@ export const uk: Texts = {
       mined: 'ПІДРИВ',
       scouted: 'ВИЯВЛЕНО',
       found: 'ЗНАЙДЕНО',
+      nothing: 'ПУСТО',
       delivered: 'ДОСТАВЛЕНО',
     },
   },

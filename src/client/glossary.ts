@@ -168,9 +168,11 @@ function terrainEntry(id: TerrainId, rules: PlayerRules): GlossaryEntry<TerrainI
   if (vehicle !== null) facts.push(fact(f.vehicles, f.move(vehicle)));
   if (def.passable) {
     facts.push(
-      fact(f.uavSpots, pct(def.uavSpotChance)),
-      fact(f.outpostSpots, f.chanceWithin(def.groundSpotChance, rules.sensors.groundRange)),
+      fact(f.uavSpots, pct(def.spot.quiet.uav)),
+      fact(f.outpostSpots, f.nearFar(def.spot.quiet.near, def.spot.quiet.far)),
+      fact(f.droneFinds, f.search(def.spot.quiet.scout, def.spot.quiet.scoutMarked)),
     );
+    if (def.cover > 0) facts.push(fact(f.cover, f.points(def.cover)));
   } else {
     facts.push(fact('', f.noCrossing));
   }
@@ -193,7 +195,6 @@ export function glossary(rules: PlayerRules, kinds: ReadonlySet<EnemyKind>): Glo
       .map((d) => enemyEntry(d, rules)),
     terrain: TERRAIN_IDS.map((id) => terrainEntry(id, rules)),
     terrainNotes: txt.glossary.notes(
-      sensors.groundSureRange,
       sensors.jammedDetectionMultiplier,
       Math.round(1 / sensors.watchedLossMultiplier),
     ),

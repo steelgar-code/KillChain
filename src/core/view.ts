@@ -34,7 +34,7 @@ import { recentTruckHexes } from './mines.ts';
 import { missionPlans, type MissionPlan } from './mission.ts';
 import { cloneJson } from './clone.ts';
 import { dijkstra } from './pathfinding.ts';
-import { isJammed, isReady } from './queries.ts';
+import { isAirborne, isJammed, isReady } from './queries.ts';
 import type { Seed } from './rng.ts';
 import { rulesFor } from './rules.ts';
 import type {
@@ -114,7 +114,10 @@ export interface FleetView {
 }
 
 /** Strike odds on a target hex (enemy or mine), as the player is shown them. */
-export type StrikeOdds = Pick<EnemyView, 'strikeChance' | 'jammed' | 'strikers' | 'strikerChances'>;
+export type StrikeOdds = Pick<
+  EnemyView,
+  'strikeChance' | 'jammed' | 'cover' | 'strikers' | 'strikerChances'
+>;
 
 /** A detected enemy. */
 export interface EnemyView {
@@ -131,6 +134,8 @@ export interface EnemyView {
   readonly strikeChance: number;
   /** A detected EW truck jams it. */
   readonly jammed: boolean;
+  /** The terrain whose cover lowers the chance (DESIGN.md 6.23), or `null`. */
+  readonly cover: TerrainId | null;
   /** FPV spots that can strike it now, nearest first. */
   readonly strikers: readonly number[];
   /** Shown hit chance of each striker (same order as `strikers`; DESIGN.md 5.23). */
@@ -248,12 +253,16 @@ export function view(state: GameState): PlayerView {
           )
       : [];
   /** Shown strike odds on `hex`: the first striker's chance and every striker's. */
-  const oddsOn = (hex: HexIndex): StrikeOdds => {
+  const oddsOn = (hex: HexIndex, covered: boolean): StrikeOdds => {
     const strikers = strikersOf(hex);
-    const strikerChances = strikers.map((s) => fpvHitChance(state, rules, grid, s, hex, true));
+    const strikerChances = strikers.map((s) =>
+      fpvHitChance(state, rules, grid, s, hex, covered, true),
+    );
+    const terrain = state.map.terrain[hex] ?? 'field';
     return {
-      strikeChance: strikerChances[0] ?? strikeChance(state, rules, grid, hex, true),
+      strikeChance: strikerChances[0] ?? strikeChance(state, rules, grid, hex, covered, true),
       jammed: isJammed(state, rules, grid, hex, true),
+      cover: covered && rules.terrain[terrain].cover > 0 ? terrain : null,
       strikers: strikers.map((s) => s.id),
       strikerChances,
     };
@@ -266,7 +275,7 @@ export function view(state: GameState): PlayerView {
       hex: e.hex,
       hp: e.hp,
       maxHp: rules.enemies[e.kind].maxHp,
-      ...oddsOn(e.hex),
+      ...oddsOn(e.hex, !isAirborne(rules, e.kind)),
     }));
 
   const buildable = freeDestinations(state, rules, grid);
@@ -309,7 +318,9 @@ export function view(state: GameState): PlayerView {
     requests: rankedRequests(state, rules, routes),
     enemies,
     lastSeen: lastSeenMarkers(state, rules),
-    mines: state.mines.filter((m) => m.revealed).map((m) => ({ hex: m.hex, ...oddsOn(m.hex) })),
+    mines: state.mines
+      .filter((m) => m.revealed)
+      .map((m) => ({ hex: m.hex, ...oddsOn(m.hex, false) })),
     wrecks: cloneJson(state.wrecks),
     recentTruckHexes: recentTruckHexes(state, rules),
     enemiesToArrive: state.phase === 'wave' ? state.queue.length : 0,

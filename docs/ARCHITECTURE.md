@@ -45,7 +45,10 @@ the sources with no build step). The future headless simulator can import
 | `core/planner.ts` | `MovePlanner`: turn-scoped enemy routing; distance fields cached per kind, cost field and goal; lane-spread traffic (DESIGN.md 5.25, 5.26). |
 | `core/knowledge.ts` | What the player knows: last-seen markers, truck cost field (detected enemies, revealed mines) and routes, sensor coverage. |
 | `core/detection.ts` | Detection rolls (enemies, then hidden mines); UAVs see their area only here (DESIGN.md 6.3). |
-| `core/combat.ts` | Strikes (with streak protection, `fireDrone`), outpost combat, AA fire, damage and danger memory. |
+| `core/combat.ts` | Strikes (`launchDrone`, `rollHit`, `strikeWith`; streak protection), outpost combat, AA fire, damage and danger memory. |
+| `core/cover.ts` | `withCover`: what the terrain of the target takes off a hit chance (DESIGN.md 6.23). |
+| `core/sight.ts` | `groundSight`: the hexes an outpost or the warehouse has a view of; forest blocks it (DESIGN.md 6.23). |
+| `core/scouting.ts` | FPV scouting: `findChance`, `scoutWithDrone` (search an area, strike what is found; DESIGN.md 6.24). |
 | `core/ai.ts` | Enemy goals (warehouse, hunt, escort, sweep, truck routes), movement with the move-point bank, pinning, bumps, overruns. |
 | `core/scout.ts` | Scout drone: sweep targets, outpost reveals, exit hex, leaving the map (DESIGN.md 5.27). |
 | `core/mines.ts` | Sappers and mines: truck traffic, minable hexes, sapper targets, planting, mine hits, mine strikes, clearing between waves (DESIGN.md 5.28). |
@@ -152,6 +155,7 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'startWave' }` | planning | Deployments begin, planned UAV orders fly, then turn 1's spawn, detection and logistics. |
 | `{ type: 'strike', unitId, enemyId }` | wave | FPV spot at a detected enemy in range; resolved at once. |
 | `{ type: 'strikeMine', unitId, hex }` | wave | FPV spot at a revealed mine in range; a hit clears it (DESIGN.md 5.28). |
+| `{ type: 'scout', unitId, hex }` | wave | FPV drone searches `hex` and those next to it and strikes an enemy unit it finds; uses the launch and one drone in any case (DESIGN.md 6.24). |
 | `{ type: 'attack', unitId, enemyId }` | wave | Surprise attack: a ready, hidden outpost at a detected ground enemy next to it; resolved at once (DESIGN.md 6.10). |
 | `{ type: 'launchUav', unitId, hex }` | any | Order: launch a ready UAV to loiter over `hex`. Every UAV order replaces the wing's pending one and is carried out at the start of the enemy turn (before AA fire) or at wave start; no immediate scan (DESIGN.md 6.3, 5.33). |
 | `{ type: 'retaskUav', unitId, hex }` | any | Order: move a flying UAV's loiter centre. |
@@ -265,7 +269,7 @@ animation. Groups:
 
 - player actions: `unitPlaced`, `placementCancelled`, `unitOrdered`
   (`order: place | move | return`, with the `replaced` destination),
-  `unitOrderCancelled`, `waveStarted`, `strike`
+  `unitOrderCancelled`, `waveStarted`, `fpvScouted`, `strike`
   (`outcome: hit | kill | dud`, the shown `chance` incl. `streakBonus`,
   `possibleJamming`), `mineStrike` (`outcome: cleared | dud`, same odds
   fields), `uavOrderPlaced` (with the `replaced` order), `uavOrderCancelled`,
@@ -275,7 +279,7 @@ animation. Groups:
 - turn resolution: `uavLaunched`, `uavRetasked`, `uavRecalled` (UAV orders
   carried out at the start of `endTurn` or at `startWave`), `turnStarted`,
   `uavDown`, `uavLanded`, `uavReady`, `uavWatching` (after detection),
-  `enemySpawned`, `enemyMoved`, `enemySpotted` (`cause: sensor | ambush`),
+  `enemySpawned`, `enemyMoved`, `enemySpotted` (`cause: sensor | ambush | scout`),
   `enemyKilled`, `enemyLeft` (a scout flew off the map), `supportWithdrew`
   (the wave's last support units, DESIGN.md 6.14),
   `outpostBumped`, `outpostRevealed` (`cause: fired | bumped | scouted`),
@@ -422,6 +426,7 @@ bar, an event feed, one bottom sheet at a time (a right-side panel from
 | `main.ts` | Entry: fonts, CSS variables; wires the controller, the shell, the renderer (with the chrome's insets), the DOM map layer, effects, pointer input, keyboard shortcuts and the minimap; keeps the selected hex in view; the read-only `window.__KILLCHAIN__` debug handle for the e2e tests. |
 | `controller.ts` | **Only owner of the `GameState`** (private field). Exposes `view`, legality (`check`, `legalActions`, `reasonText`, `targets`), UI state (mode, selection, the chosen strike target, the open panel, overlay toggles, log and event feed, notice, per-kind unit numbers) and commands (`dispatch`, `tapHex`, `beginBuild`, `beginMove` (deployment orders, DESIGN.md 6.6), `beginAim` (UAV orders, DESIGN.md 6.3), `chooseStrike`/`confirmStrike` (choose a target, then STRIKE: DESIGN.md 6.2), `undo`, `escape`, `togglePanel`, `newGame`, ...). Undo keeps snapshots of actions with no dice roll (orders, priorities, convoy) and clears on anything else. Opens the wave intel brief at the start of every planning phase (`newKinds`: kinds met for the first time, DESIGN.md 6.8). Autosaves after every action. |
 | `missions.ts` | What the screen shows about UAV missions, read from the view: a wing's reach, the hex its UAV will be over, danger from AA, wings that wait for the player. |
+| `scouting.ts` | The odds shown before an FPV search and the spot offered for a hex (DESIGN.md 6.24), read from the view. |
 | `auto-strike.ts` | Auto-strike (DESIGN.md 6.22): the next strike, and which enemy units could reach the warehouse next, read from the view. The controller carries out the steps (`startAutoStrike`, `autoStep`, `stopAutoStrike`), `ui/app.ts` paces them. |
 | `targets.ts` | Unit-first striking: what a selected FPV spot can strike now, with its hit chances, read from the view (`strikeTargets`, `strikeTargetAt`); shared by the controller, the sheet, the chip layer and the renderer. |
 | `labels.ts` | Per-kind numbers (`FPV 4`, `Wing 1`, `Truck 2`), kept for a unit's whole life and saved with the game. |

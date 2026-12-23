@@ -71,6 +71,10 @@ const events: EventTexts = {
       ? `${who} lost its signal: possible jamming nearby.`
       : `${who} missed the ${name} (${pct(e.chance)}).`;
   },
+  fpvScouted: (e, c) =>
+    e.found === 0
+      ? `${c.unit(e.unitId)} searched: nothing found.`
+      : `${c.unit(e.unitId)} searched: ${plural(e.found, 'enemy unit')} found.`,
   uavOrderPlaced: (e, c) => {
     const when = c.planning ? 'when the wave starts' : 'at End turn';
     const what = {
@@ -237,7 +241,7 @@ const unitAbout: Readonly<Record<UnitKind, (r: PlayerRules) => string>> = {
   recon: ({ units: { recon } }) =>
     `Flies a UAV that watches ${hexes(recon.loiterRadius)} around a point up to ${recon.uavRange} hexes away, for ${recon.flightTurns} turns, then recharges ${turns(recon.rechargeTurns)}. AA teams can shoot it down.`,
   outpost: ({ units: { outpost } }) =>
-    `Always spots adjacent enemies. When firing it pins them and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. ${outpost.maxHp} HP, heals between waves.`,
+    `Spots enemies next to it and, less surely, 2 hexes away. When firing it pins them and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. ${outpost.maxHp} HP, heals between waves.`,
 };
 
 /** What an enemy kind does, for its (i) popover. */
@@ -260,12 +264,12 @@ const enemyAbout: Readonly<Record<EnemyKind, (r: PlayerRules) => string>> = {
 const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
   strike: ({ units: { fpv } }) => {
     const sp = fpv.streakProtection;
-    return `An FPV spot reaches targets within ${hexes(fpv.range)}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${misses(sp.duds)} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone.`;
+    return `An FPV spot reaches targets within ${hexes(fpv.range)}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${misses(sp.duds)} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone. Forest, villages and ruins protect the target. With **Search** a drone looks for hidden enemy units on a hex and those next to it and strikes one it finds: one roll to find, one to hit.`;
   },
   recon: ({ units: { recon } }) =>
     `A UAV watches ${hexes(recon.loiterRadius)} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${turns(recon.rechargeTurns)}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. When ready, Auto-launch repeats it after every recharge; Wait for order, set again at every new wave, leaves the launch to you. On contact, Hold & spot keeps the UAV over enemy units it sees until they are gone. A lost UAV is ordered again by itself and keeps this setting; after a recall the next launch waits for your order. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`,
   outpost: ({ units: { outpost } }) =>
-    `Always spots adjacent enemy units. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`,
+    `Spots enemy units next to it (surely when it fires) and, less surely, 2 hexes away; forest blocks its view. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`,
   deploy: ({ units: { fpv } }) =>
     `Orders are given in planning and carried out when the wave starts. A moved unit packs up for 1 turn, travels ${plural(fpv.travelMovePoints, 'move point')} a turn like a truck, then digs in for 1 turn. Until it is ready it does nothing, and on the road it is as exposed as a truck.`,
   planning: () =>
@@ -411,7 +415,7 @@ const glossary = {
   own: {
     fpv: ({ units: { fpv } }: PlayerRules): string => {
       const sp = fpv.streakProtection;
-      return `Strikes any spotted target in range. Uses 1 drone per shot. After ${misses(sp.duds)} in a row, gets **+${pct(sp.bonus)} hit chance** until it hits. Destroyed if overrun.`;
+      return `Strikes any spotted target in range. Uses 1 drone per shot. After ${misses(sp.duds)} in a row, gets **+${pct(sp.bonus)} hit chance** until it hits. *Search a hex* sends a drone to find and strike hidden enemies. Destroyed if overrun.`;
     },
     recon: ({ units: { recon } }: PlayerRules): string =>
       `Launches a UAV to reveal enemies. Flies a route (up to ${plural(recon.missionPoints, 'point')}) and pauses over contacts unless set to *Fly through*. Use *Go to spot* for quick detours. Auto-reorders if shot down. Destroyed if overrun.`,
@@ -438,24 +442,28 @@ const glossary = {
   },
   terrain: {
     field: 'Fast to cross. Nowhere to hide.',
-    forest: 'Best cover for enemies. Slows vehicles and your trucks.',
-    ruins: 'Some cover from UAVs. Slows vehicles and your trucks a little.',
-    village: 'A little cover from UAVs. No other effect.',
+    forest: 'Hides best and protects a little. Slows vehicles and your trucks.',
+    ruins: 'Protect best and hide a little. Slow vehicles and your trucks a little.',
+    village: 'Protects best and hides a little.',
     ford: 'The only way across the river on the ground. Slows everyone.',
     river: 'Blocks all ground units. Drones and UAVs fly over it.',
   } satisfies Readonly<Record<TerrainId, string>>,
   infantryLikes: 'Infantry prefers it.',
-  notes: (sureRange: number, jammed: number, watched: number): HelpItem[] => [
+  notes: (jammed: number, watched: number): HelpItem[] => [
     {
       term: 'Spotting',
-      text: `Rolled every turn. Enemies ${sureRange === 1 ? 'next to' : `within ${hexes(sureRange)} of`} an outpost/warehouse are always seen.`,
+      text: 'Rolled every turn. The chances are for infantry; raiders and armor are loud and easier to find. The warehouse and a firing outpost always see enemies next to them.',
     },
+    {
+      term: 'Cover',
+      text: 'Lowers every hit chance against a unit standing there, yours and theirs. Chances of 40% or less lose only half.',
+    },
+    { term: 'Forest', text: 'Blocks an outpost’s view of the hex behind it.' },
     {
       term: 'In sight',
       text: `A spotted enemy is watched: the risk to lose it is ${watched} times smaller, as long as a UAV or outpost can see its hex.`,
     },
     { term: 'EW truck', text: `Nearby, spot chances drop to ${pct(jammed)} of normal.` },
-    { term: 'Your units', text: 'Terrain gives them no cover and does not change hit chances.' },
   ],
   /** The number plates: a label, and values that need words. */
   fact: {
@@ -494,7 +502,12 @@ const glossary = {
     move: (n: number): string => `${n} move`,
     uavSpots: 'UAV spots',
     outpostSpots: 'Outpost spots',
-    chanceWithin: (chance: number, range: number): string => `${pct(chance)} (${hexes(range)})`,
+    nearFar: (near: number, far: number): string => `${pct(near)} (2 hexes: ${pct(far)})`,
+    droneFinds: 'FPV search',
+    search: (chance: number, marked: number): string =>
+      `${pct(chance)} (last seen: ${pct(marked)})`,
+    cover: 'Hits',
+    points: (cover: number): string => `−${pct(cover)}`,
     noCrossing: 'No crossing',
     noBuilding: 'No building',
   },
@@ -827,6 +840,13 @@ export const en = {
     point: (n: number): string => `Tap point ${n}`,
     pointsFull: (max: number): string => `All ${max} points set`,
     removePoint: (name: string): string => `${name} · tap a point to remove it`,
+    search: 'Tap a hex to search',
+    searchSub: (name: string, range: number): string =>
+      `${name} · within ${hexes(range)} · uses 1 drone`,
+    searchFind: (find: string): string => `Find ${find}`,
+    searchHit: (hit: string): string => `then hit ${hit}`,
+    searchArea: 'this hex and all next to it',
+    searchGo: 'SEARCH',
     undoNothing: 'Nothing to undo yet.',
     clear: 'Clear',
     done: 'Done',
@@ -1013,6 +1033,8 @@ export const en = {
       `clear chance ${pct(chance)} · ${terrain}`,
     ew: 'EW',
     jammed: 'A spotted EW team jams strikes here',
+    cover: (terrain: string, points: number): string =>
+      `Cover: ${inSentence(terrain)}, hit chance −${pct(points)}`,
     inReach: 'Game units in reach',
     launched: (name: string): string => `${name} has already launched this turn.`,
     strike: (chance: number): string => `STRIKE ${pct(chance)}`,
@@ -1034,6 +1056,8 @@ export const en = {
     empty: 'Out of drones: a truck is needed.',
     launched: 'Already launched this turn.',
     noTarget: 'No spotted enemy unit or revealed mine in reach.',
+    search: 'Search a hex',
+    searchSub: 'finds and strikes · 1 drone',
     supply: (have: number, max: number, status: string): string =>
       `${have}/${max} drones · ${status}`,
     frag: (stock: number, max: number, terrain: string): string =>
@@ -1122,6 +1146,9 @@ export const en = {
   hex: {
     impassable: 'impassable',
     uavSpot: (chance: number): string => `UAV spot ${pct(chance)}`,
+    cover: (points: number): string => `hits −${pct(points)}`,
+    search: (name: string): string => `Search · ${name}`,
+    seenHere: (enemy: string): string => `last seen here: ${inSentence(enemy)}`,
     noTrucks: 'no trucks',
     truckCost: (n: number): string => `truck cost ${n}`,
     byUav: 'Observed by a UAV',
@@ -1173,6 +1200,7 @@ export const en = {
       mined: 'MINED',
       scouted: 'SCOUTED',
       found: 'FOUND',
+      nothing: 'NOTHING',
       delivered: 'DELIVERED',
     },
   },

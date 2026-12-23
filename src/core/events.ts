@@ -17,10 +17,11 @@ import type { HexIndex } from './hex.ts';
 import type { GameState, Outcome, UavOrder } from './state.ts';
 
 /**
- * How an enemy came into view: the detection step, or an ambushed truck. (The
+ * How an enemy came into view: the detection step, an ambushed truck, or a
+ * scouting FPV drone (DESIGN.md 6.24). (The
  * immediate UAV scan of earlier versions is gone, DESIGN.md 6.3.)
  */
-export type SpotCause = 'sensor' | 'ambush';
+export type SpotCause = 'sensor' | 'ambush' | 'scout';
 
 /** Why an outpost became known to the enemy. */
 export type RevealCause = 'fired' | 'bumped' | 'scouted';
@@ -90,6 +91,17 @@ export type GameEvent =
       outcome: 'hit' | 'kill' | 'dud';
       /** A dud caused by an undetected EW truck: log "possible jamming nearby". */
       possibleJamming: boolean;
+    }
+  | {
+      /**
+       * An FPV drone searched around `hex` (DESIGN.md 6.24). The `enemySpotted`
+       * events of the units it found follow, then its `strike` from `hex`.
+       */
+      type: 'fpvScouted';
+      unitId: number;
+      from: HexIndex;
+      hex: HexIndex;
+      found: number;
     }
   | {
       /** An FPV strike on a revealed mine (DESIGN.md 5.28). */

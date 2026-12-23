@@ -30,6 +30,7 @@ import { txt } from '../i18n/index.ts';
 import type { MapScene } from '../render/renderer.ts';
 import type { Point } from '../render/layout.ts';
 import type { Rect } from '../render/camera.ts';
+import { searchOdds, searcherFor } from '../scouting.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
 import { hexCenter } from '../render/layout.ts';
 import { NAME_SIZE } from '../render/symbols.ts';
@@ -115,6 +116,7 @@ export function mountMapLayer(
       const v = c.view;
       chipLayer.set([
         ...strikeChips(c, v, scene),
+        ...findTags(c, v, scene),
         ...badges(c, v, scene),
         ...terrainPill(c, v, scene),
       ]);
@@ -207,6 +209,28 @@ function strikeChips(c: GameController, v: PlayerView, scene: MapScene): Item[] 
       },
     });
   });
+  return out;
+}
+
+/** While a hex to search is chosen: the chance to find an enemy unit on each hex. */
+function findTags(c: GameController, v: PlayerView, scene: MapScene): Item[] {
+  const { mode } = c;
+  if (mode.kind !== 'scout' || mode.hex === null) return [];
+  const out: Item[] = [];
+  for (const [hex, chance] of searchOdds(v, mode.unitId, mode.hex).find) {
+    const p = hexCenter(scene.layout, hex);
+    if (!inside(scene.free, p)) continue;
+    const text = pct(chance);
+    out.push({
+      key: `find:${hex}`,
+      x: p.x,
+      y: p.y,
+      make: () => h('div', { class: 'mtag find', attrs: { 'data-testid': 'find-chance' } }),
+      update: (el) => {
+        if (el.textContent !== text) el.textContent = text;
+      },
+    });
+  }
   return out;
 }
 
@@ -307,25 +331,26 @@ function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
 // Terrain pill
 // ---------------------------------------------------------------------------
 
-/** The terrain pill's text: `Forest · UAV spot 40%`, or `River · impassable`. */
+/** The terrain pill's text: `Forest · UAV spot 55% · hits −10%`, or `River · impassable`. */
 export function pillText(v: PlayerView, hex: HexIndex): string {
   const id = v.terrain[hex] ?? 'field';
   const def = (
-    v.rules.terrain as Readonly<
-      Partial<Record<string, { passable: boolean; uavSpotChance: number }>>
-    >
+    v.rules.terrain as Readonly<Partial<Record<string, (typeof v.rules.terrain)['field']>>>
   )[id];
   const name = terrainAt(v, hex);
   if (!def) return name;
-  return def.passable
-    ? `${name} · ${txt.hex.uavSpot(def.uavSpotChance)}`
-    : `${name} · ${txt.hex.impassable}`;
+  if (!def.passable) return `${name} · ${txt.hex.impassable}`;
+  const cover = def.cover > 0 ? ` · ${txt.hex.cover(def.cover)}` : '';
+  return `${name} · ${txt.hex.uavSpot(def.spot.quiet.uav)}${cover}`;
 }
 
 /** Label of an observer chip: `Wing 1 · 2 turns left` (`last turn` on the last one). */
 export function observerLabel(name: string, turnsLeft: number): string {
   return `${name} · ${turnsLeft <= 1 ? txt.map.lastTurn : txt.map.turnsLeft(turnsLeft)}`;
 }
+
+/** The widest a terrain pill gets (`.tpill` in styles.css). */
+const PILL_WIDTH = 300;
 
 /**
  * The terrain pill, and under it one chip per recon wing whose UAV watches
@@ -335,19 +360,26 @@ function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] 
   const hex = c.pill;
   if (hex === null) return [];
   const watchers = c.observersAt(hex);
+  // An FPV spot that could search this unseen hex (DESIGN.md 6.24).
+  const searcher = searcherFor(v, hex);
   const p = hexCenter(scene.layout, hex);
   // Two observer chips per row, each row 40 px with its gap: keep the hex clear.
-  const lift = 24 * scene.k + 22 + Math.ceil(watchers.length / 2) * 20;
+  const chipRows = searcher !== null ? 1 : Math.ceil(watchers.length / 2);
+  const lift = 24 * scene.k + 22 + chipRows * 20;
   const at =
     p.y - lift - 40 >= scene.free.y ? { x: p.x, y: p.y - lift } : { x: p.x, y: p.y + lift };
   if (!inside(scene.free, at, 40)) return [];
   const text = pillText(v, hex);
+  // The name, and under it what the terrain does.
+  const [name = '', ...facts] = text.split(' · ');
+  const half = Math.min(PILL_WIDTH, facts.join(' · ').length * 6 + 110) / 2;
   const labels = watchers.map((w) => observerLabel(c.name(w.unitId), w.turnsLeft));
-  const sig = [text, txt.common.details, ...labels].join('|');
+  const search = searcher === null ? null : txt.hex.search(c.name(searcher));
+  const sig = [text, txt.common.details, search ?? '', ...labels].join('|');
   return [
     {
       key: 'pill',
-      x: Math.max(scene.free.x + 120, Math.min(scene.free.x + scene.free.w - 120, at.x)),
+      x: Math.max(scene.free.x + half, Math.min(scene.free.x + scene.free.w - half, at.x)),
       y: at.y,
       make: () => h('div', { class: 'tpwrap' }),
       update: (el) => {
@@ -366,9 +398,25 @@ function terrainPill(c: GameController, v: PlayerView, scene: MapScene): Item[] 
               c.pillDetails();
             },
           },
-          h('span', { class: 'ptxt' }, text),
+          h('span', { class: 'ptxt' }, h('b', null, name), h('small', null, facts.join(' · '))),
           h('span', { class: 'pmore' }, txt.common.details, icon('chevRight', 14)),
         );
+        if (searcher !== null && search !== null) {
+          const go = h(
+            'button',
+            {
+              class: 'tpchip',
+              attrs: { type: 'button', 'data-testid': 'search-here' },
+              onClick: () => {
+                c.beginScout(searcher, hex);
+              },
+            },
+            icon('search', 14),
+            search,
+          );
+          el.replaceChildren(pill, h('div', { class: 'tpchips' }, go));
+          return;
+        }
         if (watchers.length === 0) {
           el.replaceChildren(pill);
           return;

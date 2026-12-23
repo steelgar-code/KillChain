@@ -1060,3 +1060,48 @@ describe('wave intel brief (DESIGN.md 6.8)', () => {
     });
   });
 });
+
+describe('FPV scouting (DESIGN.md 6.24)', () => {
+  const spec: ScenarioSpec = {
+    units: [{ kind: 'fpv', at: [5, 9], stock: 2 }],
+    enemies: [{ kind: 'infantry', at: [5, 6] }],
+    queue: [{ kind: 'infantry', sector: 'N' }],
+  };
+
+  it('a tap chooses the hex, another tap changes it, the button launches', () => {
+    const c = controllerFor(spec);
+    c.beginScout(1);
+    expect(c.mode).toEqual({ kind: 'scout', unitId: 1, hex: null });
+    expect(c.targets().size).toBe(c.legalActions().filter((a) => a.type === 'scout').length);
+    expect(c.confirmScout()).toBe(false);
+
+    c.tapHex(at(c, 5, 6));
+    expect(c.mode).toMatchObject({ hex: at(c, 5, 6) });
+    c.tapHex(at(c, 5, 7));
+    expect(c.mode).toMatchObject({ hex: at(c, 5, 7) });
+    // Too far: the choice stays, and the player is told why.
+    c.tapHex(at(c, 5, 1));
+    expect(c.mode).toMatchObject({ hex: at(c, 5, 7) });
+    expect(c.notice).not.toBeNull();
+    expect(c.view.units[0]).toMatchObject({ stock: 2 });
+
+    expect(c.confirmScout()).toBe(true);
+    expect(c.mode.kind).toBe('none');
+    expect(c.view.units[0]).toMatchObject({ stock: 1, launches: 1 });
+    // A dice roll cannot be taken back.
+    expect(c.canUndo).toBe(false);
+    expect(c.log.some((l) => l.text.startsWith('FPV 1 searched'))).toBe(true);
+  });
+
+  it('can start with the hex chosen, and explains when it cannot launch', () => {
+    const c = controllerFor(spec);
+    c.beginScout(1, at(c, 5, 6));
+    expect(c.mode).toEqual({ kind: 'scout', unitId: 1, hex: at(c, 5, 6) });
+    c.cancelMode();
+    expect(c.mode.kind).toBe('none');
+    const empty = controllerFor({ ...spec, units: [{ kind: 'fpv', at: [5, 9], stock: 0 }] });
+    empty.beginScout(1);
+    expect(empty.mode.kind).toBe('none');
+    expect(empty.notice).not.toBeNull();
+  });
+});

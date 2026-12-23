@@ -24,7 +24,14 @@ import { MAP_SIZES, type HexIndex } from '../../core/index.ts';
 import type { GameController, Question } from '../controller.ts';
 import { setLanguage, txt, type LanguageId, type Texts } from '../i18n/index.ts';
 import { reconWing, waitingWings } from '../missions.ts';
-import { endTurnQuestion, startWaveQuestion, turnLabel, waveLabel } from '../text.ts';
+import { rangeText, searchOdds } from '../scouting.ts';
+import {
+  endTurnQuestion,
+  enemyKindName,
+  startWaveQuestion,
+  turnLabel,
+  waveLabel,
+} from '../text.ts';
 import { h, renderInto, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { renderBriefCard, renderOverlay } from './overlay.ts';
@@ -483,6 +490,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         }),
       ];
     }
+    if (mode.kind === 'scout') return scoutBar(mode.unitId, mode.hex, text, leave);
     const range = c.view.rules.units.recon.uavRange;
     if (mode.kind === 'aim') {
       return [
@@ -529,6 +537,54 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
         tier: points > 0 ? 'primary' : 'secondary',
         shortcut: 'Enter',
         onClick: leave,
+      }),
+    ];
+  }
+
+  /** The slim bar of FPV scouting: the odds of the chosen hex, and the button that launches. */
+  function scoutBar(
+    unitId: number,
+    hex: number | null,
+    text: (title: string, sub: string) => Child,
+    leave: () => void,
+  ): Child[] {
+    if (hex === null) {
+      const { range } = c.view.rules.units.fpv;
+      return [
+        text(txt.mode.search, txt.mode.searchSub(c.name(unitId), range)),
+        button(txt.common.cancel, {
+          key: 'mode-cancel',
+          icon: 'close',
+          shortcut: 'Esc',
+          onClick: leave,
+        }),
+      ];
+    }
+    const odds = searchOdds(c.view, unitId, hex);
+    return [
+      h(
+        'p',
+        { class: 'mbtext', attrs: { role: 'status' } },
+        h('b', null, txt.mode.searchFind(rangeText(odds.findRange))),
+        h('small', { class: 'then' }, txt.mode.searchHit(rangeText(odds.hitRange))),
+        h(
+          'small',
+          null,
+          odds.marker === null ? txt.mode.searchArea : txt.hex.seenHere(enemyKindName(odds.marker)),
+        ),
+      ),
+      iconButton('close', txt.common.cancel, {
+        key: 'mode-cancel',
+        shortcut: 'Esc',
+        onClick: leave,
+      }),
+      button(txt.mode.searchGo, {
+        key: 'scout-go',
+        tier: 'strike',
+        shortcut: 'Space',
+        onClick: () => {
+          c.confirmScout();
+        },
       }),
     ];
   }
@@ -1032,6 +1088,11 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       return true;
     }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+    if (c.mode.kind === 'scout' && (k === 'Enter' || k === ' ')) {
+      if (onButton) return false;
+      c.confirmScout();
+      return true;
+    }
     if (k === 'Enter') {
       if (onButton) return false;
       if (c.mode.kind !== 'none' && c.mode.kind !== 'build') c.cancelMode();

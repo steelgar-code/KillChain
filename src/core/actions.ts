@@ -39,6 +39,7 @@ import {
 import { canFly, findEnemy, findUnit, isAirborne, isReady } from './queries.ts';
 import type { RandomFn } from './rng.ts';
 import { rulesFor } from './rules.ts';
+import { scoutWithDrone } from './scouting.ts';
 import type { GameState, PlayerUnit, ReconWing } from './state.ts';
 import { endCheck, endTurn, startWave } from './turn.ts';
 import {
@@ -77,6 +78,8 @@ export type Action =
   | { readonly type: 'strike'; readonly unitId: number; readonly enemyId: number }
   /** Wave: strike a revealed mine from an FPV spot to clear it (DESIGN.md 5.28). */
   | { readonly type: 'strikeMine'; readonly unitId: number; readonly hex: HexIndex }
+  /** Wave: an FPV drone searches a hex and those next to it, and strikes (DESIGN.md 6.24). */
+  | { readonly type: 'scout'; readonly unitId: number; readonly hex: HexIndex }
   /** Wave: surprise attack of a hidden outpost on a spotted enemy next to it (DESIGN.md 6.10). */
   | { readonly type: 'attack'; readonly unitId: number; readonly enemyId: number }
   /**
@@ -208,6 +211,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   startWave: [],
   strike: ['unitId', 'enemyId'],
   strikeMine: ['unitId', 'hex'],
+  scout: ['unitId', 'hex'],
   attack: ['unitId', 'enemyId'],
   launchUav: ['unitId', 'hex'],
   retaskUav: ['unitId', 'hex'],
@@ -310,7 +314,8 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       return hexDistance(grid, u.hex, e.hex) === 1 ? null : 'notAdjacent';
     }
     case 'strike':
-    case 'strikeMine': {
+    case 'strikeMine':
+    case 'scout': {
       if (planning) return 'notInWave';
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
@@ -323,6 +328,9 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
         // Hidden and missing enemies look the same (DESIGN.md 5.20).
         if (!e?.detected) return 'enemyNotVisible';
         target = e.hex;
+      } else if (action.type === 'scout') {
+        if (!isHexIndex(grid, action.hex)) return 'invalidHex';
+        target = action.hex;
       } else {
         // Hidden mines and empty hexes look the same (DESIGN.md 5.28).
         if (!revealedMineAt(state, action.hex)) return 'mineNotVisible';
@@ -530,6 +538,14 @@ function perform(ctx: Ctx, action: Action): void {
       const e = findEnemy(s, action.enemyId);
       if (u?.kind === 'fpv' && e) {
         resolveStrike(ctx, u, e);
+        endCheck(ctx);
+      }
+      return;
+    }
+    case 'scout': {
+      const u = findUnit(s, action.unitId);
+      if (u?.kind === 'fpv') {
+        scoutWithDrone(ctx, u, action.hex);
         endCheck(ctx);
       }
       return;

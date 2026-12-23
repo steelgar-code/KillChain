@@ -4,9 +4,12 @@
  * hex, river included (spec, "Enemy units": "Ignores terrain"). Villages are
  * plain terrain since DESIGN.md 6.1 (no income, no raids).
  *
+ * Finding and hitting (DESIGN.md 6.23): forest mainly hides and protects a
+ * little, villages and ruins mainly protect and hide a little.
+ *
  * @module
  */
-import type { TerrainDef, TerrainId } from './types.ts';
+import type { Signature, SpotChances, TerrainDef, TerrainId } from './types.ts';
 
 /** Terrain ids in a fixed order (used for stable iteration). */
 export const TERRAIN_IDS: readonly TerrainId[] = [
@@ -18,6 +21,28 @@ export const TERRAIN_IDS: readonly TerrainId[] = [
   'village',
 ];
 
+type Spot = Readonly<Record<Signature, SpotChances>>;
+
+/** Fields and fords. */
+const OPEN: Spot = {
+  quiet: { uav: 0.9, near: 0.9, far: 0.6, scoutMarked: 0.65, scout: 0.5 },
+  loud: { uav: 0.95, near: 1, far: 0.9, scoutMarked: 0.75, scout: 0.6 },
+};
+
+/** Villages and ruins. */
+const BUILDINGS: Spot = {
+  quiet: { uav: 0.6, near: 0.75, far: 0.45, scoutMarked: 0.5, scout: 0.35 },
+  loud: { uav: 0.8, near: 1, far: 0.8, scoutMarked: 0.6, scout: 0.45 },
+};
+
+const WOODS: Spot = {
+  quiet: { uav: 0.55, near: 0.6, far: 0.25, scoutMarked: 0.4, scout: 0.2 },
+  loud: { uav: 0.7, near: 1, far: 0.5, scoutMarked: 0.5, scout: 0.3 },
+};
+
+/** No ground unit stands on the river. */
+const NOBODY: SpotChances = { uav: 0, near: 0, far: 0, scoutMarked: 0, scout: 0 };
+
 /** Base terrain definitions. */
 export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
   field: {
@@ -25,8 +50,9 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     name: 'Open field',
     passable: true,
     moveCost: { foot: 1, vehicle: 1, air: 1 },
-    uavSpotChance: 0.9,
-    groundSpotChance: 0.6,
+    spot: OPEN,
+    cover: 0,
+    blocksSight: false,
     buildable: true,
   },
   forest: {
@@ -34,8 +60,9 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     name: 'Forest',
     passable: true,
     moveCost: { foot: 1, vehicle: 2, air: 1 },
-    uavSpotChance: 0.4,
-    groundSpotChance: 0.3,
+    spot: WOODS,
+    cover: 0.1,
+    blocksSight: true,
     buildable: true,
   },
   ruins: {
@@ -43,8 +70,9 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     name: 'Ruins',
     passable: true,
     moveCost: { foot: 1, vehicle: 1.5, air: 1 },
-    uavSpotChance: 0.6,
-    groundSpotChance: 0.6,
+    spot: BUILDINGS,
+    cover: 0.2,
+    blocksSight: false,
     buildable: true,
   },
   river: {
@@ -52,8 +80,9 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     name: 'River',
     passable: false,
     moveCost: { foot: null, vehicle: null, air: 1 },
-    uavSpotChance: 0,
-    groundSpotChance: 0,
+    spot: { quiet: NOBODY, loud: NOBODY },
+    cover: 0,
+    blocksSight: false,
     buildable: false,
   },
   ford: {
@@ -61,8 +90,9 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     name: 'Ford',
     passable: true,
     moveCost: { foot: 1.5, vehicle: 1.5, air: 1 },
-    uavSpotChance: 0.9,
-    groundSpotChance: 0.6,
+    spot: OPEN,
+    cover: 0,
+    blocksSight: false,
     buildable: true,
   },
   village: {
@@ -70,8 +100,9 @@ export const TERRAIN: Readonly<Record<TerrainId, TerrainDef>> = {
     name: 'Village',
     passable: true,
     moveCost: { foot: 1, vehicle: 1, air: 1 },
-    uavSpotChance: 0.75,
-    groundSpotChance: 0.6,
+    spot: BUILDINGS,
+    cover: 0.2,
+    blocksSight: false,
     buildable: true,
   },
 };

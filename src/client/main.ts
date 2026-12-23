@@ -29,7 +29,7 @@ import '@fontsource/fira-sans-extra-condensed/latin-600.css';
 import '@fontsource/fira-sans-extra-condensed/cyrillic-700.css';
 import '@fontsource/fira-sans-extra-condensed/latin-700.css';
 import './styles.css';
-import type { HexIndex, PlayerView } from '../core/index.ts';
+import { getGrid, hexesWithin, type HexIndex, type PlayerView } from '../core/index.ts';
 import {
   GameController,
   unitMapHex,
@@ -183,6 +183,18 @@ function boot(): void {
       if (wing) {
         requestAnimationFrame(() => {
           renderer.showArea(uavReach(controller.view, wing));
+        });
+      }
+    }
+    if (mode !== lastMode && mode.kind === 'scout' && lastMode.kind !== 'scout') {
+      // Choosing a hex to search: show the spot's whole reach.
+      const { view } = controller;
+      const spot = view.units.find((u) => u.id === mode.unitId);
+      if (spot) {
+        const grid = getGrid(view.width, view.height);
+        const reach = hexesWithin(grid, spot.hex, view.rules.units.fpv.range);
+        requestAnimationFrame(() => {
+          renderer.showArea(reach);
         });
       }
     }

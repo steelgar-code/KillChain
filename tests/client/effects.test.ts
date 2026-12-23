@@ -540,3 +540,43 @@ describe('EffectQueue', () => {
     expect(Math.max(...texts(q.active(0)).map((t) => t.slot))).toBe(MAX_TEXT_SLOT);
   });
 });
+
+describe('a searching drone (DESIGN.md 6.24)', () => {
+  const before = view(scenario({ units: [{ kind: 'fpv', at: [5, 9] }] }));
+  const search = (found: number): GameEvent => ({
+    type: 'fpvScouted',
+    unitId: 1,
+    from: 104,
+    hex: 71,
+    found,
+  });
+
+  it('flies out, and finds nothing', () => {
+    const fx = scheduleEffects([search(0)], AFTER, 0, DEFAULT_TIMING, before);
+    expect(fx.find((e) => e.kind === 'trail')).toMatchObject({ from: 104, to: 71, start: 0 });
+    expect(texts(fx)).toMatchObject([{ text: 'NOTHING', hex: 71, start: DEFAULT_TIMING.strikeMs }]);
+  });
+
+  it('shows what it found before it strikes, also if that is destroyed', () => {
+    const spotted: GameEvent = {
+      type: 'enemySpotted',
+      enemyId: 5,
+      enemyKind: 'infantry',
+      hex: 71,
+      cause: 'scout',
+    };
+    const kill = { ...strike('kill'), from: 71, target: 71 } as GameEvent;
+    const fx = scheduleEffects([search(1), spotted, kill], AFTER, 0, DEFAULT_TIMING, before);
+    const there = DEFAULT_TIMING.strikeMs;
+    const struck = there + DEFAULT_TIMING.discoverMs;
+    expect(texts(fx).map((t) => [t.text, t.start])).toEqual([
+      ['FOUND', there],
+      ['KILL', struck],
+    ]);
+    // One flight only: it is already over the target.
+    expect(fx.filter((e) => e.kind === 'trail')).toHaveLength(1);
+    const ghost = fx.find((e) => e.kind === 'ghost');
+    expect(ghost).toMatchObject({ start: there, duration: struck - there });
+    expect(ghost).toMatchObject({ enemy: { id: 5, kind: 'infantry', hex: 71 } });
+  });
+});

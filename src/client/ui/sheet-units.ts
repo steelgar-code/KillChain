@@ -28,7 +28,7 @@ import type {
   TruckView,
   UnitView,
 } from '../../core/index.ts';
-import { recallRechargeTurns } from '../../core/index.ts';
+import { recallRechargeTurns, withCover } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { txt } from '../i18n/index.ts';
 import { aaThreatAt, nextArea, uavReach, type ReconView } from '../missions.ts';
@@ -58,6 +58,7 @@ import {
   ruleText,
   streakStatusText,
   strikeLabel,
+  terrainName,
   supplyStatusText,
   textContext,
   truckStatusText,
@@ -225,6 +226,12 @@ function targetSheet(
   if (odds.jammed) {
     body.push(h('p', { class: 'line ew' }, tag(txt.target.ew), txt.target.jammed));
   }
+  if (odds.cover !== null) {
+    const { hitChance, jammedHitChance } = v.rules.units.fpv;
+    const open = odds.jammed ? jammedHitChance : hitChance;
+    const points = open - withCover(v.rules, open, odds.cover);
+    body.push(h('p', { class: 'line' }, txt.target.cover(terrainName(odds.cover), points)));
+  }
   if (v.phase !== 'wave') return { kind: 'target', head, body };
   const options = spotOptions(v, ref);
   if (options.length === 0) {
@@ -387,6 +394,24 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
             : launched
               ? txt.fpv.launched
               : txt.fpv.noTarget,
+      ),
+    );
+  }
+  if (v.phase === 'wave' && !notReady(u)) {
+    body.push(
+      h(
+        'div',
+        { class: 'btnrow' },
+        button(txt.fpv.search, {
+          key: 'scout',
+          tier: 'secondary',
+          icon: 'search',
+          sub: txt.fpv.searchSub,
+          disabledReason: c.reasonText({ type: 'scout', unitId: u.id, hex: u.hex }),
+          onClick: () => {
+            c.beginScout(u.id);
+          },
+        }),
       ),
     );
   }
@@ -970,7 +995,8 @@ function hexSheet(c: GameController, hex: number): SheetContent {
   if (def && !def.passable) {
     facts.push(txt.hex.impassable);
   } else if (def) {
-    facts.push(txt.hex.uavSpot(def.uavSpotChance));
+    facts.push(txt.hex.uavSpot(def.spot.quiet.uav));
+    if (def.cover > 0) facts.push(txt.hex.cover(def.cover));
     const vehicle = def.moveCost.vehicle;
     facts.push(vehicle === null ? txt.hex.noTrucks : txt.hex.truckCost(vehicle));
   }

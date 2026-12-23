@@ -37,7 +37,7 @@ explanations sit behind an (i) popover.
 - **Target panel (DESIGN.md 6.9):** one panel for an enemy unit or a
   revealed mine, whether the player tapped an FPV spot first or the target
   first. Header: the target's info (`Armor · 2/3 · Forest`, the EW line when
-  jammed). Below it one tidy row of equal-width chips, one per FPV spot in
+  jammed), then `Cover: village, hit chance −20%` where the terrain protects the target. Below it one tidy row of equal-width chips, one per FPV spot in
   reach, each `FPV 4 · 75% · 3` (hit chance, drones left); the row scrolls
   sideways when there are many. Then the crimson STRIKE button with the odds,
   naming the previewed spot (`STRIKE 75%`, `from FPV 4 · uses 1 of 3
@@ -100,12 +100,14 @@ explanations sit behind an (i) popover.
   cancelled, Return to base or a UAV order given) the sheet returns to the
   Orders rail on its own, which confirms the order.
 - **Terrain tap:** with nothing armed, tapping plain terrain shows a
-  one-line pill at the hex (`Forest · UAV spot 40%`) with a Details chevron
+  pill at the hex (`Forest`, under it `UAV spot 55% · hits −10%`) with a Details chevron
   that opens the full terrain sheet; no sheet opens for a plain terrain tap.
   When the hex lies inside one or more UAV areas, one chip per observing
   recon wing sits under the pill (`Wing 1 · 2 turns left`, `Wing 2 · last
   turn`); one tap on a chip selects that wing, so the player can find which
-  wing watches a spot without hunting for it. Any chip or other tap
+  wing watches a spot without hunting for it. On a hex nobody sees, or with a
+  last-seen marker, a chip `Search · FPV 2` starts a search there (DESIGN.md 6.24),
+  if an FPV spot can launch. Any chip or other tap
   (or Escape, or the same hex again) closes the pill.
 - **Field log:** newest first, grouped by turn (Your turn / Enemy turn).
   It lists important events by default; a `Show all` checkbox (saved with
@@ -136,6 +138,14 @@ explanations sit behind an (i) popover.
   (Cancel) or `Tap a hex for FPV 3` (Cancel). Enter is Done, Escape leaves.
   For UAV hexes the map outside the wing's range is dimmed and the camera
   shows the whole range. A tap on a mission point removes it.
+- **Searching with an FPV drone (DESIGN.md 6.24):** `Search a hex` in the sheet of
+  an FPV spot opens the same kind of bar: `Tap a hex to search` (Cancel). The map
+  outside the spot's reach is dimmed. A tap outlines the seven searched hexes in
+  Signal Brass and writes the chance to find on each. The bar then shows the two
+  rolls one under the other, `Find 35–50%` and `then hit 55–75%`, with `this hex and
+  all next to it` or `last seen here: raider`, a cross and the crimson SEARCH
+  (Enter or Space). The drone flies out; `NOTHING`, or `FOUND` and after half a
+  second the strike.
 - **Zoom is for the map only:** a pinch, a trackpad pinch or Ctrl + wheel over a
   panel, menu or card does nothing, and the page itself never zooms by touch;
   lists still scroll. Browser zoom from the keyboard or its menu works.

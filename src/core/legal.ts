@@ -70,6 +70,9 @@ export function legalActions(state: GameState): Action[] {
           out.push({ type: 'strikeMine', unitId: u.id, hex: m.hex });
         }
       }
+      for (const hex of hexesWithin(grid, u.hex, fpv.range)) {
+        out.push({ type: 'scout', unitId: u.id, hex });
+      }
     }
   }
 

@@ -124,6 +124,13 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   ],
   unitMined: [{ type: 'unitMined', unitId: 1, unitKind: 'fpv', hex: 4 }],
   waveStarted: [{ type: 'waveStarted', wave: 2 }],
+  fpvScouted: [0, 1, 2].map((found) => ({
+    type: 'fpvScouted' as const,
+    unitId: 1,
+    from: 3,
+    hex: 4,
+    found,
+  })),
   strike: [
     ...(['hit', 'kill', 'dud'] as const).map((outcome) => ({
       type: 'strike' as const,
@@ -511,6 +518,7 @@ describe('field log', () => {
         // Strike results and enemy units destroyed.
         'strike',
         'mineStrike',
+        'fpvScouted',
         'enemyKilled',
         // Warehouse and outposts under attack, mines.
         'warehouseHit',

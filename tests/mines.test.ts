@@ -305,15 +305,13 @@ describe('mine detection (DESIGN.md 5.28)', () => {
     runDetection(ctx);
     return ctx;
   };
-  const forest = openMap().map((r) => r.replace(/\./g, 'F'));
-
-  it('an outpost or the warehouse always sees a mine within 1 hex (no roll)', () => {
+  it('the warehouse always sees a mine next to it; an outpost rolls (DESIGN.md 6.23)', () => {
     const ctx = detect(
       {
         units: [{ kind: 'outpost', at: [5, 5] }],
         mines: [{ at: [5, 4] }, { at: [5, 12] }],
       },
-      [],
+      [justUnder(0.9)],
     );
     expect(ctx.s.mines.every((m) => m.revealed)).toBe(true);
     expect(eventsOf(ctx.events, 'mineRevealed')).toEqual([
@@ -322,17 +320,17 @@ describe('mine detection (DESIGN.md 5.28)', () => {
     ]);
   });
 
-  it('at 2 hexes an outpost rolls the terrain ground chance (forest 30%)', () => {
+  it('at 2 hexes an outpost rolls the terrain ground chance (forest 25%)', () => {
     const spec: ScenarioSpec = {
-      map: forest,
+      map: openMap().map((r, i) => (i === 4 ? '.....F.....' : r)),
       units: [{ kind: 'outpost', at: [5, 6] }],
       mines: [{ at: [5, 4] }],
     };
-    expect(detect(spec, [justUnder(0.3)]).s.mines[0]?.revealed).toBe(true);
-    expect(detect(spec, [justOver(0.3)]).s.mines[0]?.revealed).toBe(false);
+    expect(detect(spec, [justUnder(0.25)]).s.mines[0]?.revealed).toBe(true);
+    expect(detect(spec, [justOver(0.25)]).s.mines[0]?.revealed).toBe(false);
   });
 
-  it('a UAV rolls the terrain UAV chance, x0.6 when jammed (village 75% -> 45%)', () => {
+  it('a UAV rolls the terrain UAV chance, x0.6 when jammed (village 60% -> 36%)', () => {
     const rows = openMap();
     rows[4] = '.....V.....';
     const center = hexOf(scenario(), 5, 4);
@@ -349,10 +347,10 @@ describe('mine detection (DESIGN.md 5.28)', () => {
       // An EW truck 3 hexes from the mine, outside the UAV's view.
       enemies: jammed ? [{ kind: 'ew', at: [8, 4] }] : [],
     });
-    expect(detect(spec(false), [justUnder(0.75)]).s.mines[0]?.revealed).toBe(true);
-    expect(detect(spec(false), [justOver(0.75)]).s.mines[0]?.revealed).toBe(false);
-    expect(detect(spec(true), [justUnder(0.45)]).s.mines[0]?.revealed).toBe(true);
-    expect(detect(spec(true), [justOver(0.45)]).s.mines[0]?.revealed).toBe(false);
+    expect(detect(spec(false), [justUnder(0.6)]).s.mines[0]?.revealed).toBe(true);
+    expect(detect(spec(false), [justOver(0.6)]).s.mines[0]?.revealed).toBe(false);
+    expect(detect(spec(true), [justUnder(0.36)]).s.mines[0]?.revealed).toBe(true);
+    expect(detect(spec(true), [justOver(0.36)]).s.mines[0]?.revealed).toBe(false);
   });
 
   it('a revealed mine stays revealed and is not rolled again', () => {
@@ -559,6 +557,7 @@ describe('mines and hidden information', () => {
         hex: hexOf(s, 5, 5),
         strikeChance: 0.4,
         jammed: true,
+        cover: null,
         strikers: [1],
         strikerChances: [0.4],
       },

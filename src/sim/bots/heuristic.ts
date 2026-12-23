@@ -15,6 +15,7 @@
  * placement scores count every unit where it will stand.
  *
  * Wave (in order): strike the most dangerous visible enemy worth a drone,
+ * search a last-seen marker with a spare drone (DESIGN.md 6.24),
  * plan the UAV flights for the next turn (UAV orders execute at the start of
  * the enemy turn, DESIGN.md 6.3: launch, re-task away from detected AA,
  * towards where the enemy front will be), order lost UAVs, buy trucks when
@@ -63,6 +64,9 @@ export interface Strategy {
   /** Score gain needed to re-task a flying UAV. */
   readonly retaskGain: number;
 }
+
+/** Drones an FPV spot must have before it spends one on a search. */
+const SEARCH_STOCK = 3;
 
 const ZERO_KINDS: Readonly<Record<UnitKind, number>> = { fpv: 0, recon: 0, outpost: 0 };
 
@@ -378,6 +382,7 @@ class HeuristicBot implements Bot {
   private wave(v: PlayerView, legal: readonly Action[], info: MapInfo): Action | undefined {
     return (
       this.strike(v, legal, info) ??
+      this.search(v, legal) ??
       this.uav(v, legal, info) ??
       this.trucks(v, legal) ??
       this.priority(v, legal, info) ??
@@ -428,6 +433,22 @@ class HeuristicBot implements Bot {
       }
     }
     return best;
+  }
+
+  /**
+   * FPV scouting (DESIGN.md 6.24): with nothing left to strike, a spot with
+   * drones to spare searches the freshest last-seen marker in its range.
+   */
+  private search(v: PlayerView, legal: readonly Action[]): Action | undefined {
+    const spare = new Set(
+      v.units.filter((u) => u.kind === 'fpv' && u.stock >= SEARCH_STOCK).map((u) => u.id),
+    );
+    if (spare.size === 0) return undefined;
+    for (const m of [...v.lastSeen].sort((a, b) => a.age - b.age)) {
+      const act = find(legal, 'scout', (a) => a.hex === m.hex && spare.has(a.unitId));
+      if (act) return act;
+    }
+    return undefined;
   }
 
   /** The spot with the most drones among those in range (spreads the use of stock). */
@@ -489,7 +510,7 @@ class HeuristicBot implements Bot {
       if (others.some((o) => hexDistance(info.grid, o, n) <= loiter)) {
         value *= 0.4;
       }
-      score += value * terrain.uavSpotChance;
+      score += value * terrain.spot.quiet.uav;
     }
     for (const aa of this.aaHexes(v)) {
       const d = hexDistance(info.grid, aa, c);

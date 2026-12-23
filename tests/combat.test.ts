@@ -88,7 +88,7 @@ describe('FPV strike (original spec, "FPV spot")', () => {
         ],
       }),
     );
-    expect(strikeChance(seen, BASE_RULES, grid, hexOf(seen, 5, 6), true)).toBe(0.4);
+    expect(strikeChance(seen, BASE_RULES, grid, hexOf(seen, 5, 6), true, true)).toBe(0.4);
     const r = act(seen, { type: 'strike', unitId: 1, enemyId: 3 }, scripted([justOver(0.4)]));
     expect(r.events[0]).toMatchObject({ chance: 0.4, outcome: 'dud', possibleJamming: false });
     const hit = act(seen, { type: 'strike', unitId: 1, enemyId: 3 }, scripted([justUnder(0.4)]));
@@ -104,8 +104,8 @@ describe('FPV strike (original spec, "FPV spot")', () => {
         ],
       }),
     );
-    expect(strikeChance(s, BASE_RULES, grid, hexOf(s, 5, 6), true)).toBe(0.75);
-    expect(strikeChance(s, BASE_RULES, grid, hexOf(s, 5, 6), false)).toBe(0.4);
+    expect(strikeChance(s, BASE_RULES, grid, hexOf(s, 5, 6), true, true)).toBe(0.75);
+    expect(strikeChance(s, BASE_RULES, grid, hexOf(s, 5, 6), true, false)).toBe(0.4);
     // 0.5 would hit at the shown 75% but misses at the real 40%.
     const r = act(s, { type: 'strike', unitId: 1, enemyId: 3 }, scripted([0.5]));
     expect(r.events[0]).toMatchObject({ chance: 0.75, outcome: 'dud', possibleJamming: true });
@@ -120,7 +120,7 @@ describe('FPV strike (original spec, "FPV spot")', () => {
         ],
       }),
     );
-    expect(strikeChance(s, BASE_RULES, grid, hexOf(s, 5, 6), false)).toBe(0.75);
+    expect(strikeChance(s, BASE_RULES, grid, hexOf(s, 5, 6), true, false)).toBe(0.75);
   });
 
   it('reaches 4 hexes, not 5', () => {
@@ -229,8 +229,8 @@ describe('FPV streak protection (spec "(v1)"; DESIGN.md 5.23)', () => {
     const target = hexOf(s, 5, 6);
     const [a, b] = s.units;
     if (a?.kind !== 'fpv' || b?.kind !== 'fpv') throw new Error('no spots');
-    expect(fpvHitChance(s, BASE_RULES, grid, a, target, true)).toBe(0.9);
-    expect(fpvHitChance(s, BASE_RULES, grid, b, target, true)).toBe(0.75);
+    expect(fpvHitChance(s, BASE_RULES, grid, a, target, true, true)).toBe(0.9);
+    expect(fpvHitChance(s, BASE_RULES, grid, b, target, true, true)).toBe(0.75);
     expect(streakBonus(BASE_RULES, a)).toBe(0.15);
     expect(streakBonus(BASE_RULES, b)).toBe(0);
   });
@@ -247,8 +247,8 @@ describe('FPV streak protection (spec "(v1)"; DESIGN.md 5.23)', () => {
     );
     const spot = s.units[0];
     if (spot?.kind !== 'fpv') throw new Error('no spot');
-    expect(fpvHitChance(s, BASE_RULES, grid, spot, hexOf(s, 5, 6), true)).toBe(0.9);
-    expect(fpvHitChance(s, BASE_RULES, grid, spot, hexOf(s, 5, 6), false)).toBe(0.55);
+    expect(fpvHitChance(s, BASE_RULES, grid, spot, hexOf(s, 5, 6), true, true)).toBe(0.9);
+    expect(fpvHitChance(s, BASE_RULES, grid, spot, hexOf(s, 5, 6), true, false)).toBe(0.55);
     const r = act(s, { type: 'strike', unitId: 1, enemyId: 3 }, scripted([0.6]));
     expect(r.events[0]).toMatchObject({
       chance: 0.9,
@@ -267,10 +267,10 @@ describe('FPV streak protection (spec "(v1)"; DESIGN.md 5.23)', () => {
     const spot = s.units[0];
     if (spot?.kind !== 'fpv') throw new Error('no spot');
     const target = hexOf(s, 5, 6);
-    expect(fpvHitChance(s, withHit(0.9), grid, spot, target, true)).toBe(0.95);
-    expect(fpvHitChance(s, withHit(0.97), grid, spot, target, true)).toBe(0.97);
+    expect(fpvHitChance(s, withHit(0.9), grid, spot, target, true, true)).toBe(0.95);
+    expect(fpvHitChance(s, withHit(0.97), grid, spot, target, true, true)).toBe(0.97);
     // Float sums are rounded: 0.55 + 0.15 is exactly 0.7.
-    expect(fpvHitChance(s, withHit(0.55), grid, spot, target, true)).toBe(0.7);
+    expect(fpvHitChance(s, withHit(0.55), grid, spot, target, true, true)).toBe(0.7);
   });
 });
 

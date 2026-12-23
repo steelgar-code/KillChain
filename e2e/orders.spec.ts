@@ -11,7 +11,9 @@
  *   a pinch zooms the map, never the page;
  * - strikes: tapping an enemy unit opens the target panel with the best FPV
  *   spot previewed; selecting a spot shows hit-chance chips, a chip chooses
- *   the target and STRIKE confirms; a strike cannot be undone.
+ *   the target and STRIKE confirms; a strike cannot be undone;
+ * - FPV scouting (DESIGN.md 6.24): a hex is tapped, the slim bar shows both
+ *   odds, SEARCH launches the drone.
  * Phone viewport for the deployment flow, desktop for the others. No console
  * or page errors are allowed.
  */
@@ -225,6 +227,39 @@ test('unit-first strikes: choose with a chip, confirm with STRIKE', async ({ pag
   const after = v.units.find((u) => u.id === spot.id);
   expect(after).toMatchObject({ launches: 1, stock: spot.stock - 1 });
   // A strike cannot be undone.
+  await expect(keyed(page, 'undo')).toHaveAttribute('aria-disabled', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('an FPV drone searches a hex: the bar with both odds fits a phone', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize({ width: 360, height: 700 });
+  await freshGame(page, 'e2e-smoke');
+  await place(page, 'fpv', 5, 9);
+  await startWave(page);
+  await untilReady(page);
+  const before = await view(page);
+  const spot = before.units.find((u) => u.kind === 'fpv');
+  if (spot?.kind !== 'fpv') throw new Error('no FPV spot');
+  await selectUnit(page, spot.id);
+  await keyed(page, 'scout').click();
+  await expect(page.locator('.mbtext')).toContainText('Tap a hex to search');
+  await page.waitForTimeout(300);
+  await tapHex(page, spot.hex - 2 * before.width);
+  await expect(page.locator('.mbtext b')).toHaveText(/^Find \d+/);
+  await expect(page.locator('.mbtext .then')).toHaveText(/^then hit \d+/);
+  expect(await page.getByTestId('find-chance').count()).toBeGreaterThan(0);
+
+  // The slim bar stays slim: text, cross and button beside each other.
+  const bar = await page.locator('.dock.modebar').boundingBox();
+  const go = await keyed(page, 'scout-go').boundingBox();
+  const words = await page.locator('.mbtext').boundingBox();
+  expect(bar?.height ?? 999).toBeLessThan(100);
+  expect((words?.x ?? 0) + (words?.width ?? 999)).toBeLessThanOrEqual(go?.x ?? 0);
+
+  await keyed(page, 'scout-go').click();
+  const after = (await view(page)).units.find((u) => u.id === spot.id);
+  expect(after).toMatchObject({ launches: 1, stock: spot.stock - 1 });
   await expect(keyed(page, 'undo')).toHaveAttribute('aria-disabled', 'true');
   expect(errors).toEqual([]);
 });
