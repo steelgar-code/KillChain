@@ -45,8 +45,9 @@ deploys every push to the work branch).
 | T1 | Auto-strike and end the turn; UAVs start a wave by hand (DESIGN.md 6.22) | Done (Build 28) |
 | 7e | A wing follows an enemy unit (DESIGN.md 6.27), round auto-strike button, terrain wording, on the branch `claude/fpv-scouting-and-cover` | Done (Build 32) |
 | P1 | Installable app with offline play and one question on Android (DESIGN.md 6.28), on the branch `claude/fpv-scouting-and-cover` | Done (Build 33) |
+| D1 | Difficulty levels, 15 waves on Hard with escorted armor, Survival mode (DESIGN.md 6.29), on the branch `claude/fpv-scouting-and-cover`; balance runs still open | Done (Build 34) |
 | T2 | Two wings that share a route and take turns (DESIGN.md 7.4) | Proposed, waits for the owner |
-| Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, animations and sound, tutorial, menus (difficulty, seeds); backlog in DESIGN.md section 7 | Planned |
+| Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, sound, tutorial, a menu for seeds; backlog in DESIGN.md section 7 | Planned |
 
 Status is tracked in the commit history; this table is updated when a
 slice lands.

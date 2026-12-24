@@ -14,4 +14,5 @@ export const ECONOMY: EconomyRules = {
   incomePerTurn: 5,
   waveBonus: 5,
   warehouseHits: 3,
+  restock: false,
 };

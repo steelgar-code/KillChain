@@ -57,7 +57,7 @@ export type { Seed } from './rng.ts';
 export { isStanding } from './queries.ts';
 export { findChance } from './scouting.ts';
 export { groundSight } from './sight.ts';
-export { moveCost, rulesFor } from './rules.ts';
+export { canContinue, firstWaves, kindsInPlay, moveCost, rulesFor, waveDef } from './rules.ts';
 export {
   MIGRATIONS,
   SaveError,
@@ -113,6 +113,8 @@ export type {
 } from './view.ts';
 export {
   BASE_RULES,
+  GAME_MODES,
+  modeRules,
   ENEMY_KINDS,
   SECTOR_IDS,
   SECTOR_NAMES,
@@ -126,6 +128,7 @@ export type {
   EnemyDef,
   EnemyKind,
   CustomMapSize,
+  GameMode,
   MapSize,
   MapSizeId,
   Rules,

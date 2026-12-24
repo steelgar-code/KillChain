@@ -1104,6 +1104,71 @@ it, for both sides:
   it is not installed. Safari and Firefox do not tell a page that it can be installed:
   there it is done from the browser's own menu (Share, Add to Home Screen).
 
+### 6.29 Difficulty levels and Survival (Build 34, owner)
+
+New game asks for the difficulty first, then the map size. A level changes supply, the
+warehouse and the waves; the numbers of game units and enemy units stay the same.
+Everything is in `src/data/modes.ts` and `src/data/waves.ts`.
+
+| | Easy | Normal | Hard | Survival |
+| --- | --- | --- | --- | --- |
+| Supply at the start, and its cap | 40 | 30 | 25 | 30 |
+| Income per turn | +7 | +5 | +4 | +5 |
+| Hits the warehouse takes | 4 | 3 | 2 | 3 |
+| Waves | 10 | 10 | 15 | endless |
+| After a cleared wave | +5, lull restock | +5, lull restock | +5, lull restock | full restock |
+| Armor brings an AA team or EW truck | no | no | from wave 5 | always |
+
+- **Normal is the game as it was**; older saves go on as Normal.
+- **Armor with an escort** (Hard from wave 5, Survival): every armor unit appears together
+  with an AA team or an EW truck, in the same turn, on its hex or the closest one with
+  room, and the escort follows it from the start. There is at least one support unit per
+  armor unit in every wave. The escort comes on top of the 2 enemy units per turn.
+- **A support unit chooses armor first:** with several free leaders within 12 hexes, it
+  follows the nearest armor unit, and infantry only without one (Hard and Survival). On
+  Easy and Normal it still takes the nearest of both.
+- **Hard has its own 15 waves.** Armor comes from wave 5 (Normal: 6). Waves 10 and 15 come
+  from three sectors.
+- **Survival:** wave 1 is the usual first wave, then every wave adds a step, five steps in
+  a circle: infantry + raider; 2 infantry; armor + AA team; infantry + raider + scout
+  drone; infantry + armor + EW truck. Every 5 waves one more enemy unit appears per turn
+  (2, up to 4), and waves of 25 and more come from three sectors.
+- **Full restock:** supply to the cap, every FPV spot to 4 drones, lost UAVs replaced, free
+  of charge; it replaces the +5 and the lull restock. Lost trucks are not replaced, and
+  the warehouse keeps its damage.
+- **After a win on Hard** the result card asks `Continue in Survival?`. The game goes on
+  with the same map, game units and trucks: the warehouse is repaired once, everything is
+  restocked, and the waves grow from wave 15 by the steps above. Supply, income and the
+  warehouse stay those of Hard. A reload keeps the question open.
+
+**Rough numbers** (`src/sim/budget.ts`; no games were played for this). A wave gives half
+the supply pool and the income of the turns until its last enemy unit arrives (14 turns
+after it appears). Its cost is 2 supply per strike, with strikes at 65%, or 40% for
+4 HP per EW truck. Above 100% the player lives on the drones already in stock (up to 4
+per FPV spot, not counted here) and on what outposts destroy.
+
+| Hard wave | Infantry / raider / armor / AA / EW / scout | Units | Hits needed | Supply | Cost | Share |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 5 | 5 | 5 | 72 | 15 | 21% |
+| 2, 3 | 5 / 2 | 7 | 7 | 80 | 22 | 27% |
+| 4 | 6 / 2 | 8 | 8 | 80 | 25 | 31% |
+| 5 | 6 / 2 / 1 / 1 | 10 | 11 | 84 | 34 | 40% |
+| 6 | 6 / 3 / 1 / 1 | 11 | 12 | 88 | 37 | 42% |
+| 7 | 7 / 2 / 2 / 1 / 1 | 13 | 15 | 92 | 54 | 58% |
+| 8 | 7 / 3 / 2 / 1 / 1 / 1 | 15 | 16 | 96 | 57 | 59% |
+| 9 | 8 / 3 / 3 / 2 / 1 / 1 | 18 | 20 | 100 | 69 | 69% |
+| 10 | 10 / 4 / 3 / 2 / 2 / 1 | 22 | 23 | 108 | 86 | 79% |
+| 11 | 9 / 4 / 4 / 2 / 2 / 1 | 22 | 25 | 108 | 92 | 85% |
+| 12 | 10 / 4 / 4 / 2 / 2 / 2 | 24 | 26 | 112 | 95 | 85% |
+| 13 | 10 / 4 / 5 / 3 / 2 / 2 | 26 | 29 | 116 | 105 | 90% |
+| 14 | 11 / 4 / 5 / 3 / 3 / 2 | 28 | 30 | 120 | 115 | 96% |
+| 15 | 12 / 4 / 6 / 4 / 3 / 2 | 31 | 34 | 128 | 128 | 99% |
+
+Wave 10 costs 72% on Normal and 52% on Easy. Survival passes 100% at wave 16 (41 enemy
+units), and after a win on Hard at the fifth extra wave (43 enemy units): from there on it
+is a question of how long the player holds. A unit test keeps every planned wave at 100%
+or less. The balance runs with the simulator are still open (SPEC 15.7).
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:

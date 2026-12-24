@@ -5,14 +5,22 @@
  *
  * - Menu: New game, How to play, Glossary, Briefing and, where the browser can,
  *   Install as large buttons, then the settings.
- * - New game: the map size (DESIGN.md 6.14).
+ * - New game: the difficulty (DESIGN.md 6.29) and the map size (6.14).
  * - How to play: the rules, and the glossary of game units, enemy units and
  *   terrain (DESIGN.md 6.17) in tabs.
  * - The briefing, reopened (`briefing.ts`).
  *
  * @module
  */
-import { MAP_LIMITS, MAP_SIZES, type CustomMapSize, type MapSizeId } from '../../core/index.ts';
+import {
+  GAME_MODES,
+  MAP_LIMITS,
+  MAP_SIZES,
+  modeRules,
+  type CustomMapSize,
+  type GameMode,
+  type MapSizeId,
+} from '../../core/index.ts';
 import type { GameController, Panel } from '../controller.ts';
 import { ANIMATION_SPEEDS } from '../effects.ts';
 import { glossary, type GlossaryEntry, type OwnId } from '../glossary.ts';
@@ -40,6 +48,8 @@ export interface MenuState {
   readonly language: (id: LanguageId) => void;
   /** The size picked in New game, `null` before a pick. */
   size: MapSizeId | 'custom' | null;
+  /** The difficulty picked in New game, `null` before a pick. */
+  mode: GameMode | null;
   /** The custom size of the two sliders. */
   custom: { width: number; height: number };
   /** The Speed readout is shown. */
@@ -167,7 +177,7 @@ function menuCard(c: GameController, menu: MenuState, onChange: () => void): HTM
     frag: [
       `${txt.menu.seed} `,
       h('code', { attrs: { 'data-testid': 'seed' } }, c.seed),
-      ` · ${txt.menu.map(sizeText(c.view))}`,
+      ` · ${txt.menu.map(sizeText(c.view))} · ${txt.names.mode[c.view.mode]}`,
     ],
     body: [
       h(
@@ -299,19 +309,26 @@ function sizeSlider(
 /** Nothing is lost by starting over: the game has ended, or nothing has been done in it yet. */
 function nothingToLose(c: GameController): boolean {
   const v = c.view;
-  return v.phase === 'over' || (v.phase === 'planning' && v.wave === 1 && v.units.length === 0);
+  return (
+    (v.phase === 'over' && !v.canContinue) ||
+    (v.phase === 'planning' && v.wave === 1 && v.units.length === 0)
+  );
 }
 
 /**
- * New game (DESIGN.md 6.14): pick the map size (a preset, or a custom one
- * with two sliders), then start. The size of the current game is preselected.
+ * New game (DESIGN.md 6.14, 6.29): pick the difficulty and the map size (a
+ * preset, or a custom one with two sliders), then start. Those of the current
+ * game are preselected.
  */
 function newGameCard(c: GameController, menu: MenuState, onChange: () => void): HTMLElement {
   const now = c.mapSize;
   const size = menu.size ?? (typeof now === 'string' ? now : 'custom');
   if (menu.size === null && typeof now !== 'string') menu.custom = { ...now };
+  const mode = menu.mode ?? c.view.mode;
+  const rules = modeRules(mode);
   const free = nothingToLose(c);
-  const start = (): string => txt.newGame.start(sizeText(pickedSize(size, menu.custom)));
+  const start = (): string =>
+    txt.newGame.start(txt.names.mode[mode], sizeText(pickedSize(size, menu.custom)));
   const pick = (id: MapSizeId | 'custom', label: string, sub: string): HTMLButtonElement =>
     button(label, {
       key: `size-${id}`,
@@ -331,7 +348,8 @@ function newGameCard(c: GameController, menu: MenuState, onChange: () => void): 
     sub: free ? undefined : txt.newGame.endsCurrent,
     onClick: () => {
       menu.size = null;
-      c.newGame(undefined, size === 'custom' ? { ...menu.custom } : size);
+      menu.mode = null;
+      c.newGame(undefined, size === 'custom' ? { ...menu.custom } : size, mode);
     },
   });
   const startLabel = startButton.querySelector('.lbl');
@@ -344,6 +362,33 @@ function newGameCard(c: GameController, menu: MenuState, onChange: () => void): 
     title: txt.newGame.title,
     frag: txt.newGame.frag,
     body: [
+      sectionLabel(txt.newGame.mode),
+      h(
+        'div',
+        { class: 'modegrid', attrs: { role: 'group', 'aria-label': txt.newGame.mode } },
+        GAME_MODES.map((id) =>
+          button(txt.names.mode[id], {
+            key: `mode-${id}`,
+            class: 'modebtn',
+            pressed: mode === id,
+            onClick: () => {
+              menu.mode = id;
+              onChange();
+            },
+          }),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'modeinfo', attrs: { 'data-testid': 'mode-info' } },
+        h(
+          'b',
+          null,
+          txt.newGame.modeFacts(rules.economy, rules.growth === null ? rules.waves.length : null),
+        ),
+        h('p', null, txt.newGame.modeText[mode]),
+      ),
+      sectionLabel(txt.newGame.size),
       h(
         'div',
         { class: 'sizegrid', attrs: { role: 'group', 'aria-label': txt.newGame.size } },

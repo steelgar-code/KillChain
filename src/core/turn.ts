@@ -42,6 +42,7 @@ import { addSupply, collectIncome } from './economy.ts';
 import { joinOrderedTrucks, lullRestock, returnAllTrucks, runLogistics } from './logistics.ts';
 import { clearMinefields } from './mines.ts';
 import { endFlight, noteFollowing } from './mission.ts';
+import { rulesFor } from './rules.ts';
 import { resetUavOrders, executeUavOrders, placeAutoOrders } from './uav.ts';
 import { prepareWave, spawnEnemies, waveFought, withdrawSupport } from './waves.ts';
 import { coolWrecks } from './wrecks.ts';
@@ -106,20 +107,12 @@ function logistics(ctx: Ctx): void {
 /**
  * Wave cleared (original spec, "Core loop" item 3; DESIGN.md 2.6). Support
  * units still there withdraw (DESIGN.md 6.14). On the last wave this is a
- * victory. Otherwise, in this order: trucks in transit return
- * and their cargo is refunded; units still packing, travelling or digging in
- * finish at once, and returning ones are refunded (DESIGN.md 6.6); every
- * mine is cleared and truck traffic is
- * forgotten (DESIGN.md 5.28); +5 wave bonus; outposts heal to full; flying
- * and recharging UAVs are ready again, pending UAV orders are dropped
- * (DESIGN.md 5.33) and every wing waits for the player's launch (6.22); FPV launch flags reset; danger memory decays to 85%; lull
- * restock; then planning for the next wave begins with fresh intel
- * (DESIGN.md 5.2 and 5.3).
+ * victory, unless the waves are endless; otherwise the next one is planned.
  */
 function clearWave(ctx: Ctx): void {
   const { s, rules } = ctx;
-  const last = s.wave >= rules.waves.length;
-  const bonus = last ? 0 : rules.economy.waveBonus;
+  const last = rules.growth === null && s.wave >= rules.waves.length;
+  const bonus = last || rules.economy.restock ? 0 : rules.economy.waveBonus;
   withdrawSupport(ctx);
   emit(ctx, { type: 'waveCleared', wave: s.wave, bonus });
   if (last) {
@@ -128,6 +121,63 @@ function clearWave(ctx: Ctx): void {
     emit(ctx, { type: 'gameOver', outcome: 'victory' });
     return;
   }
+  nextWave(ctx, bonus);
+}
+
+/**
+ * A won Hard game goes on with survival waves (DESIGN.md 6.29): the
+ * warehouse is repaired, everything is restocked and the next wave is
+ * planned.
+ */
+export function continueSurvival(ctx: Ctx): void {
+  const { s } = ctx;
+  s.endless = true;
+  s.outcome = null;
+  const rules = rulesFor(s);
+  s.warehouseHits = rules.economy.warehouseHits;
+  emit(ctx, { type: 'survivalStarted', wave: s.wave + 1 });
+  nextWave({ ...ctx, rules }, 0);
+}
+
+/**
+ * Survival (DESIGN.md 6.29): fills the supply pool and every FPV spot, and
+ * replaces lost UAVs, free of charge.
+ */
+function restock(ctx: Ctx): void {
+  const { s, rules } = ctx;
+  const { supplyCap } = rules.economy;
+  const supply = supplyCap - s.supply;
+  let drones = 0;
+  let uavs = 0;
+  s.supply = supplyCap;
+  for (const u of s.units) {
+    if (u.kind === 'fpv') {
+      drones += rules.units.fpv.maxStock - u.stock;
+      u.stock = rules.units.fpv.maxStock;
+    } else if (u.kind === 'recon' && u.uav.status === 'lost') {
+      u.uav = { status: 'ready' };
+      u.supplyWait = false;
+      uavs++;
+    }
+  }
+  s.stats.dronesDelivered += drones;
+  emit(ctx, { type: 'restocked', supply, drones, uavs });
+}
+
+/**
+ * From a cleared wave to planning the next one, in this order: trucks in
+ * transit return and their cargo is refunded; units still packing, travelling
+ * or digging in finish at once, and returning ones are refunded (DESIGN.md
+ * 6.6); every mine is cleared and truck traffic is forgotten (DESIGN.md
+ * 5.28); +5 wave bonus; outposts heal to full; flying and recharging UAVs are
+ * ready again, pending UAV orders are dropped (DESIGN.md 5.33) and every wing
+ * waits for the player's launch (6.22); FPV launch flags reset; danger memory
+ * decays to 85%; lull restock (in survival a full restock instead of the
+ * bonus and the lull restock); then planning for the next wave begins with
+ * fresh intel (DESIGN.md 5.2 and 5.3).
+ */
+function nextWave(ctx: Ctx, bonus: number): void {
+  const { s, rules } = ctx;
   returnAllTrucks(ctx);
   completeDeployments(ctx);
   clearMinefields(ctx);
@@ -147,7 +197,8 @@ function clearWave(ctx: Ctx): void {
   }
   resetUavOrders(ctx);
   s.danger = s.danger.map((d) => d * rules.ai.dangerDecay);
-  lullRestock(ctx);
+  if (rules.economy.restock) restock(ctx);
+  else lullRestock(ctx);
   s.wave++;
   s.phase = 'planning';
   s.turn = 0;

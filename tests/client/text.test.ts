@@ -362,6 +362,11 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
     { type: 'waveCleared', wave: 8, bonus: 0 },
   ],
   lullRestock: [{ type: 'lullRestock', unitId: 1, drones: 2, cost: 4 }],
+  restocked: [
+    { type: 'restocked', supply: 12, drones: 5, uavs: 1 },
+    { type: 'restocked', supply: 0, drones: 1, uavs: 0 },
+  ],
+  survivalStarted: [{ type: 'survivalStarted', wave: 16 }],
   gameOver: [
     { type: 'gameOver', outcome: 'victory' },
     { type: 'gameOver', outcome: 'defeat' },
@@ -556,6 +561,8 @@ describe('field log', () => {
         // The wave starting and ending.
         'waveStarted',
         'waveCleared',
+        'restocked',
+        'survivalStarted',
         'gameOver',
       ].sort(),
     );
@@ -694,7 +701,7 @@ describe('reject reasons', () => {
 
   it('covers every reason the engine can return', () => {
     // Compile-time list: adding a reason to the engine breaks the type of `reject`.
-    expect(reasons).toHaveLength(39);
+    expect(reasons).toHaveLength(40);
     expect(new Set(Object.values(en.reject)).size).toBe(reasons.length);
   });
 
@@ -815,15 +822,16 @@ describe('names and status texts', () => {
     expect(turnLabel({ ...planning, phase: 'wave', turn: 4 })).toBe('T4');
     expect(turnLabel({ ...planning, phase: 'over' })).toBe('OVER');
     expect(waveLabel({ ...planning, wave: 3 })).toBe(`W3/${planning.totalWaves}`);
-    expect(waveLabel({ ...planning, wave: 99 })).toBe(
-      `W${planning.totalWaves}/${planning.totalWaves}`,
-    );
+    expect(waveLabel({ ...planning, wave: 12, totalWaves: null })).toBe('W12');
     expect(shortIntel(planning)).toMatch(/^~\d+ enemies( · [A-Z][a-z-]+(, [A-Z][a-z-]+)*)?$/);
     expect(intelLine(planning)).toMatch(/^~\d+ enemy units( · [A-Z][a-z-]+(, [A-Z][a-z-]+)*)?$/);
     expect(outcomeTitle('victory')).toBe('Territory held');
     expect(outcomeTitle('defeat')).toBe('Warehouse lost');
     expect(outcomeSummary({ ...planning, outcome: 'defeat', wave: 3 })).toMatch(
       /^You held out until wave 3 of \d+\. 0 enemy units destroyed\.$/,
+    );
+    expect(outcomeSummary({ ...planning, outcome: 'defeat', wave: 12, totalWaves: null })).toBe(
+      'You held out until wave 12. 0 enemy units destroyed.',
     );
     expect(outcomeSummary({ ...planning, outcome: 'victory' })).toMatch(/^All \d+ waves stopped/);
     expect(statLines(planning.stats)).toHaveLength(6);

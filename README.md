@@ -1,12 +1,13 @@
 # Kill Chain
 
 A turn-based strategy board game for the browser, played on a hex map.
-Defend the warehouse across a 10-wave campaign under fog of war: place FPV
+Defend the warehouse across a campaign of 10 waves (15 on Hard, endless in
+Survival) under fog of war: place FPV
 spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 33) on top of the deterministic
+Status: playable one-screen game (Build 34) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -25,7 +26,9 @@ time above the dock (on a desktop, in a panel on the right).
 The game speaks English and Ukrainian: it starts in the language the browser
 prefers, and the menu switches it (docs/LOCALIZATION.md).
 
-New game, the first button of the menu, lets you pick the map size: Small, Standard (the
+New game, the first button of the menu, lets you pick the difficulty (Easy,
+Normal, Hard, or Survival with waves that never stop growing; a win on Hard can
+continue in Survival) and the map size: Small, Standard (the
 default, and the only one the game is tuned for), Large, Very large, Huge or a
 custom size.
 
@@ -53,7 +56,7 @@ choose a wing to follow it. The round red button strikes with every FPV spot in
 reach and ends the turn. Trucks carry supply from the warehouse to your game
 units on their own; the Trucks button shows idle and total trucks and opens
 the fleet, the request queue and `+ Truck`. Press END TURN. Hold the
-warehouse for all 10 waves. The full rules, and a glossary
+warehouse until the last wave is cleared. The full rules, and a glossary
 of every game unit, enemy unit and terrain, are under Menu, How to play.
 Progress autosaves in the browser.
 

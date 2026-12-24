@@ -69,10 +69,14 @@ explanations sit behind an (i) popover.
   `Not now` and `Install` (primary, right). Only its buttons and Escape answer it.
 - **App icon:** a hex of the map with a brass edge, a white reticle and the red mark of an
   enemy unit, on the dark panel color (`npm run icons` draws all sizes).
-- **New game (DESIGN.md 6.14):** opened by New game in the menu and on the game
-  over screen, and by Map size on the briefing. Six buttons: the five map sizes
+- **New game (DESIGN.md 6.14, 6.29):** opened by New game in the menu and on the game
+  over screen, and by `Difficulty and map` on the briefing. First four buttons in one
+  row, Easy, Normal, Hard and Survival, with the numbers of the chosen one (supply,
+  income, warehouse hits, waves) and what it changes in a sentence or two under them.
+  Then six buttons: the five map sizes
   with their hexes, and Custom, which adds two sliders (columns, rows). The
-  current game's size is preselected. The start button is crimson and says `ends
+  current game's difficulty and size are preselected; the start button names both
+  (`START · Hard · 11 × 15`). It is crimson and says `ends
   the current game` when there is something to lose, brass otherwise.
 - **How to play:** a tall card with four tabs, Rules, Your units, Enemies and
   Terrain (the menu's Glossary opens Your units). An entry of the glossary has
@@ -215,8 +219,8 @@ explanations sit behind an (i) popover.
   map, styled unlike the regular sheets so it stands out: a warm
   parchment-tinted header band in a brass double hairline frame with the
   title `AREA CLEARED · WAVE 1`; reward pills from the wave-clear events
-  (`+5 supply`, drones restocked, outposts healed, trucks back, UAVs ready)
-  in Field Green; one stats line (`Enemy units stopped: 3 · Your losses:
+  (`+5 supply`, drones restocked, outposts healed, trucks back, UAVs ready; in
+  Survival also new UAVs) in Field Green; one stats line (`Enemy units stopped: 3 · Your losses:
   0`; left out when the wave began before a reload). Below a divider, the
   next wave's intel: the estimated count, approach chips (Crimson outline),
   NEW kinds with their drawn piece and one line on what they do, and known kinds
@@ -224,6 +228,11 @@ explanations sit behind an (i) popover.
   Buttons: `Field log` (secondary) and `Plan wave 2` (primary brass; also
   Enter, Escape or a tap on the dimmed map), which closes the card and shows
   the Orders rail. No sheet shows under the card.
+- **After a win on Hard (DESIGN.md 6.29):** the result card has a brass-edged box
+  `Continue in Survival?` with one sentence on what follows and `Continue` (primary);
+  `Field log` and `New game` (secondary) stay under it. The main button of the dock also
+  reads `Continue`. Then the Area cleared card shows, with `Warehouse repaired`.
+- **Survival** has no last wave: the wave pill reads `W12` instead of `W12/15`.
 - **Briefing of a new game (DESIGN.md 6.16):** a tall card with brass corner
   brackets and a `New campaign` ribbon; the title `Defend your land!` with
   `Spot threats. Strike from afar. Keep supply moving.` under it; a blue group
@@ -231,9 +240,10 @@ explanations sit behind an (i) popover.
   enemies` (infantry, raiders, armor), each row a drawn piece on its base with
   one short text; `Strategy`. It fits 393 x 760 without scrolling. The foot always
   stays in view: wave 1's intel in one line, `Deploy forces` (primary; also
-  Enter, Escape or a tap beside the card), `Map size` and `How to play`. On a
+  Enter, Escape or a tap beside the card), `Difficulty and map` (with the current
+  choice under it) and `How to play`. On a
   short screen the middle scrolls. From the second game on, the card is short:
-  title, wave 1's intel, `Deploy forces`, `Map size` and `Full briefing`.
+  title, wave 1's intel, `Deploy forces`, `Difficulty and map` and `Full briefing`.
 
 ## 4. Map tokens and overlays
 

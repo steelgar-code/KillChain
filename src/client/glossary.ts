@@ -115,7 +115,7 @@ function ownEntries(rules: PlayerRules): GlossaryEntry<OwnId>[] {
         fact(f.hits, e.warehouseHits),
         fact(f.max, f.supply(e.supplyCap)),
         fact('', f.perTurn(`+${e.incomePerTurn}`)),
-        fact('', f.perWave(`+${e.waveBonus}`)),
+        ...(e.restock ? [] : [fact('', f.perWave(`+${e.waveBonus}`))]),
       ],
     },
   ];

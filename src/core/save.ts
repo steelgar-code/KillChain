@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { SECTOR_IDS } from '../data/index.ts';
+import { GAME_MODES, SECTOR_IDS, type GameMode } from '../data/index.ts';
 import { getGrid } from './hex.ts';
 import { STATE_VERSION, type GameMap, type GameState } from './state.ts';
 
@@ -220,6 +220,20 @@ export function migrateV10ToV11(raw: Record<string, unknown>): Record<string, un
 }
 
 /**
+ * Version 11 to version 12 (DESIGN.md 6.29): older games are Normal ones and
+ * end with their last wave.
+ */
+export function migrateV11ToV12(raw: Record<string, unknown>): Record<string, unknown> {
+  const options = raw['options'];
+  return {
+    ...raw,
+    version: 12,
+    options: isRecord(options) ? { ...options, mode: 'normal' } : options,
+    endless: false,
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -234,6 +248,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   8: migrateV8ToV9,
   9: migrateV9ToV10,
   10: migrateV10ToV11,
+  11: migrateV11ToV12,
 };
 
 /**
@@ -306,6 +321,10 @@ function assertStateShape(raw: Record<string, unknown>): void {
     if (!isRecord(raw[f])) {
       throw new SaveError(`Save field "${f}" is missing`);
     }
+  }
+  const mode = (raw['options'] as Record<string, unknown>)['mode'] as GameMode;
+  if (!GAME_MODES.includes(mode) || typeof raw['endless'] !== 'boolean') {
+    throw new SaveError('Save has no valid game mode');
   }
   const map = raw['map'] as Record<string, unknown>;
   const { width, height, terrain, sectors, warehouse } = map;

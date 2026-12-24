@@ -420,13 +420,43 @@ describe('shell', () => {
     buttonNamed('Large').click();
     expect(c.seed).toBe('first');
     expect(modal()).toContain('ends the current game');
-    buttonNamed('START · 15 × 20').click();
+    buttonNamed('START · Normal · 15 × 20').click();
     expect([c.view.width, c.view.height]).toEqual([15, 20]);
     expect(c.mapSize).toBe('large');
     // The new game opens on its intel brief.
     expect(c.panel).toBe('brief');
     c.togglePanel('menu');
     expect(text('[data-testid="seed"]')).toBe('first');
+  });
+
+  it('New game sets the difficulty and shows its numbers (DESIGN.md 6.29)', () => {
+    const c = fresh('first');
+    mount(c);
+    c.togglePanel('newGame');
+    const info = () => text('[data-testid="mode-info"]');
+    expect(buttonNamed('Normal').getAttribute('aria-pressed')).toBe('true');
+    expect(info()).toContain('Supply 30, +5/turn · warehouse 3 hits · 10 waves');
+    buttonNamed('Easy').click();
+    expect(info()).toContain('Supply 40, +7/turn · warehouse 4 hits · 10 waves');
+    buttonNamed('Survival').click();
+    expect(info()).toContain('endless waves');
+    buttonNamed('Hard').click();
+    expect(info()).toContain('Supply 25, +4/turn · warehouse 2 hits · 15 waves');
+    buttonNamed('START · Hard · 11 × 15').click();
+    expect(c.view).toMatchObject({ mode: 'hard', totalWaves: 15, supply: 25, warehouseHits: 2 });
+    // The next game starts from the same choices.
+    c.togglePanel('newGame');
+    expect(buttonNamed('Hard').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('the top bar and the rules of a survival game name no last wave', () => {
+    const c = fresh('endless');
+    mount(c);
+    c.newGame('endless', 'standard', 'survival');
+    c.closePanel();
+    expect(root.querySelector('[data-key="wave"]')?.textContent).toBe('W1 · PLAN');
+    c.togglePanel('help');
+    expect(modal()).toContain('the waves keep growing');
   });
 
   it('the menu sets the speed of the animations, and it is saved', () => {
@@ -470,13 +500,13 @@ describe('shell', () => {
       slider.value = value;
       slider.dispatchEvent(new Event('input'));
     }
-    buttonNamed('START · 8 × 30').click();
+    buttonNamed('START · Normal · 8 × 30').click();
     expect(c.mapSize).toEqual({ width: 8, height: 30 });
     expect(c.view.terrain).toHaveLength(240);
     // Reopened, the picker starts from the current custom size.
     c.togglePanel('newGame');
     expect(buttonNamed('Custom').getAttribute('aria-pressed')).toBe('true');
-    expect(buttonNamed('START · 8 × 30')).toBeDefined();
+    expect(buttonNamed('START · Normal · 8 × 30')).toBeDefined();
   });
 
   it('shows rule text in an (i) popover', () => {
@@ -1531,6 +1561,42 @@ describe('game over', () => {
     expect(c.view.phase).toBe('planning');
     // The new game opens on the briefing instead of the result.
     expect(root.querySelector('.over [role="dialog"]')?.textContent).toContain('Defend your land!');
+  });
+});
+
+describe('after a win on Hard (DESIGN.md 6.29)', () => {
+  /** The last enemy unit of the last wave has just been destroyed. */
+  const won = (mode: 'normal' | 'hard'): GameController => {
+    const wave = mode === 'hard' ? 15 : 10;
+    const c = fromScenario({ mode, phase: 'wave', wave, turn: 4, supply: 5, warehouseHits: 1 });
+    mount(c);
+    c.dispatch({ type: 'endTurn' });
+    expect(c.view.outcome).toBe('victory');
+    return c;
+  };
+
+  it('asks whether to go on in Survival, and does', () => {
+    vi.useFakeTimers();
+    const c = won('hard');
+    const dialog = () => root.querySelector('.over [role="dialog"]')?.textContent;
+    expect(dialog()).toContain('All 15 waves stopped');
+    expect(dialog()).toContain('Continue in Survival?');
+    expect(dialog()).toContain('from wave 16 on');
+    expect(buttonNamed('New game')).toBeDefined();
+    buttonNamed('Continue').click();
+    expect(c.view).toMatchObject({ phase: 'planning', wave: 16, totalWaves: null, outcome: null });
+    vi.advanceTimersByTime(CLEARED_DELAY_MS);
+    expect(text('.bc-head h2')).toBe('AREA CLEARED · WAVE 15');
+    const pills = [...root.querySelectorAll('.bc-rewards li')].map((li) => li.textContent);
+    // The last turn paid its income of 4 before the restock.
+    expect(pills).toEqual(['+16 supply', 'Warehouse repaired']);
+    buttonNamed('Plan wave 16').click();
+    expect(c.canUndo).toBe(false);
+  });
+
+  it('does not ask after a win on Normal', () => {
+    won('normal');
+    expect(root.querySelector('.over [role="dialog"]')?.textContent).not.toContain('Survival');
   });
 });
 

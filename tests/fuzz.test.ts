@@ -8,6 +8,7 @@ import { checkAction } from '../src/core/actions.ts';
 import { newGame } from '../src/core/game.ts';
 import { legalActions } from '../src/core/legal.ts';
 import { replay, stateHash } from '../src/core/replay.ts';
+import type { GameMode } from '../src/data/index.ts';
 import { noisyGreedyPolicy, playGame, randomPolicy, type Policy } from './helpers/bots.ts';
 import { checkInvariants } from './helpers/invariants.ts';
 
@@ -15,6 +16,8 @@ interface FuzzCase {
   readonly name: string;
   readonly seed: string;
   readonly policy: () => Policy;
+  /** Difficulty level (default normal). */
+  readonly mode?: GameMode;
 }
 
 const CASES: FuzzCase[] = [];
@@ -37,11 +40,22 @@ for (let i = 0; i < 20; i++) {
   });
 }
 
+for (const mode of ['easy', 'hard', 'survival'] as const) {
+  for (let i = 0; i < 4; i++) {
+    CASES.push({
+      name: `${mode} #${i}`,
+      seed: `fuzz-${mode}-${i}`,
+      policy: () => noisyGreedyPolicy(3000 + i, i % 2 === 0 ? 0.02 : 0.2),
+      mode,
+    });
+  }
+}
+
 describe('fuzz: seeded games run to completion with invariants', () => {
   const summary = { waves: 0, maxWave: 0, actions: 0 };
 
   it.each(CASES.map((c) => [c.name, c] as const))('%s', (_name, c) => {
-    const start = newGame(c.seed);
+    const start = newGame(c.seed, { mode: c.mode ?? 'normal' });
     checkInvariants(start, []);
     let step = 0;
     const game = playGame(start, c.policy(), {
@@ -70,7 +84,7 @@ describe('fuzz: seeded games run to completion with invariants', () => {
 
 describe('determinism', () => {
   it('replaying the recorded actions reproduces the final state', () => {
-    for (const c of CASES.filter((_, i) => i % 8 === 0)) {
+    for (const c of CASES.filter((c, i) => i % 8 === 0 && c.mode === undefined)) {
       const game = playGame(newGame(c.seed), c.policy());
       expect(stateHash(replay(c.seed, {}, game.actions))).toBe(stateHash(game.state));
     }

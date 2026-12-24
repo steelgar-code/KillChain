@@ -21,7 +21,13 @@ import type {
   UavState,
   WaveIntel,
 } from '../../src/core/state.ts';
-import { ENEMIES, MAP_SIZES, type EnemyKind, type TerrainId } from '../../src/data/index.ts';
+import {
+  ENEMIES,
+  MAP_SIZES,
+  type EnemyKind,
+  type GameMode,
+  type TerrainId,
+} from '../../src/data/index.ts';
 
 /** (col, row) offset coordinates. */
 export type At = readonly [number, number];
@@ -110,6 +116,8 @@ export interface TruckSpec {
 export interface ScenarioSpec {
   /** Map rows, one string per row; spaces are ignored. Default: 11 x 15 open field. */
   map?: readonly string[];
+  /** Difficulty level (default normal). */
+  mode?: GameMode;
   phase?: 'planning' | 'wave';
   wave?: number;
   turn?: number;
@@ -157,7 +165,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
   }
   const map = buildMap(width, height, terrain, MAP_SIZES.standard.zones);
   const grid = getGrid(width, height);
-  const s = createInitialState('test', DEFAULT_OPTIONS, map, 1);
+  const s = createInitialState('test', { ...DEFAULT_OPTIONS, mode: spec.mode ?? 'normal' }, map, 1);
   const at = (p: At): HexIndex => hexIndex(grid, p[0], p[1]);
 
   s.phase = spec.phase ?? 'wave';

@@ -19,6 +19,7 @@ npm run sim -- --games 1000 --bot balanced --seed 1 --workers 4 \
 | `--games <n>` | Games per strategy (default 100). |
 | `--bot <ids\|all>` | Comma-separated strategy ids, or `all` (default). |
 | `--seed <text>` | Run seed. Game `i` is seeded `<seed>-<i>`, the same for every strategy, so strategies are compared on the same maps and waves. Default `1`. |
+| `--mode <id>` | Difficulty: `easy`, `normal` (default) or `hard`. Survival has no end to win, so it is not offered. |
 | `--workers <n>` | Worker threads (default: CPU count; `1` runs in-process). |
 | `--out <file>` / `--md <file>` | Write the JSON / Markdown report (folders are created). |
 | `--gate-bot <id>` | Strategy the gates apply to (default `balanced`). |

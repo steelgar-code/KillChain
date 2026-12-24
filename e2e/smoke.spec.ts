@@ -320,12 +320,15 @@ test('the menu cards cover the game: nothing under them reacts, and they fit', a
   expect(await panel(page)).toBe('menu');
   // New game with its sliders fits too, and starts from its own button only.
   await keyed(page, 'new-game').click();
+  await keyed(page, 'mode-survival').click(); // the one with the longest text
   await keyed(page, 'size-custom').click();
   expect(await fits()).toBe(true);
   await checkTargets(page, small);
   await keyed(page, 'size-small').click();
+  await keyed(page, 'mode-hard').click();
+  await expect(page.getByTestId('mode-info')).toContainText('15 waves');
   await keyed(page, 'start-new-game').click();
-  expect((await view(page)).width).toBe(9);
+  expect(await view(page)).toMatchObject({ width: 9, mode: 'hard', supply: 25 });
   // The second game opens on the short briefing; the full one is a tap away.
   await expect(page.getByTestId('brief-card')).not.toContainText('Main enemies');
   await keyed(page, 'brief-full').click();

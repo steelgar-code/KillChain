@@ -330,7 +330,7 @@ function waveSheet(c: GameController): SheetContent {
   const planning = v.phase === 'planning';
   const sides = it.sectors.map((s) => capitalize(sectorName(s)));
   const fresh = new Set<string>(c.newKinds);
-  const wave = Math.min(v.wave, v.totalWaves);
+  const { wave } = v;
   return {
     kind: 'wave',
     head: sheetHead({

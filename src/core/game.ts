@@ -3,8 +3,8 @@
  *
  * @module
  */
-import { isMapSize, mapConfig } from '../data/index.ts';
-import type { MapSize } from '../data/index.ts';
+import { GAME_MODES, isMapSize, mapConfig, MODES } from '../data/index.ts';
+import type { GameMode, MapSize } from '../data/index.ts';
 import { cloneState } from './clone.ts';
 import { getGrid } from './hex.ts';
 import { addStartingTrucks } from './logistics.ts';
@@ -16,7 +16,7 @@ import { prepareWave } from './waves.ts';
 import type { Ctx } from './context.ts';
 
 /** Options used when `newGame` is given none. */
-export const DEFAULT_OPTIONS: GameOptions = { mapSize: 'standard' };
+export const DEFAULT_OPTIONS: GameOptions = { mapSize: 'standard', mode: 'normal' };
 
 /** Fills in defaults and checks option values. Throws on unknown values. */
 export function normalizeOptions(options: Partial<GameOptions> = {}): GameOptions {
@@ -24,7 +24,11 @@ export function normalizeOptions(options: Partial<GameOptions> = {}): GameOption
   if (!isMapSize(mapSize)) {
     throw new Error(`Unknown map size ${JSON.stringify(mapSize)}`);
   }
-  return { mapSize };
+  const mode: GameMode = options.mode ?? DEFAULT_OPTIONS.mode;
+  if (!GAME_MODES.includes(mode)) {
+    throw new Error(`Unknown game mode ${JSON.stringify(mode)}`);
+  }
+  return { mapSize, mode };
 }
 
 /**
@@ -45,6 +49,7 @@ export function createInitialState(
     version: STATE_VERSION,
     seed,
     options,
+    endless: MODES[options.mode].endless,
     rng,
     map,
     phase: 'planning',
@@ -90,7 +95,7 @@ export function createInitialState(
  * @example
  * const state = newGame('lake-7');
  * const state2 = newGame(12345, { mapSize: 'large' });
- * const state3 = newGame(12345, { mapSize: { width: 13, height: 17 } });
+ * const state3 = newGame(12345, { mapSize: { width: 13, height: 17 }, mode: 'hard' });
  */
 export function newGame(seed: Seed, options: Partial<GameOptions> = {}): GameState {
   const opts = normalizeOptions(options);

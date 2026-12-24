@@ -9,13 +9,14 @@
  */
 import {
   apply,
-  BASE_RULES,
   legalActions,
   newGame,
+  rulesFor,
   view,
   visibleEvents,
   type Action,
   type GameEvent,
+  type GameMode,
 } from '../core/index.ts';
 import type { BotFactory } from './bots/index.ts';
 import { GameRecorder, type GameRecord } from './record.ts';
@@ -44,11 +45,12 @@ export function playGame(
   gameSeed: string,
   index: number,
   guards: Guards = DEFAULT_GUARDS,
+  mode: GameMode = 'normal',
 ): GameRecord {
-  let state = newGame(gameSeed);
+  let state = newGame(gameSeed, { mode });
   const player = factory(gameSeed);
   const recorder = new GameRecorder();
-  const totalWaves = BASE_RULES.waves.length;
+  const totalWaves = rulesFor(state).waves.length;
   let events: readonly GameEvent[] = [];
   let actionsThisTurn = 0;
   let lastTurnKey = '';

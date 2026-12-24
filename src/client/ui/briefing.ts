@@ -143,11 +143,11 @@ export function newGameBriefing(c: GameController): HTMLElement {
     h(
       'div',
       { class: 'btnrow' },
-      button(txt.briefingCard.mapSize, {
+      button(txt.briefingCard.settings, {
         key: 'brief-new-game',
         tier: 'quiet',
         icon: 'map',
-        sub: sizeText(v),
+        sub: `${txt.names.mode[v.mode]} · ${sizeText(v)}`,
         onClick: () => {
           c.togglePanel('newGame');
         },

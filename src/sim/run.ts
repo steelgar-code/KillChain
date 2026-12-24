@@ -11,7 +11,7 @@
  */
 import { cpus } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { BASE_RULES } from '../core/index.ts';
+import { modeRules, type GameMode } from '../core/index.ts';
 import { BOT_IDS } from './bots/index.ts';
 import { buildReport, type SimReport } from './report.ts';
 import type { GameRecord } from './record.ts';
@@ -29,6 +29,8 @@ export interface RunOptions {
   readonly workers?: number;
   /** Games per job (default 25). */
   readonly batch?: number;
+  /** Difficulty level (default normal). Survival has no end to win. */
+  readonly mode?: GameMode;
 }
 
 /** Splits the work into jobs, strategy by strategy. */
@@ -37,11 +39,12 @@ export function planJobs(
   games: number,
   seed: string,
   batch: number,
+  mode: GameMode = 'normal',
 ): Job[] {
   const jobs: Job[] = [];
   for (const bot of bots) {
     for (let start = 0; start < games; start += batch) {
-      jobs.push({ bot, seed, start, count: Math.min(batch, games - start) });
+      jobs.push({ bot, seed, start, count: Math.min(batch, games - start), mode });
     }
   }
   return jobs;
@@ -80,12 +83,13 @@ async function runInWorkers(jobs: readonly Job[], workers: number): Promise<Game
 export async function runSimulation(options: RunOptions): Promise<SimReport> {
   const bots = options.bots ?? BOT_IDS;
   const seed = options.seed ?? '1';
+  const mode = options.mode ?? 'normal';
   const workers = options.workers ?? Math.max(1, cpus().length);
-  const jobs = planJobs(bots, options.games, seed, options.batch ?? 25);
+  const jobs = planJobs(bots, options.games, seed, options.batch ?? 25, mode);
   const t0 = Date.now();
   const records = workers <= 1 ? jobs.flatMap((j) => runJob(j)) : await runInWorkers(jobs, workers);
   return buildReport(
-    { games: options.games, seed, bots, totalWaves: BASE_RULES.waves.length },
+    { games: options.games, seed, bots, totalWaves: modeRules(mode).waves.length },
     records,
     { elapsedMs: Date.now() - t0, workers: Math.max(1, workers) },
   );

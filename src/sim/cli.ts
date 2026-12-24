@@ -9,6 +9,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
+import { GAME_MODES } from '../core/index.ts';
 import { BOT_IDS } from './bots/index.ts';
 import { checkGates, toMarkdown } from './report.ts';
 import { runSimulation } from './run.ts';
@@ -21,6 +22,7 @@ Usage: npm run sim -- [options]
   --bot <ids|all>      comma-separated strategy ids or "all" (default all)
                        ids: ${BOT_IDS.join(', ')}
   --seed <text>        run seed; game i uses "<seed>-<i>" (default 1)
+  --mode <id>          easy, normal or hard (default normal)
   --workers <n>        worker threads (default: CPU count; 1 = in-process)
   --out <file>         write the JSON report
   --md <file>          write the Markdown report
@@ -42,6 +44,7 @@ async function main(): Promise<number> {
       games: { type: 'string', default: '100' },
       bot: { type: 'string', default: 'all' },
       seed: { type: 'string', default: '1' },
+      mode: { type: 'string', default: 'normal' },
       workers: { type: 'string' },
       out: { type: 'string' },
       md: { type: 'string' },
@@ -67,6 +70,11 @@ async function main(): Promise<number> {
     console.error(`unknown strategy: ${unknown.join(', ')} (known: ${BOT_IDS.join(', ')})`);
     return 2;
   }
+  const mode = GAME_MODES.find((m) => m === values.mode && m !== 'survival');
+  if (!mode) {
+    console.error(`unknown mode: ${values.mode} (known: easy, normal, hard)`);
+    return 2;
+  }
   const workers = values.workers === undefined ? undefined : Number(values.workers);
   const min = values['min-win-rate'] === undefined ? undefined : Number(values['min-win-rate']);
   const max = values['max-win-rate'] === undefined ? undefined : Number(values['max-win-rate']);
@@ -75,6 +83,7 @@ async function main(): Promise<number> {
     games,
     bots,
     seed: values.seed,
+    mode,
     ...(workers === undefined ? {} : { workers }),
   });
   if (values.out) write(values.out, `${JSON.stringify(report, null, 2)}\n`);

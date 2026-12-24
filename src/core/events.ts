@@ -412,6 +412,10 @@ export type GameEvent =
   // ---- wave and game end ----
   | { type: 'waveCleared'; wave: number; bonus: number }
   | { type: 'lullRestock'; unitId: number; drones: number; cost: number }
+  /** Survival: everything was filled up when the wave was cleared (DESIGN.md 6.29). */
+  | { type: 'restocked'; supply: number; drones: number; uavs: number }
+  /** A won Hard game goes on with survival waves, from `wave` on. */
+  | { type: 'survivalStarted'; wave: number }
   | { type: 'gameOver'; outcome: Outcome };
 
 /** The `type` tag of {@link GameEvent}. */

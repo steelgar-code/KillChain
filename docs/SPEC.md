@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 33),
+This is the complete description of the game **as it works today** (Build 34),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -62,8 +62,9 @@ Design pillars:
 
 ### 1.2 Winning and losing
 
-- **Defeat:** the warehouse has taken 3 hits.
-- **Victory:** wave 10 is cleared.
+- **Defeat:** the warehouse has taken 3 hits (Easy 4, Hard 2).
+- **Victory:** the last wave is cleared: wave 10, on Hard wave 15. Survival has no last
+  wave; there the wave reached counts.
 - A wave is **cleared** when no **fighting** enemy unit (infantry, raider,
   armor or sapper) is on the map and none is still waiting to arrive. AA
   teams, EW trucks and scout drones only support the others: what is left of
@@ -71,9 +72,23 @@ Design pillars:
 
 ### 1.3 The campaign
 
-The campaign has 10 waves (section 10). Each wave has a **planning phase**,
+The campaign has 10 waves, 15 on Hard (section 10). Each wave has a **planning phase**,
 in which no turns pass, and then **wave turns** until the wave is cleared or
 the game is lost. One map is used for the whole game.
+
+The player chooses the **difficulty** when starting a game (DESIGN.md 6.29). This document
+gives the numbers of Normal; the others differ in this:
+
+| | Easy | Normal | Hard | Survival |
+| --- | --- | --- | --- | --- |
+| Supply at the start, and its cap | 40 | 30 | 25 | 30 |
+| Income per turn | +7 | +5 | +4 | +5 |
+| Warehouse hits | 4 | 3 | 2 | 3 |
+| Waves | 10 | 10 | 15 | endless (10.1) |
+| After a cleared wave | +5, lull restock | +5, lull restock | +5, lull restock | full restock (12) |
+| Armor comes with an AA team or EW truck | no | no | from wave 5 | always (10.2) |
+
+After a win on Hard the player can **continue in Survival** (section 12).
 
 ### 1.4 Flow of a wave
 
@@ -298,8 +313,8 @@ fight or ask for supply (section 5.7).
   (counted in the statistics as wasted).
 - **Income:** +5 at the upkeep of every wave turn from turn 2 on (turn 1 has
   no upkeep). No income in planning.
-- **Wave bonus:** +5 when a wave is cleared (not after wave 10, which ends the
-  game).
+- **Wave bonus:** +5 when a wave is cleared (not after the last one, which ends the
+  game; in Survival a full restock instead).
 - Villages give nothing.
 
 | Price | Supply | Paid when |
@@ -318,7 +333,7 @@ fight or ask for supply (section 5.7).
 | Crates a truck brings back (recalled, target lost, surplus after delivery, wave cleared) | 2 per crate |
 | Game unit or truck destroyed | Nothing; cargo on a destroyed truck is lost |
 
-There are no difficulty settings yet.
+These are the numbers of Normal; for the other levels see 1.3.
 
 ## 5. Planning and deployment orders
 
@@ -1000,7 +1015,8 @@ to the lowest id (the oldest). Every goal falls back to the warehouse.
   next one looks for the nearest free leader. An escort next to its leader waits for it
   (also while the leader is pinned) and trails it as it moves on, so it ends
   up 1 to 2 hexes behind; it never enters its leader's hex on purpose. With
-  no free leader within 12 it heads for the warehouse.
+  no free leader within 12 it heads for the warehouse. On Hard and in Survival it picks
+  the nearest free armor unit first, and infantry only without one.
 - **Scout drone:** see 9.8.
 - **Sapper:** see 9.9.
 
@@ -1117,10 +1133,36 @@ The progression teaches one threat at a time: wave 1 is infantry only,
 raiders join in wave 2, then at most one new kind per wave, and wave 10 is
 the finale from three sectors.
 
+This is the table of Easy and Normal. **Hard** has 15 waves of its own:
+
+| Wave | Infantry | Raider | Armor | AA team | EW truck | Scout | Total | Sectors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 5 | | | | | | 5 | 1–2 |
+| 2, 3 | 5 | 2 | | | | | 7 | 1–2 |
+| 4 | 6 | 2 | | | | | 8 | 1–2 |
+| 5 | 6 | 2 | 1 | 1 | | | 10 | 1–2 |
+| 6 | 6 | 3 | 1 | 1 | | | 11 | 1–2 |
+| 7 | 7 | 2 | 2 | 1 | 1 | | 13 | 1–2 |
+| 8 | 7 | 3 | 2 | 1 | 1 | 1 | 15 | 1–2 |
+| 9 | 8 | 3 | 3 | 2 | 1 | 1 | 18 | 1–2 |
+| 10 | 10 | 4 | 3 | 2 | 2 | 1 | 22 | 3 |
+| 11 | 9 | 4 | 4 | 2 | 2 | 1 | 22 | 1–2 |
+| 12 | 10 | 4 | 4 | 2 | 2 | 2 | 24 | 1–2 |
+| 13 | 10 | 4 | 5 | 3 | 2 | 2 | 26 | 1–2 |
+| 14 | 11 | 4 | 5 | 3 | 3 | 2 | 28 | 1–2 |
+| 15 | 12 | 4 | 6 | 4 | 3 | 2 | 31 | 3 |
+
+**Survival** starts with wave 1 of Normal. Every later wave is the one before plus the
+next step of five, which then repeat: 1 infantry, 1 raider / 2 infantry / 1 armor, 1 AA
+team / 1 infantry, 1 raider, 1 scout drone / 1 infantry, 1 armor, 1 EW truck. A wave of 25
+or more enemy units comes from 3 sectors. After a win on Hard the same steps continue from
+its wave 15.
+
 ### 10.2 Sectors and spawning
 
 - A wave uses **1 or 2 sectors** (50% each), chosen at random, unless it
-  fixes its number: wave 10 uses exactly 3.
+  fixes its number: wave 10 uses exactly 3 (Hard: 10 and 15; Survival: from 25 enemy
+  units).
 - The wave's enemy units are **shuffled** into a queue, and each is assigned
   one of the wave's sectors at random.
 - **Spawning** (step 7 of every turn, and at wave start): up to **2** queued
@@ -1128,6 +1170,11 @@ the finale from three sectors.
   2 ground enemy units, for armor also no other armor (a scout drone may use any
   hex of its sector). If the
   head of the queue has no free hex, spawning stops for this turn.
+- **Armor with an escort** (Hard from wave 5, Survival): an armor unit brings one of the
+  wave's AA teams or EW trucks. It appears in the same turn, on top of the limit, on the
+  armor's hex or the closest one of the sector with room, and follows the armor from the
+  start.
+- **Survival** adds one enemy unit per turn every 5 waves, up to 4.
 - Spawning onto a hex overruns what is there (9.7); a scout drone spawning
   reveals outposts around it instead.
 
@@ -1159,7 +1206,7 @@ A new game opens on a **briefing** instead: `Defend your land!`, the player's
 game units and the main enemy units (infantry, raiders, armor) with pictures
 and one short text each, the strategy, and wave 1's estimated count and
 approach sides. `Deploy forces` opens the planning orders; it does not start
-the wave. `Map size` opens New game and `How to play` the rules. Once the full
+the wave. `Difficulty and map` opens New game and `How to play` the rules. Once the full
 briefing has been closed, later games open on a short one with only wave 1's
 intel, and `Full briefing`; the menu's Briefing shows the full one again.
 
@@ -1204,7 +1251,9 @@ Turn 1 has no upkeep: no income, no timers.
 When the end check finds the wave cleared, support units still on the map or
 to come withdraw, the marks of destroyed units disappear, and:
 
-- **On wave 10** the game is won at once (no bonus, no further steps).
+- **On the last wave** (10, on Hard 15) the game is won at once (no bonus, no further
+  steps). On Hard the result card then asks `Continue in Survival?`: the warehouse is
+  repaired, the steps below run with a full restock, and the waves keep growing.
 - **Otherwise**, in this order:
   1. Trucks in transit return to the warehouse at once; their cargo is
      refunded.
@@ -1212,13 +1261,15 @@ to come withdraw, the marks of destroyed units disappear, and:
      (returning ones arrive and are refunded; the others are ready on their
      destination).
   3. Every mine is removed and truck traffic is forgotten.
-  4. +5 wave bonus (capped).
+  4. +5 wave bonus (capped); not in Survival.
   5. Outposts heal to 2 HP; FPV launch counts reset; flying and recharging
      UAVs are ready (lost UAVs stay lost).
   6. Pending UAV orders are dropped and every wing goes back to Wait for
      order (8.3.1).
   7. Danger memory decays to 85%.
-  8. Lull restock (6.13).
+  8. Lull restock (6.13). In Survival a **full restock**, free of charge: supply to the
+     cap, every FPV spot to 4 drones, lost UAVs replaced. Lost trucks and warehouse hits
+     stay as they are.
   9. The next wave's planning begins: its queue and intel are prepared and
      the Area cleared card opens.
 
@@ -1296,12 +1347,13 @@ The full specification is [`UI.md`](UI.md); this is a summary.
 - **Menu:** New game, How to play, Glossary and Briefing as large buttons, then
   the settings: Enemy memory overlay, Event feed, Language (English or
   Ukrainian; the first start follows the browser), Pause on alerts,
-  Animations, Speed readout (off by default; frame times of the map); the seed
-  and the map size are shown.
+  Animations, Speed readout (off by default; frame times of the map); the seed,
+  the map size and the difficulty are shown.
 - **Modal cards:** the menu, New game, How to play and the briefing dim the map,
   and nothing under them can be used until they are closed. Escape and the back
   arrow return to the card before; the cross and a tap beside the card close all.
-- **New game:** the map size picker, five sizes and Custom with two sliders.
+- **New game:** the difficulty (Easy, Normal, Hard, Survival) with its numbers and what it
+  changes, then the map size, five sizes and Custom with two sliders.
 - **How to play:** four tabs. Rules; Your units (FPV spot, recon wing, outpost,
   truck, warehouse); Enemies (every kind the waves can bring); Terrain (all six).
   Each entry of the last three has a picture, one to three short sentences and
@@ -1338,8 +1390,8 @@ The full specification is [`UI.md`](UI.md); this is a summary.
 - **Layers:** `src/data` holds every tunable number as typed, frozen tables
   (`BASE_RULES`); `src/core` is the pure rules engine; `src/sim` the bots and
   simulator; `src/client` the browser client. Rules code reads numbers only
-  through `rulesFor(state)`, the single place where difficulty and upgrades
-  will derive effective values.
+  through `rulesFor(state)`, the single place where the difficulty derives
+  effective values (upgrades would, too).
 - **Determinism:** `src/core` and `src/data` use no DOM, no `Math.random`,
   no clock (enforced by ESLint and a separate typecheck). All randomness
   comes from a seeded generator (mulberry32, string seeds hashed with
@@ -1353,7 +1405,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   reads the player view and visible events (enforced by ESLint). Buttons are
   enabled from `legalActions`; the client never re-implements a rule.
 - **Saves and migrations:** the whole state as JSON with a `version`
-  (currently **11**); one migration per version step (1→2→…→11) upgrades old
+  (currently **12**); one migration per version step (1→2→…→12) upgrades old
   saves. The browser autosaves to `localStorage` after every action; a
   corrupt or unreadable save starts a new game.
 - **Golden replays:** `tests/replays/*.json` store a seed, an action list
@@ -1397,6 +1449,8 @@ Built as a pause in the turn's playback (Build 14): the outpost is marked
   than wave 2 (7). Measured before the 65% enemy hit chance, the removal of
   sappers and everything in Build 10. No more simulator runs until
   the gameplay rules are settled.
+- Build 34 adds difficulty levels with waves planned by rough numbers only (DESIGN.md
+  6.29); no games were simulated for them. `npm run sim -- --mode hard` plays them.
 - Levers, in the order to try them: supply cap, drone cost and wave bonus; FPV
   hit chance and range; UAV flight and recharge turns and the AA chance; wave
   sizes and spawn rate; danger memory weights and decay.
@@ -1500,7 +1554,6 @@ new enemy kind that is harder to find (0.7 times the chances of 7.1; DESIGN.md 7
 
 From the roadmap and the original pitch: combat changes after an owner
 discussion (outposts and enemy units exchanging fire), crowded unit markers
-near the warehouse, turn-replay animations and sound, a tutorial, menus for
-difficulty (scaling the supply cap and income, not enemy stats) and seeds, an endless mode after wave 10, hand-made scenario maps, a colour-blind
+near the warehouse, sound, a tutorial, a menu for seeds, hand-made scenario maps, a colour-blind
 palette, and an acoustic sensor upgrade for outposts (direction of enemy
 units within 4 hexes).

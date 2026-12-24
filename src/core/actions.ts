@@ -39,10 +39,10 @@ import {
 } from './mission.ts';
 import { canFly, findEnemy, findUnit, isAirborne, isReady } from './queries.ts';
 import type { RandomFn } from './rng.ts';
-import { rulesFor } from './rules.ts';
+import { canContinue, rulesFor } from './rules.ts';
 import { scoutWithDrone } from './scouting.ts';
 import type { GameState, PlayerUnit, ReconWing } from './state.ts';
-import { endCheck, endTurn, startWave } from './turn.ts';
+import { continueSurvival, endCheck, endTurn, startWave } from './turn.ts';
 import {
   cancelUavOrder,
   isLastFlightTurn,
@@ -125,7 +125,9 @@ export type Action =
   /** Toggle Hold convoy (no new dispatches). */
   | { readonly type: 'toggleHoldConvoy' }
   /** Wave: end the turn and resolve the enemy turn. */
-  | { readonly type: 'endTurn' };
+  | { readonly type: 'endTurn' }
+  /** After a victory on Hard: go on with survival waves (DESIGN.md 6.29). */
+  | { readonly type: 'continueSurvival' };
 
 /** The `type` tag of {@link Action}. */
 export type ActionType = Action['type'];
@@ -135,6 +137,8 @@ export type RejectReason =
   /** Unknown type or missing / non-integer fields. */
   | 'malformedAction'
   | 'gameOver'
+  /** Only a game won on Hard can go on in survival. */
+  | 'cannotContinue'
   /** Only allowed during planning. */
   | 'notPlanning'
   /** Only allowed during a wave. */
@@ -236,6 +240,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   recallTruck: ['truckId'],
   toggleHoldConvoy: [],
   endTurn: [],
+  continueSurvival: [],
 };
 
 /** True if `value` has a known action type and integer fields where required. */
@@ -267,6 +272,9 @@ function needUnit(state: GameState, id: number): PlayerUnit | RejectReason {
 export function checkAction(state: GameState, action: Action): RejectReason | null {
   if (!isWellFormedAction(action)) {
     return 'malformedAction';
+  }
+  if (action.type === 'continueSurvival') {
+    return canContinue(state) ? null : 'cannotContinue';
   }
   if (state.phase === 'over') {
     return 'gameOver';
@@ -658,6 +666,9 @@ function perform(ctx: Ctx, action: Action): void {
       return;
     case 'endTurn':
       endTurn(ctx);
+      return;
+    case 'continueSurvival':
+      continueSurvival(ctx);
       return;
   }
 }

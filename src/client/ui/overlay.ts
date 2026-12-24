@@ -8,7 +8,8 @@
  *   approach sides, NEW kinds with their picture, known kinds), and the buttons
  *   `Field log` and `Plan wave N`.
  * - The briefing a new game opens with (`briefing.ts`).
- * - The game-over overlay: result, statistics and New game.
+ * - The game-over overlay: result, statistics and New game; after a win on
+ *   Hard also the question whether to go on in Survival (DESIGN.md 6.29).
  *
  * @module
  */
@@ -48,6 +49,23 @@ export function renderOverlay(c: GameController): Child[] {
         { class: 'stats' },
         statLines(v.stats).map(([k, val]) => [h('dt', null, k), h('dd', null, val)]),
       ),
+      v.canContinue
+        ? h(
+            'div',
+            { class: 'goon' },
+            h('h3', null, txt.over.goOn),
+            h('p', null, txt.over.goOnText(v.wave + 1)),
+            button(txt.over.goOnYes, {
+              key: 'go-on',
+              tier: 'primary',
+              class: 'big',
+              icon: 'play',
+              onClick: () => {
+                c.continueSurvival();
+              },
+            }),
+          )
+        : null,
       h(
         'div',
         { class: 'btnrow' },
@@ -60,7 +78,7 @@ export function renderOverlay(c: GameController): Child[] {
         }),
         button(txt.over.newGame, {
           key: 'new-game-overlay',
-          tier: 'primary',
+          tier: v.canContinue ? 'secondary' : 'primary',
           icon: 'plus',
           onClick: () => {
             c.togglePanel('newGame');
@@ -80,6 +98,8 @@ export function rewardPills(r: WaveReport): string[] {
   if (r.healed > 0) out.push(reward.healed(r.healed));
   if (r.trucksBack > 0) out.push(reward.trucks(r.trucksBack));
   if (r.uavsReady > 0) out.push(reward.uavs(r.uavsReady));
+  if (r.newUavs > 0) out.push(reward.newUavs(r.newUavs));
+  if (r.repaired) out.push(reward.repaired);
   return out;
 }
 

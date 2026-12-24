@@ -11,7 +11,7 @@
  *
  * @module
  */
-import type { EnemyKind, IntelRules, SpawnRules, WaveDef } from './types.ts';
+import type { EnemyKind, IntelRules, SpawnRules, WaveDef, WaveGrowth } from './types.ts';
 
 /** Campaign waves; each adds one new threat or more pressure. */
 export const WAVES: readonly WaveDef[] = [
@@ -37,6 +37,72 @@ export const WAVES: readonly WaveDef[] = [
   },
 ];
 
+/**
+ * The 15 waves of Hard (DESIGN.md 6.29). Armor arrives one wave earlier, and
+ * from wave 5 on there are at least as many AA teams and EW trucks as armor
+ * units, so each armor unit gets one that follows it.
+ */
+export const HARD_WAVES: readonly WaveDef[] = [
+  { composition: { infantry: 5 }, note: 'Basics', firstTurnSpawns: 3 },
+  { composition: { infantry: 5, raider: 2 }, note: 'Raiders hunt support units' },
+  { composition: { infantry: 5, raider: 2 }, note: 'Practice' },
+  { composition: { infantry: 6, raider: 2 }, note: 'Last wave without armor' },
+  { composition: { infantry: 6, raider: 2, armor: 1, aa: 1 }, note: 'Armor with anti-air' },
+  { composition: { infantry: 6, raider: 3, armor: 1, aa: 1 }, note: 'More raiders' },
+  { composition: { infantry: 7, raider: 2, armor: 2, aa: 1, ew: 1 }, note: 'Jamming' },
+  {
+    composition: { infantry: 7, raider: 3, armor: 2, aa: 1, ew: 1, scout: 1 },
+    note: 'Scout drones reveal outposts',
+  },
+  {
+    composition: { infantry: 8, raider: 3, armor: 3, aa: 2, ew: 1, scout: 1 },
+    note: 'More of everything',
+  },
+  {
+    composition: { infantry: 10, raider: 4, armor: 3, aa: 2, ew: 2, scout: 1 },
+    note: 'Three-sector assault',
+    sectors: 3,
+  },
+  {
+    composition: { infantry: 9, raider: 4, armor: 4, aa: 2, ew: 2, scout: 1 },
+    note: 'Fewer sides, more armor',
+  },
+  {
+    composition: { infantry: 10, raider: 4, armor: 4, aa: 2, ew: 2, scout: 2 },
+    note: 'More scouts',
+  },
+  {
+    composition: { infantry: 10, raider: 4, armor: 5, aa: 3, ew: 2, scout: 2 },
+    note: 'More anti-air',
+  },
+  {
+    composition: { infantry: 11, raider: 4, armor: 5, aa: 3, ew: 3, scout: 2 },
+    note: 'More jamming',
+  },
+  {
+    composition: { infantry: 12, raider: 4, armor: 6, aa: 4, ew: 3, scout: 2 },
+    note: 'The final assault',
+    sectors: 3,
+  },
+];
+
+/** Survival starts like the campaign; every later wave grows ({@link GROWTH}). */
+export const SURVIVAL_WAVES: readonly WaveDef[] = WAVES.slice(0, 1);
+
+/** Five waves add 5 infantry, 2 raiders, 2 armor with an AA team and an EW truck, 1 scout. */
+export const GROWTH: WaveGrowth = {
+  steps: [
+    { infantry: 1, raider: 1 },
+    { infantry: 2 },
+    { armor: 1, aa: 1 },
+    { infantry: 1, raider: 1, scout: 1 },
+    { infantry: 1, armor: 1, ew: 1 },
+  ],
+  fasterEvery: 5,
+  maxSpawnsPerTurn: 4,
+  threeSectorsFrom: 25,
+};
+
 /** The enemy kinds that appear in at least one of the waves. */
 export function kindsIn(waves: readonly Pick<WaveDef, 'composition'>[]): ReadonlySet<EnemyKind> {
   const kinds = new Set<EnemyKind>();
@@ -52,6 +118,7 @@ export function kindsIn(waves: readonly Pick<WaveDef, 'composition'>[]): Readonl
 export const SPAWNING: SpawnRules = {
   maxSpawnsPerTurn: 2,
   twoSectorChance: 0.5,
+  escortsFromWave: null,
 };
 
 /** Base intel numbers. */

@@ -220,6 +220,8 @@ export const EVENT_TONE: {
   minesSwept: (e) => (e.hexes.length > 0 ? 'neutral' : null),
   waveCleared: 'good',
   lullRestock: 'good',
+  restocked: 'good',
+  survivalStarted: 'good',
   gameOver: (e) => (e.outcome === 'victory' ? 'good' : 'bad'),
 };
 
@@ -304,6 +306,8 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   minesSwept: false,
   waveCleared: true,
   lullRestock: false,
+  restocked: true,
+  survivalStarted: true,
   gameOver: true,
 };
 
@@ -724,9 +728,9 @@ export function readyBadgeText(
 // Top bar
 // ---------------------------------------------------------------------------
 
-/** `W3/10` (the wave counter of the top bar). */
+/** `W3/10`, or `W3` when the waves never end (the wave counter of the top bar). */
 export function waveLabel(view: PlayerView): string {
-  return txt.top.wave(Math.min(view.wave, view.totalWaves), view.totalWaves);
+  return txt.top.wave(view.wave, view.totalWaves);
 }
 
 /** Top bar label of the turn: `PLAN`, `T16` or `OVER`. */
@@ -754,7 +758,7 @@ export function outcomeTitle(outcome: Outcome | null): string {
 /** One-sentence summary of the end screen. */
 export function outcomeSummary(view: PlayerView): string {
   return view.outcome === 'victory'
-    ? txt.over.wonText(view.totalWaves, view.stats.kills)
+    ? txt.over.wonText(view.wave, view.stats.kills)
     : txt.over.lostText(view.wave, view.totalWaves, view.stats.kills);
 }
 
@@ -786,7 +790,7 @@ export function ruleText(topic: RuleTopic, rules: PlayerRules): string {
  */
 export function howToPlay(
   rules: PlayerRules,
-  totalWaves: number,
+  totalWaves: number | null,
   kinds: ReadonlySet<EnemyKind>,
 ): HelpSection[] {
   return txt.howToPlay(rules, totalWaves, kinds);

@@ -1004,6 +1004,7 @@ function truckSheet(c: GameController, t: TruckView): SheetContent {
 
 function warehouseSheet(c: GameController): SheetContent {
   const v = c.view;
+  const eco = v.rules.economy;
   return {
     kind: 'warehouse',
     head: sheetHead({
@@ -1018,7 +1019,11 @@ function warehouseSheet(c: GameController): SheetContent {
         'p',
         { class: 'line' },
         pipRow(v.warehouseHits, v.warehouseMaxHits, 'ok'),
-        h('span', null, txt.warehouse.supply(v.supply, v.supplyCap, v.rules.economy.waveBonus)),
+        h(
+          'span',
+          null,
+          txt.warehouse.supply(v.supply, v.supplyCap, eco.restock ? null : eco.waveBonus),
+        ),
       ),
       h(
         'div',

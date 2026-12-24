@@ -6,12 +6,11 @@
 import { visibleEvents, type GameEvent } from '../../src/core/events.ts';
 import type { GameState } from '../../src/core/state.ts';
 import { view } from '../../src/core/view.ts';
-import { BASE_RULES } from '../../src/data/index.ts';
-
-const R = BASE_RULES;
+import { rulesFor } from '../../src/core/rules.ts';
 
 /** Throws (with a readable message) if any invariant is broken. */
 export function checkInvariants(s: GameState, events: readonly GameEvent[]): void {
+  const R = rulesFor(s);
   const fail = (msg: string): never => {
     throw new Error(`invariant broken (wave ${s.wave}, turn ${s.turn}): ${msg}`);
   };
@@ -23,7 +22,7 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
   if (s.warehouseHits < 0 || s.warehouseHits > R.economy.warehouseHits) {
     fail(`warehouse hits ${s.warehouseHits}`);
   }
-  if (s.wave < 1 || s.wave > R.waves.length) fail(`wave ${s.wave}`);
+  if (s.wave < 1 || (R.growth === null && s.wave > R.waves.length)) fail(`wave ${s.wave}`);
 
   // Phase consistency.
   if (s.phase === 'planning' && (s.enemies.length > 0 || s.turn !== 0)) fail('planning state');

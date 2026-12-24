@@ -234,6 +234,7 @@ export function mountUi(
       render();
     },
     size: null,
+    mode: null,
     custom: { width: MAP_SIZES.standard.width, height: MAP_SIZES.standard.height },
     readout: false,
     tab: 'rules',
@@ -300,7 +301,8 @@ export function mountUi(
   }
 
   function mainAction(): void {
-    if (c.view.phase === 'over') c.togglePanel('newGame');
+    if (c.view.canContinue) c.continueSurvival();
+    else if (c.view.phase === 'over') c.togglePanel('newGame');
     else c.proceed();
   }
 
@@ -321,7 +323,7 @@ export function mountUi(
           attrs: {
             type: 'button',
             'aria-label': txt.top.waveInfo(
-              Math.min(v.wave, v.totalWaves),
+              v.wave,
               v.totalWaves,
               v.phase === 'wave' ? v.turn : null,
               v.phase === 'planning',
@@ -705,7 +707,7 @@ export function mountUi(
       label = txt.dock.endTurn;
       reason = c.reasonText({ type: 'endTurn' });
     } else {
-      label = txt.dock.newGame;
+      label = v.canContinue ? txt.over.goOnYes : txt.dock.newGame;
     }
     return [
       h(

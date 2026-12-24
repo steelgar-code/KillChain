@@ -12,7 +12,7 @@
  *
  * @module
  */
-import type { EnemyKind, Rules, SectorId, TerrainId } from '../data/index.ts';
+import type { EnemyKind, GameMode, Rules, SectorId, TerrainId } from '../data/index.ts';
 import { fpvHitChance, strikeChance, streakBonus } from './combat.ts';
 import { getGrid, hexDistance, type HexIndex } from './hex.ts';
 import { deployRoute, freeDestinations } from './deploy.ts';
@@ -36,7 +36,7 @@ import { cloneJson } from './clone.ts';
 import { dijkstra } from './pathfinding.ts';
 import { isAirborne, isJammed, isReady } from './queries.ts';
 import type { Seed } from './rng.ts';
-import { rulesFor } from './rules.ts';
+import { canContinue, rulesFor } from './rules.ts';
 import type {
   FpvSpot,
   GameState,
@@ -148,7 +148,7 @@ export interface MineView extends StrikeOdds {
 }
 
 /** Rules as the player sees them (the exact wave table is not shown). */
-export type PlayerRules = Omit<Rules, 'waves' | 'spawning'>;
+export type PlayerRules = Omit<Rules, 'waves' | 'growth' | 'spawning'>;
 
 /** Everything the player may know about a game. */
 export interface PlayerView {
@@ -168,7 +168,12 @@ export interface PlayerView {
   readonly outcome: Outcome | null;
   /** 1-based wave number (the upcoming one during planning). */
   readonly wave: number;
-  readonly totalWaves: number;
+  /** Waves to win; `null` when they never end. */
+  readonly totalWaves: number | null;
+  /** Difficulty level, or survival (DESIGN.md 6.29). */
+  readonly mode: GameMode;
+  /** The game is won and may go on with survival waves. */
+  readonly canContinue: boolean;
   readonly turn: number;
   readonly supply: number;
   readonly supplyCap: number;
@@ -280,7 +285,7 @@ export function view(state: GameState): PlayerView {
 
   const buildable = freeDestinations(state, rules, grid);
 
-  const { waves: _waves, spawning: _spawning, ...playerRules } = rules;
+  const { waves: _waves, growth: _growth, spawning: _spawning, ...playerRules } = rules;
   const idle = state.trucks.filter((t) => t.status === 'idle').length;
 
   return {
@@ -294,7 +299,9 @@ export function view(state: GameState): PlayerView {
     phase: state.phase,
     outcome: state.outcome,
     wave: state.wave,
-    totalWaves: rules.waves.length,
+    totalWaves: rules.growth === null ? rules.waves.length : null,
+    mode: state.options.mode,
+    canContinue: canContinue(state),
     turn: state.turn,
     supply: state.supply,
     supplyCap: rules.economy.supplyCap,

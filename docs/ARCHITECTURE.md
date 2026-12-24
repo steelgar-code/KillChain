@@ -32,8 +32,9 @@ the sources with no build step). The future headless simulator can import
 | `data/types.ts` | Types of every rules table (`Rules`, `TerrainDef`, `EnemyDef`, ...). |
 | `data/terrain.ts`, `units.ts`, `enemies.ts` | Terrain, player unit and enemy definitions. |
 | `data/economy.ts`, `logistics.ts`, `sensors.ts`, `ai.ts`, `waves.ts` | Economy, trucks, detection, AI weights, waves, spawning and intel numbers. |
+| `data/modes.ts` | Difficulty levels and Survival: what each changes (DESIGN.md 6.29). |
 | `data/map.ts` | Map size presets: dimensions, generation parameters, zones, validation. |
-| `data/index.ts` | `BASE_RULES` (deep-frozen) and re-exports. |
+| `data/index.ts` | `BASE_RULES` (deep-frozen), `modeRules` (the rules of a mode, derived once) and re-exports. |
 | `core/index.ts` | **Public API barrel.** Clients import only from here. |
 | `core/state.ts` | `GameState` and its parts; `STATE_VERSION`. |
 | `core/game.ts` | `newGame`, `createInitialState`, options. |
@@ -77,7 +78,8 @@ holds everything, including hidden information:
 - `version`, `seed`, `options`, `rng` (the generator state, a 32-bit integer);
 - `options`: `mapSize`, a preset id of `MAP_SIZES` or a custom width and
   height within `MAP_LIMITS`; `mapConfig` (`data/map.ts`) scales the standard
-  map's generation numbers to it (DESIGN.md 6.14);
+  map's generation numbers to it (DESIGN.md 6.14); and `mode`, the difficulty level;
+- `endless`: the waves never end (Survival, or a Hard game that went on after its win);
 - `map`: width, height, terrain per hex, warehouse hex, spawn sectors and the
   build zone. The map never changes, so all states of a game share one
   frozen instance;
@@ -176,6 +178,7 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'recallTruck', truckId }` | any | Outbound truck turns back. |
 | `{ type: 'toggleHoldConvoy' }` | any | No new dispatches while on. |
 | `{ type: 'endTurn' }` | wave | Resolves the enemy turn. |
+| `{ type: 'continueSurvival' }` | over | A won Hard game goes on with growing waves (DESIGN.md 6.29). The only action after the end of a game. |
 
 `RejectReason` values: `malformedAction`, `gameOver`, `notPlanning`,
 `notInWave`, `unknownUnit`, `wrongUnitKind`, `unitNotReady`,
@@ -185,7 +188,7 @@ if (target && target.strikers[0] !== undefined) {
 `uavNotReady`, `uavNotFlying`, `uavReturning`, `orderUnchanged`,
 `noUavOrder`, `sameLoiterCenter`, `missionFull`, `missionPointTaken`,
 `noMissionPoint`, `noMission`, `missionNotFlying`, `uavNotLost`, `uavAlreadyOrdered`,
-`outpostRevealed`, `fleetFull`, `truckNotOutbound`.
+`outpostRevealed`, `fleetFull`, `truckNotOutbound`, `cannotContinue`.
 A strike on a hidden enemy and on a non-existent one both give
 `enemyNotVisible`, and a mine strike on a hidden mine and on an empty hex
 both give `mineNotVisible`, so rejections leak nothing.
@@ -298,15 +301,21 @@ animation. Groups:
 - logistics: `truckJoined`, `truckDispatched`, `truckMoved`,
   `truckDelivered`, `truckTurnedBack`, `truckReturned`, `truckBlocked`,
   `truckAmbushed`, `truckOverrun`;
-- wave and game end: `waveCleared`, `lullRestock`, `gameOver`.
+- wave and game end: `waveCleared`, `lullRestock`, `restocked`, `survivalStarted`,
+  `gameOver`.
 
 ## 9. Rules data and extension points
 
 All numbers live in `src/data` as typed, deep-frozen tables (`BASE_RULES`).
 Rules code never imports the data modules directly: it reads
-`rulesFor(state)`. M1 returns `BASE_RULES`; difficulty settings and v1
-upgrades will return a derived copy there (e.g. a "Thermal cameras" upgrade
-raises the forest spot chance) without touching rules code.
+`rulesFor(state)`, which returns the rules of the game's mode (`BASE_RULES` itself on
+Normal). Upgrades would derive a copy there, too (e.g. a "Thermal cameras" upgrade
+raises the forest spot chance), without touching rules code.
+
+**Waves** are read through `waveDef(rules, wave)`, never from the table: with
+`rules.growth` set, every wave after the last planned one is that wave plus growth steps
+(DESIGN.md 6.29). `src/sim/budget.ts` estimates the supply each wave brings and costs; a
+unit test keeps every planned wave payable.
 
 **Adding an enemy type** (as M3a did for the scout drone and the sapper):
 
@@ -345,7 +354,7 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 11 (version 4 added timed deployment: every unit of an
+  current version is 12 (version 4 added timed deployment: every unit of an
   older save is ready, with no order; version 5 added auto-order UAV, on for
   old wings; version 6 limits outposts to 2 HP and turns Hold fire off on
   revealed ones; version 7 added `Outpost.attacked`, `Enemy.targetId` and
@@ -353,7 +362,8 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   Launch on Auto, Watch on contact; version 9 dropped the auto-order setting:
   a lost UAV is always ordered again; version 10 added `FpvSpot.searched`, the
   area an FPV spot searched this turn; version 11 replaced `ReconWing.watching`
-  with `follow`, the enemy unit its UAV follows).
+  with `follow`, the enemy unit its UAV follows; version 12 added `options.mode` and
+  `endless`: older games are Normal).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an
@@ -409,6 +419,7 @@ stripping, like the engine.
 - **`run.ts`** splits games into batches (`<seed>-<index>` per game, the same
   seeds for every strategy) and runs them on `worker_threads`; the report is
   independent of the worker count.
+- **`budget.ts`** is plain arithmetic, no games: supply against cost per wave.
 - **`report.ts`** aggregates records into per-strategy metrics (pure, tested on
   hand-made records) and renders JSON and Markdown; **`cli.ts`** is the
   command line with optional win-rate gates for CI.

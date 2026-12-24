@@ -72,7 +72,8 @@ type LockOn = NonNullable<Extract<EnemyGoal, { kind: 'warehouse' }>['lockOn']>;
  * An escort's leader (DESIGN.md 6.10): the one it follows already, until that
  * one is destroyed; else the nearest enemy of its leader kinds it can walk to
  * within range (DESIGN.md 5.29) that no other escort of its kind follows, so
- * a leader has at most one AA team and one EW truck.
+ * a leader has at most one AA team and one EW truck. With `prefers`, one of
+ * that kind comes before all others (DESIGN.md 6.29).
  */
 function leaderOf(
   state: GameState,
@@ -89,7 +90,12 @@ function leaderOf(
   );
   const free = leaders.filter((e) => !taken.has(e.id));
   const near = cost ? withinWalk(grid, enemy.hex, free, goal.range, cost) : free;
-  return nearest(grid, enemy.hex, near, goal.range) ?? undefined;
+  const preferred = near.filter((e) => e.kind === goal.prefers);
+  return (
+    nearest(grid, enemy.hex, preferred, goal.range) ??
+    nearest(grid, enemy.hex, near, goal.range) ??
+    undefined
+  );
 }
 
 /**

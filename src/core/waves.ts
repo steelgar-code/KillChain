@@ -10,6 +10,8 @@ import { overrunSupportAt } from './ai.ts';
 import { emit, type Ctx } from './context.ts';
 import { hasRoomFor, isAirborne } from './queries.ts';
 import { shuffle } from './rng.ts';
+import { hexDistance, type Grid, type HexIndex } from './hex.ts';
+import { waveDef } from './rules.ts';
 import { revealAround } from './scout.ts';
 import type { Enemy, QueuedEnemy } from './state.ts';
 
@@ -34,18 +36,40 @@ export function firstMetKinds(
 }
 
 /**
+ * Puts an AA team or an EW truck right behind every armor unit, as far as
+ * there are any (DESIGN.md 6.29). The rest keeps its order.
+ */
+function withEscorts(kinds: readonly EnemyKind[]): EnemyKind[][] {
+  const support = kinds.filter((k) => k === 'aa' || k === 'ew');
+  const armor = kinds.filter((k) => k === 'armor').length;
+  const escorts = support.slice(0, armor);
+  let toSkip = escorts.length;
+  const groups: EnemyKind[][] = [];
+  for (const kind of kinds) {
+    if ((kind === 'aa' || kind === 'ew') && toSkip > 0) {
+      toSkip--; // it comes with an armor unit
+      continue;
+    }
+    const escort = kind === 'armor' ? escorts.shift() : undefined;
+    groups.push(escort === undefined ? [kind] : [kind, escort]);
+  }
+  return groups;
+}
+
+/**
  * Prepares the queue and intel of wave `ctx.s.wave`:
  * - the wave uses 1 or 2 sectors (50/50), or exactly `def.sectors` if the
  *   wave fixes it (wave 10: 3; DESIGN.md 5.31);
  * - the queue holds the wave's enemies, shuffled, each assigned one of the
- *   wave's sectors;
+ *   wave's sectors; armor and the support unit that follows it stay together
+ *   (from `escortsFromWave` on; DESIGN.md 6.29);
  * - intel shows the count +-1 (minimum 2), the kinds present and the likely
  *   sectors; with a single sector it adds a false second one 60% of the time.
  *   With several real sectors intel shows exactly those.
  */
 export function prepareWave(ctx: Ctx): void {
   const { s, rules, rng } = ctx;
-  const def = rules.waves[s.wave - 1];
+  const def = waveDef(rules, s.wave);
   if (!def) {
     throw new Error(`No wave ${s.wave}`);
   }
@@ -70,7 +94,17 @@ export function prepareWave(ctx: Ctx): void {
     }
   }
   shuffle(rng, kinds);
-  s.queue = kinds.map((kind): QueuedEnemy => ({ kind, sector: rng.pick(active) }));
+  const { escortsFromWave } = rules.spawning;
+  const groups =
+    escortsFromWave !== null && s.wave >= escortsFromWave
+      ? withEscorts(kinds)
+      : kinds.map((kind) => [kind]);
+  s.queue = groups.flatMap((group) => {
+    const sector = rng.pick(active);
+    return group.map((kind, i): QueuedEnemy =>
+      i === 0 ? { kind, sector } : { kind, sector, escort: true },
+    );
+  });
   const error = rules.intel.countError;
   s.intel = {
     wave: s.wave,
@@ -98,26 +132,42 @@ export function withdrawSupport(ctx: Ctx): void {
   if (count > 0) emit(ctx, { type: 'supportWithdrew', count });
 }
 
+/** The hex of `hexes` closest to `from`; the first one of equals. */
+function closest(grid: Grid, from: HexIndex, hexes: readonly HexIndex[]): HexIndex {
+  return hexes.reduce(
+    (best, h) => (hexDistance(grid, from, h) < hexDistance(grid, from, best) ? h : best),
+    hexes[0] ?? from,
+  );
+}
+
 /**
- * Turn step 7: up to `maxSpawnsPerTurn` queued enemies (in turn 1 the wave's
- * own `firstTurnSpawns`, if set; DESIGN.md 6.11) appear on a random hex
- * of their sector with room for them: fewer than 2 ground enemies, and no
- * other armor for armor (DESIGN.md 6.26). If the head of the
- * queue has no free hex, spawning stops for this turn. Spawning onto a truck
+ * Turn step 7: up to `maxSpawnsPerTurn` queued enemies (or the wave's own
+ * `spawnsPerTurn`, and in turn 1 its `firstTurnSpawns`, if set; DESIGN.md
+ * 6.11, 6.29) appear on a random hex of their sector with room for them:
+ * fewer than 2 ground enemies, and no other armor for armor (DESIGN.md 6.26).
+ * If the head of the queue has no free hex, spawning stops for this turn.
+ * Spawning onto a truck
  * destroys it (DESIGN.md 5.14). A flying enemy may spawn on any hex of its
  * sector, destroys nothing and reveals the outposts around it at once
  * (DESIGN.md 5.27).
+ *
+ * The support unit that comes with an armor unit appears in the same turn,
+ * even as one more than the limit, on the armor's hex or the closest one with
+ * room, and follows it from the start (DESIGN.md 6.29).
  */
 export function spawnEnemies(ctx: Ctx): void {
-  const { s, rules, rng } = ctx;
-  const { maxSpawnsPerTurn } = rules.spawning;
-  const limit =
-    s.turn === 1
-      ? (rules.waves[s.wave - 1]?.firstTurnSpawns ?? maxSpawnsPerTurn)
-      : maxSpawnsPerTurn;
-  for (let k = 0; k < limit; k++) {
+  const { s, rules, grid, rng } = ctx;
+  const def = waveDef(rules, s.wave);
+  const perTurn = def?.spawnsPerTurn ?? rules.spawning.maxSpawnsPerTurn;
+  const limit = s.turn === 1 ? (def?.firstTurnSpawns ?? perTurn) : perTurn;
+  let leader: Enemy | null = null;
+  for (let k = 0; ; k++) {
     const head = s.queue[0];
     if (!head) {
+      return;
+    }
+    const follows: Enemy | null = head.escort === true ? leader : null;
+    if (k >= limit && follows === null) {
       return;
     }
     const flies = isAirborne(rules, head.kind);
@@ -128,7 +178,7 @@ export function spawnEnemies(ctx: Ctx): void {
       return;
     }
     s.queue.shift();
-    const hex = rng.pick(free);
+    const hex = follows === null ? rng.pick(free) : closest(grid, follows.hex, free);
     const enemy: Enemy = {
       id: s.nextId++,
       kind: head.kind,
@@ -140,9 +190,10 @@ export function spawnEnemies(ctx: Ctx): void {
       lastSeenTurn: null,
       swept: [],
       mines: rules.enemies[head.kind].minelayer?.mines ?? 0,
-      targetId: null,
+      targetId: follows?.id ?? null,
     };
     s.enemies.push(enemy);
+    leader = enemy;
     emit(ctx, {
       type: 'enemySpawned',
       enemyId: enemy.id,

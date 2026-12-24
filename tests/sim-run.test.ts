@@ -44,6 +44,20 @@ describe('runner', () => {
   }, 60_000);
 });
 
+describe('difficulty (DESIGN.md 6.29)', () => {
+  it('plays the waves of the chosen level', async () => {
+    const report = await runSimulation({
+      games: 2,
+      bots: ['balanced'],
+      seed: 'hard',
+      workers: 1,
+      mode: 'hard',
+    });
+    expect(report.errors).toEqual([]);
+    expect(report.meta.totalWaves).toBe(15);
+  }, 60_000);
+});
+
 describe('cli', () => {
   const run = (...args: string[]): ReturnType<typeof spawnSync> =>
     spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
@@ -87,5 +101,6 @@ describe('cli', () => {
     ).toBe(1);
     expect(run('--bot', 'nonsense').status).toBe(2);
     expect(run('--games', '0').status).toBe(2);
+    expect(run('--mode', 'survival').status).toBe(2);
   }, 60_000);
 });

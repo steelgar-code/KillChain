@@ -1617,6 +1617,36 @@ button.down {
 }
 
 /* New game: map sizes. */
+.modegrid {
+  display: flex;
+  gap: 6px;
+}
+
+/* As wide as its word needs, so all four fit one row in every language. */
+.btn.modebtn {
+  flex: 1 1 auto;
+  min-height: 46px;
+  padding: 4px 8px;
+  justify-content: center;
+  text-align: center;
+}
+
+.modeinfo {
+  padding: 2px 2px 4px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.modeinfo b {
+  display: block;
+  font: 600 15px/1.35 var(--cond);
+}
+
+.modeinfo p {
+  margin: 2px 0 0;
+  color: var(--quiet);
+}
+
 .sizegrid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1624,7 +1654,7 @@ button.down {
 }
 
 .btn.sizebtn {
-  min-height: 60px;
+  min-height: 52px;
   padding: 4px 6px;
   justify-content: center;
   text-align: center;
@@ -2925,6 +2955,27 @@ button.down {
 .overbox p {
   margin: 0 0 12px;
   color: var(--quiet);
+}
+
+.goon {
+  margin: 0 0 14px;
+  padding: 12px 12px 14px;
+  border: 1px solid var(--brass);
+  border-radius: 12px;
+}
+
+.goon h3 {
+  margin: 0 0 4px;
+  font: 700 20px/1.1 var(--cond);
+  letter-spacing: 0.02em;
+}
+
+.goon p {
+  margin: 0 0 10px;
+}
+
+.goon .btn {
+  width: 100%;
 }
 
 .stats {

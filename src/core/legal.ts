@@ -16,14 +16,14 @@ import { getGrid, hexDistance, hexesWithin } from './hex.ts';
 import { fleetSize } from './logistics.ts';
 import { canToggleHold, missionBase, missionPlans, missionRoute } from './mission.ts';
 import { canFly, isAirborne, isReady } from './queries.ts';
-import { rulesFor } from './rules.ts';
+import { canContinue, rulesFor } from './rules.ts';
 import type { GameState } from './state.ts';
 import { isLastFlightTurn } from './uav.ts';
 
 /** Every legal action in `state`, in a deterministic order. */
 export function legalActions(state: GameState): Action[] {
   if (state.phase === 'over') {
-    return [];
+    return canContinue(state) ? [{ type: 'continueSurvival' }] : [];
   }
   const rules = rulesFor(state);
   const grid = getGrid(state.map.width, state.map.height);

@@ -208,6 +208,8 @@ export type EnemyGoal =
       readonly leaders: readonly EnemyKind[];
       readonly range: number;
       readonly followDistance: number;
+      /** Of several leaders in range it chooses one of this kind (DESIGN.md 6.29). */
+      readonly prefers?: EnemyKind;
     }
   | { readonly kind: 'sweep'; readonly targets: readonly SweepTarget[] }
   | {
@@ -310,6 +312,11 @@ export interface EconomyRules {
   readonly waveBonus: number;
   /** Hits the warehouse can take. */
   readonly warehouseHits: number;
+  /**
+   * A cleared wave restocks everything instead of paying the bonus: supply,
+   * drones and lost UAVs (survival; DESIGN.md 6.29).
+   */
+  readonly restock: boolean;
 }
 
 /** Truck fleet (DESIGN.md section 2). */
@@ -383,6 +390,9 @@ export interface AiRules {
   readonly laneSpreadCost: number;
 }
 
+/** A difficulty level of the campaign, or survival (DESIGN.md 6.29). */
+export type GameMode = 'easy' | 'normal' | 'hard' | 'survival';
+
 /** One wave's composition. */
 export interface WaveDef {
   readonly composition: Readonly<Partial<Record<EnemyKind, number>>>;
@@ -396,9 +406,26 @@ export interface WaveDef {
   readonly sectors?: number;
   /**
    * Most enemies that appear in the wave's first turn (DESIGN.md 6.11).
-   * Omitted: {@link SpawnRules.maxSpawnsPerTurn}, as in every later turn.
+   * Omitted: as in every later turn.
    */
   readonly firstTurnSpawns?: number;
+  /** Most enemies that appear in a turn. Omitted: {@link SpawnRules.maxSpawnsPerTurn}. */
+  readonly spawnsPerTurn?: number;
+}
+
+/**
+ * How waves grow after the planned ones, without end (survival; DESIGN.md
+ * 6.29): every wave is the one before plus the next step, from the first step
+ * again after the last.
+ */
+export interface WaveGrowth {
+  readonly steps: readonly WaveDef['composition'][];
+  /** One more enemy unit may appear per turn after this many waves ... */
+  readonly fasterEvery: number;
+  /** ... up to this many. */
+  readonly maxSpawnsPerTurn: number;
+  /** Waves of at least this many enemy units attack from three sectors. */
+  readonly threeSectorsFrom: number;
 }
 
 /** Spawning rules (original spec, "Waves, intel and progression"). */
@@ -406,6 +433,11 @@ export interface SpawnRules {
   readonly maxSpawnsPerTurn: number;
   /** Chance that a wave uses 2 sectors instead of 1. */
   readonly twoSectorChance: number;
+  /**
+   * From this wave on every armor unit appears together with an AA team or an
+   * EW truck that follows it (DESIGN.md 6.29); `null`: never.
+   */
+  readonly escortsFromWave: number | null;
 }
 
 /** Intel rules (original spec, "Intel"). */
@@ -431,6 +463,8 @@ export interface Rules {
   readonly cover: CoverRules;
   readonly ai: AiRules;
   readonly waves: readonly WaveDef[];
+  /** How the waves go on after the planned ones; `null`: the last one wins the game. */
+  readonly growth: WaveGrowth | null;
   readonly spawning: SpawnRules;
   readonly intel: IntelRules;
 }

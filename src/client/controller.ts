@@ -36,7 +36,8 @@ import {
   firstMetKinds,
   getGrid,
   hexDistance,
-  kindsIn,
+  firstWaves,
+  kindsInPlay,
   legalActions,
   newGame,
   rulesFor,
@@ -45,6 +46,7 @@ import {
   type Action,
   type EnemyKind,
   type GameEvent,
+  type GameMode,
   type GameState,
   type HexIndex,
   type MapSize,
@@ -153,8 +155,9 @@ const MODAL_PANELS: ReadonlySet<Panel> = new Set<Panel>(['menu', 'help', 'newGam
  */
 export interface WaveReport {
   readonly wave: number;
+  /** Supply added: the wave bonus, or the full restock of survival. */
   readonly bonus: number;
-  /** Drones restocked by the lull restock. */
+  /** Drones restocked. */
   readonly drones: number;
   /** Outposts healed back to full. */
   readonly healed: number;
@@ -162,6 +165,10 @@ export interface WaveReport {
   readonly trucksBack: number;
   /** UAVs that were up or recharging and are ready again. */
   readonly uavsReady: number;
+  /** Lost UAVs replaced by the full restock of survival (DESIGN.md 6.29). */
+  readonly newUavs: number;
+  /** The warehouse was repaired: a won Hard game went on in survival. */
+  readonly repaired: boolean;
   /** Enemy units destroyed during the wave (`null`: the wave began before a reload). */
   readonly stopped: number | null;
   /** Game units and trucks lost during the wave (`null` as above). */
@@ -185,12 +192,21 @@ export function waveReport(
   let bonus = 0;
   let drones = 0;
   let trucksBack = 0;
+  let newUavs = 0;
+  let repaired = false;
   let cleared = false;
   for (const e of events) {
     if (e.type === 'waveCleared') {
       cleared = true;
       wave = e.wave;
       bonus = e.bonus;
+    } else if (e.type === 'survivalStarted') {
+      cleared = true;
+      repaired = true;
+    } else if (e.type === 'restocked') {
+      bonus += e.supply;
+      drones += e.drones;
+      newUavs += e.uavs;
     } else if (cleared && e.type === 'lullRestock') {
       drones += e.drones;
     } else if (cleared && e.type === 'truckReturned') {
@@ -216,6 +232,8 @@ export function waveReport(
     healed,
     trucksBack,
     uavsReady,
+    newUavs,
+    repaired,
     stopped: start ? after.stats.kills - start.kills : null,
     losses: start ? lost - start.lost : null,
   };
@@ -572,7 +590,11 @@ export class GameController {
   get newKinds(): readonly EnemyKind[] {
     const v = this.#view;
     if (this.#newKinds?.view !== v) {
-      const kinds = firstMetKinds(rulesFor(this.#state).waves, v.intel.wave, v.intel.kinds);
+      const kinds = firstMetKinds(
+        firstWaves(rulesFor(this.#state), v.intel.wave - 1),
+        v.intel.wave,
+        v.intel.kinds,
+      );
       this.#newKinds = { view: v, kinds };
     }
     return this.#newKinds.kinds;
@@ -588,7 +610,7 @@ export class GameController {
    * now; DESIGN.md 6.12) are left out of the menu and How to play.
    */
   get kindsInPlay(): ReadonlySet<EnemyKind> {
-    return kindsIn(rulesFor(this.#state).waves);
+    return kindsInPlay(rulesFor(this.#state));
   }
 
   /** The target chosen for the selected FPV spot, or `null`. */
@@ -940,8 +962,8 @@ export class GameController {
       const st = before.stats;
       this.#waveStart = { kills: st.kills, lost: st.unitsLost + st.trucksLost };
     }
-    if (before.phase === 'wave' && this.#view.phase === 'planning') {
-      // A wave ended: the Area cleared card with the next wave's intel opens
+    if (before.phase !== 'planning' && this.#view.phase === 'planning') {
+      // A wave ended (or the game goes on in survival): the Area cleared card with the next wave's intel opens
       // (DESIGN.md 6.8).
       this.#report = waveReport(events, before, this.#view, this.#waveStart);
       this.#waveStart = null;
@@ -1548,11 +1570,12 @@ export class GameController {
 
   /**
    * Starts a new game and saves it: with a fresh seed unless one is given,
-   * on a map of the current game's size unless another is chosen.
+   * on a map of the current game's size and at its difficulty unless others
+   * are chosen.
    */
-  newGame(seed?: string, mapSize: MapSize = this.mapSize): void {
+  newGame(seed?: string, mapSize: MapSize = this.mapSize, mode: GameMode = this.#view.mode): void {
     const before = this.#view;
-    this.#state = newGame(seed ?? this.#makeSeed(), { mapSize });
+    this.#state = newGame(seed ?? this.#makeSeed(), { mapSize, mode });
     this.#labels = new Labels();
     this.#setView(view(this.#state));
     this.#legal = null;
@@ -1576,6 +1599,11 @@ export class GameController {
       fn([], before, this.#view);
     }
     this.#emitChange();
+  }
+
+  /** After a win on Hard: goes on with survival waves (DESIGN.md 6.29). */
+  continueSurvival(): void {
+    this.dispatch({ type: 'continueSurvival' });
   }
 
   /** Shows a notice, e.g. why a disabled button cannot be used now. */

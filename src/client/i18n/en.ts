@@ -13,6 +13,7 @@
 import type {
   EnemyKind,
   EventOfType,
+  GameMode,
   MapSizeId,
   PlayerRules,
   RejectReason,
@@ -205,6 +206,10 @@ const events: EventTexts = {
     e.bonus > 0 ? `Wave ${e.wave} cleared! +${e.bonus} supply.` : `Wave ${e.wave} cleared!`,
   lullRestock: (e, c) =>
     `Restocked ${c.unit(e.unitId)}: +${plural(e.drones, 'drone')} (−${e.cost} supply).`,
+  restocked: (e) =>
+    `Full restock: +${e.supply} supply, +${plural(e.drones, 'drone')}${e.uavs > 0 ? `, ${plural(e.uavs, 'new UAV')}` : ''}.`,
+  survivalStarted: (e) =>
+    `Survival: the waves go on from wave ${e.wave}. The warehouse is repaired.`,
   gameOver: (e) =>
     e.outcome === 'victory'
       ? 'All waves held. The territory is yours.'
@@ -214,6 +219,7 @@ const events: EventTexts = {
 const reject: Readonly<Record<RejectReason, string>> = {
   malformedAction: 'That order is not valid.',
   gameOver: 'The game is over. Start a new game.',
+  cannotContinue: 'Only a game won on Hard can continue in Survival.',
   notPlanning: 'Only possible while planning between waves.',
   notInWave: 'Only possible during a wave.',
   unknownUnit: 'That unit no longer exists.',
@@ -350,12 +356,13 @@ const briefing = (r: PlayerRules): Briefing => ({
 /** The Rules tab of How to play. */
 const howToPlay = (
   r: PlayerRules,
-  totalWaves: number,
+  totalWaves: number | null,
   kinds: ReadonlySet<EnemyKind>,
 ): HelpSection[] => {
   const e = r.economy;
-  const income =
-    e.incomePerTurn === e.waveBonus
+  const income = e.restock
+    ? `**+${e.incomePerTurn}** per turn. A cleared wave refills supply and drones and replaces lost UAVs.`
+    : e.incomePerTurn === e.waveBonus
       ? `**+${e.incomePerTurn}** per turn and per wave clear.`
       : `**+${e.incomePerTurn}** per turn, **+${e.waveBonus}** per wave clear.`;
   const mines = {
@@ -368,7 +375,7 @@ const howToPlay = (
       items: [
         {
           term: 'Goal',
-          text: `Survive ${totalWaves} waves. Your warehouse can take **${plural(e.warehouseHits, 'hit')}**.`,
+          text: `${totalWaves === null ? 'Hold out as long as you can: the waves keep growing.' : `Survive ${totalWaves} waves.`} Your warehouse can take **${plural(e.warehouseHits, 'hit')}**.`,
         },
         {
           term: 'Planning',
@@ -614,6 +621,12 @@ export const en = {
       veryLarge: 'Very large',
       huge: 'Huge',
     } satisfies Readonly<Record<MapSizeId, string>>,
+    mode: {
+      easy: 'Easy',
+      normal: 'Normal',
+      hard: 'Hard',
+      survival: 'Survival',
+    } satisfies Readonly<Record<GameMode, string>>,
   },
 
   // ---- field log and messages ------------------------------------------------
@@ -798,12 +811,13 @@ export const en = {
   // ---- top bar -----------------------------------------------------------------
 
   top: {
-    wave: (n: number, total: number): string => `W${n}/${total}`,
+    wave: (n: number, total: number | null): string =>
+      total === null ? `W${n}` : `W${n}/${total}`,
     plan: 'PLAN',
     over: 'OVER',
     turn: (n: number): string => `T${n}`,
-    waveInfo: (n: number, total: number, turn: number | null, planning: boolean): string =>
-      `Wave ${n} of ${total}, ${turn !== null ? `turn ${turn}` : planning ? 'plan' : 'over'}: wave info`,
+    waveInfo: (n: number, total: number | null, turn: number | null, planning: boolean): string =>
+      `Wave ${n}${total === null ? '' : ` of ${total}`}, ${turn !== null ? `turn ${turn}` : planning ? 'plan' : 'over'}: wave info`,
     supply: (n: number, cap: number, income: number): string =>
       `Supply ${n} of ${cap}, +${income} a turn`,
     supplyTip: (n: number, cap: number, income: number): string =>
@@ -892,7 +906,8 @@ export const en = {
     aboutUnits: (n: number): string => `~${enemyUnits(n)}`,
     likelyFrom: 'likely from',
     sides: 'Likely approach sides',
-    of: (n: number, total: number): string => `Wave ${n} of ${total}`,
+    of: (n: number, total: number | null): string =>
+      total === null ? `Wave ${n}` : `Wave ${n} of ${total}`,
     intro: (n: number): string => `Wave ${n}:`,
     cleared: (n: number): string => `AREA CLEARED · WAVE ${n}`,
     rewards: 'Rewards',
@@ -902,6 +917,8 @@ export const en = {
       healed: (n: number): string => `${plural(n, 'outpost')} healed`,
       trucks: (n: number): string => `${plural(n, 'truck')} back`,
       uavs: (n: number): string => `${plural(n, 'UAV')} ready`,
+      newUavs: (n: number): string => plural(n, 'new UAV'),
+      repaired: 'Warehouse repaired',
     },
     stats: (stopped: number, lost: number): string =>
       `Enemy units stopped: ${stopped} · Your losses: ${lost}`,
@@ -910,7 +927,8 @@ export const en = {
     known: 'Known:',
     plan: (n: number): string => `Plan wave ${n}`,
     // The intel sheet behind the wave pill.
-    planningOf: (total: number): string => `of ${total} · planning`,
+    planningOf: (total: number | null): string =>
+      total === null ? 'planning' : `of ${total} · planning`,
     turn: (n: number): string => `turn ${n}`,
     over: 'game over',
     info: 'Wave intel',
@@ -922,7 +940,7 @@ export const en = {
     planThis: 'Plan the wave',
   },
   briefingCard: {
-    mapSize: 'Map size',
+    settings: 'Difficulty and map',
     full: 'Full briefing',
     fullSub: 'forces and strategy',
     help: 'How to play',
@@ -936,7 +954,7 @@ export const en = {
     seed: 'Seed',
     map: (size: string): string => `map ${size}`,
     newGame: 'New game',
-    newGameSub: 'pick a map size',
+    newGameSub: 'difficulty and map',
     help: 'How to play',
     helpSub: 'rules and keys',
     glossary: 'Glossary',
@@ -965,14 +983,25 @@ export const en = {
   },
   newGame: {
     title: 'New game',
-    frag: 'Map size in hexes, columns × rows',
-    size: 'Map size',
+    frag: 'Difficulty and map',
+    mode: 'Difficulty',
+    /** The numbers of the picked mode. */
+    modeFacts: (e: PlayerRules['economy'], waves: number | null): string =>
+      `Supply ${e.startSupply}, +${e.incomePerTurn}/turn · warehouse ${plural(e.warehouseHits, 'hit')} · ${waves === null ? 'endless waves' : `${waves} waves`}`,
+    /** What else it changes. */
+    modeText: {
+      easy: 'More supply, a tougher warehouse.',
+      normal: 'The standard game.',
+      hard: 'Less supply, 5 more waves. From wave 5 armor brings an AA team or EW truck. After a win: on to Survival.',
+      survival: 'Waves keep growing. Each cleared one refills supply, drones and lost UAVs.',
+    } satisfies Readonly<Record<GameMode, string>>,
+    size: 'Map size, columns × rows',
     custom: 'Custom',
     customSub: 'your own size',
     columns: 'Columns',
     rows: 'Rows',
-    note: 'The game is tuned for Standard. On larger maps waves last longer and trucks drive further; the enemy waves stay the same.',
-    start: (size: string): string => `START · ${size}`,
+    note: 'Tuned for Standard. On larger maps waves last longer and trucks drive further.',
+    start: (mode: string, size: string): string => `START · ${mode} · ${size}`,
     endsCurrent: 'ends the current game',
   },
   help: {
@@ -1191,8 +1220,8 @@ export const en = {
   warehouse: {
     frag: (n: number, max: number, income: number): string =>
       `${n}/${max} hits left · +${income} a turn`,
-    supply: (n: number, cap: number, bonus: number): string =>
-      `Supply ${n}/${cap} · +${bonus} per cleared wave`,
+    supply: (n: number, cap: number, bonus: number | null): string =>
+      `Supply ${n}/${cap} · ${bonus === null ? 'refilled after every wave' : `+${bonus} per cleared wave`}`,
     trucks: (idle: number, all: number): string => `Trucks ${idle}/${all} idle`,
   },
   hex: {
@@ -1262,8 +1291,12 @@ export const en = {
     lost: 'Warehouse lost',
     wonText: (waves: number, kills: number): string =>
       `All ${waves} waves stopped. ${enemyUnits(kills)} destroyed.`,
-    lostText: (wave: number, waves: number, kills: number): string =>
-      `You held out until wave ${wave} of ${waves}. ${enemyUnits(kills)} destroyed.`,
+    lostText: (wave: number, waves: number | null, kills: number): string =>
+      `You held out until wave ${wave}${waves === null ? '' : ` of ${waves}`}. ${enemyUnits(kills)} destroyed.`,
+    goOn: 'Continue in Survival?',
+    goOnText: (wave: number): string =>
+      `The waves keep growing from wave ${wave} on. The warehouse is repaired, and every cleared wave refills supply and drones and replaces lost UAVs.`,
+    goOnYes: 'Continue',
     kills: 'Enemy units destroyed',
     strikes: 'FPV strikes',
     strikesValue: (n: number, missed: number): string => `${n} (${missed} misses)`,

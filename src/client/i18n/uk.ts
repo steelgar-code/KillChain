@@ -222,12 +222,16 @@ const events: EventTexts = {
     e.bonus > 0 ? `Хвилю ${e.wave} відбито! +${e.bonus} постачання.` : `Хвилю ${e.wave} відбито!`,
   lullRestock: (e, c) =>
     `${c.unit(e.unitId)}: поповнення, +${drones(e.drones)} (−${e.cost} постачання).`,
+  restocked: (e) =>
+    `Повне поповнення: +${e.supply} постачання, +${drones(e.drones)}${e.uavs > 0 ? `, нові БпЛА: ${e.uavs}` : ''}.`,
+  survivalStarted: (e) => `Виживання: хвилі тривають із хвилі ${e.wave}. Склад відремонтовано.`,
   gameOver: (e) => (e.outcome === 'victory' ? 'Усі хвилі відбито. Земля твоя.' : 'Склад втрачено.'),
 };
 
 const reject: Readonly<Record<RejectReason, string>> = {
   malformedAction: 'Такий наказ неможливий.',
   gameOver: 'Гру завершено. Почни нову.',
+  cannotContinue: 'Продовжити у «Виживанні» можна лише після перемоги на важкій складності.',
   notPlanning: 'Це можна лише під час планування між хвилями.',
   notInWave: 'Це можна лише під час хвилі.',
   unknownUnit: 'Цього юніта вже немає.',
@@ -319,6 +323,7 @@ const names: Texts['names'] = {
     veryLarge: 'Дуже велика',
     huge: 'Величезна',
   },
+  mode: { easy: 'Легко', normal: 'Звичайно', hard: 'Важко', survival: 'Виживання' },
 };
 
 const unitAbout: Readonly<Record<UnitKind, (r: PlayerRules) => string>> = {
@@ -412,12 +417,13 @@ const briefing = (r: PlayerRules): Briefing => ({
 
 const howToPlay = (
   r: PlayerRules,
-  totalWaves: number,
+  totalWaves: number | null,
   kinds: ReadonlySet<EnemyKind>,
 ): HelpSection[] => {
   const e = r.economy;
-  const income =
-    e.incomePerTurn === e.waveBonus
+  const income = e.restock
+    ? `**+${e.incomePerTurn}** за хід. Відбита хвиля поповнює постачання й дрони та повертає втрачені БпЛА.`
+    : e.incomePerTurn === e.waveBonus
       ? `**+${e.incomePerTurn}** за хід і за відбиту хвилю.`
       : `**+${e.incomePerTurn}** за хід, **+${e.waveBonus}** за відбиту хвилю.`;
   const mines = {
@@ -430,7 +436,7 @@ const howToPlay = (
       items: [
         {
           term: 'Мета',
-          text: `Вистояти ${count(totalWaves, ['хвилю', 'хвилі', 'хвиль'])}. Склад витримує **${hits(e.warehouseHits)}**.`,
+          text: `${totalWaves === null ? 'Протриматися якнайдовше: хвилі постійно зростають.' : `Вистояти ${count(totalWaves, ['хвилю', 'хвилі', 'хвиль'])}.`} Склад витримує **${hits(e.warehouseHits)}**.`,
         },
         {
           term: 'Планування',
@@ -766,12 +772,12 @@ export const uk: Texts = {
   },
 
   top: {
-    wave: (n, total) => `Хв ${n}/${total}`,
+    wave: (n, total) => (total === null ? `Хв ${n}` : `Хв ${n}/${total}`),
     plan: 'ПЛАН',
     over: 'КІНЕЦЬ',
     turn: (n) => `Хід ${n}`,
     waveInfo: (n, total, turn, planning) =>
-      `Хвиля ${n} з ${total}, ${turn !== null ? `хід ${turn}` : planning ? 'планування' : 'кінець'}: про хвилю`,
+      `Хвиля ${n}${total === null ? '' : ` з ${total}`}, ${turn !== null ? `хід ${turn}` : planning ? 'планування' : 'кінець'}: про хвилю`,
     supply: (n, cap, income) => `Постачання ${n} з ${cap}, +${income} за хід`,
     supplyTip: (n, cap, income) => `Постачання ${n} з ${cap}; +${income} щоходу під час хвилі`,
     warehouse: (n, max) => `Склад: витримає ще ${n} з ${max} влучань`,
@@ -850,9 +856,9 @@ export const uk: Texts = {
     aboutUnits: (n) => `~${enemyUnits(n)}`,
     likelyFrom: 'імовірні напрямки',
     sides: 'Імовірні напрямки',
-    of: (n, total) => `Хвиля ${n} з ${total}`,
+    of: (n, total) => (total === null ? `Хвиля ${n}` : `Хвиля ${n} з ${total}`),
     intro: (n) => `Хвиля ${n}:`,
-    cleared: (n) => `РАЙОН ЗАЧИЩЕНО · ХВИЛЯ ${n}`,
+    cleared: (n) => `РАЙОН ЗАЧИЩЕНО · ХВИЛЯ\u00a0${n}`,
     rewards: 'Нагороди',
     reward: {
       supply: (n) => `+${n} постачання`,
@@ -860,13 +866,15 @@ export const uk: Texts = {
       healed: (n) => `відновлено СП: ${n}`,
       trucks: (n) => `повернулися вантажівки: ${n}`,
       uavs: (n) => `готові БпЛА: ${n}`,
+      newUavs: (n) => `нові БпЛА: ${n}`,
+      repaired: 'Склад відремонтовано',
     },
     stats: (stopped, lost) => `Зупинено ворогів: ${stopped} · Твої втрати: ${lost}`,
     intel: (n) => `Розвідка: хвиля ${n}`,
     new: 'НОВЕ',
     known: 'Відомі:',
     plan: (n) => `Планувати хвилю ${n}`,
-    planningOf: (total) => `з ${total} · планування`,
+    planningOf: (total) => (total === null ? 'планування' : `з ${total} · планування`),
     turn: (n) => `хід ${n}`,
     over: 'гру завершено',
     info: 'Дані розвідки',
@@ -876,7 +884,7 @@ export const uk: Texts = {
     planThis: 'Планувати хвилю',
   },
   briefingCard: {
-    mapSize: 'Розмір карти',
+    settings: 'Складність і карта',
     full: 'Повний інструктаж',
     fullSub: 'сили та стратегія',
     help: 'Як грати',
@@ -888,7 +896,7 @@ export const uk: Texts = {
     seed: 'Код карти',
     map: (size) => `карта ${size}`,
     newGame: 'Нова гра',
-    newGameSub: 'вибір розміру карти',
+    newGameSub: 'складність і карта',
     help: 'Як грати',
     helpSub: 'правила й клавіші',
     glossary: 'Довідник',
@@ -917,14 +925,24 @@ export const uk: Texts = {
   },
   newGame: {
     title: 'Нова гра',
-    frag: 'Розмір карти в гексах, стовпці × рядки',
-    size: 'Розмір карти',
+    frag: 'Складність і карта',
+    mode: 'Складність',
+    modeFacts: (e, waves) =>
+      `Постачання ${e.startSupply}, +${e.incomePerTurn}/хід · склад: ${hits(e.warehouseHits)} · ${waves === null ? 'нескінченні хвилі' : count(waves, ['хвиля', 'хвилі', 'хвиль'])}`,
+    modeText: {
+      easy: 'Більше постачання, міцніший склад.',
+      normal: 'Стандартна гра.',
+      hard: 'Менше постачання, на 5 хвиль більше. З хвилі 5 броню супроводжують перехоплювачі або РЕБ. Після перемоги: «Виживання».',
+      survival:
+        'Хвилі постійно зростають. Кожна відбита поповнює постачання, дрони та втрачені БпЛА.',
+    },
+    size: 'Розмір карти, стовпці × рядки',
     custom: 'Своя',
     customSub: 'власний розмір',
     columns: 'Стовпці',
     rows: 'Рядки',
-    note: 'Гру налаштовано для стандартної карти. На більших хвилі тривають довше, а вантажівки їдуть далі; хвилі ворога ті самі.',
-    start: (size) => `ПОЧАТИ · ${size}`,
+    note: 'Гру налаштовано для стандартної. На більших картах хвилі довші, а вантажівки їдуть далі.',
+    start: (mode, size) => `ПОЧАТИ · ${mode} · ${size}`,
     endsCurrent: 'поточну гру буде завершено',
   },
   help: {
@@ -1117,7 +1135,8 @@ export const uk: Texts = {
   },
   warehouse: {
     frag: (n, max, income) => `витримає ще ${n} з ${max} · +${income} за хід`,
-    supply: (n, cap, bonus) => `Постачання ${n}/${cap} · +${bonus} за відбиту хвилю`,
+    supply: (n, cap, bonus) =>
+      `Постачання ${n}/${cap} · ${bonus === null ? 'поповнюється після кожної хвилі' : `+${bonus} за відбиту хвилю`}`,
     trucks: (idle, all) => `Вантажівки: вільних ${idle} з ${all}`,
   },
   hex: {
@@ -1176,7 +1195,11 @@ export const uk: Texts = {
     lost: 'Склад втрачено',
     wonText: (waves, kills) => `Відбито всі хвилі (${waves}). Знищено: ${enemyUnits(kills)}.`,
     lostText: (wave, waves, kills) =>
-      `Оборона трималася до хвилі ${wave} з ${waves}. Знищено: ${enemyUnits(kills)}.`,
+      `Оборона трималася до хвилі ${wave}${waves === null ? '' : ` з ${waves}`}. Знищено: ${enemyUnits(kills)}.`,
+    goOn: 'Продовжити у «Виживанні»?',
+    goOnText: (wave) =>
+      `Починаючи з хвилі ${wave}, ворогів щоразу більшає. Склад відремонтують, а кожна відбита хвиля поповнить постачання й дрони та поверне втрачені БпЛА.`,
+    goOnYes: 'Продовжити',
     kills: 'Знищено ворожих юнітів',
     strikes: 'Удари FPV',
     strikesValue: (n, missed) => `${n} (промахів ${missed})`,

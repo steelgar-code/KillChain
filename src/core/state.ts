@@ -16,7 +16,7 @@
  *
  * @module
  */
-import type { EnemyKind, MapSize, SectorId, TerrainId, UnitKind } from '../data/index.ts';
+import type { EnemyKind, GameMode, MapSize, SectorId, TerrainId, UnitKind } from '../data/index.ts';
 import type { HexIndex } from './hex.ts';
 import type { Seed } from './rng.ts';
 
@@ -31,13 +31,16 @@ import type { Seed } from './rng.ts';
  * wreck marks and the surprise attack flag of outposts (DESIGN.md 6.14).
  * Version 8 added UAV missions (DESIGN.md 6.15). Version 9 dropped the
  * auto-order setting: a lost UAV is always ordered again (DESIGN.md 6.15).
+ * Version 12 added the game mode and endless waves (DESIGN.md 6.29).
  */
-export const STATE_VERSION = 11;
+export const STATE_VERSION = 12;
 
 /** Options a game is created with. */
 export interface GameOptions {
   /** Map size: a preset or a custom size (DESIGN.md 6.14). */
   readonly mapSize: MapSize;
+  /** Difficulty level, or survival (DESIGN.md 6.29). */
+  readonly mode: GameMode;
 }
 
 /** Game phases (original spec, "Core loop and turn structure"). */
@@ -294,6 +297,8 @@ export interface Mine {
 export interface QueuedEnemy {
   readonly kind: EnemyKind;
   readonly sector: SectorId;
+  /** It appears together with the armor unit before it and follows it (DESIGN.md 6.29). */
+  readonly escort?: true;
 }
 
 /** Wave intel shown during planning (original spec, "Intel"). */
@@ -327,6 +332,8 @@ export interface GameState {
   /** The seed as given to `newGame`. */
   readonly seed: Seed;
   readonly options: GameOptions;
+  /** The waves never end: survival, or a won Hard game that goes on (DESIGN.md 6.29). */
+  endless: boolean;
   /** Random generator state (mulberry32). */
   rng: number;
   readonly map: GameMap;

@@ -58,6 +58,8 @@ Labels in **bold** were given by the owner.
 | Search (FPV scouting) | Пошук | Find 35–50% / then hit 55–75% | **Виявлення** / **Шанс враження** |
 | Cover | Захист | Install the game | Встановити гру |
 | Plan mission | Спланувати місію | Edit mission | Змінити місію |
+| Difficulty | Складність | Easy / Normal / Hard | Легко / Звичайно / Важко |
+| Survival | Виживання | Continue in Survival? | Продовжити у «Виживанні»? |
 
 The letters on the map are unique per kind. Three names start with П, so
 Перехоплювачі has Х and Підркрило has К.
