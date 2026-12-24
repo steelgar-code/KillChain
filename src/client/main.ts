@@ -1,7 +1,8 @@
 /**
  * Browser entry point: loads the bundled fonts and styles, creates the
  * controller (resuming the autosave), mounts the panels, starts the map
- * renderer and wires input and effects.
+ * renderer and wires input and effects. Then it stores the game on the device
+ * for offline play (`install.ts`).
  *
  * Data flow: input / buttons -> {@link GameController} (engine `apply`) ->
  * `view` + visible events -> panels re-render, effects are scheduled, the
@@ -41,6 +42,7 @@ import {
 import { EffectQueue, scheduleEffects, timingFor } from './effects.ts';
 import { txt } from './i18n/index.ts';
 import { attachInput, blockPageZoom } from './input.ts';
+import { InstallOffer, isAndroid, startOffline } from './install.ts';
 import { startLanguage, switchLanguage } from './language.ts';
 import { reconWing, uavReach } from './missions.ts';
 import type { Camera } from './render/camera.ts';
@@ -111,7 +113,12 @@ function boot(): void {
     store,
     seed: seedFromSearch(location.search),
   });
-  const ui = mountUi(root, controller);
+  const install = new InstallOffer(store, isAndroid(navigator.userAgent));
+  const ui = mountUi(root, controller, install);
+  install.onChange = () => {
+    ui.render();
+  };
+  install.listen(window);
   const effects = new EffectQueue();
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
   let hover: HexIndex | null = null;
@@ -338,3 +345,4 @@ function boot(): void {
 }
 
 boot();
+startOffline();

@@ -1571,6 +1571,10 @@ button.down {
   gap: 8px;
 }
 
+.menugrid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .btn.menubtn {
   min-height: 58px;
   justify-content: flex-start;

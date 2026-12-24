@@ -22,6 +22,7 @@
     "replays:update": "node scripts/update-replays.ts",
     "check": "npm run typecheck && npm run lint && npm run test",
     "e2e": "playwright test --trace off",
+    "icons": "node scripts/make-icons.ts",
     "screenshots": "UPDATE_SCREENSHOTS=1 playwright test --trace off e2e/screenshots.spec.ts"
   },
   "dependencies": {

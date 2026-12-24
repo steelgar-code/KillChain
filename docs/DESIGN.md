@@ -1085,6 +1085,25 @@ it, for both sides:
   from the UAV to its target, and the target carries an eye with the wing's number.
 - Not compared in the simulator yet (balance pass, once the owner asks for it).
 
+### 6.28 The game as an app, and offline play (Build 33, owner)
+
+- The game can be **installed**: it gets an icon on the home screen and opens without
+  the browser's address bar, on phones and on a desktop.
+- **Offline:** after the first visit the whole game is kept on the device, in both
+  languages, and starts and plays without a network, installed or not. The saved game
+  was always on the device.
+- **New versions:** with a network the newest version opens. Without one, or if the
+  network takes longer than 3 seconds, the version on the device opens.
+- **One question on Android:** if the game is not installed and the browser can install
+  it, a card asks `Install the game`: `Not now` or `Install`, which opens the browser's
+  own dialog. It comes **once per device and browser**, whatever the answer.
+  - It waits for a quiet moment: no panel, card or question open, nothing selected and
+    nothing moving on the map. A tap beside it does not answer it.
+  - It does not come where the browser keeps no data, since it could not be remembered.
+- **Menu, Install the game:** on every device where the browser can install it, as long as
+  it is not installed. Safari and Firefox do not tell a page that it can be installed:
+  there it is done from the browser's own menu (Share, Add to Home Screen).
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:

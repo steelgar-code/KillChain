@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 32) on top of the deterministic
+Status: playable one-screen game (Build 33) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -57,6 +57,9 @@ warehouse for all 10 waves. The full rules, and a glossary
 of every game unit, enemy unit and terrain, are under Menu, How to play.
 Progress autosaves in the browser.
 
+The game can be installed as an app (on Android it asks once; otherwise Menu, Install
+the game, or the browser's own menu) and plays offline after the first visit.
+
 Keys on a desktop: Enter (START WAVE / END TURN), 1 to 9 (choose a target),
 Space (STRIKE or SEARCH), Esc (back), Z or Ctrl+Z (undo), T (trucks), L (field log),
 M (map), F (fit), + and - (zoom).
@@ -96,7 +99,8 @@ npm run e2e        # Playwright smoke test (set PW_CHROMIUM_PATH to use a local 
 
 Other scripts: `npm test`, `npm run test:watch`, `npm run coverage`,
 `npm run lint`, `npm run format`, `npm run replays:update` (regenerate the
-golden replays after an intended rules change), `npm run screenshots`
+golden replays after an intended rules change), `npm run icons` (redraw the app
+icons in `public/icons`), `npm run screenshots`
 (refresh `docs/screenshots/`).
 
 ## Layout
@@ -105,6 +109,7 @@ golden replays after an intended rules change), `npm run screenshots`
 src/data     rules data: every tunable number
 src/core     pure, deterministic engine (public API: src/core/index.ts)
 src/client   browser client
+src/pwa      service worker for offline play
 tests        Vitest suites, scenario helpers, bots, golden replays
 docs         design, architecture, roadmap, original spec and prototype
 ```

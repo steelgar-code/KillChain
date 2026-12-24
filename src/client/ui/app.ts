@@ -23,6 +23,7 @@
 import { MAP_SIZES, type HexIndex } from '../../core/index.ts';
 import type { GameController, Question } from '../controller.ts';
 import { setLanguage, txt, type LanguageId, type Texts } from '../i18n/index.ts';
+import type { InstallOffer } from '../install.ts';
 import { reconWing, waitingWings } from '../missions.ts';
 import { rangeText, searchOdds } from '../scouting.ts';
 import {
@@ -133,8 +134,16 @@ const NO_MAP: MapHooks = {
   skip: () => undefined,
 };
 
-/** Builds the shell inside `root` and keeps it in sync with the controller. */
-export function mountUi(root: HTMLElement, c: GameController): UiShell {
+/**
+ * Builds the shell inside `root` and keeps it in sync with the controller.
+ *
+ * @param install Installing the game as an app; `null` where there is none.
+ */
+export function mountUi(
+  root: HTMLElement,
+  c: GameController,
+  install: InstallOffer | null = null,
+): UiShell {
   const canvas = h('canvas', {
     class: 'map',
     attrs: { role: 'img' },
@@ -164,7 +173,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   // Notice popups (losses, supply waits) sit above everything; a tap closes them.
   const alertLayer = h('div', { class: 'alertover', attrs: { hidden: true } });
   alertLayer.addEventListener('click', (ev) => {
-    if (ev.target !== alertLayer) return;
+    // The question to install comes only once: a stray tap does not answer it.
+    if (ev.target !== alertLayer || install?.open === true) return;
     if (c.question !== null) c.answer(false);
     else if (c.autoStriking) {
       // The second tap of a double tap on the button does not stop it.
@@ -227,6 +237,13 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     custom: { width: MAP_SIZES.standard.width, height: MAP_SIZES.standard.height },
     readout: false,
     tab: 'rules',
+    get install() {
+      return install?.available === true
+        ? () => {
+            install.install();
+          }
+        : null;
+    },
   };
   let lastSheet = '';
   /** The modal card of the last render ({@link ModalContent.id}). */
@@ -831,6 +848,63 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     );
   }
 
+  /** The one question on Android whether to install the game (DESIGN.md 6.28). */
+  function renderInstall(offer: InstallOffer): HTMLElement {
+    return h(
+      'div',
+      {
+        class: 'alertcard ask',
+        key: 'install',
+        attrs: {
+          role: 'alertdialog',
+          tabindex: '-1',
+          'aria-labelledby': 'install-title',
+          'data-testid': 'install',
+        },
+      },
+      h(
+        'h2',
+        { attrs: { id: 'install-title' } },
+        icon('install', 18),
+        h('span', null, txt.install.title),
+      ),
+      txt.install.lines.map((l) => h('p', null, l)),
+      h(
+        'div',
+        { class: 'alertfoot' },
+        button(txt.install.later, {
+          key: 'install-later',
+          onClick: () => {
+            offer.later();
+          },
+        }),
+        button(txt.install.go, {
+          key: 'install-go',
+          tier: 'primary',
+          icon: 'install',
+          onClick: () => {
+            offer.install();
+          },
+        }),
+      ),
+    );
+  }
+
+  /** Nothing is open, chosen or moving: a question may come up without getting in the way. */
+  function quiet(): boolean {
+    return (
+      c.panel === 'none' &&
+      c.mode.kind === 'none' &&
+      c.selection === null &&
+      c.question === null &&
+      c.alert === null &&
+      !c.autoStriking &&
+      !c.followUp &&
+      c.view.phase !== 'over' &&
+      shell.map.playing() === 0
+    );
+  }
+
   function renderAlert(): Child[] {
     const a = c.alert;
     if (!a) return [];
@@ -870,6 +944,8 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
 
   function render(): void {
     const v = c.view;
+    if (install?.due === true && quiet()) install.ask();
+    const asking = install?.open === true ? install : null;
     if (justActed) holdResults(shell.map.playing());
     logEnd = c.log.at(-1)?.id ?? 0;
     labelShell();
@@ -932,7 +1008,7 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
     over.classList.toggle('brief', card.length > 0);
     // Under a card nothing takes focus, keys or taps.
     for (const el of [stage, top, feed, mapPop, col]) {
-      el.toggleAttribute('inert', card.length > 0 || c.question !== null);
+      el.toggleAttribute('inert', card.length > 0 || c.question !== null || asking !== null);
     }
     if (modal !== null) {
       const scroller = over.querySelector('[data-scroll]');
@@ -940,7 +1016,12 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       if (!over.contains(document.activeElement)) modal.card.focus({ preventScroll: true });
     }
     lastModal = modal?.id ?? null;
-    const question = c.question === null ? null : renderQuestion(c.question);
+    const question =
+      c.question !== null
+        ? renderQuestion(c.question)
+        : asking !== null
+          ? renderInstall(asking)
+          : null;
     renderInto(alertLayer, question ?? (playing ? [] : renderAlert()));
     alertLayer.hidden = question === null && c.alert === null && !playing;
     alertLayer.classList.toggle('pausing', playing && question === null);
@@ -1082,6 +1163,12 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
       if (k.toLowerCase() === 'y') c.answer(true);
       else if (k === 'Enter' || k === 'Escape') c.answer(false);
       return true;
+    }
+    // The question to install takes only its own buttons, and Escape (Not now).
+    if (install?.open === true) {
+      if (k === 'Tab') return false;
+      if (k === 'Escape') install.later();
+      return k !== 'Enter' && k !== ' ';
     }
     if (c.autoStriking) {
       if (k === 'Enter' || k === ' ' || k === 'Escape') c.stopAutoStrike();

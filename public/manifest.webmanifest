@@ -1,0 +1,22 @@
+{
+  "name": "Kill Chain",
+  "short_name": "Kill Chain",
+  "description": "A turn-based strategy board game on a hex map: place game units, spot enemy units, keep the trucks running and hold the warehouse for ten waves.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#141a15",
+  "theme_color": "#151a10",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

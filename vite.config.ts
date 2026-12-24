@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { offlineBuild } from './scripts/offline-build.ts';
 
 export default defineConfig({
   // Relative asset paths so the build works on GitHub Pages under any repo path.
@@ -6,7 +7,15 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: true,
+    rolldownOptions: {
+      // The service worker (offline play) is a file of its own beside the page.
+      input: { index: 'index.html', sw: 'src/pwa/sw.ts' },
+      output: {
+        entryFileNames: (chunk) => (chunk.name === 'sw' ? 'sw.js' : 'assets/[name]-[hash].js'),
+      },
+    },
   },
+  plugins: [offlineBuild()],
   test: {
     include: ['tests/**/*.test.ts'],
     // Simulator tests play whole games; shared CI runners can be several

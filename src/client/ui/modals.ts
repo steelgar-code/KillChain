@@ -3,8 +3,8 @@
  * map under them is dimmed and nothing there can be used until they are
  * closed.
  *
- * - Menu: New game, How to play, Glossary and Briefing as large buttons, then
- *   the settings.
+ * - Menu: New game, How to play, Glossary, Briefing and, where the browser can,
+ *   Install as large buttons, then the settings.
  * - New game: the map size (DESIGN.md 6.14).
  * - How to play: the rules, and the glossary of game units, enemy units and
  *   terrain (DESIGN.md 6.17) in tabs.
@@ -46,6 +46,8 @@ export interface MenuState {
   readout: boolean;
   /** The open tab of How to play. */
   tab: HelpTab;
+  /** Installs the game as an app; `null` if the browser cannot, or has it installed. */
+  readonly install: (() => void) | null;
 }
 
 /** An open modal card. */
@@ -179,6 +181,9 @@ function menuCard(c: GameController, menu: MenuState, onChange: () => void): HTM
         open('briefing', txt.menu.briefing, txt.menu.briefingSub, 'star', () => {
           c.togglePanel('intro');
         }),
+        menu.install === null
+          ? null
+          : open('install', txt.install.title, txt.install.sub, 'install', menu.install),
       ),
       sectionLabel(txt.menu.onMap),
       h(

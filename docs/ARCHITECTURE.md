@@ -10,8 +10,10 @@ The rules themselves are in [`DESIGN.md`](DESIGN.md) (which wins) and
 src/data     typed rules data: every tunable number, no logic
 src/core     pure deterministic engine: state, rules, AI, view, saves, replays
 src/client   browser client: controller, Canvas 2D map, DOM panels (section 12)
+src/pwa      service worker: keeps a build on the device for offline play (section 12)
+public       copied into the build as is: web app manifest, app icons
 tests        Vitest suites, scenario helpers, bots, golden replays
-scripts      Node scripts (replays:update)
+scripts      Node scripts (replays:update, icons) and the offline build plugin
 ```
 
 `src/core` and `src/data` are pure TypeScript with no DOM, no Node APIs and
@@ -442,6 +444,7 @@ bar, an event feed, one bottom sheet at a time (a right-side panel from
 | `i18n/uk.ts` | The same in Ukrainian (docs/LOCALIZATION.md: style, owner's labels, how to add a language). |
 | `i18n/index.ts` | `txt`: the texts of the current language, and `setLanguage`. Read `txt` when drawing, never at module load. |
 | `language.ts` | Which language to start in (stored choice, browser, English) and remembering a switch. |
+| `install.ts` | `InstallOffer`: keeps the browser's `beforeinstallprompt` event for the Menu and decides when the one question on Android is due (stored under `killchain.install`); `startOffline` registers the service worker (builds only, not in a frame). |
 | `text.ts` | Chooses among the texts: `EVENT_TONE` and `EVENT_IMPORTANT` (which events are logged, and how), reject messages with numbers, notices, timing tags, status lines, names by kind. No words of its own; `tests/client/i18n-source.test.ts` fails on a text outside `i18n`. |
 | `glossary.ts` | The glossary's entries for game units, enemy units and terrain, with their numbers from the rules. |
 | `effects.ts` | Pure timeline of map effects from visible events, plus the `EffectQueue`. |
@@ -496,6 +499,18 @@ from the tile cache. Token size follows the zoom (`tokenScale`); below a
 hex radius of 15 px badges and pips are left out. The DOM map layer (chips,
 badges, arrows) is placed from the `MapScene` the renderer reports after
 each frame, so it never reads game state itself.
+
+**Offline play (DESIGN.md 6.28).** `src/pwa/sw.ts` is a second entry of the
+build and becomes `sw.js` beside `index.html`. When the build is written, the
+Vite plugin `scripts/offline-build.ts` puts three things into it: the list of
+the files the game needs, a version (hash of their content) and the text of the
+page. `src/pwa/worker.ts` has the behaviour: on install it stores all files
+under `killchain-<version>`, on activation it drops older stores; the page comes
+from the network (3 seconds at most, then the stored one), the other files from
+the store. The page travels inside the worker, so it always fits the stored
+files, also while a deployment is under way. A new file type the game loads has
+to be added to `NEEDED` in the plugin. `tests/offline.test.ts` covers both with
+stand-ins, `e2e/offline.spec.ts` in a real browser without a network.
 
 **Tests.** `tests/client/*.test.ts` (Vitest; `ui.test.ts` and `input.test.ts`
 run in jsdom): layout and camera maths (including synthetic maps far larger

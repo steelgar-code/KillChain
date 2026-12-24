@@ -689,6 +689,16 @@ export const en = {
     threat: (enemies: readonly string[]): string =>
       `${enemies.join(', ')} can reach the warehouse next. The turn is still yours.`,
   },
+  install: {
+    title: 'Install the game',
+    sub: 'opens like an app, works offline',
+    lines: [
+      'Add Kill Chain to your home screen: it opens like an app and works offline.',
+      'You can also do it later from the Menu.',
+    ],
+    later: 'Not now',
+    go: 'Install',
+  },
   question: {
     yes: 'Yes',
     no: 'No',

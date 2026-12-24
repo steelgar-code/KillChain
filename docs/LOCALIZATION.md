@@ -56,7 +56,7 @@ Labels in **bold** were given by the owner.
 | Preferred for infiltration | **Зручно для інфільтрації** | Slows everyone (×1.5) | **Сповільнює всіх (×1,5)** |
 | Target lost | Ціль втрачено | Stop following | Припинити стеження |
 | Search (FPV scouting) | Пошук | Find 35–50% / then hit 55–75% | **Виявлення** / **Шанс враження** |
-| Cover | Захист | | |
+| Cover | Захист | Install the game | Встановити гру |
 | Plan mission | Спланувати місію | Edit mission | Змінити місію |
 
 The letters on the map are unique per kind. Three names start with П, so

@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 32),
+This is the complete description of the game **as it works today** (Build 33),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1325,6 +1325,10 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   (trucks), L (field log), M (map), F (fit), + and − (zoom).
 - **Autosave** after every action; a reload restores the game, the field log
   and the settings.
+- **App and offline play (DESIGN.md 6.28):** the game can be installed from the browser
+  and, after the first visit, starts and plays without a network. On Android a card asks
+  once whether to install it, at a quiet moment; the Menu has the button on every device
+  where the browser can install it.
 
 ## 14. Engineering summary
 
@@ -1349,7 +1353,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   reads the player view and visible events (enforced by ESLint). Buttons are
   enabled from `legalActions`; the client never re-implements a rule.
 - **Saves and migrations:** the whole state as JSON with a `version`
-  (currently **7**); one migration per version step (1→2→…→7) upgrades old
+  (currently **11**); one migration per version step (1→2→…→11) upgrades old
   saves. The browser autosaves to `localStorage` after every action; a
   corrupt or unreadable save starts a new game.
 - **Golden replays:** `tests/replays/*.json` store a seed, an action list
@@ -1368,6 +1372,8 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   until the balance pass. See SIMULATOR.md.
 - **Deployment:** GitHub Actions builds and deploys to GitHub Pages on every
   push to `main` and to the work branch, so every iteration is playable.
+- **Offline:** a web app manifest and a small service worker (`src/pwa`) that stores the
+  files of one build; the build writes their list into it (ARCHITECTURE.md section 12).
 
 ## 15. Planned changes
 

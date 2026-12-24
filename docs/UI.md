@@ -61,9 +61,14 @@ explanations sit behind an (i) popover.
   too short. Escape and the back arrow go to the card before, the cross and a tap
   beside the card close everything.
 - **Menu:** four large buttons in two columns, New game (primary brass, first),
-  How to play, Glossary, Briefing; then the switches under `On the map` (Enemy
+  How to play, Glossary, Briefing, and a wide fifth one, Install the game, where the
+  browser can install it (DESIGN.md 6.28); then the switches under `On the map` (Enemy
   memory, Event feed) and `Settings` (Language, Pause on alerts, Animations,
-  Speed readout). It fits 360 x 640 without scrolling.
+  Speed readout). It fits 360 x 640 without scrolling (with Install it scrolls there).
+- **Install card (DESIGN.md 6.28):** once, on Android; the brass question card with
+  `Not now` and `Install` (primary, right). Only its buttons and Escape answer it.
+- **App icon:** a hex of the map with a brass edge, a white reticle and the red mark of an
+  enemy unit, on the dark panel color (`npm run icons` draws all sizes).
 - **New game (DESIGN.md 6.14):** opened by New game in the menu and on the game
   over screen, and by Map size on the briefing. Six buttons: the five map sizes
   with their hexes, and Custom, which adds two sliders (columns, rows). The
