@@ -44,8 +44,8 @@ describe('what the terrain does for a unit', () => {
     expect(lines('fpv', at(6, 6))).toEqual(['shieldOff plain: Cover helps outposts only']);
     expect(lines('recon', at(4, 6))).toEqual([
       'shieldOff plain: Cover helps outposts only',
-      'truck bad: Trucks slower (×2)',
-      'walk bad: Infantry often comes this way',
+      'truck bad: Slows trucks (×2)',
+      'walk bad: Preferred for infiltration',
     ]);
   });
 });
@@ -56,21 +56,21 @@ describe('the effects of the terrain, for everyone on it', () => {
 
   it('one line per effect', () => {
     expect(lines(at(4, 6))).toEqual([
-      'uav: UAV finds enemies (55%)',
+      'uav: Wing detection chance (55%)',
       'shield: Harder to hit (−10%)',
       'eyeOff: Blocks the view from the ground',
-      'truck: Vehicles slower (×2)',
-      'walk: Infantry often comes this way',
+      'truck: Slows vehicles (×2)',
+      'walk: Preferred for infiltration',
     ]);
     expect(lines(at(6, 6))).toEqual([
-      'uav: UAV finds enemies (60%)',
+      'uav: Wing detection chance (60%)',
       'shield: Harder to hit (−20%)',
     ]);
-    expect(lines(at(9, 6))).toEqual(['uav: UAV finds enemies (90%)', 'shieldOff: No cover']);
+    expect(lines(at(9, 6))).toEqual(['uav: Wing detection chance (90%)', 'shieldOff: No cover']);
   });
 
   it('water: a river nobody crosses, a ford that slows everyone', () => {
     expect(lines(at(1, 9))).toEqual(['cancel: Ground units can’t cross']);
-    expect(lines(at(2, 9))).toContain('hourglass: Everyone slower (×1.5)');
+    expect(lines(at(2, 9))).toContain('hourglass: Slows everyone (×1.5)');
   });
 });

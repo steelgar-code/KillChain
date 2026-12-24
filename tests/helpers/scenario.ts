@@ -17,6 +17,7 @@ import type {
   Truck,
   TruckStatus,
   UavOrder,
+  UavTarget,
   UavState,
   WaveIntel,
 } from '../../src/core/state.ts';
@@ -70,6 +71,8 @@ export type UnitSpec = DeploySpec &
         watchContacts?: boolean;
         lastPoint?: At;
         paused?: boolean;
+        /** The enemy unit its UAV follows (DESIGN.md 6.27); none by default. */
+        follow?: UavTarget | null;
       }
     | { kind: 'outpost'; at: At; hp?: number; holdFire?: boolean; revealed?: boolean }
   );
@@ -203,7 +206,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
           watchContacts: u.watchContacts ?? true,
           lastPoint: u.lastPoint === undefined ? null : at(u.lastPoint),
           paused: u.paused ?? false,
-          watching: false,
+          follow: u.follow ?? null,
           passed: [],
         };
       case 'outpost':

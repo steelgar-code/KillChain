@@ -39,7 +39,14 @@ import { renderModal, type MenuState } from './modals.ts';
 import { panelSheet, planningSheet } from './sheet-panels.ts';
 import type { SheetContent } from './sheet-kit.ts';
 import { selectionSheet } from './sheet-units.ts';
-import { BLOCKED_EVENT, INFO_EVENT, button, iconButton, type InfoDetail } from './widgets.ts';
+import {
+  BLOCKED_EVENT,
+  INFO_EVENT,
+  button,
+  iconButton,
+  roundButton,
+  type InfoDetail,
+} from './widgets.ts';
 
 /** What the shell asks of the map (set by `main.ts` once the renderer runs). */
 export interface MapHooks {
@@ -599,39 +606,42 @@ export function mountUi(root: HTMLElement, c: GameController): UiShell {
   }
 
   /**
-   * The buttons above the dock while nothing is selected: auto-strike
-   * (DESIGN.md 6.22) and a wing that waits for the player.
+   * The buttons above the dock while nothing is selected: a wing that waits
+   * for the player, and the round auto-strike button (DESIGN.md 6.22) on the
+   * right, above END TURN.
    */
   function renderAbove(): Child[] {
     if (c.autoStriking) {
       return [
-        button(txt.auto.stop, {
-          key: 'auto-stop',
-          icon: 'close',
-          onClick: () => {
-            c.stopAutoStrike();
-          },
+        h('span', { class: 'striking' }, txt.auto.stop),
+        roundButton('auto-stop', txt.auto.stop, [icon('close', 26)], () => {
+          c.stopAutoStrike();
         }),
       ];
     }
     if (c.view.phase !== 'wave' || c.followUp) return [];
     if (c.selection !== null || c.panel !== 'none' || c.mode.kind !== 'none') return [];
-    return [renderAuto(), ...renderWaiting()];
+    return [...renderWaiting(), renderAuto()];
   }
 
-  /** `Auto-strike · 3`: only while an FPV spot can strike an enemy unit. */
+  /** The auto-strike button: only while an FPV spot can strike an enemy unit. */
   function renderAuto(): Child {
     const targets = c.autoTargets;
     if (targets === 0) return null;
-    const btn = button(txt.auto.start(targets), {
-      key: 'auto-strike',
-      icon: 'target',
-      shortcut: 'A',
-      onClick: () => {
+    const btn = roundButton(
+      'auto-strike',
+      txt.auto.start(targets),
+      [
+        icon('target', 26),
+        h('small', null, txt.auto.short),
+        h('span', { class: 'count' }, String(targets)),
+      ],
+      () => {
         c.startAutoStrike();
       },
-    });
+    );
     btn.title = txt.auto.tip;
+    btn.setAttribute('aria-keyshortcuts', 'A');
     return btn;
   }
 

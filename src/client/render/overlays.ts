@@ -24,8 +24,16 @@ import {
 } from '../../core/index.ts';
 import type { FlightEffect } from '../effects.ts';
 import { txt } from '../i18n/index.ts';
-import { aaThreatAt, nextArea, nextAreaMark, uavReach, type ReconView } from '../missions.ts';
+import {
+  aaThreatAt,
+  followedBy,
+  nextArea,
+  nextAreaMark,
+  uavReach,
+  type ReconView,
+} from '../missions.ts';
 import { unitReach } from '../site.ts';
+import { enemyKindName } from '../text.ts';
 import { LAND, MAP } from '../theme.ts';
 import {
   addHex,
@@ -444,8 +452,8 @@ export function drawThreats(
 /**
  * Current UAV areas: a faint dotted line from the wing, dashed light blue
  * circle, light fill. On a UAV's last turn of flight the circle is Alert
- * Orange and tagged `LAST TURN`; while the UAV watches enemy units it is gold
- * and tagged `WATCHING` (DESIGN.md 6.15). While a recon wing is selected
+ * Orange and tagged `LAST TURN`; while the UAV follows an enemy unit it is gold
+ * and tagged with its name, or `TARGET LOST` (DESIGN.md 6.27). While a recon wing is selected
  * (`selectedWing`), its ring is solid, brighter and filled, and the other
  * wings' areas are dimmed (docs/UI.md section 4).
  */
@@ -464,7 +472,8 @@ export function drawUavAreas(
     const flight = flights.get(u.id);
     const radius = fullRadius * (flight?.orbit ?? 1);
     const last = view.phase === 'wave' && u.uav.turnsLeft === 1;
-    const watching = !last && u.plan.kind === 'watch';
+    const target = last ? null : followedBy(u);
+    const watching = target?.ordered === false;
     const picked = selectedWing === u.id;
     const c = flight?.at ?? hexCenter(layout, u.uav.center);
     const w = hexCenter(layout, u.hex);
@@ -506,7 +515,11 @@ export function drawUavAreas(
     if (flight) {
       // No tag until it is there.
     } else if (last) mapTagCanvas(ctx, c.x, c.y + radius, txt.map.tag.lastTurn, MAP.orange);
-    else if (watching) mapTagCanvas(ctx, c.x, c.y + radius, txt.map.tag.watching, MAP.brass);
+    else if (watching) {
+      const { targetLost, follows } = txt.map.tag;
+      const text = target.lost ? targetLost : follows(enemyKindName(target.enemyKind));
+      mapTagCanvas(ctx, c.x, c.y + radius, text, target.lost ? MAP.orange : MAP.brass);
+    }
     ctx.restore();
   }
 }
@@ -544,6 +557,8 @@ export function drawPlannedUavAreas(
     const hex = nextArea(u);
     const mark = nextAreaMark(view, u, selectedWing);
     if (hex === null || hex === now || mark === null) continue;
+    // The line to the enemy unit it follows says the same.
+    if (mark === 'small' && u.plan.kind === 'follow') continue;
     const color = danger.has(u.id) ? MAP.threat : MAP.uavRing;
     const c = hexCenter(layout, hex);
     const from = hexCenter(layout, now ?? u.hex);
@@ -695,14 +710,16 @@ export interface UavMarkerOptions {
   readonly unitPos: ReadonlyMap<number, Point>;
   /** Wings whose UAV will be in range of a spotted AA team. */
   readonly danger?: ReadonlySet<number>;
+  /** Drawn position of each enemy unit in sight. */
+  readonly enemyPos?: ReadonlyMap<number, Point>;
   /** UAVs on their way (also those landing, which the view no longer shows in the air). */
   readonly flights?: ReadonlyMap<number, UavFlight>;
 }
 
 /**
  * Orbiting UAVs (static positions under reduced motion), each with its
- * wing's number, an eye while it watches enemy units and a `!` in danger from
- * AA (DESIGN.md 6.15); the selected wing's UAV is tethered to the wing
+ * wing's number, a line to the enemy unit it follows, which carries an eye with
+ * that number (DESIGN.md 6.27), and a `!` in danger from AA (6.15); the selected wing's UAV is tethered to the wing
  * and the others are dimmed (docs/UI.md section 4).
  */
 export function drawUavs(
@@ -720,7 +737,12 @@ export function drawUavs(
     if (u.kind !== 'recon') continue;
     const flight = opts.flights?.get(u.id);
     const center = flight?.at ?? (u.uav.status === 'flying' && hexCenter(layout, u.uav.center));
-    if (!center) continue;
+    const target = followedBy(u);
+    const seen = target && !target.lost ? opts.enemyPos?.get(target.enemyId) : undefined;
+    if (!center) {
+      if (seen) followMark(ctx, seen, s, opts.num(u.id));
+      continue;
+    }
     const a = reducedMotion ? -Math.PI / 4 + u.id : now / 1500 + u.id;
     const x = center.x + Math.cos(a) * r * (flight?.orbit ?? 1);
     const y = center.y + Math.sin(a) * r * (flight?.orbit ?? 1);
@@ -734,6 +756,14 @@ export function drawUavs(
       ctx.lineTo(x, y);
       routeStroke(ctx, MAP.uavRingPicked, 1.2, []);
     }
+    if (target && !flight) {
+      const to = seen ?? hexCenter(layout, target.at);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(to.x, to.y);
+      routeStroke(ctx, MAP.brass, 1.3, target.ordered || target.lost ? [4, 4] : []);
+      if (seen) followMark(ctx, seen, s, opts.num(u.id));
+    }
     // Heading is tangential (counter-clockwise on screen means +90 degrees).
     // The shape points up at angle 0, so a direction is that angle plus 90 degrees.
     const circling = a + Math.PI;
@@ -744,7 +774,6 @@ export function drawUavs(
     uavShape(ctx, x, y, angle, len, MAP.ink);
     const n = opts.num(u.id);
     if (n !== null) uavNumber(ctx, x + len * 0.42, y - len * 0.42, String(n), picked);
-    if (u.plan.kind === 'watch' && !flight) watchMark(ctx, x - len * 0.42, y - len * 0.42);
     if (opts.danger?.has(u.id) === true && !flight) {
       ctx.globalAlpha = 1;
       ctx.translate(x - len * 0.42, y + len * 0.42);
@@ -754,26 +783,35 @@ export function drawUavs(
   }
 }
 
-/** An eye on a brass disc: the UAV holds its mission to watch enemy units. */
-function watchMark(ctx: Ctx2D, x: number, y: number): void {
-  ctx.beginPath();
-  ctx.arc(x, y, 8, 0, Math.PI * 2);
+/** A brass pill with an eye and the wing's number, on the enemy unit at `p` that it follows. */
+function followMark(ctx: Ctx2D, p: Point, size: number, num: number | null): void {
+  const w = num === null ? 20 : 32;
+  const r = Math.max(12, pieceSize(size) * 0.42);
+  const x = p.x + r;
+  const y = p.y - r;
+  roundRectPath(ctx, x - w / 2, y - 9, w, 18, 9);
   ctx.fillStyle = MAP.brass;
   ctx.fill();
   ctx.lineWidth = 1;
   ctx.strokeStyle = MAP.halo;
   ctx.stroke();
+  const eye = num === null ? x : x - 6;
   ctx.beginPath();
-  ctx.moveTo(x - 5.5, y);
-  ctx.quadraticCurveTo(x, y - 6, x + 5.5, y);
-  ctx.quadraticCurveTo(x, y + 6, x - 5.5, y);
+  ctx.moveTo(eye - 5.5, y);
+  ctx.quadraticCurveTo(eye, y - 6, eye + 5.5, y);
+  ctx.quadraticCurveTo(eye, y + 6, eye - 5.5, y);
   ctx.lineWidth = 1.3;
   ctx.strokeStyle = MAP.brassInk;
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(x, y, 1.7, 0, Math.PI * 2);
+  ctx.arc(eye, y, 1.7, 0, Math.PI * 2);
   ctx.fillStyle = MAP.brassInk;
   ctx.fill();
+  if (num === null) return;
+  ctx.font = `700 13px ${txt.mapFont}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(num), x + 7, y + 0.8);
 }
 
 /** A light brick triangle with `!`: in range of a spotted AA team. */

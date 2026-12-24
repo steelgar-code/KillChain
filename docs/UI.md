@@ -164,24 +164,29 @@ explanations sit behind an (i) popover.
   `Wing 2: UAV has no mission` or `2 UAVs wait for you`, during a wave while
   nothing is selected; it opens the wing. The sheet of a wing closes when its
   mission is launched or a new spot is chosen for its UAV (Go to spot).
-- **Auto-strike (DESIGN.md 6.22):** `Auto-strike · 3` with the target icon, beside
-  the waiting UAV button (above it on narrow phones), under the same conditions
-  while an FPV spot can strike an enemy unit. While it runs, `Striking · tap to
-  stop` stands there alone and a clear layer takes every tap. A step comes when the
+- **Auto-strike (DESIGN.md 6.22):** a round Alert Crimson button, 62 px, at the lower
+  right above END TURN, in reach of the thumb: a crosshair, `AUTO`, and the number of
+  enemy units in reach on a light badge. It stands beside the waiting UAV button, under the
+  same conditions, while an FPV spot can strike an enemy unit; the map between them can
+  be tapped. While it runs, it shows a cross next to `Striking · tap to stop`, and a clear
+  layer takes every tap. A step comes when the
   last strike has played, at least 0.4 seconds after it; the map pans to the target
   if needed. The second tap of a double tap on the button does not stop it.
+- **Follow with (DESIGN.md 6.27):** the last row of an enemy unit's panel, one chip per
+  wing that can follow it (`Wing 1`, `Wing 2`). The chip of the wing that follows it, or
+  will at End turn, is pressed; a tap on it ends that. No row if no wing can.
 - **Recon wing sheet (DESIGN.md 6.15),** from top to bottom:
   - *Head:* the wing's name, and under it what the UAV does now or next with a
-    small tag: `Watching 2 enemy units` `Paused`, `Flies to point 2 of
+    small tag: `Follows: Raider`, `Searches: Raider` `Target lost`, `Flies to point 2 of
     3` `Next turn`, `UAV ready` `Waits for your order`, `Returns to recharge`
     `Last turn`.
   - *Battery:* one bar per turn (light blue; orange on the last turn; green
     while recharging), `3/6 turns left` and `Recall: ready in 2 turns`.
   - The AA warning.
   - *Orders* in two columns, a single last one across the row: Launch mission
-    or Resume mission (brass) or Stay here, Cancel order, Go to spot, Plan or
+    or Resume mission (brass while on hold; Stop following without a mission) or Stay here, Cancel order, Go to spot, Plan or
     Edit mission, Recall with what it saves.
-  - *Settings* under a line: On contact (Hold & spot, Fly through) and When
+  - *Settings* under a line: On contact (Follow, Fly through) and When
     ready (Auto-launch, Wait for order), then one line on the new UAV that is
     ordered by itself after a loss.
 - **Wave intel brief (DESIGN.md 6.8):** from the `W3/10` pill, the regular
@@ -299,8 +304,11 @@ explanations sit behind an (i) popover.
   which UAV belongs to which wing.
 - **UAV missions (DESIGN.md 6.15):** the selected wing's points are numbered
   discs joined by a dashed line, the next one Signal Brass; other wings show
-  only a small ring on their next point, and nothing during planning. A watching UAV has an eye on a brass
-  disc and its area is brass, tagged `WATCHING`. A Threat Brick triangle with
+  only a small ring on their next point, and nothing during planning. The area of a UAV that
+  follows an enemy unit (6.27) is brass and tagged `FOLLOWS RAIDER`; a thin brass line runs
+  from the UAV to that unit, which carries a brass pill with an eye and the wing's number.
+  While it searches, the tag is an orange `TARGET LOST` and the line, dashed, ends at the last
+  seen hex. A Threat Brick triangle with
   `!` marks a UAV, and each point of the selected mission, in range of a
   spotted AA team. The wing's base shows how it launches at its lower left: a
   loop (Auto-launch), a hand (Wait for order) or a brass play sign (waits for

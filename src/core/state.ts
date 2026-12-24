@@ -32,7 +32,7 @@ import type { Seed } from './rng.ts';
  * Version 8 added UAV missions (DESIGN.md 6.15). Version 9 dropped the
  * auto-order setting: a lost UAV is always ordered again (DESIGN.md 6.15).
  */
-export const STATE_VERSION = 10;
+export const STATE_VERSION = 11;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -134,22 +134,39 @@ export interface FpvSpot extends UnitBase {
 }
 
 /** Kinds of standing UAV orders (DESIGN.md 6.3). */
-export type UavOrderKind = 'launch' | 'mission' | 'retask' | 'recall';
+export type UavOrderKind = 'launch' | 'mission' | 'retask' | 'follow' | 'recall';
 
 /**
  * A standing UAV order of a recon wing (DESIGN.md 6.3): carried out at the
  * start of the next enemy turn (or when the wave starts, for an order given
  * in planning). `hex` is the new loiter centre; `null` for a recall. A
- * `mission` order launches the UAV on the wing's mission (DESIGN.md 6.15).
+ * `mission` order launches the UAV on the wing's mission (DESIGN.md 6.15), a
+ * `follow` order launches or moves it to follow an enemy unit (6.27).
  */
 export type UavOrder =
   | { readonly kind: 'launch' | 'mission' | 'retask'; readonly hex: HexIndex }
+  | {
+      readonly kind: 'follow';
+      readonly hex: HexIndex;
+      readonly enemyId: number;
+      readonly enemyKind: EnemyKind;
+    }
   | {
       readonly kind: 'recall';
       readonly hex: null;
       /** Ordering it switched Auto-launch off; dropping the order switches it on again. */
       readonly wasAuto?: true;
     };
+
+/** The enemy unit a UAV follows (DESIGN.md 6.27). */
+export interface UavTarget {
+  readonly enemyId: number;
+  readonly enemyKind: EnemyKind;
+  /** Where it was last seen. */
+  readonly hex: HexIndex;
+  /** It is out of sight: the UAV searches that hex for one more turn. */
+  readonly lost: boolean;
+}
 
 /** Recon wing with its UAV. */
 export interface ReconWing extends UnitBase {
@@ -172,14 +189,14 @@ export interface ReconWing extends UnitBase {
    * By hand. On by default; off once the UAV is shot down (DESIGN.md 6.15).
    */
   autoLaunch: boolean;
-  /** On contact: watch (`true`, the default) or keep flying (DESIGN.md 6.15). */
+  /** On contact: follow the enemy unit (`true`, the default) or fly on (DESIGN.md 6.27). */
   watchContacts: boolean;
   /** This flight: the mission point the UAV went to last, or `null`. */
   lastPoint: HexIndex | null;
   /** This flight: the player put the mission on hold or steered the UAV by hand. */
   paused: boolean;
-  /** This flight: the UAV holds its mission to watch enemy units (the player was told). */
-  watching: boolean;
+  /** This flight: the enemy unit the UAV follows (the player was told), or `null`. */
+  follow: UavTarget | null;
   /** This flight: enemy units the player told the UAV to fly on from. */
   passed: number[];
 }

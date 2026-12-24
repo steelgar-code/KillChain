@@ -15,6 +15,7 @@
 import type { EnemyGoal, HuntTarget, Rules } from '../data/index.ts';
 import { firingOutpostNear } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
+import { releaseFollowers } from './follow.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
 import { dijkstra, pathSteps, withinWalk, type CostField } from './pathfinding.ts';
 import { overrunTrucksAt } from './logistics.ts';
@@ -255,6 +256,7 @@ function enterHex(ctx: Ctx, enemy: Enemy): EnterResult {
       enemyKind: enemy.kind,
       hitsLeft: s.warehouseHits,
     });
+    releaseFollowers(ctx, enemy.id);
     return 'removed';
   }
   overrunSupportAt(ctx, hex, enemy);

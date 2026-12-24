@@ -12,6 +12,7 @@
  */
 import type {
   EnemyKind,
+  EventOfType,
   MapSizeId,
   PlayerRules,
   RejectReason,
@@ -27,6 +28,7 @@ import type {
   HelpSection,
   QuestionText,
   RuleTopic,
+  TextContext,
 } from './types.ts';
 
 const hexes = (n: number): string => plural(n, 'hex', 'hexes');
@@ -37,6 +39,10 @@ const enemyUnits = (n: number): string => plural(n, 'enemy unit');
 
 /** ` 2 crates lost.` after a lost truck, or nothing. */
 const cargoLost = (n: number): string => (n > 0 ? ` ${crates(n)} lost.` : '');
+
+/** Name of the enemy unit an order to follow is about (inside a sentence). */
+const followed = (order: EventOfType<'uavOrderPlaced'>['order'], c: TextContext): string =>
+  order.kind === 'follow' ? inSentence(c.enemy(order.enemyKind)) : '';
 
 const events: EventTexts = {
   unitPlaced: (e, c) => `${c.unitKind(e.unitKind)} placed (−${e.cost} supply).`,
@@ -81,6 +87,7 @@ const events: EventTexts = {
       mission: 'will launch its UAV on the mission',
       launch: 'will launch its UAV',
       retask: 'will move its UAV',
+      follow: `will follow the ${followed(e.order, c)} with its UAV`,
       recall: 'will recall its UAV',
     }[e.order.kind];
     return `${c.unit(e.unitId)} ${what} ${when} (planned).`;
@@ -109,9 +116,21 @@ const events: EventTexts = {
       ? `${c.unit(e.unitId)}: after the recall the UAV waits for your order.`
       : `${c.unit(e.unitId)}: a ready UAV ${e.autoLaunch ? 'launches by itself' : 'waits for your order'}.`,
   watchContactsToggled: (e, c) =>
-    `UAV of ${c.unit(e.unitId)} will ${e.watchContacts ? 'hold and spot enemy units it finds' : 'fly through on contact'}.`,
-  uavWatching: (e, c) =>
-    `UAV of ${c.unit(e.unitId)} is watching ${enemyUnits(e.enemies)}: mission on hold.`,
+    `UAV of ${c.unit(e.unitId)} will ${e.watchContacts ? 'follow enemy units it finds' : 'fly through on contact'}.`,
+  uavFollowing: (e, c) => {
+    const enemy = inSentence(c.enemy(e.enemyKind));
+    return e.again
+      ? `UAV of ${c.unit(e.unitId)} found the ${enemy} again.`
+      : `UAV of ${c.unit(e.unitId)} follows ${article(enemy)}.`;
+  },
+  uavTargetLost: (e, c) =>
+    `Target lost: ${inSentence(c.enemy(e.enemyKind))}. UAV of ${c.unit(e.unitId)} searches there for one more turn.`,
+  uavFollowEnded: (e, c) => {
+    const enemy = c.enemy(e.enemyKind);
+    const why = { gone: 'is gone', lost: 'not found', outOfReach: 'out of reach' }[e.cause];
+    const next = e.mission ? 'returns to its mission' : 'stays where it is';
+    return `${enemy} ${why}: UAV of ${c.unit(e.unitId)} ${next}.`;
+  },
   holdFireToggled: (e, c) =>
     `${c.unit(e.unitId)} ${e.holdFire ? 'holds fire' : 'is cleared to fire'}.`,
   priorityToggled: (e, c) =>
@@ -267,7 +286,7 @@ const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
     return `An FPV spot reaches targets within ${hexes(fpv.range)}. The hit chance is ${pct(fpv.hitChance)}, ${pct(fpv.jammedHitChance)} when a spotted EW team jams the target. After ${misses(sp.duds)} in a row a spot gets +${pct(sp.bonus)} until it hits. One launch per spot per turn; each strike uses one drone. Forest, villages and ruins protect the target. With **Search** a drone looks for hidden enemy units on a hex and those next to it and strikes one it finds: one roll to find, one to hit.`;
   },
   recon: ({ units: { recon } }) =>
-    `A UAV watches ${hexes(recon.loiterRadius)} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${turns(recon.rechargeTurns)}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. When ready, Auto-launch repeats it after every recharge; Wait for order, set again at every new wave, leaves the launch to you. On contact, Hold & spot keeps the UAV over enemy units it sees until they are gone. A lost UAV is ordered again by itself and keeps this setting; after a recall the next launch waits for your order. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`,
+    `A UAV watches ${hexes(recon.loiterRadius)} around a point up to ${recon.uavRange} hexes from its wing, for ${recon.flightTurns} turns, then recharges ${turns(recon.rechargeTurns)}. A mission is a route of up to ${recon.missionPoints} points: the UAV flies to the next one every turn. When ready, Auto-launch repeats it after every recharge; Wait for order, set again at every new wave, leaves the launch to you. On contact, Follow keeps the UAV over an enemy unit, wherever it moves, until it is destroyed; if the UAV loses it, it searches the last seen spot for one more turn, then returns to its mission. You can also tap any spotted enemy unit and choose a wing in reach to follow it. A lost UAV is ordered again by itself and keeps this setting; after a recall the next launch waits for your order. Orders are carried out at the start of the enemy turn, before AA fire: the new area is seen from the next turn.`,
   outpost: ({ units: { outpost } }) =>
     `Spots enemy units next to it (surely when it fires) and, less surely, 2 hexes away; forest blocks its view. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`,
   deploy: ({ units: { fpv } }) =>
@@ -664,6 +683,7 @@ export const en = {
   },
   auto: {
     start: (targets: number): string => `Auto-strike · ${targets}`,
+    short: 'AUTO',
     tip: 'FPV spots strike every spotted enemy unit in reach, then the turn ends (key: A)',
     stop: 'Striking · tap to stop',
     threat: (enemies: readonly string[]): string =>
@@ -1029,16 +1049,16 @@ export const en = {
 
   /** What the terrain does for a game unit placed on it. */
   effect: {
-    uav: (chance: number): string => `UAV finds enemies (${pct(chance)})`,
+    uav: (chance: number): string => `Wing detection chance (${pct(chance)})`,
     cover: (points: number): string => `Harder to hit (−${pct(points)})`,
     noCover: 'No cover',
     coverOutposts: 'Cover helps outposts only',
     blocksView: 'Blocks the view from the ground',
     viewBlocked: (n: number): string => `Forest blocks its view (${hexes(n)})`,
-    trucks: (cost: number): string => `Trucks slower (×${cost})`,
-    vehicles: (cost: number): string => `Vehicles slower (×${cost})`,
-    everyone: (cost: number): string => `Everyone slower (×${cost})`,
-    infantry: 'Infantry often comes this way',
+    trucks: (cost: number): string => `Slows trucks (×${cost})`,
+    vehicles: (cost: number): string => `Slows vehicles (×${cost})`,
+    everyone: (cost: number): string => `Slows everyone (×${cost})`,
+    infantry: 'Preferred for infiltration',
     impassable: 'Ground units can’t cross',
     nothing: 'No terrain effects',
   },
@@ -1062,6 +1082,7 @@ export const en = {
     onlyOutpost: 'No FPV spot ready in reach. Tap the hidden outpost for a surprise attack.',
     none: 'No FPV spot left in reach this turn',
     pick: 'Tap a spot to preview its strike.',
+    followWith: 'Follow with',
     used: (name: string): string => `${name} · used`,
     surprise: 'surprise',
     hitChance: (name: string, chance: string, jammed: boolean, chosen: boolean): string =>
@@ -1101,7 +1122,10 @@ export const en = {
     waits: 'Waits for your order',
     fliesTo: (point: string): string => `Flies to ${point}`,
     staysPoint: 'Stays at its point',
-    watching: (n: number): string => `Watching ${enemyUnits(n)}`,
+    follows: (enemy: string): string => `Follows: ${enemy}`,
+    searches: (enemy: string): string => `Searches: ${enemy}`,
+    targetLost: 'Target lost',
+    followOrdered: (enemy: string): string => `Will follow: ${enemy}`,
     paused: 'Paused',
     staysSpot: 'Stays at this spot',
     noMission: 'No mission',
@@ -1121,6 +1145,7 @@ export const en = {
     recallReady: (n: number): string => `Recall: ready in ${turns(n)}`,
     launch: 'Launch mission',
     resume: 'Resume mission',
+    stopFollow: 'Stop following',
     stay: 'Stay here',
     cancel: 'Cancel order',
     goTo: 'Go to spot',
@@ -1129,7 +1154,7 @@ export const en = {
     recall: 'Recall',
     recallSaves: (n: number): string => `saves ${turns(n)}`,
     onContact: 'On contact',
-    hold: 'Hold & spot',
+    follow: 'Follow',
     through: 'Fly through',
     whenReady: 'When ready',
     auto: 'Auto-launch',
@@ -1194,7 +1219,8 @@ export const en = {
       aa: (range: number): string => `AA RANGE · ${range}`,
       ew: (range: number): string => `EW RANGE · ${range}`,
       lastTurn: 'LAST TURN',
-      watching: 'WATCHING',
+      follows: (enemy: string): string => `FOLLOWS ${enemy.toUpperCase()}`,
+      targetLost: 'TARGET LOST',
       waveStart: 'WAVE START',
       nextTurn: 'NEXT TURN',
       recall: 'RECALL · NEXT TURN',
@@ -1207,6 +1233,7 @@ export const en = {
       lost: 'LOST',
       contact: 'CONTACT',
       uavDown: 'UAV DOWN',
+      targetLost: 'TARGET LOST',
       warehouseHit: 'WAREHOUSE HIT',
       ambush: 'AMBUSH',
       cleared: 'CLEARED',

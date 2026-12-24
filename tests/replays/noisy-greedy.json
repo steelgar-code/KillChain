@@ -4,7 +4,7 @@
   "seed": "golden-3",
   "options": {},
   "expected": {
-    "hash": "51c3b9baebc9b436",
+    "hash": "7054adf3bec508c3",
     "outcome": "defeat",
     "wave": 2,
     "turn": 12,
@@ -57,7 +57,7 @@
     {"type":"endTurn"},
     {"type":"scout","unitId":11,"hex":116},
     {"type":"strike","unitId":12,"enemyId":15},
-    {"type":"toggleWatchContacts","unitId":13},
+    {"type":"toggleAutoLaunch","unitId":13},
     {"type":"endTurn"},
     {"type":"strike","unitId":11,"enemyId":18},
     {"type":"endTurn"},

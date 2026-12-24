@@ -46,12 +46,15 @@ Labels in **bold** were given by the owner.
 | Wave / Turn | Хвиля / Хід | Hold fire | **Тільки розвідка** |
 | END TURN | ЗАВЕРШИТИ ХІД | START WAVE | ПОЧАТИ ХВИЛЮ |
 | STRIKE | УДАР | Undo | Назад |
-| Hit chance | Шанс влучання | Revealed / hidden | Виявлено / приховано |
+| Hit chance | **Шанс враження** | Revealed / hidden | Виявлено / приховано |
 | Go to spot | Летіти в точку | Recall | Повернути |
-| Hold & spot | Стежити | Fly through | Летіти далі |
+| Follow | Стежити | Fly through | Летіти далі |
 | Auto-launch | Автозапуск | Wait for order | Чекати наказу |
 | Auto-strike | Автоудар | | |
-| Harder to hit (−20%) | Важче влучити (−20%) | Trucks slower (×2) | Вантажівки повільніші (×2) |
+| Harder to hit (−20%) | Важче влучити (−20%) | Slows trucks (×2) | Сповільнює вантажівки (×2) |
+| Wing detection chance (55%) | **Шанс виявлення крилом (55%)** | Slows vehicles (×2) | **Сповільнює техніку (×2)** |
+| Preferred for infiltration | **Зручно для інфільтрації** | Slows everyone (×1.5) | **Сповільнює всіх (×1,5)** |
+| Target lost | Ціль втрачено | Stop following | Припинити стеження |
 | Search (FPV scouting) | Пошук | Find 35–50% / then hit 55–75% | **Виявлення** / **Шанс враження** |
 | Cover | Захист | | |
 | Plan mission | Спланувати місію | Edit mission | Змінити місію |

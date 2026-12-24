@@ -194,7 +194,24 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
     { type: 'watchContactsToggled', unitId: 2, watchContacts: true },
     { type: 'watchContactsToggled', unitId: 2, watchContacts: false },
   ],
-  uavWatching: [{ type: 'uavWatching', unitId: 2, enemies: 2 }],
+  uavFollowing: [false, true].map((again) => ({
+    type: 'uavFollowing',
+    unitId: 2,
+    enemyId: 9,
+    enemyKind: 'raider',
+    hex: 40,
+    again,
+  })),
+  uavTargetLost: [{ type: 'uavTargetLost', unitId: 2, enemyKind: 'raider', hex: 40 }],
+  uavFollowEnded: (['gone', 'lost', 'outOfReach'] as const).flatMap((cause) =>
+    [true, false].map((mission) => ({
+      type: 'uavFollowEnded' as const,
+      unitId: 2,
+      enemyKind: 'raider' as const,
+      cause,
+      mission,
+    })),
+  ),
   uavRecalled: [
     { type: 'uavRecalled', unitId: 2, rechargeTurns: 2 },
     { type: 'uavRecalled', unitId: 2, rechargeTurns: 0 },
@@ -533,7 +550,9 @@ describe('field log', () => {
         // A new UAV waits for supply.
         'uavOrderWaiting',
         // A UAV watches enemy units; a new one that waits for an order (DESIGN.md 6.15).
-        'uavWatching',
+        'uavFollowing',
+        'uavTargetLost',
+        'uavFollowEnded',
         // The wave starting and ending.
         'waveStarted',
         'waveCleared',

@@ -135,7 +135,10 @@ export type GameEvent =
    * start of `endTurn` (before AA fire) or at `startWave`.
    */
   | { type: 'uavLaunched'; unitId: number; center: HexIndex }
-  /** `mission`: the UAV flew on to its next mission point (DESIGN.md 6.15). */
+  /**
+   * `mission`: the UAV flew on its mission or after the enemy unit it follows
+   * (DESIGN.md 6.15, 6.27), not to a spot the player chose.
+   */
   | { type: 'uavRetasked'; unitId: number; center: HexIndex; mission: boolean }
   | { type: 'uavRecalled'; unitId: number; rechargeTurns: number }
   /**
@@ -156,8 +159,30 @@ export type GameEvent =
       cause: 'player' | 'recall';
     }
   | { type: 'watchContactsToggled'; unitId: number; watchContacts: boolean }
-  /** After detection: the UAV holds its mission to watch enemy units. */
-  | { type: 'uavWatching'; unitId: number; enemies: number }
+  // Following an enemy unit (DESIGN.md 6.27).
+  /** The UAV starts to follow an enemy unit, or has found a lost one again. */
+  | {
+      type: 'uavFollowing';
+      unitId: number;
+      enemyId: number;
+      enemyKind: EnemyKind;
+      hex: HexIndex;
+      again: boolean;
+    }
+  /** The target is out of sight: the UAV searches the last seen hex for one more turn. */
+  | { type: 'uavTargetLost'; unitId: number; enemyKind: EnemyKind; hex: HexIndex }
+  /**
+   * The UAV stopped following: the target is `gone` (destroyed or left), was
+   * not found again (`lost`) or is `outOfReach`. `mission`: the wing has a
+   * mission to go back to.
+   */
+  | {
+      type: 'uavFollowEnded';
+      unitId: number;
+      enemyKind: EnemyKind;
+      cause: 'gone' | 'lost' | 'outOfReach';
+      mission: boolean;
+    }
   | { type: 'holdFireToggled'; unitId: number; holdFire: boolean }
   | { type: 'priorityToggled'; unitId: number; priority: boolean }
   | { type: 'holdConvoyToggled'; holdConvoy: boolean }

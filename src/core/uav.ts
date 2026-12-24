@@ -20,10 +20,12 @@
  * @module
  */
 import { emit, type Ctx } from './context.ts';
+import { followCenter } from './follow.ts';
 import type { HexIndex } from './hex.ts';
-import { endFlight, missionPlans, setAutoLaunch } from './mission.ts';
+import { endFlight, followOf, missionPlans, setAutoLaunch, setTarget } from './mission.ts';
+import { findEnemy } from './queries.ts';
 import type { ReconDef } from '../data/index.ts';
-import type { ReconWing, UavOrder, UavState } from './state.ts';
+import type { Enemy, ReconWing, UavOrder, UavState } from './state.ts';
 
 /**
  * Gives a wing a standing order, replacing any pending one. The caller has
@@ -34,6 +36,25 @@ export function placeUavOrder(ctx: Ctx, wing: ReconWing, order: UavOrder): void 
   wing.order = order;
   emit(ctx, { type: 'uavOrderPlaced', unitId: wing.id, order, replaced });
   if (restoresAuto(replaced)) setAutoLaunch(ctx, wing, true, 'recall');
+}
+
+/**
+ * Orders a wing's UAV to follow a spotted enemy unit (DESIGN.md 6.27). One UAV
+ * per enemy unit: another wing's pending order to follow it is dropped.
+ */
+export function orderFollow(ctx: Ctx, wing: ReconWing, enemy: Enemy): void {
+  const hex = followCenter(ctx.rules, ctx.grid, wing, enemy.hex);
+  if (hex === null) return;
+  for (const u of ctx.s.units) {
+    if (u.kind !== 'recon' || u === wing || u.order?.kind !== 'follow') continue;
+    if (u.order.enemyId === enemy.id) cancelUavOrder(ctx, u);
+  }
+  placeUavOrder(ctx, wing, {
+    kind: 'follow',
+    hex,
+    enemyId: enemy.id,
+    enemyKind: enemy.kind,
+  });
 }
 
 /**
@@ -129,11 +150,15 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
       if (plan?.kind === 'launch') {
         launch(u, plan.hex);
         u.lastPoint = plan.hex;
-      } else if (plan?.kind === 'move' && u.uav.status === 'flying') {
-        u.uav = { ...u.uav, center: plan.hex };
-        u.lastPoint = plan.hex;
-        u.watching = false;
-        emit(ctx, { type: 'uavRetasked', unitId: u.id, center: plan.hex, mission: true });
+      } else if (u.uav.status === 'flying') {
+        // The mission goes on after its last point once the target is gone.
+        if (plan?.kind === 'follow') setTarget(ctx, u, followOf(plan));
+        else u.follow = null;
+        if (plan?.kind === 'move') u.lastPoint = plan.hex;
+        if ((plan?.kind === 'move' || plan?.kind === 'follow') && plan.hex !== u.uav.center) {
+          u.uav = { ...u.uav, center: plan.hex };
+          emit(ctx, { type: 'uavRetasked', unitId: u.id, center: plan.hex, mission: true });
+        }
       }
       continue;
     }
@@ -155,9 +180,27 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
         if (uav.status !== 'flying') break;
         u.uav = { ...uav, center: order.hex };
         u.paused = u.mission.length > 0;
-        u.watching = false;
+        u.follow = null;
         emit(ctx, { type: 'uavRetasked', unitId: u.id, center: order.hex, mission: false });
         break;
+      case 'follow': {
+        if (uav.status === 'ready') {
+          launch(u, order.hex);
+        } else if (uav.status === 'flying') {
+          if (uav.center !== order.hex) {
+            u.uav = { ...uav, center: order.hex };
+            emit(ctx, { type: 'uavRetasked', unitId: u.id, center: order.hex, mission: true });
+          }
+        } else {
+          break;
+        }
+        // The mission goes on by itself after this.
+        u.paused = false;
+        const { enemyId, enemyKind } = order;
+        const at = findEnemy(ctx.s, enemyId)?.hex ?? order.hex;
+        setTarget(ctx, u, { enemyId, enemyKind, hex: at, lost: false });
+        break;
+      }
       case 'recall': {
         if (uav.status !== 'flying') break;
         const rechargeTurns = recallRechargeTurns(recon, uav.turnsLeft);

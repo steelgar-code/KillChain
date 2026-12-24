@@ -161,7 +161,7 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
         watchContacts: true,
         lastPoint: null,
         paused: false,
-        watching: false,
+        follow: null,
         passed: [],
       };
     case 'outpost':

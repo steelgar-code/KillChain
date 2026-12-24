@@ -11,6 +11,7 @@
 import { UNIT_KINDS } from '../data/index.ts';
 import type { Action } from './actions.ts';
 import { freeDestinations, isReturning } from './deploy.ts';
+import { followCenter } from './follow.ts';
 import { getGrid, hexDistance, hexesWithin } from './hex.ts';
 import { fleetSize } from './logistics.ts';
 import { canToggleHold, missionBase, missionPlans, missionRoute } from './mission.ts';
@@ -114,6 +115,18 @@ export function legalActions(state: GameState): Action[] {
           out.push({ type: 'recallUav', unitId: u.id });
         }
       }
+      const plan = plans.get(u.id);
+      const canFollow =
+        uav.status === 'ready' || (uav.status === 'flying' && !isLastFlightTurn(uav));
+      if (flies && !planning && canFollow) {
+        const following =
+          order?.kind === 'follow' ? order.enemyId : plan?.kind === 'follow' ? plan.enemyId : null;
+        for (const e of state.enemies) {
+          if (!e.detected || e.id === following) continue;
+          if (followCenter(rules, grid, u, e.hex) === null) continue;
+          out.push({ type: 'followEnemy', unitId: u.id, enemyId: e.id });
+        }
+      }
       if (uav.status === 'lost' && !uav.ordered) {
         out.push({ type: 'orderUav', unitId: u.id });
       }
@@ -145,7 +158,6 @@ export function legalActions(state: GameState): Action[] {
       ) {
         out.push({ type: 'launchMission', unitId: u.id });
       }
-      const plan = plans.get(u.id);
       if (plan !== undefined && canToggleHold(plan)) {
         out.push({ type: 'toggleMissionHold', unitId: u.id });
       }

@@ -605,7 +605,8 @@ describe('auto-strike (DESIGN.md 6.22)', () => {
     vi.useFakeTimers();
     const c = fromScenario(spots);
     mount(c);
-    expect(buttonNamed('Auto-strike').textContent).toContain('Auto-strike · 2');
+    expect(keyed('auto-strike')?.getAttribute('aria-label')).toBe('Auto-strike · 2');
+    expect(text('[data-key="auto-strike"] .count')).toBe('2');
     keyed('auto-strike')?.click();
     expect(text('.waiting')).toBe('Striking · tap to stop');
     expect(launches(c)).toBe(0);
@@ -1159,7 +1160,7 @@ describe('wave', () => {
     expect(c.selection).toEqual({ kind: 'unit', id: 1 });
   });
 
-  it('a watching UAV: says so, and Resume mission and Stay here steer it', () => {
+  it('a UAV that follows: says which unit, and Resume mission and Stay here steer it', () => {
     const at = (col: number, row: number): number => row * 11 + col;
     const c = fromScenario({
       units: [
@@ -1178,7 +1179,7 @@ describe('wave', () => {
     });
     mount(c);
     c.select({ kind: 'unit', id: 1 });
-    expect(text('.frag')).toBe('Watching 1 enemy unitPaused');
+    expect(text('.frag')).toBe('Follows: Infantry');
     buttonNamed('Resume mission').click();
     expect(text('.frag')).toBe('Flies to point 2 of 2Next turn');
     buttonNamed('Stay here').click();
@@ -1188,12 +1189,60 @@ describe('wave', () => {
     c.undo();
     c.undo();
     buttonNamed('Fly through').click();
-    expect(buttonNamed('Hold & spot').getAttribute('aria-checked')).toBe('false');
+    expect(buttonNamed('Follow').getAttribute('aria-checked')).toBe('false');
     expect(sheet()).toContain('Flies to point 2 of 2');
     buttonNamed('Go to spot').click();
     expect(text('.modebar')).toContain('Tap the new spot');
     buttonNamed('Cancel').click();
     expect(c.mode.kind).toBe('none');
+  });
+
+  it('a target panel offers every wing in reach to follow it (DESIGN.md 6.27)', () => {
+    const at = (col: number, row: number): number => row * 11 + col;
+    const c = fromScenario({
+      units: [
+        { kind: 'recon', at: [5, 11] },
+        {
+          kind: 'recon',
+          at: [4, 11],
+          uav: { status: 'flying', center: at(4, 8), turnsLeft: 4 },
+          watchContacts: false,
+        },
+        { kind: 'recon', at: [6, 11], uav: { status: 'recharging', turnsLeft: 2 } },
+      ],
+      enemies: [{ kind: 'raider', at: [5, 7], detected: true }],
+    });
+    const id = c.view.enemies[0]?.id ?? 0;
+    mount(c);
+    c.select({ kind: 'enemy', id });
+    const chips = (): string[] =>
+      [...root.querySelectorAll('.followrow .btn')].map(
+        (b) => `${b.textContent} ${b.getAttribute('aria-pressed') ?? ''}`,
+      );
+    expect(text('.followrow .lbl')).toBe('Follow with');
+    expect(chips()).toEqual(['Wing 1 false', 'Wing 2 false']);
+    keyed('follow-1')?.click();
+    expect(chips()).toEqual(['Wing 1 true', 'Wing 2 false']);
+    // One UAV per enemy unit: another wing takes it over.
+    keyed('follow-2')?.click();
+    expect(chips()).toEqual(['Wing 1 false', 'Wing 2 true']);
+    c.select({ kind: 'unit', id: 2 });
+    expect(text('.frag')).toBe('Will follow: RaiderNext turn');
+    // A second tap cancels the order.
+    c.select({ kind: 'enemy', id });
+    keyed('follow-2')?.click();
+    expect(chips()).toEqual(['Wing 1 false', 'Wing 2 false']);
+    // Without a mission, a UAV that follows has a button to stop.
+    keyed('follow-2')?.click();
+    c.dispatch({ type: 'endTurn' });
+    c.select({ kind: 'unit', id: 2 });
+    if (c.view.enemies.some((e) => e.id === id)) {
+      expect(text('.frag')).toBe('Follows: Raider');
+    } else {
+      expect(text('.frag')).toBe('Searches: RaiderTarget lost');
+    }
+    buttonNamed('Stop following').click();
+    expect(text('.frag')).toBe('UAV in the air');
   });
 
   it('says how many mission points a move left out of range', () => {
@@ -1511,9 +1560,9 @@ describe('map layer placement', () => {
     const field = v.terrain.indexOf('field');
     if (ford >= 0)
       expect(pillText(v, ford)).toMatch(
-        /^Ford \(river crossing\): UAV finds enemies \(\d+%\), No cover/,
+        /^Ford \(river crossing\): Wing detection chance \(\d+%\), No cover/,
       );
-    expect(pillText(v, field)).toMatch(/^Open field: UAV finds enemies \(\d+%\), No cover$/);
+    expect(pillText(v, field)).toMatch(/^Open field: Wing detection chance \(\d+%\), No cover$/);
     // The full terrain sheet says "Buildable" in plain words.
     mount(c);
     c.select({ kind: 'hex', hex: v.buildable[0] ?? 0 });

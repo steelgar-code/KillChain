@@ -40,6 +40,7 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
   const unitHexes = new Set<number>();
   const destinations = new Set<number>();
   const standing = (d: string): boolean => d === 'ready' || d === 'packing' || d === 'diggingIn';
+  const followed = new Set<number>();
   for (const u of s.units) {
     if (terrainAt(u.hex) === 'river') fail(`unit ${u.id} on river`);
     if (standing(u.deploy)) {
@@ -90,7 +91,8 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
       if (o !== null) {
         const launch = o.kind === 'launch' || o.kind === 'mission';
         const fits = u.uav.status === (launch ? 'ready' : 'flying');
-        if (!fits) fail(`uav order ${o.kind} with status ${u.uav.status}`);
+        const follows = o.kind === 'follow' && u.uav.status === 'ready';
+        if (!fits && !follows) fail(`uav order ${o.kind} with status ${u.uav.status}`);
       }
       if (s.phase === 'planning' && u.uav.status === 'flying') fail('uav flying in planning');
       if (u.uav.status === 'flying' && u.deploy !== 'ready') fail('uav flying from idle wing');
@@ -99,8 +101,17 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
       // passed enemy units belong to a flight.
       if (u.mission.length > R.units.recon.missionPoints) fail('mission too long');
       if (new Set(u.mission).size !== u.mission.length) fail('mission point twice');
-      if (u.uav.status !== 'flying' && (u.paused || u.watching || u.passed.length > 0)) {
+      const flying = u.uav.status === 'flying';
+      if (!flying && (u.paused || u.follow !== null || u.passed.length > 0)) {
         fail('mission hold without a flight');
+      }
+      // Following (DESIGN.md 6.27): one UAV per enemy unit; a target in sight is on the map.
+      if (u.follow !== null) {
+        const { enemyId, lost } = u.follow;
+        if (followed.has(enemyId)) fail(`enemy ${enemyId} followed twice`);
+        followed.add(enemyId);
+        const target = s.enemies.find((e) => e.id === enemyId);
+        if (!lost && target?.detected !== true) fail(`follows enemy ${enemyId} out of sight`);
       }
     }
   }

@@ -9,6 +9,7 @@ import {
   getGrid,
   hexDistance,
   hexesWithin,
+  type EnemyKind,
   type HexIndex,
   type PlayerView,
   type UnitView,
@@ -36,7 +37,8 @@ export function uavReach(v: PlayerView, u: ReconView): HexIndex[] {
  */
 export function nextArea(u: ReconView): HexIndex | null {
   if (u.order !== null) return u.order.hex;
-  if (u.plan.kind === 'launch' || u.plan.kind === 'move') return u.plan.hex;
+  const { plan } = u;
+  if (plan.kind === 'launch' || plan.kind === 'move' || plan.kind === 'follow') return plan.hex;
   return u.uav.status === 'flying' ? u.uav.center : null;
 }
 
@@ -53,6 +55,29 @@ export function nextAreaMark(
 ): 'full' | 'small' | null {
   if (u.order !== null || u.id === selectedWing) return 'full';
   return v.phase === 'planning' ? null : 'small';
+}
+
+/** The enemy unit a wing's UAV follows, or will follow by order (DESIGN.md 6.27). */
+export interface Followed {
+  readonly enemyId: number;
+  readonly enemyKind: EnemyKind;
+  /** The hex where it was last seen. */
+  readonly at: HexIndex;
+  /** Out of sight: the UAV searches for one more turn. */
+  readonly lost: boolean;
+  /** Not yet: the order is carried out at End turn. */
+  readonly ordered: boolean;
+}
+
+/** Which enemy unit a wing follows now or will follow by order, or `null`. */
+export function followedBy(u: ReconView): Followed | null {
+  if (u.order?.kind === 'follow') {
+    const { enemyId, enemyKind, hex } = u.order;
+    return { enemyId, enemyKind, at: hex, lost: false, ordered: true };
+  }
+  if (u.order !== null || u.plan.kind !== 'follow') return null;
+  const { enemyId, enemyKind, at, lost } = u.plan;
+  return { enemyId, enemyKind, at, lost, ordered: false };
 }
 
 /** The highest AA chance of spotted enemy units whose AA range covers `hex`, or `null`. */

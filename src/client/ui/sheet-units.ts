@@ -31,7 +31,7 @@ import type {
 import { recallRechargeTurns, withCover } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { txt } from '../i18n/index.ts';
-import { aaThreatAt, nextArea, uavReach, type ReconView } from '../missions.ts';
+import { aaThreatAt, followedBy, nextArea, uavReach, type ReconView } from '../missions.ts';
 import { isHiddenOutpost } from '../render/symbols.ts';
 import {
   bestSpot,
@@ -237,9 +237,10 @@ function targetSheet(
   }
   if (v.phase !== 'wave') return { kind: 'target', head, body };
   const options = spotOptions(v, ref);
+  const follow = enemy === undefined ? null : followRow(c, enemy.id);
   if (options.length === 0) {
     const reasons = ref.kind === 'enemy' ? c.strikeReasons(ref.id) : c.mineStrikeReasons(ref.hex);
-    body.push(note(noStrikeText(reasons, v.rules)));
+    body.push(note(noStrikeText(reasons, v.rules)), follow);
     return { kind: 'target', head, body };
   }
   body.push(
@@ -290,7 +291,43 @@ function targetSheet(
   } else {
     body.push(note(txt.target.pick));
   }
+  body.push(follow);
   return { kind: 'target', head, body };
+}
+
+/**
+ * `Follow with`: a chip for every wing that can follow this enemy unit with
+ * its UAV (DESIGN.md 6.27). The chip of the wing that does, or will by order,
+ * is pressed: another tap ends it. `null` if no wing can.
+ */
+function followRow(c: GameController, enemyId: number): Child {
+  const chips: Child[] = [];
+  for (const u of c.view.units) {
+    if (u.kind !== 'recon') continue;
+    const now = followedBy(u);
+    const on = now?.enemyId === enemyId;
+    const start: Action = { type: 'followEnemy', unitId: u.id, enemyId };
+    if (!on && c.check(start) !== null) continue;
+    const stop: Action = {
+      type: now?.ordered === true ? 'cancelUavOrder' : 'toggleMissionHold',
+      unitId: u.id,
+    };
+    chips.push(
+      button(c.name(u.id), {
+        key: `follow-${u.id}`,
+        class: 'spotchip',
+        pressed: on,
+        onClick: () => c.dispatch(on ? stop : start),
+      }),
+    );
+  }
+  if (chips.length === 0) return null;
+  return h(
+    'div',
+    { class: 'followrow', attrs: { role: 'group', 'aria-label': txt.target.followWith } },
+    h('span', { class: 'lbl' }, icon('eye', 18), txt.target.followWith),
+    h('div', { class: 'spotchips' }, chips),
+  );
 }
 
 /**
@@ -462,11 +499,14 @@ function wingStatus(c: GameController, u: ReconView): WingStatus {
   // Set off, travelling or digging in: when the wing is ready.
   const ready = readinessText(c, u);
   if (ready !== null) return status(ready);
+  const target = followedBy(u);
+  const followed = target === null ? '' : enemyKindName(target.enemyKind);
   if (u.order !== null) {
     const what = {
       launch: txt.recon.launchOrdered,
       mission: txt.recon.launchOrdered,
       retask: txt.recon.spotOrdered,
+      follow: txt.recon.followOrdered(followed),
       recall: txt.recon.recallOrdered,
     }[u.order.kind];
     return status(what, next, 'warn');
@@ -481,8 +521,10 @@ function wingStatus(c: GameController, u: ReconView): WingStatus {
       return status(txt.recon.fliesTo(pointName(u, plan.hex)), next);
     case 'stay':
       return status(txt.recon.staysPoint);
-    case 'watch':
-      return status(txt.recon.watching(plan.enemyIds.length), txt.recon.paused, 'warn');
+    case 'follow':
+      return plan.lost
+        ? status(txt.recon.searches(followed), txt.recon.targetLost, 'warn')
+        : status(txt.recon.follows(followed));
     case 'paused':
       return status(txt.recon.staysSpot, txt.recon.paused, 'warn');
     case 'none':
@@ -623,12 +665,13 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
         onClick: () => c.dispatch(act('launchMission')),
       }),
     );
-  } else if (plan.kind === 'watch' || plan.kind === 'paused') {
+  } else if (plan.kind === 'follow' || plan.kind === 'paused') {
+    // Following is what the UAV should do now: ending it is not the main button.
     btns.push(
-      button(txt.recon.resume, {
+      button(hasMission ? txt.recon.resume : txt.recon.stopFollow, {
         key: 'resume-mission',
-        tier: 'primary',
-        icon: 'play',
+        tier: plan.kind === 'paused' ? 'primary' : 'secondary',
+        icon: hasMission ? 'play' : 'pause',
         onClick: () => c.dispatch(act('toggleMissionHold')),
       }),
     );
@@ -715,7 +758,7 @@ function wingSettings(c: GameController, u: ReconView): HTMLElement {
           choice(
             txt.recon.onContact,
             [
-              { key: 'contact-watch', label: txt.recon.hold, icon: 'eye', on: u.watchContacts },
+              { key: 'contact-watch', label: txt.recon.follow, icon: 'eye', on: u.watchContacts },
               { key: 'contact-fly', label: txt.recon.through, icon: 'plane', on: !u.watchContacts },
             ],
             () => c.dispatch({ type: 'toggleWatchContacts', unitId: u.id }),

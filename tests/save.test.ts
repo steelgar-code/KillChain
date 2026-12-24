@@ -21,6 +21,7 @@ import {
   migrateV7ToV8,
   migrateV8ToV9,
   migrateV9ToV10,
+  migrateV10ToV11,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -137,6 +138,7 @@ const MIGRATED_FIELDS = [
   'lastPoint',
   'paused',
   'watching',
+  'follow',
   'passed',
   'deploy',
   'destination',
@@ -155,9 +157,9 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 10 with migrations from versions 1 to 9', () => {
-    expect(STATE_VERSION).toBe(10);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+  it('is at version 11 with migrations from versions 1 to 10', () => {
+    expect(STATE_VERSION).toBe(11);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
@@ -167,13 +169,14 @@ describe('migrations', () => {
     expect(MIGRATIONS[7]).toBe(migrateV7ToV8);
     expect(MIGRATIONS[8]).toBe(migrateV8ToV9);
     expect(MIGRATIONS[9]).toBe(migrateV9ToV10);
+    expect(MIGRATIONS[10]).toBe(migrateV10ToV11);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(10);
+    expect(s.version).toBe(11);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -196,7 +199,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(10);
+    expect(next.version).toBe(11);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -369,6 +372,17 @@ describe('migrations', () => {
     expect(migrateV9ToV10({ version: 9, units })).toEqual({
       version: 10,
       units: [{ id: 1, kind: 'fpv', stock: 3, searched: null }, units[1]],
+    });
+  });
+
+  it('a UAV that watched enemy units in version 10 follows none yet (DESIGN.md 6.27)', () => {
+    const units = [
+      { id: 1, kind: 'recon', paused: false, watching: true, passed: [4] },
+      { id: 2, kind: 'outpost', holdFire: true },
+    ];
+    expect(migrateV10ToV11({ version: 10, units })).toEqual({
+      version: 11,
+      units: [{ id: 1, kind: 'recon', paused: false, follow: null, passed: [4] }, units[1]],
     });
   });
 

@@ -788,7 +788,8 @@ These supersede the sections above where they conflict.
     - **Launch: Auto** (default: a ready UAV launches by itself at End turn and
       Start wave) **or By hand** (it waits for Launch mission). When its UAV
       is shot down the wing switches to By hand (until Build 24: item 19).
-    - **On contact: Watch** (default) **or Keep flying.** Watching, the UAV
+    - **On contact: Watch** (default; since Build 32 it follows the enemy unit
+      instead: 6.27) **or Keep flying.** Watching, the UAV
       stays while it sees an enemy unit in its area at End turn, and flies on
       by itself once none is left. Two UAVs never hold their missions for the
       same enemy unit. After Continue route it does not stop again for the
@@ -910,7 +911,8 @@ These supersede the sections above where they conflict.
 
 ### 6.22 Auto-strike, UAVs start a wave by hand (Build 28)
 
-- **Auto-strike:** a button above the dock, `Auto-strike · 3` (key `A`), during a
+- **Auto-strike:** a button above the dock (key `A`; since Build 32 a round red one
+  on the right, above END TURN, with a crosshair, `AUTO` and the number), during a
   wave while nothing is selected and an FPV spot can strike an enemy unit; the
   number is the enemy units in reach. One tap plays a simple turn:
   - The strikes play one after another. The target struck last is struck
@@ -1031,8 +1033,9 @@ it, for both sides:
   helps outposts only`: enemy units that reach them destroy them without a roll.
   The sheet of a unit in planning has the same lines.
 - The popup of a tapped hex and its details list the effects for everyone there in
-  the same way: `UAV finds enemies (55%)`, `Harder to hit (−10%)` or `No cover`,
-  `Blocks the view from the ground`, `Vehicles slower (×2)`. The glossary's terrain
+  the same way (wording of Build 32, owner): `Wing detection chance (55%)`, `Harder to
+  hit (−10%)` or `No cover`, `Blocks the view from the ground`, `Slows vehicles (×2)`,
+  `Slows everyone (×1.5)`, `Preferred for infiltration`. The glossary's terrain
   page uses the same icons.
 - **UAV routes and planned areas** are thin dashed light blue lines, so that they
   differ from the white routes of placement orders and the blue ones of trucks.
@@ -1047,6 +1050,40 @@ it, for both sides:
   there, as before a full hex. Two in one hex of an older save move apart as they
   go on.
 - The simulator comparison comes with the balance pass, once the owner asks for it.
+
+### 6.27 A wing follows an enemy unit (Build 32, owner)
+
+- **By itself, on a mission** (On contact: **Follow**, the default; before: Hold &
+  spot): when a UAV on its mission sees an enemy unit, it follows it instead of
+  flying on. At every End turn it flies to where its target stands; then the enemy
+  units move and detection is rolled, so the target is in its area again and counts as
+  watched (6.21). **Fly through** switches this off and ends it.
+  - *Which one:* fighting units before support units, then the one from above which
+    the UAV keeps the most enemy units in sight, then the closest to the
+    warehouse. It stays with that one.
+  - *Never an AA team by itself:* the UAV would fly into its range every turn. The
+    player may order it.
+  - Two UAVs never follow the same enemy unit.
+- **By order:** the panel of any enemy unit in sight has a row `Follow with` and a
+  chip for every wing that can: its UAV is ready or flying (not on its last turn),
+  and the unit is in reach (6 hexes, plus 2 from the edge of the range as long as the
+  UAV still sees it). It is a UAV order like the others: carried out at End turn, a
+  ready UAV launches to it. A second tap on the chip cancels or ends it. Another wing's
+  chip takes the unit over.
+- **Target destroyed or gone:** the UAV goes on with its mission after the last point
+  it was at; without a mission it stays where it is.
+- **Target lost** (not found by the detection roll): the UAV searches the last seen spot
+  for one more turn. Found again, it follows on; if not, it returns to its mission. The
+  player is told each time: a line in the event feed, `TARGET LOST` over the hex, and a
+  tag on the area while it searches.
+- The player can end it at any time: Resume mission (or Stop following without a
+  mission), Go to spot, Recall. After Resume mission the UAV does not follow the
+  units it sees now by itself again on that flight.
+- On its last turn of flight the UAV returns to recharge as always; another wing may
+  take over.
+- **On the map:** the area is brass and tagged `FOLLOWS RAIDER`, a thin brass line runs
+  from the UAV to its target, and the target carries an eye with the wing's number.
+- Not compared in the simulator yet (balance pass, once the owner asks for it).
 
 ## 7. Future ideas (backlog, not scheduled)
 
@@ -1080,8 +1117,7 @@ In priority order:
    specialization). Sappers become air units that drop mines on truck
    roads, countered by interceptors, and mines can be detected by UAVs.
 6. **UAV missions, next steps.** The missions are built (6.15). Later:
-   - **Follow** as a third choice On contact: the UAV moves with the enemy unit
-     it watches.
+   - **Follow:** built in Build 32, see 6.27.
    - **Taking turns:** two wings share a mission; one UAV launches when the
      other goes to recharge.
    - A stay time (number of turns) per point.

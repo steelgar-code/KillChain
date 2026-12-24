@@ -639,6 +639,10 @@ export function scheduleEffects(
         text(down, ev.center, txt.map.fx.uavDown, 'bad');
         break;
       }
+      case 'uavTargetLost':
+        ping(at, ev.hex, 'bad');
+        text(at, ev.hex, txt.map.fx.targetLost, 'bad');
+        break;
       case 'warehouseHit':
         burst(at, ev.hex, 'bad');
         text(at, ev.hex, txt.map.fx.warehouseHit, 'bad');

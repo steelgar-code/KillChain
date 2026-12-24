@@ -9,11 +9,12 @@
  *
  * @module
  */
-import type { Rules } from '../data/index.ts';
+import type { EnemyKind, Rules } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
+import { contactsAt, endFollow, followCenter, pickTarget } from './follow.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
-import { canFly } from './queries.ts';
-import type { GameState, ReconWing } from './state.ts';
+import { canFly, findEnemy } from './queries.ts';
+import type { GameState, ReconWing, UavTarget } from './state.ts';
 
 /** What a wing's UAV does at the next End turn (or Start wave) by itself. */
 export type MissionPlan =
@@ -27,8 +28,18 @@ export type MissionPlan =
   | { readonly kind: 'move'; readonly hex: HexIndex }
   /** The UAV is at the only point it can go to and stays there. */
   | { readonly kind: 'stay' }
-  /** The mission is on hold: the UAV watches these enemy units. */
-  | { readonly kind: 'watch'; readonly enemyIds: readonly number[] }
+  /**
+   * The UAV follows an enemy unit seen `at` that hex: it flies to `hex`. If the
+   * unit is `lost`, it searches there for one more turn (DESIGN.md 6.27).
+   */
+  | {
+      readonly kind: 'follow';
+      readonly hex: HexIndex;
+      readonly at: HexIndex;
+      readonly enemyId: number;
+      readonly enemyKind: EnemyKind;
+      readonly lost: boolean;
+    }
   /** The mission is on hold because the player steered the UAV or told it to stay. */
   | { readonly kind: 'paused' };
 
@@ -58,33 +69,53 @@ function nextPoint(route: readonly HexIndex[], last: HexIndex | null): HexIndex 
   return route[(at + 1) % route.length];
 }
 
-/** Ids of the detected enemy units in the loiter area around `center`, in spawn order. */
-function contactsAt(state: GameState, rules: Rules, grid: Grid, center: HexIndex): number[] {
-  const radius = rules.units.recon.loiterRadius;
-  return state.enemies
-    .filter((e) => e.detected && hexDistance(grid, center, e.hex) <= radius)
-    .map((e) => e.id);
+/** The plan of a UAV that already follows an enemy unit, or `null` if it is out of reach. */
+function followPlan(
+  state: GameState,
+  rules: Rules,
+  grid: Grid,
+  wing: ReconWing,
+  target: UavTarget,
+): MissionPlan | null {
+  const { enemyId, enemyKind } = target;
+  const enemy = findEnemy(state, enemyId);
+  // Spotted again by anyone in the meantime: it is not lost any more.
+  const seen = enemy?.detected === true;
+  const at = seen ? enemy.hex : target.hex;
+  const hex = followCenter(rules, grid, wing, at);
+  return hex === null ? null : { kind: 'follow', hex, at, enemyId, enemyKind, lost: !seen };
 }
 
 /**
  * What every recon wing's UAV does next by itself, by wing id.
  *
- * Two UAVs never hold their missions for the same enemy unit. UAVs that stay
- * where they are anyway come first, then the ones already watching, then the
- * others in unit order; each takes the enemy units it sees.
+ * No two UAVs follow the same enemy unit. An order to follow comes first (it
+ * takes the unit over from another wing), then the UAVs that already follow
+ * one, then those the player holds in place. The others go on with their
+ * missions in unit order, unless one sees an enemy unit that no UAV before it
+ * has in its area: with Follow on, it follows one of them
+ * ({@link pickTarget}).
  */
 export function missionPlans(state: GameState, rules: Rules, grid: Grid): Map<number, MissionPlan> {
   const plans = new Map<number, MissionPlan>();
   const taken = new Set<number>();
-  const movers: { wing: ReconWing; center: HexIndex; hex: HexIndex }[] = [];
-  for (const wing of state.units) {
-    if (wing.kind !== 'recon') continue;
+  const take = (center: HexIndex): void => {
+    for (const e of contactsAt(state, rules, grid, center)) taken.add(e.id);
+  };
+  const wings = state.units.filter((u) => u.kind === 'recon');
+  const free: { wing: ReconWing; center: HexIndex }[] = [];
+  const ordered = new Set<number>();
+  for (const { order } of wings) {
+    if (order?.kind !== 'follow') continue;
+    ordered.add(order.enemyId);
+    take(order.hex);
+  }
+  for (const wing of wings) {
     plans.set(wing.id, NONE);
     if (wing.order !== null || !canFly(wing)) continue;
-    const route = missionRoute(rules, grid, wing);
-    const { uav } = wing;
+    const { uav, follow } = wing;
     if (uav.status === 'ready') {
-      const hex = route[0];
+      const hex = missionRoute(rules, grid, wing)[0];
       if (hex !== undefined) {
         plans.set(wing.id, { kind: wing.autoLaunch ? 'launch' : 'await', hex });
       }
@@ -92,23 +123,44 @@ export function missionPlans(state: GameState, rules: Rules, grid: Grid): Map<nu
     }
     // On its last turn of flight the UAV only returns to recharge.
     if (uav.status !== 'flying' || uav.turnsLeft <= 1) continue;
-    const hex = wing.paused ? undefined : nextPoint(route, wing.lastPoint);
-    if (hex !== undefined && hex !== uav.center) {
-      movers.push({ wing, center: uav.center, hex });
+    const plan =
+      follow === null || ordered.has(follow.enemyId)
+        ? null
+        : followPlan(state, rules, grid, wing, follow);
+    if (plan?.kind !== 'follow') {
+      free.push({ wing, center: uav.center });
       continue;
     }
-    if (route.length > 0) plans.set(wing.id, { kind: wing.paused ? 'paused' : 'stay' });
-    for (const id of contactsAt(state, rules, grid, uav.center)) taken.add(id);
+    plans.set(wing.id, plan);
+    taken.add(plan.enemyId);
+    take(plan.hex);
   }
-  movers.sort((a, b) => Number(b.wing.watching) - Number(a.wing.watching));
-  for (const { wing, center, hex } of movers) {
-    const enemyIds = wing.watchContacts
+  const onRoute: { wing: ReconWing; center: HexIndex; next: HexIndex }[] = [];
+  for (const { wing, center } of free) {
+    const next = nextPoint(missionRoute(rules, grid, wing), wing.lastPoint);
+    if (next !== undefined && !wing.paused) {
+      onRoute.push({ wing, center, next });
+      continue;
+    }
+    if (next !== undefined) plans.set(wing.id, { kind: 'paused' });
+    take(center);
+  }
+  for (const { wing, center, next } of onRoute) {
+    const seen = wing.watchContacts
       ? contactsAt(state, rules, grid, center).filter(
-          (id) => !taken.has(id) && !wing.passed.includes(id),
+          (e) => !taken.has(e.id) && !wing.passed.includes(e.id),
         )
       : [];
-    for (const id of enemyIds) taken.add(id);
-    plans.set(wing.id, enemyIds.length > 0 ? { kind: 'watch', enemyIds } : { kind: 'move', hex });
+    const target = pickTarget(state, rules, grid, wing, seen);
+    if (target === null) {
+      plans.set(wing.id, next === center ? { kind: 'stay' } : { kind: 'move', hex: next });
+      if (next === center) take(center);
+      continue;
+    }
+    const { id: enemyId, kind: enemyKind, hex: at } = target.enemy;
+    plans.set(wing.id, { kind: 'follow', hex: target.center, at, enemyId, enemyKind, lost: false });
+    taken.add(enemyId);
+    take(target.center);
   }
   return plans;
 }
@@ -125,10 +177,10 @@ export function missionPlanOf(
 
 /**
  * Can the mission be put on hold or continued by the player? It can while the
- * UAV flies on by itself, watches, or was steered by hand.
+ * UAV flies on by itself, follows an enemy unit, or was steered by hand.
  */
 export function canToggleHold(plan: MissionPlan): boolean {
-  return plan.kind === 'move' || plan.kind === 'watch' || plan.kind === 'paused';
+  return plan.kind === 'move' || plan.kind === 'follow' || plan.kind === 'paused';
 }
 
 /** Adds a point to the end of a wing's mission. The caller has validated it. */
@@ -165,21 +217,21 @@ function setMission(ctx: Ctx, wing: ReconWing, mission: HexIndex[]): void {
 }
 
 /**
- * Puts the mission on hold where the UAV is, or continues it. Continuing past
- * watched enemy units: the UAV does not stop for them again on this flight.
+ * Puts the mission on hold where the UAV is, or continues it. Continuing also
+ * stops following: the UAV does not follow the enemy units it sees now again
+ * on this flight. Without a mission it then stays where it is.
  */
 export function toggleMissionHold(ctx: Ctx, wing: ReconWing): void {
   const plan = missionPlanOf(ctx.s, ctx.rules, ctx.grid, wing);
   const hold = plan.kind === 'move';
   wing.paused = hold;
-  if (plan.kind === 'watch') wing.passed.push(...plan.enemyIds);
-  // Told to go on after a hold in the middle of a crowd: what it sees now is passed too.
-  if (plan.kind === 'paused' && wing.uav.status === 'flying') {
-    for (const id of contactsAt(ctx.s, ctx.rules, ctx.grid, wing.uav.center)) {
-      if (!wing.passed.includes(id)) wing.passed.push(id);
-    }
+  // Told to go on in the middle of a crowd: everything it sees now is passed.
+  if (!hold && wing.uav.status === 'flying') {
+    const seen = contactsAt(ctx.s, ctx.rules, ctx.grid, wing.uav.center).map((e) => e.id);
+    if (plan.kind === 'follow') seen.push(plan.enemyId);
+    for (const id of seen) if (!wing.passed.includes(id)) wing.passed.push(id);
   }
-  wing.watching = false;
+  wing.follow = null;
   emit(ctx, { type: 'missionHoldToggled', unitId: wing.id, hold });
 }
 
@@ -195,27 +247,59 @@ export function setAutoLaunch(
   emit(ctx, { type: 'autoLaunchSet', unitId: wing.id, autoLaunch, cause });
 }
 
-/** Forgets what belongs to one flight: holds, watched enemy units and the last point. */
+/** Forgets what belongs to one flight: holds, the enemy unit it follows and the last point. */
 export function endFlight(wing: ReconWing): void {
   wing.lastPoint = null;
   wing.paused = false;
-  wing.watching = false;
+  wing.follow = null;
   wing.passed = [];
 }
 
 /**
- * After detection: marks which UAVs hold their mission to watch enemy units
- * and tells the player when one starts to.
+ * After detection: UAVs that follow an enemy unit take note of where it is
+ * now, or that they lost it, and the player is told. Then the UAVs on their
+ * missions pick the units they follow from now on (DESIGN.md 6.27).
  */
-export function noteWatching(ctx: Ctx): void {
-  const plans = missionPlans(ctx.s, ctx.rules, ctx.grid);
-  for (const wing of ctx.s.units) {
-    if (wing.kind !== 'recon') continue;
-    const plan = plans.get(wing.id);
-    const watching = plan?.kind === 'watch';
-    if (watching && !wing.watching) {
-      emit(ctx, { type: 'uavWatching', unitId: wing.id, enemies: plan.enemyIds.length });
+export function noteFollowing(ctx: Ctx): void {
+  const { s, rules, grid } = ctx;
+  const wings = s.units.filter((u) => u.kind === 'recon');
+  for (const wing of wings) {
+    const target = wing.follow;
+    if (target === null) continue;
+    const { enemyId, enemyKind } = target;
+    const enemy = findEnemy(s, enemyId);
+    if (enemy?.detected === true) {
+      if (followCenter(rules, grid, wing, enemy.hex) === null) {
+        endFollow(ctx, wing, 'outOfReach');
+        continue;
+      }
+      setTarget(ctx, wing, { enemyId, enemyKind, hex: enemy.hex, lost: false });
+    } else if (target.lost || (wing.uav.status === 'flying' && wing.uav.turnsLeft <= 1)) {
+      // Not found again, or no battery left to search.
+      endFollow(ctx, wing, 'lost');
+    } else {
+      wing.follow = { ...target, lost: true };
+      emit(ctx, { type: 'uavTargetLost', unitId: wing.id, enemyKind, hex: target.hex });
     }
-    wing.watching = watching;
   }
+  const plans = missionPlans(s, rules, grid);
+  for (const wing of wings) {
+    const plan = plans.get(wing.id);
+    if (plan?.kind === 'follow') setTarget(ctx, wing, followOf(plan));
+  }
+}
+
+/** What a wing keeps of its plan to follow an enemy unit. */
+export function followOf(plan: Extract<MissionPlan, { kind: 'follow' }>): UavTarget {
+  return { enemyId: plan.enemyId, enemyKind: plan.enemyKind, hex: plan.at, lost: plan.lost };
+}
+
+/** Sets the enemy unit a UAV follows; a new one, or one found again, is told to the player. */
+export function setTarget(ctx: Ctx, wing: ReconWing, target: UavTarget): void {
+  const before = wing.follow;
+  wing.follow = target;
+  const again = before?.enemyId === target.enemyId;
+  if (target.lost || (again && !before.lost)) return;
+  const { enemyId, enemyKind, hex } = target;
+  emit(ctx, { type: 'uavFollowing', unitId: wing.id, enemyId, enemyKind, hex, again });
 }

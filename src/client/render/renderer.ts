@@ -814,6 +814,7 @@ export class MapRenderer {
       num,
       selectedWing: wingId,
       unitPos,
+      enemyPos: enemyAt,
       danger,
       flights,
     });

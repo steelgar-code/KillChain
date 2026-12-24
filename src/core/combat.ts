@@ -9,6 +9,7 @@
 import type { EnemyKind, Rules, TerrainId } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { roundOdds, withCover } from './cover.ts';
+import { releaseFollowers } from './follow.ts';
 import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
 import { endFlight } from './mission.ts';
 import { isAirborne, isJammed } from './queries.ts';
@@ -53,6 +54,7 @@ export function damageEnemy(
     hex: enemy.hex,
     by,
   });
+  releaseFollowers(ctx, enemy.id);
   return true;
 }
 

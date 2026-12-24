@@ -22,6 +22,7 @@ import {
   placeUnit,
 } from './deploy.ts';
 import type { GameEvent } from './events.ts';
+import { followCenter } from './follow.ts';
 import { getGrid, hexDistance, isHexIndex, type HexIndex } from './hex.ts';
 import { buyTruck, fleetSize, recallTruck } from './logistics.ts';
 import { resolveMineStrike, revealedMineAt } from './mines.ts';
@@ -46,6 +47,7 @@ import {
   cancelUavOrder,
   isLastFlightTurn,
   orderRecall,
+  orderFollow,
   orderReplacementUav,
   placeUavOrder,
 } from './uav.ts';
@@ -90,6 +92,8 @@ export type Action =
   | { readonly type: 'launchUav'; readonly unitId: number; readonly hex: HexIndex }
   /** Order a flying UAV to move its loiter centre (DESIGN.md 6.3). */
   | { readonly type: 'retaskUav'; readonly unitId: number; readonly hex: HexIndex }
+  /** Wave: order a UAV, ready or flying, to follow a spotted enemy unit (DESIGN.md 6.27). */
+  | { readonly type: 'followEnemy'; readonly unitId: number; readonly enemyId: number }
   /** Order a flying UAV to land early (DESIGN.md 6.3). */
   | { readonly type: 'recallUav'; readonly unitId: number }
   /** Cancel a recon wing's pending UAV order (DESIGN.md 6.3). */
@@ -102,11 +106,11 @@ export type Action =
   | { readonly type: 'clearMission'; readonly unitId: number }
   /** Launch by hand: order the ready UAV to launch on its mission. */
   | { readonly type: 'launchMission'; readonly unitId: number }
-  /** Put the mission on hold where the UAV is, or continue the route. */
+  /** Put the mission on hold where the UAV is, or continue the route (also: stop following). */
   | { readonly type: 'toggleMissionHold'; readonly unitId: number }
   /** Toggle a recon wing's Launch between Auto and By hand. */
   | { readonly type: 'toggleAutoLaunch'; readonly unitId: number }
-  /** Toggle what the UAV does on contact: hold and spot, or fly through. */
+  /** Toggle what the UAV does on contact: follow the enemy unit, or fly through. */
   | { readonly type: 'toggleWatchContacts'; readonly unitId: number }
   /** Order a replacement for a lost UAV (creates a truck request). */
   | { readonly type: 'orderUav'; readonly unitId: number }
@@ -215,6 +219,7 @@ const ACTION_FIELDS: Readonly<Record<ActionType, readonly string[]>> = {
   attack: ['unitId', 'enemyId'],
   launchUav: ['unitId', 'hex'],
   retaskUav: ['unitId', 'hex'],
+  followEnemy: ['unitId', 'enemyId'],
   recallUav: ['unitId'],
   cancelUavOrder: ['unitId'],
   addMissionPoint: ['unitId', 'hex'],
@@ -362,6 +367,21 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       if (u.order?.kind === kind && u.order.hex === action.hex) return 'orderUnchanged';
       return null;
     }
+    case 'followEnemy': {
+      const u = needUnit(state, action.unitId);
+      if (typeof u === 'string') return u;
+      if (u.kind !== 'recon') return 'wrongUnitKind';
+      if (planning) return 'notInWave';
+      if (!canFly(u)) return 'unitNotReady';
+      if (u.uav.status === 'flying' && isLastFlightTurn(u.uav)) return 'uavReturning';
+      if (u.uav.status !== 'flying' && u.uav.status !== 'ready') return 'uavNotReady';
+      const e = findEnemy(state, action.enemyId);
+      if (!e?.detected) return 'enemyNotVisible';
+      if (followCenter(rules, grid, u, e.hex) === null) return 'outOfRange';
+      if (u.order?.kind === 'follow' && u.order.enemyId === e.id) return 'orderUnchanged';
+      const plan = missionPlanOf(state, rules, grid, u);
+      return plan.kind === 'follow' && plan.enemyId === e.id ? 'orderUnchanged' : null;
+    }
     case 'recallUav': {
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
@@ -498,7 +518,7 @@ function performMission(ctx: Ctx, action: MissionAction, u: ReconWing): void {
       return;
     case 'toggleWatchContacts':
       u.watchContacts = !u.watchContacts;
-      if (!u.watchContacts) u.watching = false;
+      if (!u.watchContacts) u.follow = null;
       emit(ctx, {
         type: 'watchContactsToggled',
         unitId: u.id,
@@ -573,6 +593,12 @@ function perform(ctx: Ctx, action: Action): void {
       if (u?.kind !== 'recon') return;
       const kind = action.type === 'launchUav' ? 'launch' : 'retask';
       placeUavOrder(ctx, u, { kind, hex: action.hex });
+      return;
+    }
+    case 'followEnemy': {
+      const u = findUnit(s, action.unitId);
+      const e = findEnemy(s, action.enemyId);
+      if (u?.kind === 'recon' && e) orderFollow(ctx, u, e);
       return;
     }
     case 'recallUav': {

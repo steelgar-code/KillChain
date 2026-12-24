@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 31),
+This is the complete description of the game **as it works today** (Build 32),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -687,7 +687,8 @@ The player sees only what their sensors know. The engine's player view
 | Add or remove a mission point, clear the mission | Any | 8.3.1 |
 | Launch mission (When ready on Wait for order) | Any | A launch order to point 1 (8.3.1) |
 | Stay here / Resume mission | Wave | Holds or continues the mission (8.3.1) |
-| When ready: Auto-launch or Wait for order; On contact: Hold & spot or Fly through | Any | 8.3.1 |
+| When ready: Auto-launch or Wait for order; On contact: Follow or Fly through | Any | 8.3.1 |
+| Follow an enemy unit with a wing | Wave | A UAV order (8.3.2) |
 | Hold fire toggle | Any | 8.4 |
 | Priority toggle | Any | 6.10 |
 | Buy truck | Any | 6.1 |
@@ -801,14 +802,11 @@ The player sees only what their sensors know. The engine's player view
   - *UAV flying:* it flies to the point after the last one it flew to; after
     the last point comes point 1. With a single point it stays there. On its
     last turn of flight it does nothing.
-  - *Watching:* with On contact on Hold & spot (the default), it stays instead while
-    a spotted enemy unit is within 2 hexes of its centre.
-  - *On hold by the player:* it stays.
-- **Who watches:** an enemy unit holds up one UAV only. UAVs that stay where
-  they are anyway come first, then those already watching, then the others in
-  unit order. The player is told once when a UAV starts to watch.
-- **Resume mission** ends a hold: the UAV flies on at End turn and does not
-  stop again for the enemy units it saw, until it lands. **Stay here** puts
+  - *Following:* with On contact on Follow (the default), it follows a spotted
+    enemy unit within 2 hexes of its centre instead (8.3.2).
+  - *On hold by the player:* it stays, and follows nothing by itself.
+- **Resume mission** ends a hold or following: the UAV flies on at End turn and does
+  not follow the enemy units it saw by itself again, until it lands. **Stay here** puts
   the mission on hold where the UAV is. A re-task (Go to spot), or a launch
   to another hex, puts the mission on hold there.
 - **New wave:** at the end of a wave every wing goes back to Wait for order, and
@@ -823,6 +821,35 @@ The player sees only what their sensors know. The engine's player view
   no hold.
 - **Danger:** AA teams change nothing in the mission. A wing whose UAV will be
   within 3 hexes of a spotted AA team when AA teams fire next is marked.
+
+#### 8.3.2 Following an enemy unit
+
+- **What it does:** in step 1b the UAV moves its centre to the hex of its target, or,
+  if that is more than 6 hexes from the wing, to the closest hex within 6 from which
+  the target is still within 2 hexes. If there is none, it stops following (`out of
+  reach`). A target seen by any game unit counts as seen.
+- **By itself:** a UAV flying its mission, with Follow on, picks one of the spotted enemy
+  units within 2 hexes of its centre: not an AA team, not one the player told it to
+  pass (Resume mission) on this flight, and none that another UAV follows or has in
+  its area. UAVs with an order to follow come first, then those already following,
+  then those that stay in place, then the others in unit order. Of several units: fighting before
+  support, then the one with the most spotted enemy units within 2 hexes of the UAV's
+  new centre, then the closest to the warehouse, then spawn order.
+- **By order** (from the enemy unit's panel, wave only): any spotted enemy unit, for a
+  ready wing whose UAV is ready or flying (not on its last turn of flight) and can
+  reach it as above. A ready UAV launches to it. It ends a hold of the mission. A
+  pending order of another wing for the same unit is dropped, and a wing that already
+  follows it goes on with its mission.
+- **After detection** (step 9): the UAV notes where its target is now. If the target is
+  not spotted, it is lost: the UAV searches the last seen hex for one more turn, and stops
+  following if the target is not spotted by then, or at once if the next turn is its
+  last one in flight.
+- **Target destroyed,** gone off the map in sight, or in the warehouse: it stops at once,
+  and a pending order for that unit is dropped.
+- **Afterwards** the UAV flies to the mission point after the last one it flew to;
+  without a mission it stays where it is.
+- Told to the player: when it starts to follow or finds its target again, when the
+  target is lost, and when it stops because the target was not found or is out of reach.
 
 ### 8.4 Outposts
 
@@ -1249,8 +1276,8 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   unit or a truck that can be ordered. No, the default answer (on the right, also Enter,
   Escape and a tap beside the card), goes back; Yes (or `Y`) goes on. They do not depend on Pause on alerts.
 - **Auto-strike:** during a wave, with nothing selected and an enemy unit in
-  reach of an FPV spot that can strike, `Auto-strike · 3` (the enemy units in
-  reach) stands above the dock. One tap strikes for the player, one strike after
+  reach of an FPV spot that can strike, a round red button (`AUTO` with the number of
+  enemy units in reach) stands on the right above END TURN. One tap strikes for the player, one strike after
   another, then ends the turn without a question.
   - *Target:* the one struck last until it is destroyed; else an EW truck, then
     enemy units that could enter the hex of the warehouse, a game unit or a truck
@@ -1443,7 +1470,7 @@ resupplying the front of a big map would take many turns. Planned answers:
 
 ### 16.6 UAV missions, next steps
 
-On contact, the UAV follows the enemy unit instead of only watching it; two
+Following an enemy unit is built: see 8.3.2. Still open: two
 wings share a mission and take turns (one UAV launches when the other goes to
 recharge); a stay time per mission point.
 

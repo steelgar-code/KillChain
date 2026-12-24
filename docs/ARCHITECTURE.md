@@ -57,6 +57,7 @@ the sources with no build step). The future headless simulator can import
 | `core/economy.ts` | Supply pool (cap, waste), fixed income per wave turn (DESIGN.md 6.1). |
 | `core/deploy.ts` | Timed deployment (DESIGN.md 6.6, 5.35): placement, move and return orders and their checks, packing, travel after the trucks (like a truck: route, mines, ambushes), digging in, return refunds, completion at wave clear. |
 | `core/mission.ts` | UAV missions (DESIGN.md 6.15): `missionPlans` works out what every UAV does next by itself (used by the enemy turn, `legalActions` and the view), and the actions on a mission. |
+| `core/follow.ts` | Following an enemy unit with a UAV (DESIGN.md 6.27): where the UAV flies, which unit it picks, and stopping when the unit is gone. |
 | `core/uav.ts` | Standing UAV orders of recon wings: place, cancel, carry out at the start of the enemy turn or at wave start, drop at wave clear (DESIGN.md 6.3, 5.33). |
 | `core/waves.ts` | Wave queue and intel, spawning. |
 | `core/view.ts` | `view(state)`: the player-visible projection (hidden-information boundary). |
@@ -159,11 +160,12 @@ if (target && target.strikers[0] !== undefined) {
 | `{ type: 'attack', unitId, enemyId }` | wave | Surprise attack: a ready, hidden outpost at a detected ground enemy next to it; resolved at once (DESIGN.md 6.10). |
 | `{ type: 'launchUav', unitId, hex }` | any | Order: launch a ready UAV to loiter over `hex`. Every UAV order replaces the wing's pending one and is carried out at the start of the enemy turn (before AA fire) or at wave start; no immediate scan (DESIGN.md 6.3, 5.33). |
 | `{ type: 'retaskUav', unitId, hex }` | any | Order: move a flying UAV's loiter centre. |
+| `{ type: 'followEnemy', unitId, enemyId }` | wave | Order: a ready or flying UAV follows a spotted enemy unit (DESIGN.md 6.27). |
 | `{ type: 'recallUav', unitId }` | any | Order: land a flying UAV early (recharge `max(1, 3 - floor(left / 2))`). Switches Auto-launch off; `order.wasAuto` remembers it for a cancelled recall. |
 | `{ type: 'cancelUavOrder', unitId }` | any | Cancels the wing's pending UAV order. |
 | `{ type: 'addMissionPoint', unitId, hex }`, `removeMissionPoint`, `{ type: 'clearMission', unitId }` | any | Edits the wing's mission (DESIGN.md 6.15). |
 | `{ type: 'launchMission', unitId }` | any | When ready on Wait for order (`autoLaunch` off): orders the launch to the first point. |
-| `{ type: 'toggleMissionHold', unitId }` | wave | Holds the mission where the UAV is, or continues it. |
+| `{ type: 'toggleMissionHold', unitId }` | wave | Holds the mission where the UAV is, or continues it (also: stops following). |
 | `{ type: 'toggleAutoLaunch', unitId }`, `toggleWatchContacts` | any | The mission's two settings. |
 | `{ type: 'orderUav', unitId }` | any | Lost UAV: creates a truck request now. Used by the bots only: End turn and Start wave do it by themselves, with the same result. |
 | `{ type: 'toggleHold', unitId }` | any | Outpost hold fire. |
@@ -196,7 +198,7 @@ validates the action, runs it, and returns the copy and its events.
 
 | Step | Function |
 | --- | --- |
-| 1b. Lost UAVs are ordered again (DESIGN.md 6.10, 6.15), then UAV orders: launch, re-task, recall (6.3), and missions (6.15) | `placeAutoOrders`, `executeUavOrders` (`uav.ts`) |
+| 1b. Lost UAVs are ordered again (DESIGN.md 6.10, 6.15), then UAV orders: launch, re-task, follow, recall (6.3, 6.27), and missions (6.15) | `placeAutoOrders`, `executeUavOrders` (`uav.ts`) |
 | 2. AA fire | `aaFire` (`combat.ts`) |
 | 3. Enemy movement, in spawn order (scouts reveal outposts, sappers plant mines) | `moveEnemies` (`ai.ts`, `planner.ts`, `scout.ts`, `mines.ts`) |
 | 4. Outpost combat | `outpostCombat` (`combat.ts`) |
@@ -204,7 +206,7 @@ validates the action, runs it, and returns the copy and its events.
 | 6. Turn +1 | `turnStarted` event |
 | 7. Spawn | `spawnEnemies` (`waves.ts`) |
 | 8. Upkeep: fixed income (DESIGN.md 6.1), UAV timers (a UAV launched in step 1b keeps its battery), FPV launch flags, trucks join, packed units start travelling and dug-in units are ready | `upkeep` (`turn.ts`), `advanceDeployments` (`deploy.ts`) |
-| 9. Detection: enemies, then hidden mines | `runDetection` (`detection.ts`) |
+| 9. Detection: enemies, then hidden mines; then UAVs note where their targets are, or that they lost them | `runDetection` (`detection.ts`), `noteFollowing` (`mission.ts`) |
 | 10. Logistics: dispatch, then move trucks in id order (stamping truck traffic; hidden mines and enemies destroy trucks), then travelling units in id order | `runLogistics` (`logistics.ts`), `moveTravellers` (`deploy.ts`) |
 | 11. End check | `endCheck` (`turn.ts`) |
 
@@ -278,7 +280,8 @@ animation. Groups:
   `truckBought`, `truckRecalled`;
 - turn resolution: `uavLaunched`, `uavRetasked`, `uavRecalled` (UAV orders
   carried out at the start of `endTurn` or at `startWave`), `turnStarted`,
-  `uavDown`, `uavLanded`, `uavReady`, `uavWatching` (after detection),
+  `uavDown`, `uavLanded`, `uavReady`, `uavFollowing`, `uavTargetLost`,
+  `uavFollowEnded` (`cause: gone | lost | outOfReach`),
   `enemySpawned`, `enemyMoved`, `enemySpotted` (`cause: sensor | ambush | scout`),
   `enemyKilled`, `enemyLeft` (a scout flew off the map), `supportWithdrew`
   (the wave's last support units, DESIGN.md 6.14),
@@ -340,14 +343,15 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 10 (version 4 added timed deployment: every unit of an
+  current version is 11 (version 4 added timed deployment: every unit of an
   older save is ready, with no order; version 5 added auto-order UAV, on for
   old wings; version 6 limits outposts to 2 HP and turns Hold fire off on
   revealed ones; version 7 added `Outpost.attacked`, `Enemy.targetId` and
   `wrecks`, all empty in an older save; version 8 added UAV missions: empty,
   Launch on Auto, Watch on contact; version 9 dropped the auto-order setting:
   a lost UAV is always ordered again; version 10 added `FpvSpot.searched`, the
-  area an FPV spot searched this turn).
+  area an FPV spot searched this turn; version 11 replaced `ReconWing.watching`
+  with `follow`, the enemy unit its UAV follows).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an
@@ -362,7 +366,8 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
 | `detection`, `combat`, `ai`, `logistics`, `turn` | Every rule of the original spec and DESIGN.md, on hand-made maps. |
 | `planner`, `perf` | Lane spread and planner caches; a micro-benchmark of enemy movement (40 enemies on 11 × 15, 80 on 21 × 29) with generous time bounds. |
 | `scout`, `mines` | Scout drone and sapper / mine rules, including their hidden-information cases. |
-| `missions` | UAV missions: choosing points, the route, launching by itself or by order, watching, holds, and `legalActions` against `checkAction`. |
+| `missions` | UAV missions: choosing points, the route, launching by itself or by order, holds, and `legalActions` against `checkAction`. |
+| `follow` | Following an enemy unit: picking one, moving with it, lost and found again, orders, reach. |
 | `uav-orders` | UAV orders: execution before AA fire and at wave start, first sight in the next detection step, flight time from arrival, recall recharge, wave clear, view. |
 | `deploy` | Timed deployment: orders and their checks, turn counting, travel like a truck, idle units, ambushes, mines, overruns and hunters, wave clear, view. |
 | `actions` | Every reject reason, action effects, immutability, `legalActions` vs `checkAction` in both directions. |

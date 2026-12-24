@@ -101,6 +101,20 @@ export function button(label: Child, o: ButtonOptions): HTMLButtonElement {
   );
 }
 
+/** The round red button for the one big action of the turn; `label` is read out, not shown. */
+export function roundButton(
+  key: string,
+  label: string,
+  content: readonly Child[],
+  onClick: () => void,
+): HTMLButtonElement {
+  return h(
+    'button',
+    { class: 'roundbtn', key, attrs: { type: 'button', 'aria-label': label }, onClick },
+    content,
+  );
+}
+
 /** A square icon-only button (close, menu, map): 40 x 40 px touch target. */
 export function iconButton(
   name: IconName,

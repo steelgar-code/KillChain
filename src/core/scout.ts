@@ -18,6 +18,7 @@
 import { SECTOR_IDS } from '../data/index.ts';
 import type { Rules } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
+import { releaseFollowers } from './follow.ts';
 import { hexCol, hexDistance, hexRow, type Grid, type HexIndex } from './hex.ts';
 import { isStanding, nearest } from './queries.ts';
 import type { Enemy, GameState } from './state.ts';
@@ -165,5 +166,7 @@ export function tryLeaveMap(ctx: Ctx, enemy: Enemy): boolean {
     hex: enemy.hex,
     tracked: enemy.detected,
   });
+  // Left unseen, it stays lost: a UAV that follows it finds out by searching.
+  if (enemy.detected) releaseFollowers(ctx, enemy.id);
   return true;
 }

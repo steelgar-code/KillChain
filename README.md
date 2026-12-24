@@ -6,7 +6,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 31) on top of the deterministic
+Status: playable one-screen game (Build 32) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -48,7 +48,9 @@ holds fire: it stays hidden, only watches and stops nobody. Switch Hold fire
 off to let it block the way, or make a surprise attack on an enemy unit next
 to it from the target panel. Select a recon
 wing and press Plan mission: tap a few points and its UAV flies between them
-by itself, one turn each, and stops to watch enemy units it finds. Trucks carry supply from the warehouse to your game
+by itself, one turn each, and follows an enemy unit it finds. Or tap an enemy unit and
+choose a wing to follow it. The round red button strikes with every FPV spot in
+reach and ends the turn. Trucks carry supply from the warehouse to your game
 units on their own; the Trucks button shows idle and total trucks and opens
 the fleet, the request queue and `+ Truck`. Press END TURN. Hold the
 warehouse for all 10 waves. The full rules, and a glossary

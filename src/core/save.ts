@@ -203,6 +203,23 @@ export function migrateV9ToV10(raw: Record<string, unknown>): Record<string, unk
 }
 
 /**
+ * Version 10 to version 11 (DESIGN.md 6.27): a UAV on a mission follows an
+ * enemy unit instead of watching the units in its area. UAVs that watched
+ * pick a unit to follow when the game goes on.
+ */
+export function migrateV10ToV11(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 11,
+    units: mapRecords(raw['units'], (u) => {
+      if (u['kind'] !== 'recon') return u;
+      const { watching: _watching, ...rest } = u;
+      return { ...rest, follow: null };
+    }),
+  };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -216,6 +233,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   7: migrateV7ToV8,
   8: migrateV8ToV9,
   9: migrateV9ToV10,
+  10: migrateV10ToV11,
 };
 
 /**

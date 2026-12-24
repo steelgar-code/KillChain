@@ -1,6 +1,7 @@
 /**
  * UAV missions (DESIGN.md 6.15): a saved route the UAV flies by itself, one
- * turn per point; Launch Auto or By hand; watching enemy units on contact.
+ * turn per point; Launch Auto or By hand; following enemy units on contact
+ * (more on that in follow.test.ts).
  */
 import { describe, expect, it } from 'vitest';
 import { checkAction, type Action } from '../src/core/actions.ts';
@@ -256,24 +257,12 @@ describe('on contact', () => {
     });
   const id = contact().enemies[0]?.id ?? 0;
 
-  it('holds the mission while it sees an enemy unit', () => {
+  it('follows an enemy unit it sees instead of flying on', () => {
     const s = contact();
-    expect(planOf(s)).toEqual({ kind: 'watch', enemyIds: [id] });
-    const r = end(s);
-    expect(eventsOf(r.events, 'uavRetasked')).toHaveLength(0);
-    expect(where(r.state)).toBe(at(...A));
-  });
-
-  it('tells the player once when it starts to watch', () => {
-    const s = wave([wing({ mission: [B, A], uav: flying(...B), lastPoint: B })], {
-      enemies: [{ kind: 'infantry', at: [5, 7] }],
-    });
-    const first = end(s, ALWAYS);
-    expect(eventsOf(first.events, 'uavWatching')).toEqual([
-      { type: 'uavWatching', unitId: 1, enemies: 1 },
-    ]);
-    expect(reconOf(first.state).watching).toBe(true);
-    expect(planOf(first.state)).toMatchObject({ kind: 'watch' });
+    const enemy = { enemyId: id, enemyKind: 'infantry' };
+    const seen = { kind: 'follow', ...enemy, hex: at(5, 7), at: at(5, 7), lost: false };
+    expect(planOf(s)).toEqual(seen);
+    expect(where(end(s).state)).toBe(at(5, 7));
   });
 
   it('flies on by itself once the enemy unit is gone', () => {
@@ -311,25 +300,6 @@ describe('on contact', () => {
     const on = act(there, { type: 'toggleMissionHold', unitId: 1 }).state;
     // It goes on after the last point it flew to.
     expect(planOf(on)).toEqual({ kind: 'move', hex: at(...B) });
-  });
-
-  it('two UAVs never watch the same enemy unit', () => {
-    const s = wave(
-      [
-        wing({ uav: flying(...A), lastPoint: A }),
-        wing({ at: [4, 11], uav: flying(...A), lastPoint: A }),
-      ],
-      { enemies: [{ kind: 'infantry', at: [5, 7], detected: true }] },
-    );
-    expect(planOf(s, 1)).toMatchObject({ kind: 'watch' });
-    expect(planOf(s, 2)).toEqual({ kind: 'move', hex: at(...B) });
-    // The one already watching keeps the unit.
-    const other: GameState = {
-      ...s,
-      units: s.units.map((u) => (u.id === 2 ? { ...reconOf(s, 2), watching: true } : u)),
-    };
-    expect(planOf(other, 1)).toEqual({ kind: 'move', hex: at(...B) });
-    expect(planOf(other, 2)).toMatchObject({ kind: 'watch' });
   });
 
   it('hold and continue need a UAV on its route', () => {

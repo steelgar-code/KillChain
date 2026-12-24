@@ -10,7 +10,13 @@
  *
  * @module
  */
-import type { EnemyKind, PlayerRules, RejectReason, UnitKind } from '../../core/index.ts';
+import type {
+  EnemyKind,
+  EventOfType,
+  PlayerRules,
+  RejectReason,
+  UnitKind,
+} from '../../core/index.ts';
 import type { Texts } from './en.ts';
 import { pct } from './format.ts';
 import type {
@@ -20,6 +26,7 @@ import type {
   HelpSection,
   QuestionText,
   RuleTopic,
+  TextContext,
 } from './types.ts';
 
 /** Forms of a noun after a number: 1 хід, 2 ходи, 5 ходів. */
@@ -53,6 +60,10 @@ const afterMisses = (n: number): string => count(n, ['промаху', 'пром
 
 /** ` Втрачено: 2 ящики.` after a lost truck, or nothing. */
 const cargoLost = (n: number): string => (n > 0 ? ` Втрачено: ${crates(n)}.` : '');
+
+/** Name of the enemy unit an order to follow is about. */
+const followed = (order: EventOfType<'uavOrderPlaced'>['order'], c: TextContext): string =>
+  order.kind === 'follow' ? c.enemy(order.enemyKind) : '';
 
 const events: EventTexts = {
   unitPlaced: (e, c) => `${c.unitKind(e.unitKind)}: розміщено (−${e.cost} постачання).`,
@@ -92,6 +103,7 @@ const events: EventTexts = {
       mission: 'виліт БпЛА на місію',
       launch: 'виліт БпЛА',
       retask: 'переліт БпЛА на нову точку',
+      follow: `БпЛА стежитиме за ціллю (${followed(e.order, c)})`,
       recall: 'повернення БпЛА',
     }[e.order.kind];
     const when = c.planning ? 'коли почнеться хвиля' : 'наприкінці ходу';
@@ -122,8 +134,19 @@ const events: EventTexts = {
       : `${c.unit(e.unitId)}: готовий БпЛА ${e.autoLaunch ? 'злітає сам' : 'чекає твого наказу'}.`,
   watchContactsToggled: (e, c) =>
     `${c.unit(e.unitId)}: при контакті БпЛА ${e.watchContacts ? 'стежить за ворогом' : 'летить далі'}.`,
-  uavWatching: (e, c) =>
-    `${c.unit(e.unitId)}: БпЛА стежить за ворогом (${enemyUnits(e.enemies)}), місія на паузі.`,
+  uavFollowing: (e, c) =>
+    `${c.unit(e.unitId)}: БпЛА ${e.again ? 'знову знайшов ціль' : 'стежить за ціллю'} (${c.enemy(e.enemyKind)}).`,
+  uavTargetLost: (e, c) =>
+    `${c.unit(e.unitId)}: ціль втрачено (${c.enemy(e.enemyKind)}). БпЛА ще хід шукатиме її там, де бачив востаннє.`,
+  uavFollowEnded: (e, c) => {
+    const why = {
+      gone: 'цілі вже немає',
+      lost: 'ціль не знайдено',
+      outOfReach: 'ціль поза дальністю',
+    }[e.cause];
+    const next = e.mission ? 'повертається до місії' : 'лишається на місці';
+    return `${c.unit(e.unitId)}: ${why} (${c.enemy(e.enemyKind)}), БпЛА ${next}.`;
+  },
   holdFireToggled: (e, c) =>
     `${c.unit(e.unitId)}: ${e.holdFire ? 'тільки розвідка' : 'вогонь дозволено'}.`,
   priorityToggled: (e, c) =>
@@ -300,7 +323,7 @@ const names: Texts['names'] = {
 
 const unitAbout: Readonly<Record<UnitKind, (r: PlayerRules) => string>> = {
   fpv: ({ units: { fpv } }) =>
-    `Запускає ударні дрони по виявлених ворогах у межах ${within(fpv.range)}: шанс влучання ${pct(fpv.hitChance)} (${pct(fpv.jammedHitChance)} під РЕБ), один запуск за хід. Вміщує до ${fpv.maxStock} дронів, нові привозять вантажівки.`,
+    `Запускає ударні дрони по виявлених ворогах у межах ${within(fpv.range)}: шанс враження ${pct(fpv.hitChance)} (${pct(fpv.jammedHitChance)} під РЕБ), один запуск за хід. Вміщує до ${fpv.maxStock} дронів, нові привозять вантажівки.`,
   recon: ({ units: { recon } }) =>
     `Запускає БпЛА, який бачить на ${hexes(recon.loiterRadius)} навколо точки, не далі ${within(recon.uavRange)} від крила. Летить ${turns(recon.flightTurns)}, заряджається ${turns(recon.rechargeTurns)}. Перехоплювачі можуть його збити.`,
   outpost: ({ units: { outpost } }) =>
@@ -315,7 +338,7 @@ const enemyAbout: Readonly<Record<EnemyKind, (r: PlayerRules) => string>> = {
   aa: ({ enemies: { aa } }) =>
     `Підтримка: супроводжують підрів або броню. Збивають БпЛА в межах ${within(aa.antiAir?.range ?? 0)} (${pct(aa.antiAir?.chance ?? 0)} за хід).`,
   ew: ({ enemies: { ew }, units: { fpv } }) =>
-    `Підтримка: супроводжує підрів або броню. Глушить FPV у межах ${within(ew.jammer?.range ?? 0)} (шанс влучання ${pct(fpv.jammedHitChance)}) і приховує ворогів поруч.`,
+    `Підтримка: супроводжує підрів або броню. Глушить FPV у межах ${within(ew.jammer?.range ?? 0)} (шанс враження ${pct(fpv.jammedHitChance)}) і приховує ворогів поруч.`,
   scout: ({ enemies: { scout } }) =>
     `Пролітає над твоїми позиціями FPV, розвідкрилами та складом, виявляє СП у межах ${within(scout.revealer?.radius ?? 0)} і зникає. Шкоди не завдає.`,
   sapper: () =>
@@ -325,10 +348,10 @@ const enemyAbout: Readonly<Record<EnemyKind, (r: PlayerRules) => string>> = {
 const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
   strike: ({ units: { fpv } }) => {
     const sp = fpv.streakProtection;
-    return `Позиція FPV дістає цілі в межах ${within(fpv.range)}. Шанс влучання ${pct(fpv.hitChance)}, або ${pct(fpv.jammedHitChance)}, якщо поруч із ціллю видно РЕБ. Після ${afterMisses(sp.duds)} поспіль позиція отримує +${pct(sp.bonus)} до першого влучання. Один запуск за хід, кожен удар витрачає один дрон. Ліс, села й руїни захищають ціль. **Пошук**: дрон шукає прихованих ворогів на гексі та довкола нього й б’є по знайденому; один кидок, щоб знайти, другий, щоб влучити.`;
+    return `Позиція FPV дістає цілі в межах ${within(fpv.range)}. Шанс враження ${pct(fpv.hitChance)}, або ${pct(fpv.jammedHitChance)}, якщо поруч із ціллю видно РЕБ. Після ${afterMisses(sp.duds)} поспіль позиція отримує +${pct(sp.bonus)} до першого влучання. Один запуск за хід, кожен удар витрачає один дрон. Ліс, села й руїни захищають ціль. **Пошук**: дрон шукає прихованих ворогів на гексі та довкола нього й б’є по знайденому; один кидок, щоб знайти, другий, щоб влучити.`;
   },
   recon: ({ units: { recon } }) =>
-    `БпЛА бачить на ${hexes(recon.loiterRadius)} навколо точки, не далі ${within(recon.uavRange)} від свого крила. Летить ${turns(recon.flightTurns)}, потім заряджається ${turns(recon.rechargeTurns)}. Місія це маршрут до ${upToPoints(recon.missionPoints)}: щоходу БпЛА перелітає до наступної. «Автозапуск» повторює місію після кожного заряджання, «Чекати наказу» (так починається кожна хвиля) лишає запуск тобі. При контакті «Стежити» тримає БпЛА над ворогом, поки той не зникне. Замість збитого БпЛА новий замовляється сам і зберігає це налаштування; після повернення за наказом наступний запуск чекає на тебе. Накази виконуються на початку ходу ворога, до вогню перехоплювачів: новий район видно з наступного ходу.`,
+    `БпЛА бачить на ${hexes(recon.loiterRadius)} навколо точки, не далі ${within(recon.uavRange)} від свого крила. Летить ${turns(recon.flightTurns)}, потім заряджається ${turns(recon.rechargeTurns)}. Місія це маршрут до ${upToPoints(recon.missionPoints)}: щоходу БпЛА перелітає до наступної. «Автозапуск» повторює місію після кожного заряджання, «Чекати наказу» (так починається кожна хвиля) лишає запуск тобі. При контакті «Стежити» веде БпЛА за одним ворогом, куди б той не йшов, поки його не знищать. Якщо ціль втрачено, БпЛА ще хід шукає її там, де бачив востаннє, потім повертається до місії. Також можна торкнутися будь-якого виявленого ворога й обрати крило, що стежитиме за ним. Замість збитого БпЛА новий замовляється сам і зберігає це налаштування; після повернення за наказом наступний запуск чекає на тебе. Накази виконуються на початку ходу ворога, до вогню перехоплювачів: новий район видно з наступного ходу.`,
   outpost: ({ units: { outpost } }) =>
     `Помічає ворогів поруч (напевно, коли веде вогонь), а з меншим шансом і за 2 гекси; ліс закриває огляд. У режимі «Тільки розвідка» (типово) лишається прихованим, але нікого не зупиняє. Коли стріляє, зупиняє сусідніх ворогів і б’є (${pct(outpost.hitChance)}, по броні ${pct(outpost.armoredHitChance)}), але видає себе. Прихований СП може почати з раптової атаки (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, відновлюється між хвилями.`,
   deploy: ({ units: { fpv } }) =>
@@ -616,7 +639,7 @@ export const uk: Texts = {
     },
   },
   explain: {
-    chooseTarget: 'Спершу обери ціль: торкнись тієї, де показано шанс влучання.',
+    chooseTarget: 'Спершу обери ціль: торкнись тієї, де показано шанс враження.',
     nothingToUndo: 'Скасовувати нічого: удари, кінець ходу й початок хвилі не скасовуються.',
     noFreeHexBuild: 'Немає вільного гекса для розміщення.',
     noFreeHexMove: 'Немає вільного гекса для переміщення.',
@@ -640,6 +663,7 @@ export const uk: Texts = {
   },
   auto: {
     start: (targets) => `Автоудар · ${targets}`,
+    short: 'АВТО',
     tip: 'Позиції FPV б’ють по всіх виявлених ворогах у межах дальності, потім хід завершується (клавіша: A)',
     stop: 'Б’ємо · торкнись, щоб зупинити',
     threat: (enemies) =>
@@ -674,7 +698,7 @@ export const uk: Texts = {
     raider: 'полює на тили й вантажівки',
     armor: 'полює на виявлені СП',
     aa: 'збивають БпЛА поруч',
-    ew: 'знижує шанс влучання FPV поруч',
+    ew: 'знижує шанс враження FPV поруч',
     scout: 'виявляє СП',
     sapper: 'мінує шляхи вантажівок',
   },
@@ -966,16 +990,16 @@ export const uk: Texts = {
   },
 
   effect: {
-    uav: (chance) => `БпЛА знаходить ворогів (${pct(chance)})`,
+    uav: (chance) => `Шанс виявлення крилом (${pct(chance)})`,
     cover: (points) => `Важче влучити (−${pct(points)})`,
     noCover: 'Немає захисту',
     coverOutposts: 'Захист діє лише для СП',
     blocksView: 'Закриває огляд із землі',
     viewBlocked: (n) => `Ліс закриває огляд (${hexes(n)})`,
-    trucks: (cost) => `Вантажівки повільніші (×${comma(cost)})`,
-    vehicles: (cost) => `Техніка повільніша (×${comma(cost)})`,
-    everyone: (cost) => `Усі повільніші (×${comma(cost)})`,
-    infantry: 'Тут часто ходять підри',
+    trucks: (cost) => `Сповільнює вантажівки (×${comma(cost)})`,
+    vehicles: (cost) => `Сповільнює техніку (×${comma(cost)})`,
+    everyone: (cost) => `Сповільнює всіх (×${comma(cost)})`,
+    infantry: 'Зручно для інфільтрації',
     impassable: 'Наземні юніти не пройдуть',
     nothing: 'Місцевість не впливає',
   },
@@ -984,7 +1008,7 @@ export const uk: Texts = {
     clearChance: (chance, terrain) => `шанс знищити ${pct(chance)} · ${terrain}`,
     ew: 'РЕБ',
     jammed: 'РЕБ поруч глушить удари',
-    cover: (terrain, points) => `Захист: ${terrain.toLowerCase()}, шанс влучання −${pct(points)}`,
+    cover: (terrain, points) => `Захист: ${terrain.toLowerCase()}, шанс враження −${pct(points)}`,
     inReach: 'Юніти, що дістають',
     launched: (name) => `${name}: цього ходу запуск уже був.`,
     strike: (chance) => `УДАР ${pct(chance)}`,
@@ -994,10 +1018,11 @@ export const uk: Texts = {
     onlyOutpost: 'Готової позиції FPV поруч немає. Торкнись прихованого СП для раптової атаки.',
     none: 'Цього ходу більше немає позицій FPV, що дістають',
     pick: 'Торкнись позиції, щоб побачити її удар.',
+    followWith: 'Стежити',
     used: (name) => `${name} · уже`,
     surprise: 'раптова',
     hitChance: (name, chance, jammed, chosen) =>
-      `${name}: шанс влучання ${chance}${jammed ? ', під РЕБ' : ''}${chosen ? ' (вибрано)' : ''}`,
+      `${name}: шанс враження ${chance}${jammed ? ', під РЕБ' : ''}${chosen ? ' (вибрано)' : ''}`,
   },
   fpv: {
     targets: (n) => `Цілі в межах дальності · ${n}`,
@@ -1027,7 +1052,10 @@ export const uk: Texts = {
     waits: 'Чекає твого наказу',
     fliesTo: (point) => `Летить: ${point}`,
     staysPoint: 'Лишається на точці',
-    watching: (n) => `Стежить: ${enemyUnits(n)}`,
+    follows: (enemy) => `Стежить: ${enemy}`,
+    searches: (enemy) => `Шукає: ${enemy}`,
+    targetLost: 'Ціль втрачено',
+    followOrdered: (enemy) => `Стежитиме: ${enemy}`,
     paused: 'Пауза',
     staysSpot: 'Лишається на місці',
     noMission: 'Без місії',
@@ -1046,6 +1074,7 @@ export const uk: Texts = {
     recallReady: (n) => `Якщо повернути: готовий через ${turns(n)}`,
     launch: 'Запустити місію',
     resume: 'Продовжити місію',
+    stopFollow: 'Припинити стеження',
     stay: 'Лишитися тут',
     cancel: 'Скасувати наказ',
     goTo: 'Летіти в точку',
@@ -1054,7 +1083,7 @@ export const uk: Texts = {
     recall: 'Повернути',
     recallSaves: (n) => `економить ${turns(n)}`,
     onContact: 'При контакті',
-    hold: 'Стежити',
+    follow: 'Стежити',
     through: 'Летіти далі',
     whenReady: 'Коли готовий',
     auto: 'Автозапуск',
@@ -1107,7 +1136,8 @@ export const uk: Texts = {
       aa: (range) => `ЗОНА ПЕРЕХОПЛЕННЯ · ${range}`,
       ew: (range) => `ЗОНА РЕБ · ${range}`,
       lastTurn: 'ОСТАННІЙ ХІД',
-      watching: 'СТЕЖИТЬ',
+      follows: (enemy) => `СТЕЖИТЬ: ${enemy.toUpperCase()}`,
+      targetLost: 'ЦІЛЬ ВТРАЧЕНО',
       waveStart: 'СТАРТ ХВИЛІ',
       nextTurn: 'НАСТУПНИЙ ХІД',
       recall: 'ПОВЕРНЕННЯ · НАСТУПНИЙ ХІД',
@@ -1119,6 +1149,7 @@ export const uk: Texts = {
       lost: 'ВТРАЧЕНО',
       contact: 'КОНТАКТ',
       uavDown: 'БпЛА ЗБИТО',
+      targetLost: 'ЦІЛЬ ВТРАЧЕНО',
       warehouseHit: 'УДАР ПО СКЛАДУ',
       ambush: 'ЗАСІДКА',
       cleared: 'МІНУ ЗНИЩЕНО',

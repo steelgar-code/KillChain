@@ -1233,6 +1233,11 @@ button.down {
   grid-column: 1 / -1;
 }
 
+.btngrid .btn {
+  gap: 6px;
+  padding-inline: 8px;
+}
+
 .btngrid .btn.secondary svg {
   color: var(--brass);
 }
@@ -1286,6 +1291,28 @@ button.down {
   justify-content: center;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+
+.followrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.followrow > .lbl {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--quiet);
+  font-size: 14px;
+}
+
+.followrow .spotchips {
+  flex: 1;
+  min-width: 0;
+  grid-auto-columns: minmax(74px, 1fr);
 }
 
 .btn.spotchip.used {
@@ -2346,13 +2373,19 @@ button.down {
 /* A ready UAV waits for the player. */
 .waiting {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
-  justify-content: center;
+  align-items: flex-end;
+  /* The map between the buttons can still be tapped. */
+  pointer-events: none;
 }
 
 .waiting:empty {
   display: none;
+}
+
+.waiting > * {
+  pointer-events: auto;
+  margin-inline: auto;
 }
 
 .waiting .btn {
@@ -2362,6 +2395,68 @@ button.down {
 
 .waiting .btn svg {
   color: var(--brass);
+}
+
+/* Auto-strike: a round red button on the right, above END TURN. */
+.waiting .roundbtn {
+  margin-inline: auto 4px;
+}
+
+.roundbtn {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #dc5f55, var(--crimson) 60%, #a83630);
+  box-shadow:
+    0 0 0 4px rgba(200, 70, 64, 0.3),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+
+.roundbtn:active {
+  transform: scale(0.94);
+}
+
+.roundbtn small {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+
+.roundbtn .count {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 11px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.striking {
+  align-self: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--crimson);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* ---- Game over ---------------------------------------------------------------- */

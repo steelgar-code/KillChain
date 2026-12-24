@@ -41,7 +41,7 @@ import { runDetection } from './detection.ts';
 import { addSupply, collectIncome } from './economy.ts';
 import { joinOrderedTrucks, lullRestock, returnAllTrucks, runLogistics } from './logistics.ts';
 import { clearMinefields } from './mines.ts';
-import { endFlight, noteWatching } from './mission.ts';
+import { endFlight, noteFollowing } from './mission.ts';
 import { resetUavOrders, executeUavOrders, placeAutoOrders } from './uav.ts';
 import { prepareWave, spawnEnemies, waveFought, withdrawSupport } from './waves.ts';
 import { coolWrecks } from './wrecks.ts';
@@ -193,7 +193,7 @@ export function startWave(ctx: Ctx): void {
   emit(ctx, { type: 'turnStarted', wave: s.wave, turn: s.turn });
   spawnEnemies(ctx);
   runDetection(ctx);
-  noteWatching(ctx);
+  noteFollowing(ctx);
   logistics(ctx);
   endCheck(ctx);
 }
@@ -212,7 +212,7 @@ export function endTurn(ctx: Ctx): void {
   spawnEnemies(ctx); // 7
   upkeep(ctx, justLaunched); // 8
   runDetection(ctx); // 9
-  noteWatching(ctx); // 9
+  noteFollowing(ctx); // 9
   logistics(ctx); // 10
   endCheck(ctx); // 11
 }
