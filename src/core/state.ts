@@ -16,7 +16,15 @@
  *
  * @module
  */
-import type { EnemyKind, GameMode, MapSize, SectorId, TerrainId, UnitKind } from '../data/index.ts';
+import type {
+  AttackPlan,
+  EnemyKind,
+  GameMode,
+  MapSize,
+  SectorId,
+  TerrainId,
+  UnitKind,
+} from '../data/index.ts';
 import type { HexIndex } from './hex.ts';
 import type { Seed } from './rng.ts';
 
@@ -33,7 +41,7 @@ import type { Seed } from './rng.ts';
  * auto-order setting: a lost UAV is always ordered again (DESIGN.md 6.15).
  * Version 12 added the game mode and endless waves (DESIGN.md 6.29).
  */
-export const STATE_VERSION = 12;
+export const STATE_VERSION = 13;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -299,6 +307,8 @@ export interface QueuedEnemy {
   readonly sector: SectorId;
   /** It appears together with the armor unit before it and follows it (DESIGN.md 6.29). */
   readonly escort?: true;
+  /** Held back by the attack plan until this wave turn (DESIGN.md 6.30). */
+  readonly turn?: number;
 }
 
 /** Wave intel shown during planning (original spec, "Intel"). */
@@ -310,6 +320,11 @@ export interface WaveIntel {
   readonly kinds: readonly EnemyKind[];
   /** Likely approach sectors (may include a false one), in table order. */
   readonly sectors: readonly SectorId[];
+  /**
+   * The likely attack plan (may be a false one; DESIGN.md 6.30), or `null` if
+   * the wave has none.
+   */
+  readonly plan: AttackPlan | null;
 }
 
 /** Running totals, useful for the end screen and the simulator. */

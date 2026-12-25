@@ -112,6 +112,7 @@ export type {
   UnitView,
 } from './view.ts';
 export {
+  ATTACK_PLANS,
   BASE_RULES,
   GAME_MODES,
   modeRules,
@@ -125,6 +126,7 @@ export {
   kindsIn,
 } from '../data/index.ts';
 export type {
+  AttackPlan,
   EnemyDef,
   EnemyKind,
   CustomMapSize,

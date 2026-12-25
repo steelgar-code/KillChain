@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 34),
+This is the complete description of the game **as it works today** (Build 35),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -958,6 +958,12 @@ Special abilities:
   for it.
 - The goal and the route are **re-evaluated before every step**.
 
+**The march (DESIGN.md 6.30).** A ground enemy unit that the player has never spotted, more
+than 13 hexes from the warehouse and more than 5 from every game unit and every truck on the
+road, gets **3 move points** per turn instead of its own, whatever its kind. The step that
+brings it within one of these distances ends its turn. On Small and Standard maps every
+spawn hex is within 13 hexes, so nothing marches there.
+
 ### 9.3 Path cost
 
 Every enemy unit takes the cheapest path to its goal under its kind's cost
@@ -1175,6 +1181,12 @@ its wave 15.
   armor's hex or the closest one of the sector with room, and follows the armor from the
   start.
 - **Survival** adds one enemy unit per turn every 5 waves, up to 4.
+- **Attack plan (DESIGN.md 6.30):** a wave with raiders and slower fighting units draws one
+  of three plans at random. **Raid:** raiders are first in the queue. **Assault:** a raider
+  may appear only later than its turn by the lead it gains before the front (8 hexes from the
+  warehouse; at most 3 turns). **Breakthrough:** raiders are spread over the second half of
+  the queue and held back by that lead and 2 more turns. Units held back let the others
+  pass; when no fighting enemy unit is on the map, the next one appears at once.
 - Spawning onto a hex overruns what is there (9.7); a scout drone spawning
   reveals outposts around it instead.
 
@@ -1188,6 +1200,8 @@ At the start of every planning phase the wave intel opens on its own:
   false second sector is added 60% of the time, so intel is never fully
   trusted. Waves with several real sectors show exactly those. The map shows
   an approach glow and chevrons on those edges, during planning and the wave.
+- **Likely plan:** Raid, Assault or Breakthrough (10.2); a wrong one 25% of the time.
+  Nothing for a wave without raiders.
 - **NEW kinds:** kinds the player has not met in an earlier wave are marked
   NEW with one line on what they do. Only earlier waves are read, so nothing
   about later waves leaks.
@@ -1199,7 +1213,7 @@ hit is seen (a tap or Enter skips the pause); then a card opens above the
 dimmed map: `AREA CLEARED · WAVE n`, reward pills (`+5 supply`, drones
 restocked, outposts healed, trucks back, UAVs ready), a stats line (`Enemy
 units stopped: 3 · Your losses: 0`), and the next wave's intel (count, approach
-sides, NEW kinds with their picture and glossary text, known kinds).
+sides, likely plan, NEW kinds with their picture and glossary text, known kinds).
 `Plan wave n+1` closes it and opens the planning orders.
 
 A new game opens on a **briefing** instead: `Defend your land!`, the player's
@@ -1405,7 +1419,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   reads the player view and visible events (enforced by ESLint). Buttons are
   enabled from `legalActions`; the client never re-implements a rule.
 - **Saves and migrations:** the whole state as JSON with a `version`
-  (currently **12**); one migration per version step (1→2→…→12) upgrades old
+  (currently **13**); one migration per version step (1→2→…→13) upgrades old
   saves. The browser autosaves to `localStorage` after every action; a
   corrupt or unreadable save starts a new game.
 - **Golden replays:** `tests/replays/*.json` store a seed, an action list

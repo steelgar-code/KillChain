@@ -4,10 +4,11 @@
  *
  * @module
  */
-import { ENEMY_KINDS, SECTOR_IDS } from '../data/index.ts';
+import { ATTACK_PLANS, ENEMY_KINDS, SECTOR_IDS } from '../data/index.ts';
 import type { EnemyKind, SectorId, WaveDef } from '../data/index.ts';
 import { overrunSupportAt } from './ai.ts';
 import { emit, type Ctx } from './context.ts';
+import { canPlan, orderByPlan } from './plans.ts';
 import { hasRoomFor, isAirborne } from './queries.ts';
 import { shuffle } from './rng.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
@@ -63,9 +64,12 @@ function withEscorts(kinds: readonly EnemyKind[]): EnemyKind[][] {
  * - the queue holds the wave's enemies, shuffled, each assigned one of the
  *   wave's sectors; armor and the support unit that follows it stay together
  *   (from `escortsFromWave` on; DESIGN.md 6.29);
+ * - a wave with raiders and slower fighting units gets a random attack plan,
+ *   which decides when the raiders come (`plans.ts`, DESIGN.md 6.30);
  * - intel shows the count +-1 (minimum 2), the kinds present and the likely
  *   sectors; with a single sector it adds a false second one 60% of the time.
- *   With several real sectors intel shows exactly those.
+ *   With several real sectors intel shows exactly those. It names the attack
+ *   plan, 25% of the time a wrong one.
  */
 export function prepareWave(ctx: Ctx): void {
   const { s, rules, rng } = ctx;
@@ -99,18 +103,26 @@ export function prepareWave(ctx: Ctx): void {
     escortsFromWave !== null && s.wave >= escortsFromWave
       ? withEscorts(kinds)
       : kinds.map((kind) => [kind]);
-  s.queue = groups.flatMap((group) => {
+  const queued = groups.map((group) => {
     const sector = rng.pick(active);
     return group.map((kind, i): QueuedEnemy =>
       i === 0 ? { kind, sector } : { kind, sector, escort: true },
     );
   });
   const error = rules.intel.countError;
+  const estimate = kinds.length + rng.intBetween(-error, error);
+  const plan = canPlan(rules, kinds) ? rng.pick(ATTACK_PLANS) : null;
+  const perTurn = def.spawnsPerTurn ?? rules.spawning.maxSpawnsPerTurn;
+  s.queue = plan === null ? queued.flat() : orderByPlan(rules, s.map, plan, queued, perTurn);
   s.intel = {
     wave: s.wave,
-    estimatedCount: Math.max(rules.intel.minEstimate, kinds.length + rng.intBetween(-error, error)),
+    estimatedCount: Math.max(rules.intel.minEstimate, estimate),
     kinds: ENEMY_KINDS.filter((k) => (def.composition[k] ?? 0) > 0),
     sectors: SECTOR_IDS.filter((id) => shown.includes(id)),
+    plan:
+      plan !== null && rng.chance(rules.intel.falsePlanChance)
+        ? rng.pick(ATTACK_PLANS.filter((p) => p !== plan))
+        : plan,
   };
 }
 
@@ -141,11 +153,24 @@ function closest(grid: Grid, from: HexIndex, hexes: readonly HexIndex[]): HexInd
 }
 
 /**
+ * Place in the queue of the enemy that appears next, or -1. Raiders held back
+ * by the attack plan let the others pass; they come at once when no fighting
+ * enemy is left on the map, so nobody waits for them (DESIGN.md 6.30).
+ */
+function nextInQueue(ctx: Ctx): number {
+  const { s, rules } = ctx;
+  const ready = s.queue.findIndex((e) => (e.turn ?? 0) <= s.turn);
+  if (ready >= 0 || s.queue.length === 0) return ready;
+  return s.enemies.some((e) => !rules.enemies[e.kind].support) ? -1 : 0;
+}
+
+/**
  * Turn step 7: up to `maxSpawnsPerTurn` queued enemies (or the wave's own
  * `spawnsPerTurn`, and in turn 1 its `firstTurnSpawns`, if set; DESIGN.md
  * 6.11, 6.29) appear on a random hex of their sector with room for them:
  * fewer than 2 ground enemies, and no other armor for armor (DESIGN.md 6.26).
- * If the head of the queue has no free hex, spawning stops for this turn.
+ * Raiders may be held back until a later turn (`nextInQueue`). If the next
+ * one has no free hex, spawning stops for this turn.
  * Spawning onto a truck
  * destroys it (DESIGN.md 5.14). A flying enemy may spawn on any hex of its
  * sector, destroys nothing and reveals the outposts around it at once
@@ -162,7 +187,8 @@ export function spawnEnemies(ctx: Ctx): void {
   const limit = s.turn === 1 ? (def?.firstTurnSpawns ?? perTurn) : perTurn;
   let leader: Enemy | null = null;
   for (let k = 0; ; k++) {
-    const head = s.queue[0];
+    const place = nextInQueue(ctx);
+    const head = s.queue[place];
     if (!head) {
       return;
     }
@@ -177,7 +203,7 @@ export function spawnEnemies(ctx: Ctx): void {
     if (free.length === 0) {
       return;
     }
-    s.queue.shift();
+    s.queue.splice(place, 1);
     const hex = follows === null ? rng.pick(free) : closest(grid, follows.hex, free);
     const enemy: Enemy = {
       id: s.nextId++,

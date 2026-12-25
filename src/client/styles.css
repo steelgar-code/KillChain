@@ -2907,6 +2907,11 @@ button.down {
   letter-spacing: 0.08em;
 }
 
+.bc-plan {
+  margin: 0;
+  font: 500 14px/1.3 var(--font);
+}
+
 .bc-known {
   margin: 0;
   display: flex;

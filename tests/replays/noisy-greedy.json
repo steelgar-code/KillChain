@@ -4,12 +4,12 @@
   "seed": "golden-3",
   "options": {},
   "expected": {
-    "hash": "ccd01c8fcac244a7",
+    "hash": "ec8b3459f1b3453d",
     "outcome": "defeat",
     "wave": 2,
-    "turn": 12,
-    "kills": 6,
-    "actions": 52
+    "turn": 16,
+    "kills": 7,
+    "actions": 58
   },
   "actions": [
     {"type":"place","unit":"outpost","hex":72},
@@ -53,16 +53,22 @@
     {"type":"toggleWatchContacts","unitId":13},
     {"type":"endTurn"},
     {"type":"endTurn"},
-    {"type":"endTurn"},
-    {"type":"endTurn"},
-    {"type":"scout","unitId":11,"hex":116},
     {"type":"strike","unitId":12,"enemyId":15},
-    {"type":"toggleAutoLaunch","unitId":13},
-    {"type":"endTurn"},
-    {"type":"strike","unitId":11,"enemyId":18},
-    {"type":"endTurn"},
+    {"type":"toggleWatchContacts","unitId":13},
+    {"type":"toggleHold","unitId":2},
     {"type":"endTurn"},
     {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"strike","unitId":12,"enemyId":14},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"toggleHoldConvoy"},
+    {"type":"endTurn"},
+    {"type":"endTurn"},
+    {"type":"toggleHoldConvoy"},
     {"type":"endTurn"}
   ]
 }

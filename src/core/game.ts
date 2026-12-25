@@ -65,7 +65,7 @@ export function createInitialState(
     holdConvoy: false,
     enemies: [],
     queue: [],
-    intel: { wave: 1, estimatedCount: 0, kinds: [], sectors: [] },
+    intel: { wave: 1, estimatedCount: 0, kinds: [], sectors: [], plan: null },
     danger: new Array<number>(grid.size).fill(0),
     mines: [],
     truckTraffic: new Array<number>(grid.size).fill(0),

@@ -1169,6 +1169,56 @@ units), and after a win on Hard at the fifth extra wave (43 enemy units): from t
 is a question of how long the player holds. A unit test keeps every planned wave at 100%
 or less. The balance runs with the simulator are still open (SPEC 15.7).
 
+### 6.30 The march, and attack plans (Build 35, owner)
+
+The owner's report: on large maps enemy units need very long to reach the base, and they
+always come in the same order, raiders first.
+
+**The march.** An enemy unit on the ground moves **3 hexes per turn**, whatever its kind,
+as long as
+
+- the player has never spotted it,
+- it is more than **13 hexes** from the warehouse, and
+- it is more than **5 hexes** from every game unit and every truck on the road.
+
+A step that ends one of these ends its turn, so nobody runs past the line. From then on it
+moves at its own speed. Spotting early therefore slows units down, for good.
+
+- 13 hexes is as far as the edge of the Standard map: on Small and Standard nothing
+  marches, and on bigger maps the last stretch is the Standard map's.
+- All march at one pace, so the size of the map no longer gives raiders a longer lead.
+- Considered and dropped: starting closer to the base (units could appear next to or
+  behind forward game units) and a higher speed everywhere (fewer turns to strike).
+
+**Attack plans.** A wave with raiders and slower fighting units secretly draws one of three
+plans, on every map size:
+
+| Plan | Raiders |
+| --- | --- |
+| Raid | appear first and come well ahead |
+| Assault | start later by the lead they gain on the way (up to 3 turns), so all come together |
+| Breakthrough | start in the second half of the wave, later by their lead and 2 turns, and come behind most of the others |
+
+- Units held back let the others pass, so the number per turn stays the same. When no
+  fighting enemy unit is left on the map, the next one comes at once: nobody waits for it.
+- Armor and its escort (6.29) stay together in every plan.
+- **Intel names the likely plan**, `Likely plan: Raid · raiders come first`, and is wrong 25%
+  of the time, like the false side. Waves without raiders have no plan.
+
+Measured on empty maps (24 maps per size, wave 10, the turn the first and the last enemy
+unit is within 8 hexes of the warehouse):
+
+| Map | First, before | First, now | Last, before | Last, now |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 4 | 4 | 19 | 20 |
+| Large | 8 | 7 | 26 | 22 |
+| Very large | 11 | 9 | 33 | 24 |
+| Huge | 14 | 12 | 40 | 26 |
+
+Raiders came early in 50% of these waves on Standard and in all of them on Huge; now they
+come early, in the middle or late in about a third each. Shorter waves also bring less
+income, so supply on big maps is tighter than before. No balance runs were made.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:

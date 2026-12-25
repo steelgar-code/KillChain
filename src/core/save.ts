@@ -234,6 +234,15 @@ export function migrateV11ToV12(raw: Record<string, unknown>): Record<string, un
 }
 
 /**
+ * Version 12 to version 13 (DESIGN.md 6.30): the wave being planned or played
+ * has no attack plan; the next ones do.
+ */
+export function migrateV12ToV13(raw: Record<string, unknown>): Record<string, unknown> {
+  const intel = raw['intel'];
+  return { ...raw, version: 13, intel: isRecord(intel) ? { ...intel, plan: null } : intel };
+}
+
+/**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
  */
@@ -249,6 +258,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   9: migrateV9ToV10,
   10: migrateV10ToV11,
   11: migrateV11ToV12,
+  12: migrateV12ToV13,
 };
 
 /**

@@ -386,6 +386,25 @@ function makeWay(ctx: Ctx, yielder: Enemy, to: HexIndex): void {
 }
 
 /**
+ * True while a ground enemy is on the march (DESIGN.md 6.30): far from the
+ * warehouse, from every game unit and from every truck on the road, and never
+ * spotted by the player. All march at the same pace.
+ */
+export function isMarching(s: GameState, rules: Rules, grid: Grid, enemy: Enemy): boolean {
+  const { march } = rules.ai;
+  if (rules.enemies[enemy.kind].movePoints >= march.movePoints || isAirborne(rules, enemy.kind)) {
+    return false;
+  }
+  if (enemy.detected || enemy.lastSeenHex !== null) return false;
+  if (hexDistance(grid, enemy.hex, s.map.warehouse) <= march.fromWarehouse) return false;
+  const near = (hex: HexIndex): boolean => hexDistance(grid, enemy.hex, hex) <= march.fromUnits;
+  return (
+    !s.units.some((u) => u.deploy !== 'reserve' && near(u.hex)) &&
+    !s.trucks.some((t) => isInTransit(s, t) && near(t.hex))
+  );
+}
+
+/**
  * One enemy's steps for this turn: step while the bank covers the next
  * hex's move cost (max 4 steps), re-evaluating the goal and route before
  * every step:
@@ -399,9 +418,10 @@ function makeWay(ctx: Ctx, yielder: Enemy, to: HexIndex): void {
  * - move, then apply the hex (warehouse hit, overrun; for a
  *   scout: reveal outposts, sweep, leave);
  * - a sapper now on a minable hex plants a mine and stops;
- * - stop if now next to a firing outpost.
+ * - stop if now next to a firing outpost, or if this step ended its march
+ *   (DESIGN.md 6.30).
  */
-function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
+function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy, marching: boolean): void {
   const { s, rules, grid } = ctx;
   const def = rules.enemies[enemy.kind];
   const flies = isAirborne(rules, enemy.kind);
@@ -464,13 +484,18 @@ function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy): void {
     if (entered === 'removed' || tryPlantMine(ctx, enemy) || isPinned(s, rules, grid, enemy)) {
       return;
     }
+    if (marching && !isMarching(s, rules, grid, enemy)) {
+      enemy.bank = 0;
+      return;
+    }
   }
 }
 
 /**
  * Turn step 3, enemy movement in spawn order. For each enemy:
  * - skip if pinned (no move points gained, no route planned);
- * - bank += move points, capped at move points + 1;
+ * - bank += move points (on the march those of the march; DESIGN.md 6.30),
+ *   capped at that + 1;
  * - plan its route to its goal (it pays lane spread on routes planned by
  *   enemies that moved before it; DESIGN.md 5.25);
  * - take its steps (see `stepEnemy`);
@@ -483,15 +508,16 @@ export function moveEnemies(ctx: Ctx): void {
     if (!s.enemies.includes(enemy) || isPinned(s, rules, grid, enemy)) {
       continue;
     }
-    const def = rules.enemies[enemy.kind];
-    enemy.bank = Math.min(enemy.bank + def.movePoints, def.movePoints + rules.ai.bankExtra);
+    const marching = isMarching(s, rules, grid, enemy);
+    const speed = marching ? rules.ai.march.movePoints : rules.enemies[enemy.kind].movePoints;
+    enemy.bank = Math.min(enemy.bank + speed, speed + rules.ai.bankExtra);
     keepTarget(ctx, enemy, planner.costField(enemy.kind));
     const route = planner.plannedRoute(
       enemy.kind,
       enemy.hex,
       goalTargetFor(s, rules, grid, enemy, planner.costField(enemy.kind)),
     );
-    stepEnemy(ctx, planner, enemy);
+    stepEnemy(ctx, planner, enemy, marching);
     planner.addTraffic(enemy.kind, route);
   }
 }

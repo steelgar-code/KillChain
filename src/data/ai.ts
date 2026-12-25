@@ -17,4 +17,6 @@ export const AI: AiRules = {
   maxEnemiesPerHex: 2,
   maxArmorPerHex: 1,
   laneSpreadCost: 0.5,
+  // 13 hexes is as far as the edge of the standard map: nothing marches there.
+  march: { movePoints: 3, fromWarehouse: 13, fromUnits: 5 },
 };

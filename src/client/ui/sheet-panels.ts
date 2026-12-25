@@ -33,7 +33,7 @@ import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
 import { sheetHead, siteLine, unitCost, unitTravelTurns, type SheetContent } from './sheet-kit.ts';
 import { truckEta } from './sheet-units.ts';
-import { button, note, sectionLabel, tag, toggle } from './widgets.ts';
+import { button, note, planLine, sectionLabel, tag, toggle } from './widgets.ts';
 
 /** The sheet of an open panel, or `null` for none. */
 export function panelSheet(c: GameController): SheetContent | null {
@@ -347,6 +347,7 @@ function waveSheet(c: GameController): SheetContent {
     body: [
       h('p', { class: 'line' }, h('b', null, txt.wave.aboutUnits(it.estimatedCount))),
       sides.length > 0 ? h('p', { class: 'line' }, txt.wave.from(sides)) : null,
+      planLine(v, 'line'),
       it.kinds.length > 0
         ? h(
             'ul',

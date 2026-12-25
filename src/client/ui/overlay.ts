@@ -29,7 +29,7 @@ import { h, type Child } from './dom.ts';
 import { newGameBriefing } from './briefing.ts';
 import { miniDiamond } from './icons.ts';
 import { enemyPicture } from './piece-picture.ts';
-import { button, rich } from './widgets.ts';
+import { button, planLine, rich } from './widgets.ts';
 
 /** Renders the overlay content (empty while the game runs). */
 export function renderOverlay(c: GameController): Child[] {
@@ -156,6 +156,7 @@ export function renderBriefCard(c: GameController): Child[] {
               it.sectors.map((s) => h('li', null, capitalize(sectorName(s)))),
             )
           : null,
+        planLine(v, 'bc-plan'),
         it.kinds
           .filter((k) => fresh.has(k))
           .map((k) =>

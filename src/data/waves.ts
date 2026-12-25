@@ -11,7 +11,14 @@
  *
  * @module
  */
-import type { EnemyKind, IntelRules, SpawnRules, WaveDef, WaveGrowth } from './types.ts';
+import type {
+  AttackPlan,
+  EnemyKind,
+  IntelRules,
+  SpawnRules,
+  WaveDef,
+  WaveGrowth,
+} from './types.ts';
 
 /** Campaign waves; each adds one new threat or more pressure. */
 export const WAVES: readonly WaveDef[] = [
@@ -119,11 +126,16 @@ export const SPAWNING: SpawnRules = {
   maxSpawnsPerTurn: 2,
   twoSectorChance: 0.5,
   escortsFromWave: null,
+  plans: { front: 8, trail: 2 },
 };
+
+/** Every attack plan (DESIGN.md 6.30). */
+export const ATTACK_PLANS: readonly AttackPlan[] = ['raid', 'assault', 'breakthrough'];
 
 /** Base intel numbers. */
 export const INTEL: IntelRules = {
   countError: 1,
   minEstimate: 2,
   falseSectorChance: 0.6,
+  falsePlanChance: 0.25,
 };

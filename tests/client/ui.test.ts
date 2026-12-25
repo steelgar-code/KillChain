@@ -150,6 +150,10 @@ describe('shell', () => {
     expect(pills).toContain('1 outpost healed');
     expect(pills.some((p) => /^\+\d+ drones? restocked$/.test(p))).toBe(true);
     expect(text('.bc-label')).toBe('Wave 2 intel');
+    // Wave 2 has raiders, so intel names its likely plan (DESIGN.md 6.30).
+    const plan =
+      /^Likely plan: (Raid|Assault|Breakthrough) · (raiders|all) come (first|together|last)$/;
+    expect(text('.bc-plan')).toMatch(plan);
     buttonNamed('Field log').click();
     expect(c.panel).toBe('log');
     expect(sheetKind()).toBe('log');
@@ -157,6 +161,8 @@ describe('shell', () => {
     buttonNamed('Plan wave 2').click();
     expect(c.panel).toBe('none');
     expect(sheetKind()).toBe('planning');
+    c.togglePanel('wave');
+    expect(text('[data-testid="plan"]')).toMatch(plan);
   });
 
   it('waits a moment before the Area cleared card; a tap or a key shows it at once', () => {

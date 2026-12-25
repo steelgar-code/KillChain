@@ -11,6 +11,7 @@
  * @module
  */
 import type {
+  AttackPlan,
   EnemyKind,
   EventOfType,
   GameMode,
@@ -301,8 +302,8 @@ const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
     'Pick a unit, then tap a marked hex. The price is paid now; changing the hex or cancelling is free until the wave starts. New units drive out from the warehouse and dig in for a turn.',
   trucks: ({ logistics: l }) =>
     `A truck carries ${crates(l.truckCapacity)} (one drone each, ${l.crateCost} supply when loaded). Idle trucks leave on their own at the end of the turn, priority units first, then the emptiest FPV spots. Trucks route around enemy units you can see; a hidden one on the route destroys the truck.`,
-  wave: () =>
-    'Intel estimates the size of the next wave and the sides it comes from; one side may be wrong. Enemy units enter on the marked map edges.',
+  wave: ({ intel, ai }) =>
+    `Intel estimates the size of the next wave and the sides it comes from; one side may be wrong. The likely plan tells when the raiders come and is right ${pct(1 - intel.falsePlanChance)} of the time. Enemy units enter on the marked map edges and march ${ai.march.movePoints} hexes a turn until you spot them or they get close.`,
   mine: () =>
     'Planted by a sapper on a hex your trucks used. Trucks drive around revealed mines. An FPV strike clears one; every mine is swept when the wave ends.',
   warehouse: ({ economy: e }) =>
@@ -406,6 +407,14 @@ const howToPlay = (
         {
           term: 'Enemy memory',
           text: 'Enemies avoid hexes where they took heavy losses and look for easy targets or breaches in your defense (*Menu > Enemy memory*).',
+        },
+        {
+          term: 'Attack plan',
+          text: 'Raid: raiders come first. Assault: all together. Breakthrough: raiders last. Intel names the likely plan, not always the right one.',
+        },
+        {
+          term: 'March',
+          text: `More than ${r.ai.march.fromWarehouse} hexes from the warehouse, unseen enemies move ${r.ai.march.movePoints} hexes a turn. Spot one, or have a unit within ${hexes(r.ai.march.fromUnits)}, and it slows down.`,
         },
       ],
     },
@@ -621,6 +630,11 @@ export const en = {
       veryLarge: 'Very large',
       huge: 'Huge',
     } satisfies Readonly<Record<MapSizeId, string>>,
+    plan: {
+      raid: 'Raid',
+      assault: 'Assault',
+      breakthrough: 'Breakthrough',
+    } satisfies Readonly<Record<AttackPlan, string>>,
     mode: {
       easy: 'Easy',
       normal: 'Normal',
@@ -906,6 +920,13 @@ export const en = {
     aboutUnits: (n: number): string => `~${enemyUnits(n)}`,
     likelyFrom: 'likely from',
     sides: 'Likely approach sides',
+    likelyPlan: 'Likely plan:',
+    /** What an attack plan means, after its name. */
+    planText: {
+      raid: 'raiders come first',
+      assault: 'all come together',
+      breakthrough: 'raiders come last',
+    } satisfies Readonly<Record<AttackPlan, string>>,
     of: (n: number, total: number | null): string =>
       total === null ? `Wave ${n}` : `Wave ${n} of ${total}`,
     intro: (n: number): string => `Wave ${n}:`,

@@ -45,6 +45,7 @@ the sources with no build step). The future headless simulator can import
 | `core/hex.ts` | Odd-row offset hex grid, cube distance, neighbours, cached `Grid` tables. |
 | `core/map-gen.ts` | Map generation, sectors, spawn hexes, validation and re-roll, buildability. |
 | `core/pathfinding.ts` | Binary-heap Dijkstra, paths, distance fields and descent, enemy cost fields (danger, terrain preference, outpost avoidance). |
+| `core/plans.ts` | Attack plans: the order and timing of a wave's raiders (DESIGN.md 6.30). |
 | `core/planner.ts` | `MovePlanner`: turn-scoped enemy routing; distance fields cached per kind, cost field and goal; lane-spread traffic (DESIGN.md 5.25, 5.26). |
 | `core/knowledge.ts` | What the player knows: last-seen markers, truck cost field (detected enemies, revealed mines) and routes, sensor coverage. |
 | `core/detection.ts` | Detection rolls (enemies, then hidden mines); UAVs see their area only here (DESIGN.md 6.3). |
@@ -354,7 +355,7 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   version they upgrade from), checks the overall shape and freezes the map.
   Errors are `SaveError`s with a readable message. To change the state shape:
   bump `STATE_VERSION` in `core/state.ts` and add `MIGRATIONS[old]`. The
-  current version is 12 (version 4 added timed deployment: every unit of an
+  current version is 13 (version 4 added timed deployment: every unit of an
   older save is ready, with no order; version 5 added auto-order UAV, on for
   old wings; version 6 limits outposts to 2 HP and turns Hold fire off on
   revealed ones; version 7 added `Outpost.attacked`, `Enemy.targetId` and
@@ -363,7 +364,8 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   a lost UAV is always ordered again; version 10 added `FpvSpot.searched`, the
   area an FPV spot searched this turn; version 11 replaced `ReconWing.watching`
   with `follow`, the enemy unit its UAV follows; version 12 added `options.mode` and
-  `endless`: older games are Normal).
+  `endless`: older games are Normal; version 13 added `intel.plan` and
+  `QueuedEnemy.turn`, the attack plan of a wave).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an

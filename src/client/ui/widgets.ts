@@ -6,6 +6,7 @@
  *
  * @module
  */
+import type { PlayerView } from '../../core/index.ts';
 import { txt } from '../i18n/index.ts';
 import { h, type Child } from './dom.ts';
 import { icon, type IconName } from './icons.ts';
@@ -272,6 +273,21 @@ export function tag(
 /** A section label in small caps (`REQUEST QUEUE`). */
 export function sectionLabel(text: string, extra?: Child): HTMLElement {
   return h('div', { class: 'seclbl' }, h('span', null, text), extra ?? null);
+}
+
+/**
+ * The likely attack plan of a wave and what it means (DESIGN.md 6.30), or
+ * `null` when it has none.
+ */
+export function planLine(view: PlayerView, className: string): HTMLElement | null {
+  const { plan } = view.intel;
+  if (plan === null) return null;
+  return h(
+    'p',
+    { class: className, attrs: { 'data-testid': 'plan' } },
+    h('span', { class: 'mute' }, `${txt.wave.likelyPlan} `),
+    h('span', null, h('b', null, txt.names.plan[plan]), ` · ${txt.wave.planText[plan]}`),
+  );
 }
 
 /** A muted explanatory line. */

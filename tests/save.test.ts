@@ -23,6 +23,7 @@ import {
   migrateV9ToV10,
   migrateV10ToV11,
   migrateV11ToV12,
+  migrateV12ToV13,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -154,15 +155,16 @@ const MIGRATED_FIELDS = [
   'taskedTurn',
   'mode',
   'endless',
+  'plan',
 ];
 
 /** A real version 1 save (wave 2, turn 11), written by the M1 engine. */
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 12 with migrations from versions 1 to 11', () => {
-    expect(STATE_VERSION).toBe(12);
-    expect(Object.keys(MIGRATIONS)).toEqual(Array.from({ length: 11 }, (_, i) => String(i + 1)));
+  it('is at version 13 with migrations from versions 1 to 12', () => {
+    expect(STATE_VERSION).toBe(13);
+    expect(Object.keys(MIGRATIONS)).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1)));
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
@@ -174,13 +176,14 @@ describe('migrations', () => {
     expect(MIGRATIONS[9]).toBe(migrateV9ToV10);
     expect(MIGRATIONS[10]).toBe(migrateV10ToV11);
     expect(MIGRATIONS[11]).toBe(migrateV11ToV12);
+    expect(MIGRATIONS[12]).toBe(migrateV12ToV13);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(12);
+    expect(s.version).toBe(13);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -203,7 +206,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(12);
+    expect(next.version).toBe(13);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -398,6 +401,14 @@ describe('migrations', () => {
     });
     // A malformed field is left for the shape check.
     expect(migrateV11ToV12({ version: 11, options: 'x' })['options']).toBe('x');
+  });
+
+  it('a wave prepared in version 12 has no attack plan (DESIGN.md 6.30)', () => {
+    expect(migrateV12ToV13({ version: 12, intel: { wave: 3 } })).toEqual({
+      version: 13,
+      intel: { wave: 3, plan: null },
+    });
+    expect(migrateV12ToV13({ version: 12, intel: 'x' })['intel']).toBe('x');
   });
 
   it('runs one migration per version step, in order', () => {

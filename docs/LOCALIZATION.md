@@ -59,6 +59,8 @@ Labels in **bold** were given by the owner.
 | Cover | Захист | Install the game | Встановити гру |
 | Plan mission | Спланувати місію | Edit mission | Змінити місію |
 | Difficulty | Складність | Easy / Normal / Hard | Легко / Звичайно / Важко |
+| Likely plan: Raid | Імовірний план: Рейд | Assault / Breakthrough | Штурм / Прорив |
+| March | Марш | Attack plan | План атаки |
 | Survival | Виживання | Continue in Survival? | Продовжити у «Виживанні»? |
 
 The letters on the map are unique per kind. Three names start with П, so

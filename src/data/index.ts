@@ -27,7 +27,7 @@ export type { ModeDef } from './modes.ts';
 export { COVER, SENSORS } from './sensors.ts';
 export { TERRAIN, TERRAIN_IDS } from './terrain.ts';
 export { UNITS, UNIT_KINDS } from './units.ts';
-export { GROWTH, HARD_WAVES, INTEL, SPAWNING, WAVES, kindsIn } from './waves.ts';
+export { ATTACK_PLANS, GROWTH, HARD_WAVES, INTEL, SPAWNING, WAVES, kindsIn } from './waves.ts';
 
 /** Recursively freezes plain data so shared rule objects cannot be changed. */
 function deepFreeze<T>(value: T): T {

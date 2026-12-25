@@ -222,7 +222,9 @@ explanations sit behind an (i) popover.
   (`+5 supply`, drones restocked, outposts healed, trucks back, UAVs ready; in
   Survival also new UAVs) in Field Green; one stats line (`Enemy units stopped: 3 · Your losses:
   0`; left out when the wave began before a reload). Below a divider, the
-  next wave's intel: the estimated count, approach chips (Crimson outline),
+  next wave's intel: the estimated count, approach chips (Crimson outline), the
+  likely attack plan with what it means (`Likely plan: Raid · raiders come first`;
+  also in the wave info sheet; DESIGN.md 6.30),
   NEW kinds with their drawn piece and one line on what they do, and known kinds
   listed compactly.
   Buttons: `Field log` (secondary) and `Plan wave 2` (primary brass; also

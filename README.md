@@ -7,7 +7,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 34) on top of the deterministic
+Status: playable one-screen game (Build 35) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -34,8 +34,8 @@ custom size.
 
 Each wave starts with the wave intel brief: about how many enemy units are
 coming, their kinds (kinds you have not met yet are marked NEW, with a line
-on what they do) and the sides they will likely come from (a red glow on
-that map edge). Then plan: pick FPV spot, Recon wing or Outpost in the sheet
+on what they do), the sides they will likely come from (a red glow on
+that map edge) and the likely plan: raiders first, all together, or raiders last. Then plan: pick FPV spot, Recon wing or Outpost in the sheet
 and tap a highlighted hex. A placement is an order: when the wave starts the
 new game unit travels out from the warehouse like a truck and digs in for a
 turn before it is ready, and until then you can change its hex or cancel it

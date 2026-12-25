@@ -388,7 +388,25 @@ export interface AiRules {
    * this turn, so a wave splits across lanes.
    */
   readonly laneSpreadCost: number;
+  /** The march far from the player (DESIGN.md 6.30). */
+  readonly march: MarchRules;
 }
+
+/**
+ * The march (DESIGN.md 6.30): a ground enemy the player has not spotted yet,
+ * farther away than both distances, moves faster than usual.
+ */
+export interface MarchRules {
+  /** Move points per turn on the march; units at least as fast do not march. */
+  readonly movePoints: number;
+  /** It ends within this many hexes of the warehouse, */
+  readonly fromWarehouse: number;
+  /** and within this many of a game unit or a truck on the road. */
+  readonly fromUnits: number;
+}
+
+/** How a wave's raiders are timed against the rest (DESIGN.md 6.30). */
+export type AttackPlan = 'raid' | 'assault' | 'breakthrough';
 
 /** A difficulty level of the campaign, or survival (DESIGN.md 6.29). */
 export type GameMode = 'easy' | 'normal' | 'hard' | 'survival';
@@ -438,6 +456,13 @@ export interface SpawnRules {
    * EW truck that follows it (DESIGN.md 6.29); `null`: never.
    */
   readonly escortsFromWave: number | null;
+  /** Timing of the attack plans (DESIGN.md 6.30). */
+  readonly plans: {
+    /** Hexes from the warehouse where the player's front is assumed. */
+    readonly front: number;
+    /** Extra turns raiders stay behind in a breakthrough. */
+    readonly trail: number;
+  };
 }
 
 /** Intel rules (original spec, "Intel"). */
@@ -447,6 +472,8 @@ export interface IntelRules {
   readonly minEstimate: number;
   /** Chance of a false second sector when the wave uses one sector. */
   readonly falseSectorChance: number;
+  /** Chance that intel names a wrong attack plan (DESIGN.md 6.30). */
+  readonly falsePlanChance: number;
 }
 
 /**
