@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { goalFor, goalTargetFor, isPinned, moveEnemies } from '../src/core/ai.ts';
 import { createCtx, type Ctx } from '../src/core/context.ts';
+import { newGame } from '../src/core/game.ts';
 import { getGrid, hexDistance } from '../src/core/hex.ts';
 import { enemyCostField, findPath } from '../src/core/pathfinding.ts';
+import { rngFrom, seedToState, stateRandom } from '../src/core/rng.ts';
 import type { GameState } from '../src/core/state.ts';
 import { BASE_RULES, type Rules } from '../src/data/index.ts';
 import {
@@ -40,6 +42,189 @@ describe('hunter oscillation (simulator finding)', () => {
     const cost = enemyCostField(s, BASE_RULES, grid, 'raider');
     expect(goalFor(s, BASE_RULES, grid, raider)).toBe(hexOf(s, 5, 8));
     expect(goalFor(s, BASE_RULES, grid, raider, cost)).toBe(s.map.warehouse);
+  });
+
+  it('a raider does not walk back and forth between two hexes (DESIGN.md 6.30)', () => {
+    // Simulator game "ci-107": from (5,3) its way led over (6,3), from there
+    // the other FPV spot looked better and led it back, every turn.
+    const s = scenario({
+      map: [
+        '...........',
+        '...........',
+        'F..........',
+        'FFF....FF..',
+        'FFF..FFFVF.',
+        'RF...FFFR..',
+        '~=~~~=~~=..',
+        '........=~~',
+        'R...FRR....',
+        'R.FFFF.V...',
+        '..FFFFF....',
+        '...F......V',
+        '...........',
+        'V..........',
+        '...........',
+      ],
+      units: [
+        { kind: 'outpost', at: [4, 10], revealed: true },
+        { kind: 'outpost', at: [4, 9], revealed: true },
+        { kind: 'fpv', at: [3, 9] },
+        { kind: 'outpost', at: [3, 8], revealed: true },
+        { kind: 'outpost', at: [5, 10], revealed: true },
+        { kind: 'fpv', at: [6, 10] },
+        { kind: 'outpost', at: [4, 8] },
+      ],
+      enemies: [{ kind: 'raider', at: [5, 3] }],
+      danger: [
+        [1, 5, 0.425],
+        [2, 5, 0.425],
+        [3, 5, 0.78625],
+        [4, 5, 0.36124999999999996],
+        [5, 5, 0.36124999999999996],
+        [1, 6, 0.425],
+        [2, 6, 1.275],
+        [3, 6, 1.63625],
+        [4, 6, 1.5087499999999998],
+        [5, 6, 1.4449999999999998],
+        [6, 6, 0.7224999999999999],
+        [7, 6, 0.36124999999999996],
+        [0, 7, 0.85],
+        [1, 7, 1.7],
+        [2, 7, 3.3362499999999997],
+        [3, 7, 2.3587499999999997],
+        [4, 7, 3.315],
+        [5, 7, 2.52875],
+        [6, 7, 1.80625],
+        [7, 7, 0.36124999999999996],
+        [0, 8, 0.425],
+        [1, 8, 1.7],
+        [2, 8, 2.91125],
+        [3, 8, 2.4225],
+        [4, 8, 2.5925],
+        [5, 8, 3.2512499999999998],
+        [6, 8, 4.1125],
+        [7, 8, 1.9449999999999998],
+        [8, 8, 0.86125],
+        [0, 9, 1.275],
+        [1, 9, 3.3362499999999997],
+        [2, 9, 2.78375],
+        [3, 9, 2.65625],
+        [4, 9, 2.5925],
+        [5, 9, 4.9624999999999995],
+        [6, 9, 4.5175],
+        [7, 9, 2.6475],
+        [8, 9, 0.5],
+        [0, 10, 0.425],
+        [1, 10, 1.63625],
+        [2, 10, 2.3587499999999997],
+        [3, 10, 2.5925],
+        [4, 10, 1.87],
+        [5, 10, 4.00625],
+        [6, 10, 5.495],
+        [7, 10, 5.422499999999999],
+        [8, 10, 1.925],
+        [9, 10, 0.5],
+        [0, 11, 0.425],
+        [1, 11, 0.78625],
+        [2, 11, 1.9337499999999999],
+        [3, 11, 2.3587499999999997],
+        [4, 11, 3.2725],
+        [5, 11, 5.11125],
+        [6, 11, 6.61125],
+        [7, 11, 4.125],
+        [8, 11, 1.85],
+        [2, 12, 0.78625],
+        [3, 12, 2.06125],
+        [4, 12, 3.3362499999999997],
+        [5, 12, 3.9],
+        [6, 12, 4.9],
+        [7, 12, 5.475],
+        [8, 12, 3.7],
+        [9, 12, 0.925],
+        [1, 13, 0.425],
+        [2, 13, 1.7],
+        [3, 13, 3.8249999999999997],
+        [4, 13, 4.75],
+        [5, 13, 4.975],
+        [6, 13, 5.55],
+        [7, 13, 6.475],
+        [8, 13, 2.775],
+        [9, 13, 0.925],
+        [2, 14, 0.425],
+        [3, 14, 1.7],
+        [4, 14, 3.05],
+        [5, 14, 3.2],
+        [6, 14, 4.35],
+        [7, 14, 4.275],
+        [8, 14, 3.275],
+        [9, 14, 0.925],
+      ],
+    });
+    const ctx = createCtx(s, NEVER);
+    const raider = ctx.s.enemies[0];
+    if (!raider) throw new Error('no raider');
+    const held = (): boolean => isPinned(ctx.s, BASE_RULES, grid, raider);
+    // It may turn round once, when it picks a target; never twice for the same one.
+    const visited = [`${raider.hex} for ${raider.targetId}`];
+    while (!held() && visited.length < 20) {
+      moveEnemies(ctx);
+      const now = `${raider.hex} for ${raider.targetId}`;
+      expect(visited).not.toContain(now);
+      visited.push(now);
+    }
+    // It ends in front of the outposts that guard the FPV spots.
+    expect(held()).toBe(true);
+  });
+
+  it('keeps its target when another one comes closer, until it is gone', () => {
+    const s = scenario({
+      units: [
+        { kind: 'fpv', at: [2, 6] },
+        { kind: 'fpv', at: [8, 9] },
+      ],
+      enemies: [{ kind: 'raider', at: [2, 2] }],
+    });
+    const [raider] = s.enemies;
+    const [near, far] = s.units;
+    if (!raider || !near || !far) throw new Error('incomplete scenario');
+    const cost = enemyCostField(s, BASE_RULES, grid, 'raider');
+    expect(goalFor(s, BASE_RULES, grid, raider, cost)).toBe(near.hex);
+    raider.targetId = far.id;
+    expect(goalFor(s, BASE_RULES, grid, raider, cost)).toBe(far.hex);
+    s.units.pop();
+    expect(goalFor(s, BASE_RULES, grid, raider, cost)).toBe(near.hex);
+  });
+
+  it('on random maps no raider ever comes back to where it was', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const s = newGame(`hunt-${seed}`, {});
+      const rng = rngFrom(stateRandom({ rng: seedToState(`units-${seed}`) }));
+      const pick = (n: number): number => rng.intBetween(0, n - 1);
+      const base = scenario({
+        units: Array.from({ length: 7 }, (_, i) => ({
+          kind: i < 3 ? ('fpv' as const) : ('outpost' as const),
+          at: [pick(11), 5 + pick(6)] as const,
+          ...(i < 3 ? {} : { revealed: true, holdFire: true }),
+        })),
+        enemies: [{ kind: 'raider', at: [pick(11), pick(3)] }],
+        danger: Array.from({ length: 20 }, () => [pick(11), 3 + pick(9), 1 + pick(5)] as const),
+      });
+      const ctx = createCtx({ ...base, map: s.map }, NEVER);
+      const seen = new Set<string>();
+      for (let turn = 0; turn < 60 && ctx.s.enemies.length > 0; turn++) {
+        moveEnemies(ctx);
+        const e = ctx.s.enemies[0];
+        // Held by a firing outpost: the fight decides, not the way.
+        if (!e || isPinned(ctx.s, BASE_RULES, grid, e)) break;
+        const key = JSON.stringify([
+          e.hex,
+          e.bank,
+          ctx.s.units.map((u) => [u.id, 'hp' in u ? u.hp : 0]),
+        ]);
+        expect(seen.has(key), `hunt-${seed} repeats at ${e.hex}`).toBe(false);
+        seen.add(key);
+      }
+    }
   });
 });
 

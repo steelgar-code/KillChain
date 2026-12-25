@@ -66,6 +66,7 @@ function huntCandidates(state: GameState, target: HuntTarget): { id: number; hex
 }
 
 type EscortGoal = Extract<EnemyGoal, { kind: 'escort' }>;
+type HuntGoal = Extract<EnemyGoal, { kind: 'hunt' }>;
 type LockOn = NonNullable<Extract<EnemyGoal, { kind: 'warehouse' }>['lockOn']>;
 
 /**
@@ -136,7 +137,39 @@ function lockOf(
   return nearest(grid, enemy.hex, candidates, lock.range) ?? undefined;
 }
 
-/** Stores what an escort or an infantry unit keeps to from now on (DESIGN.md 6.10). */
+/**
+ * What a hunter goes for: the target it chose already, while that one exists
+ * and can be reached; else the nearest one within range, in a straight line
+ * and on foot (DESIGN.md 5.29).
+ *
+ * It must not choose again at every step: the cheapest way to a target may
+ * lead away from it at first, to a hex where another choice looks better, and
+ * back (DESIGN.md 6.30). Every step on the way to one target makes the rest
+ * of the way cheaper, so a hunter that keeps it arrives.
+ */
+function preyOf(
+  state: GameState,
+  grid: Grid,
+  enemy: Enemy,
+  goal: HuntGoal,
+  cost?: CostField,
+): { id: number; hex: HexIndex } | null {
+  const all = goal.targets.flatMap((t) => huntCandidates(state, t));
+  const kept = all.find((t) => t.id === enemy.targetId);
+  if (kept && (!cost || Number.isFinite(pathSteps(dijkstra(grid, enemy.hex, cost), kept.hex)))) {
+    return kept;
+  }
+  // Simulator finding (DESIGN.md 5.29): a target across a river is "within
+  // range" in a straight line but far by road, so with a cost field the walk
+  // must also fit the range.
+  const candidates = cost ? withinWalk(grid, enemy.hex, all, goal.range, cost) : all;
+  return nearest(grid, enemy.hex, candidates, goal.range);
+}
+
+/**
+ * Stores what an escort, an infantry unit or a hunter keeps to from now on
+ * (DESIGN.md 6.10, 6.30).
+ */
 function keepTarget(ctx: Ctx, enemy: Enemy, cost: CostField): void {
   const { s, rules, grid } = ctx;
   const goal = rules.enemies[enemy.kind].goal;
@@ -144,6 +177,8 @@ function keepTarget(ctx: Ctx, enemy: Enemy, cost: CostField): void {
     enemy.targetId = leaderOf(s, grid, enemy, goal, cost)?.id ?? null;
   } else if (goal.kind === 'warehouse' && goal.lockOn) {
     enemy.targetId = lockOf(s, grid, enemy, goal.lockOn, cost)?.id ?? null;
+  } else if (goal.kind === 'hunt') {
+    enemy.targetId = preyOf(s, grid, enemy, goal, cost)?.id ?? null;
   }
 }
 
@@ -151,7 +186,8 @@ function keepTarget(ctx: Ctx, enemy: Enemy, cost: CostField): void {
  * Where an enemy is heading and how close it wants to get (original spec,
  * "Goal selection" and "(v1) improvements"; DESIGN.md 2.7 and 5.24):
  *
- * - a hunter goes for the nearest target of its kinds within range;
+ * - a hunter goes for the nearest target of its kinds within range and
+ *   keeps to it (see {@link preyOf});
  * - an escort (AA team, EW truck) keeps within `followDistance` (1) of its
  *   leader, so it trails the group instead of running ahead to the warehouse
  *   (see {@link leaderOf});
@@ -182,13 +218,7 @@ export function goalTargetFor(
       break;
     }
     case 'hunt': {
-      // Simulator finding (DESIGN.md 5.29): a target across a river is "within
-      // range" in a straight line but far by road, so a hunter at the edge of
-      // its range flipped between hunting and marching on the warehouse and
-      // oscillated forever. With a cost field the walk must also fit the range.
-      const all = goal.targets.flatMap((t) => huntCandidates(state, t));
-      const candidates = cost ? withinWalk(grid, enemy.hex, all, goal.range, cost) : all;
-      const target = nearest(grid, enemy.hex, candidates, goal.range);
+      const target = preyOf(state, grid, enemy, goal, cost);
       if (target) {
         return { hex: target.hex, stopWithin: 0 };
       }

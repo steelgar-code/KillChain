@@ -1012,8 +1012,11 @@ to the lowest id (the oldest). Every goal falls back to the warehouse.
   switching back and forth.
 - **Raider:** hunts the nearest FPV spot or recon wing standing on its hex,
   truck in transit or travelling game unit within 6; it enters the target's
-  hex, which destroys it, and then picks the next target.
-- **Armor:** hunts the nearest revealed, standing outpost within 6. It ends
+  hex, which destroys it, and then picks the next target. It keeps the target
+  it chose until that one is gone or can no longer be reached, so it never
+  walks back and forth between two.
+- **Armor:** hunts the nearest revealed, standing outpost within 6 and keeps
+  to it in the same way. It ends
   up next to the outpost, pinned while the outpost is ready and fires.
 - **AA team and EW truck (escorts):** pick the nearest infantry or armor unit
   within 12 as their **leader**, keep it until it is destroyed, and move until

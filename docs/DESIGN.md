@@ -1205,6 +1205,13 @@ plans, on every map size:
 - **Intel names the likely plan**, `Likely plan: Raid · raiders come first`, and is wrong 25%
   of the time, like the false side. Waves without raiders have no plan.
 
+**Hunters keep their target** (a fix, found by the simulator in CI). A raider chose its
+target again before every step. The cheapest way to an FPV spot could lead over a hex from
+which another spot looked better, and back: in one of 1,200 simulated games a raider walked
+to and fro between two hexes and the wave never ended. The flaw is older than this build;
+the new order of the waves brought it up. Raiders and armor now keep the target they chose
+until it is gone or out of reach, like infantry and escorts (6.10).
+
 Measured on empty maps (24 maps per size, wave 10, the turn the first and the last enemy
 unit is within 8 hexes of the warehouse):
 
