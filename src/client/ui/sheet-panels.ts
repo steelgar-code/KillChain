@@ -203,19 +203,24 @@ function trucksSheet(c: GameController): SheetContent {
       close: closePanel(c),
     }),
     body: [
+      // First and in brass: it was easy to miss below the list (DESIGN.md 6.30).
+      nextTruck > f.max
+        ? note(txt.trucks.full(f.max))
+        : button(txt.trucks.buy(nextTruck), {
+            key: 'buy-truck',
+            tier: 'primary',
+            icon: 'plus',
+            class: 'wide',
+            sub: txt.trucks.cost(f.truckCost, v.phase === 'planning'),
+            disabledReason: c.reasonText({ type: 'buyTruck' }),
+            onClick: () => c.dispatch({ type: 'buyTruck' }),
+          }),
       h('div', { class: 'trklist' }, rows),
       sectionLabel(txt.trucks.queue, h('span', { class: 'mute' }, txt.trucks.queueTip)),
       queue.length > 0 ? h('div', { class: 'qlist' }, queue) : note(txt.trucks.queueEmpty),
       h(
         'div',
         { class: 'btnrow' },
-        button(txt.trucks.buy(nextTruck), {
-          key: 'buy-truck',
-          icon: 'plus',
-          sub: txt.trucks.cost(f.truckCost),
-          disabledReason: c.reasonText({ type: 'buyTruck' }),
-          onClick: () => c.dispatch({ type: 'buyTruck' }),
-        }),
         toggle(txt.trucks.hold, v.holdConvoy, {
           key: 'hold-convoy',
           sub: v.holdConvoy ? txt.trucks.holdOn : txt.trucks.holdOff,

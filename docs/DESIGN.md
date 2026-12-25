@@ -1174,19 +1174,25 @@ or less. The balance runs with the simulator are still open (SPEC 15.7).
 The owner's report: on large maps enemy units need very long to reach the base, and they
 always come in the same order, raiders first.
 
-**The march.** An enemy unit on the ground moves **3 hexes per turn**, whatever its kind,
-as long as
+**The march.** On maps deeper than the Standard one (a spawn hex more than 13 hexes from the
+warehouse), an enemy unit on the ground moves **6 hexes per turn**, whatever its kind, as
+long as
 
 - the player has never spotted it,
-- it is more than **13 hexes** from the warehouse, and
-- it is more than **5 hexes** from every game unit and every truck on the road.
+- it is more than **10 hexes** from the warehouse,
+- it is more than **3 hexes** from every game unit and every truck on the road, and
+- it is outside the area of every flying UAV.
 
-A step that ends one of these ends its turn, so nobody runs past the line. From then on it
-moves at its own speed. Spotting early therefore slows units down, for good.
+A step that ends one of these ends its turn, so nobody runs past the line or through a
+UAV's area unseen. From then on it moves at its own speed. Spotting early therefore slows
+units down, for good.
 
-- 13 hexes is as far as the edge of the Standard map: on Small and Standard nothing
-  marches, and on bigger maps the last stretch is the Standard map's.
+- Small and Standard maps are not affected: their edge is at most 13 hexes away.
 - All march at one pace, so the size of the map no longer gives raiders a longer lead.
+- **Tuned after the owner's first game** ("still too long: 17 turns on Large, 19 on Huge").
+  The first version (3 hexes per turn, until 13 hexes from the warehouse or 5 from a game
+  unit) saved turns only at the far edge: on Large, units crossed the 13-hex line in turn 2
+  and then needed 12 more. Now the walk after the march is no longer than on Standard.
 - Considered and dropped: starting closer to the base (units could appear next to or
   behind forward game units) and a higher speed everywhere (fewer turns to strike).
 
@@ -1196,7 +1202,7 @@ plans, on every map size:
 | Plan | Raiders |
 | --- | --- |
 | Raid | appear first and come well ahead |
-| Assault | start later by the lead they gain on the way (up to 3 turns), so all come together |
+| Assault | start later by the lead they gain on the way (up to 3 turns; 1 on maps with a march), so all come together |
 | Breakthrough | start in the second half of the wave, later by their lead and 2 turns, and come behind most of the others |
 
 - Units held back let the others pass, so the number per turn stays the same. When no
@@ -1212,19 +1218,24 @@ to and fro between two hexes and the wave never ended. The flaw is older than th
 the new order of the waves brought it up. Raiders and armor now keep the target they chose
 until it is gone or out of reach, like infantry and escorts (6.10).
 
-Measured on empty maps (24 maps per size, wave 10, the turn the first and the last enemy
-unit is within 8 hexes of the warehouse):
+Measured in wave 10 with three quiet outposts 6 to 7 hexes and two FPV spots 4 hexes ahead of
+the warehouse, nobody striking (16 maps per size, median turn in which the first enemy unit
+reaches the warehouse):
 
-| Map | First, before | First, now | Last, before | Last, now |
-| --- | ---: | ---: | ---: | ---: |
-| Standard | 4 | 4 | 19 | 20 |
-| Large | 8 | 7 | 26 | 22 |
-| Very large | 11 | 9 | 33 | 24 |
-| Huge | 14 | 12 | 40 | 26 |
+| Map | First version | Now |
+| --- | ---: | ---: |
+| Standard | 15 | 15 |
+| Large | 16 | 13 |
+| Very large | 18 | 14 |
+| Huge | 20 | 15 |
 
-Raiders came early in 50% of these waves on Standard and in all of them on Huge; now they
-come early, in the middle or late in about a third each. Shorter waves also bring less
+Before the plans, raiders came early in 50% of these waves on Standard and in all of them on
+Huge. Now each of early, mixed and late happens in a fifth to a half of them. Shorter waves also bring less
 income, so supply on big maps is tighter than before. No balance runs were made.
+
+**Truck order at the top (owner).** `Order truck N` was the last thing in the Trucks sheet,
+below the queue. It is now the first: a wide brass button with the cost and when the truck
+comes. With a full fleet a line says so instead.
 
 ## 7. Future ideas (backlog, not scheduled)
 

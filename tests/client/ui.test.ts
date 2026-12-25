@@ -990,6 +990,14 @@ describe('wave', () => {
     ],
   };
 
+  it('says so when the truck fleet is complete, instead of an order button', () => {
+    const c = fromScenario({ ...spec, trucks: 4 });
+    mount(c);
+    c.togglePanel('trucks');
+    expect(sheet()).toContain('Fleet complete: 4 trucks.');
+    expect(keyed('buy-truck')).toBeNull();
+  });
+
   it('shows no sheet with nothing selected, END TURN and the trucks overview', () => {
     const c = fromScenario(spec);
     const ui = mount(c);
@@ -1003,7 +1011,11 @@ describe('wave', () => {
     expect(sheet()).toContain('leaves for FPV 1 at the end of the turn');
     expect(text('.qrow')).toContain('FPV 1 2/4');
     expect(text('.qrow')).toContain('Truck 1 · this turn');
-    expect(buttonNamed('Truck 2').textContent).toContain('6 supply');
+    // Ordering a truck comes first, before the list of trucks (DESIGN.md 6.30).
+    const order = buttonNamed('Order truck 2');
+    expect(order.textContent).toContain('6 supply · arrives next turn');
+    expect(order.classList.contains('primary')).toBe(true);
+    expect(root.querySelector('.trklist')?.previousElementSibling).toBe(order);
     buttonNamed('Hold convoy').click();
     expect(c.view.holdConvoy).toBe(true);
     expect(text('.qrow')).toContain('convoy on hold');

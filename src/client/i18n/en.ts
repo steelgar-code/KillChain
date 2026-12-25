@@ -303,7 +303,7 @@ const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
   trucks: ({ logistics: l }) =>
     `A truck carries ${crates(l.truckCapacity)} (one drone each, ${l.crateCost} supply when loaded). Idle trucks leave on their own at the end of the turn, priority units first, then the emptiest FPV spots. Trucks route around enemy units you can see; a hidden one on the route destroys the truck.`,
   wave: ({ intel, ai }) =>
-    `Intel estimates the size of the next wave and the sides it comes from; one side may be wrong. The likely plan tells when the raiders come and is right ${pct(1 - intel.falsePlanChance)} of the time. Enemy units enter on the marked map edges and march ${ai.march.movePoints} hexes a turn until you spot them or they get close.`,
+    `Intel estimates the size of the next wave and the sides it comes from; one side may be wrong. The likely plan tells when the raiders come and is right ${pct(1 - intel.falsePlanChance)} of the time. Enemy units enter on the marked map edges and, on large maps, march ${ai.march.movePoints} hexes a turn until you spot them or they get close.`,
   mine: () =>
     'Planted by a sapper on a hex your trucks used. Trucks drive around revealed mines. An FPV strike clears one; every mine is swept when the wave ends.',
   warehouse: ({ economy: e }) =>
@@ -414,7 +414,7 @@ const howToPlay = (
         },
         {
           term: 'March',
-          text: `More than ${r.ai.march.fromWarehouse} hexes from the warehouse, unseen enemies move ${r.ai.march.movePoints} hexes a turn. Spot one, or have a unit within ${hexes(r.ai.march.fromUnits)}, and it slows down.`,
+          text: `On large maps, unseen enemies move ${r.ai.march.movePoints} hexes a turn. They slow down for good once spotted, and ${hexes(r.ai.march.fromWarehouse)} from the warehouse, ${hexes(r.ai.march.fromUnits)} from your units or in a UAV ring.`,
         },
       ],
     },
@@ -1039,8 +1039,10 @@ export const en = {
     queue: 'Request queue',
     queueTip: 'tap a star for priority',
     queueEmpty: 'No game unit needs supply now.',
-    buy: (n: number): string => `Truck ${n}`,
-    cost: (n: number): string => `${n} supply`,
+    buy: (n: number): string => `Order truck ${n}`,
+    cost: (n: number, planning: boolean): string =>
+      `${n} supply · ${planning ? 'ready at once' : 'arrives next turn'}`,
+    full: (n: number): string => `Fleet complete: ${plural(n, 'truck')}.`,
     hold: 'Hold convoy',
     holdOn: 'no new trips',
     holdOff: 'trucks leave on their own',

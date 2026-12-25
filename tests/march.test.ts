@@ -6,9 +6,9 @@ import { isMarching } from '../src/core/ai.ts';
 import { createCtx } from '../src/core/context.ts';
 import { newGame } from '../src/core/game.ts';
 import { getGrid, hexDistance } from '../src/core/hex.ts';
-import { canPlan, isFast, leadTurns, orderByPlan } from '../src/core/plans.ts';
+import { canPlan, isFast, leadTurns, marchEnd, orderByPlan } from '../src/core/plans.ts';
 import { seedToState } from '../src/core/rng.ts';
-import type { QueuedEnemy } from '../src/core/state.ts';
+import type { QueuedEnemy, UavState } from '../src/core/state.ts';
 import { view } from '../src/core/view.ts';
 import { prepareWave, spawnEnemies } from '../src/core/waves.ts';
 import {
@@ -34,8 +34,9 @@ const rows = (spec: ScenarioSpec, from: number): number =>
   Math.floor((step(spec).enemies[0]?.hex ?? 0) / 11) - from;
 
 describe('the march', () => {
-  it.each(['infantry', 'raider', 'armor'] as const)('far away, %s moves 3 hexes a turn', (kind) => {
-    expect(rows({ enemies: [{ kind, at: [5, 2] }] }, 2)).toBe(march.movePoints);
+  it.each(['infantry', 'raider', 'armor'] as const)('far away, %s moves 6 hexes a turn', (kind) => {
+    expect(march.movePoints).toBe(6);
+    expect(rows({ enemies: [{ kind, at: [5, 2] }] }, 2)).toBe(6);
   });
 
   it('ends when the player has spotted the enemy unit, for good', () => {
@@ -56,22 +57,34 @@ describe('the march', () => {
 
   it('ends at the player’s units and trucks on the road', () => {
     const enemies = [{ kind: 'infantry', at: [5, 5] }] as const;
-    // 7 rows away it steps to 5 hexes from the outpost and stops there.
-    expect(rows({ enemies, units: [{ kind: 'outpost', at: [5, 12], holdFire: true }] }, 5)).toBe(2);
-    // Within 5 hexes it only takes its own step.
-    expect(rows({ enemies, units: [{ kind: 'outpost', at: [5, 10], holdFire: true }] }, 5)).toBe(1);
+    // 7 rows away it steps to 3 hexes from the outpost and stops there.
+    expect(rows({ enemies, units: [{ kind: 'outpost', at: [5, 12], holdFire: true }] }, 5)).toBe(4);
+    // Within 3 hexes it only takes its own step.
+    expect(rows({ enemies, units: [{ kind: 'outpost', at: [5, 8], holdFire: true }] }, 5)).toBe(1);
     const s = scenario({
       map: DEEP,
       enemies,
       units: [{ kind: 'fpv', at: [5, 20] }],
-      trucks: [{ at: [5, 9], target: [5, 20], cargo: 1 }],
+      trucks: [{ at: [5, 8], target: [5, 20], cargo: 1 }],
     });
     const [e] = s.enemies;
     if (!e) throw new Error('no enemy');
     expect(isMarching(s, BASE_RULES, getGrid(11, 34), e)).toBe(false);
   });
 
-  it('ends 13 hexes from the warehouse, without a step beyond', () => {
+  it('ends in the area of a flying UAV, so nobody runs through it unseen', () => {
+    const grid = getGrid(11, 34);
+    const enemies = [{ kind: 'infantry', at: [5, 2] }] as const;
+    const end = (uav: UavState): number =>
+      step({ enemies, units: [{ kind: 'recon', at: [5, 28], uav }] }).enemies[0]?.hex ?? 0;
+    const center = end({ status: 'ready' });
+    expect(hexDistance(grid, center, 2 * 11 + 5)).toBe(march.movePoints);
+    // A UAV over that hex: it stops at the edge of the area, 2 hexes before it.
+    const stopped = end({ status: 'flying', center, turnsLeft: 4 });
+    expect(hexDistance(grid, stopped, center)).toBe(BASE_RULES.units.recon.loiterRadius);
+  });
+
+  it('ends 10 hexes from the warehouse, without a step beyond', () => {
     let s = scenario({ map: DEEP, enemies: [{ kind: 'raider', at: [5, 2] }] });
     const grid = getGrid(11, 34);
     const away = (): number => hexDistance(grid, s.enemies[0]?.hex ?? 0, s.map.warehouse);
@@ -85,14 +98,12 @@ describe('the march', () => {
   });
 
   it('never happens on Small and Standard maps', () => {
-    for (const mapSize of ['small', 'standard', 'large'] as const) {
-      const { map } = newGame('edge', { mapSize });
-      const grid = getGrid(map.width, map.height);
-      const edge = Object.values(map.sectors).flat();
-      const farthest = Math.max(...edge.map((h) => hexDistance(grid, h, map.warehouse)));
-      if (mapSize === 'large') expect(farthest).toBeGreaterThan(march.fromWarehouse);
-      else expect(farthest).toBeLessThanOrEqual(march.fromWarehouse);
-    }
+    const end = (mapSize: MapSizeId) => marchEnd(BASE_RULES, newGame('edge', { mapSize }).map);
+    expect((Object.keys(MAP_SIZES) as MapSizeId[]).map(end)).toEqual([
+      Infinity,
+      Infinity,
+      ...Array<number>(3).fill(march.fromWarehouse),
+    ]);
   });
 
   it('is not for scout drones, which fly as fast anyway', () => {
@@ -104,7 +115,7 @@ describe('the march', () => {
 });
 
 describe('attack plans', () => {
-  const { map } = newGame('plans', { mapSize: 'large' });
+  const { map } = newGame('plans', {});
   const unit = (kind: EnemyKind): QueuedEnemy => ({ kind, sector: 'N' });
   const groups = (kinds: readonly EnemyKind[]) => kinds.map((k) => [unit(k)]);
   const MIXED = groups(['infantry', 'raider', 'infantry', 'infantry', 'raider', 'infantry']);
@@ -162,14 +173,14 @@ describe('attack plans', () => {
     }
   });
 
-  it('the lead is the same on all big maps, and none where the edge is close', () => {
+  it('the lead is the same on all big maps, and none if the march ends at the front', () => {
     const lead = (id: MapSizeId) =>
       leadTurns(BASE_RULES, newGame('lead', { mapSize: id }).map, 'N', 'raider');
-    expect(Object.keys(MAP_SIZES).map((id) => lead(id as MapSizeId))).toEqual([1, 3, 3, 3, 3]);
+    expect(Object.keys(MAP_SIZES).map((id) => lead(id as MapSizeId))).toEqual([1, 3, 1, 1, 1]);
     expect(
       leadTurns(
         { ...BASE_RULES, ai: { ...BASE_RULES.ai, march: { ...march, fromWarehouse: 5 } } },
-        map,
+        newGame('lead', { mapSize: 'large' }).map,
         'N',
         'raider',
       ),

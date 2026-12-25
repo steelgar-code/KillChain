@@ -393,11 +393,14 @@ export interface AiRules {
 }
 
 /**
- * The march (DESIGN.md 6.30): a ground enemy the player has not spotted yet,
- * farther away than both distances, moves faster than usual.
+ * The march (DESIGN.md 6.30), only on maps deeper than the standard one: a
+ * ground enemy the player has not spotted yet, farther away than both
+ * distances and outside every UAV's area, moves faster than usual.
  */
 export interface MarchRules {
-  /** Move points per turn on the march; units at least as fast do not march. */
+  /** Nobody marches on a map with no spawn hex farther than this from the warehouse. */
+  readonly mapDepth: number;
+  /** Move points per turn on the march; flying units do not march. */
   readonly movePoints: number;
   /** It ends within this many hexes of the warehouse, */
   readonly fromWarehouse: number;

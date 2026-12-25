@@ -958,11 +958,12 @@ Special abilities:
   for it.
 - The goal and the route are **re-evaluated before every step**.
 
-**The march (DESIGN.md 6.30).** A ground enemy unit that the player has never spotted, more
-than 13 hexes from the warehouse and more than 5 from every game unit and every truck on the
-road, gets **3 move points** per turn instead of its own, whatever its kind. The step that
-brings it within one of these distances ends its turn. On Small and Standard maps every
-spawn hex is within 13 hexes, so nothing marches there.
+**The march (DESIGN.md 6.30).** On maps with a spawn hex more than 13 hexes from the
+warehouse, a ground enemy unit that the player has never spotted, more than 10 hexes from the
+warehouse, more than 3 from every game unit and every truck on the road, and outside every
+flying UAV's area, gets **6 move points** per turn instead of its own, whatever its kind, and
+may take as many steps. The step that ends one of these conditions ends its turn. Small and
+Standard maps have no march.
 
 ### 9.3 Path cost
 
@@ -1327,8 +1328,9 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   `+ Outpost 6`, `+ Truck 6`); arm a kind, tap hexes to place orders with
   timing tags; selected game units offer Move, Cancel order and Return to
   base.
-- **Trucks overview:** each truck's state and cargo, the request queue with
-  Priority stars, units without a truck route, `+ Truck`, Hold convoy.
+- **Trucks overview:** `Order truck N` first (cost, when it comes; a line when the fleet is
+  complete), each truck's state and cargo, the request queue with Priority stars, units
+  without a truck route, Hold convoy.
 - **Field log:** newest first, grouped by turn; important events by default,
   `Show all` adds routine ones.
 - **Notice popups:** after an action resolves, losses are merged into one

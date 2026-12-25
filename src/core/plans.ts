@@ -27,17 +27,29 @@ export function canPlan(rules: Rules, kinds: readonly EnemyKind[]): boolean {
 }
 
 /**
+ * Hexes from the warehouse where the march ends (`ai.march.fromWarehouse`),
+ * or `Infinity` on a map too small for it (DESIGN.md 6.30).
+ */
+export function marchEnd(rules: Rules, map: GameMap): number {
+  const { mapDepth, fromWarehouse } = rules.ai.march;
+  const grid = getGrid(map.width, map.height);
+  const deep = Object.values(map.sectors).some((hexes) =>
+    hexes.some((h) => hexDistance(grid, h, map.warehouse) > mapDepth),
+  );
+  return deep ? fromWarehouse : Infinity;
+}
+
+/**
  * Turns a fast unit from `sector` gains on a unit with 1 move point before
- * the front (`spawning.plans.front` hexes from the warehouse). Farther away
- * than `ai.march.fromWarehouse` all march at the same pace, so the size of
- * the map does not matter.
+ * the front (`spawning.plans.front` hexes from the warehouse). On the march
+ * all keep the same pace, so only the stretch after it counts.
  */
 export function leadTurns(rules: Rules, map: GameMap, sector: SectorId, kind: EnemyKind): number {
   const hexes = map.sectors[sector];
   if (hexes.length === 0) return 0;
   const grid = getGrid(map.width, map.height);
   const away = hexes.reduce((n, h) => n + hexDistance(grid, h, map.warehouse), 0) / hexes.length;
-  const stretch = Math.min(away, rules.ai.march.fromWarehouse) - rules.spawning.plans.front;
+  const stretch = Math.min(away, marchEnd(rules, map)) - rules.spawning.plans.front;
   return Math.max(0, Math.round(stretch * (1 - 1 / rules.enemies[kind].movePoints)));
 }
 

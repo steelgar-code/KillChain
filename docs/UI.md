@@ -90,9 +90,10 @@ explanations sit behind an (i) popover.
   (dashed, tagged `Next turn`), a warning when it lies inside a known AA
   range, and Go to spot / Cancel order / Recall (DESIGN.md 6.3).
 - **Truck selected (tap on the map):** route, cargo, ETA, Recall.
-- **Trucks overview (Trucks button):** each truck's state and cargo, the
-  request queue in dispatch order with tap-to-prioritise stars, units with
-  no truck route, `+ Truck 6`, Hold convoy.
+- **Trucks overview (Trucks button):** first a wide primary `Order truck 4`
+  (`6 supply · arrives next turn`; `Fleet complete: 4 trucks.` when full),
+  then each truck's state and cargo, the request queue in dispatch order with
+  tap-to-prioritise stars, units with no truck route, Hold convoy.
 - **Planning, nothing selected: the Orders rail.** Chips `+ FPV spot 8`,
   `+ Recon wing 10`, `+ Outpost 6`, `+ Truck 6` (costs from the rules data;
   two columns on a phone, four on wider screens) and one status line.

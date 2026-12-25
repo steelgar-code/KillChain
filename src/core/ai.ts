@@ -21,6 +21,7 @@ import { dijkstra, pathSteps, withinWalk, type CostField } from './pathfinding.t
 import { overrunTrucksAt } from './logistics.ts';
 import { mineTargetHex, tryPlantMine } from './mines.ts';
 import { MovePlanner, type RouteTarget } from './planner.ts';
+import { marchEnd } from './plans.ts';
 import {
   groundEnemiesAt,
   hasRoomFor,
@@ -416,21 +417,26 @@ function makeWay(ctx: Ctx, yielder: Enemy, to: HexIndex): void {
 }
 
 /**
- * True while a ground enemy is on the march (DESIGN.md 6.30): far from the
- * warehouse, from every game unit and from every truck on the road, and never
- * spotted by the player. All march at the same pace.
+ * True while a ground enemy is on the march (DESIGN.md 6.30): on a deep map,
+ * far from the warehouse, from every game unit and from every truck on the
+ * road, outside the area of every UAV, and never spotted by the player. All
+ * march at the same pace.
  */
 export function isMarching(s: GameState, rules: Rules, grid: Grid, enemy: Enemy): boolean {
-  const { march } = rules.ai;
-  if (rules.enemies[enemy.kind].movePoints >= march.movePoints || isAirborne(rules, enemy.kind)) {
-    return false;
-  }
-  if (enemy.detected || enemy.lastSeenHex !== null) return false;
-  if (hexDistance(grid, enemy.hex, s.map.warehouse) <= march.fromWarehouse) return false;
-  const near = (hex: HexIndex): boolean => hexDistance(grid, enemy.hex, hex) <= march.fromUnits;
+  if (isAirborne(rules, enemy.kind) || enemy.detected || enemy.lastSeenHex !== null) return false;
+  const { fromUnits } = rules.ai.march;
+  const within = (hex: HexIndex, range: number): boolean =>
+    hexDistance(grid, enemy.hex, hex) <= range;
   return (
-    !s.units.some((u) => u.deploy !== 'reserve' && near(u.hex)) &&
-    !s.trucks.some((t) => isInTransit(s, t) && near(t.hex))
+    !within(s.map.warehouse, marchEnd(rules, s.map)) &&
+    !s.units.some(
+      (u) =>
+        (u.deploy !== 'reserve' && within(u.hex, fromUnits)) ||
+        (u.kind === 'recon' &&
+          u.uav.status === 'flying' &&
+          within(u.uav.center, rules.units.recon.loiterRadius)),
+    ) &&
+    !s.trucks.some((t) => isInTransit(s, t) && within(t.hex, fromUnits))
   );
 }
 
@@ -458,7 +464,8 @@ function stepEnemy(ctx: Ctx, planner: MovePlanner, enemy: Enemy, marching: boole
   if ((flies && tryLeaveMap(ctx, enemy)) || tryPlantMine(ctx, enemy)) {
     return;
   }
-  for (let steps = 0; steps < rules.ai.maxStepsPerTurn;) {
+  const maxSteps = marching ? enemy.bank : rules.ai.maxStepsPerTurn;
+  for (let steps = 0; steps < maxSteps;) {
     keepTarget(ctx, enemy, planner.costField(enemy.kind));
     const target = goalTargetFor(s, rules, grid, enemy, planner.costField(enemy.kind));
     if (hexDistance(grid, enemy.hex, target.hex) <= target.stopWithin) {

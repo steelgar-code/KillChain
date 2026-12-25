@@ -248,7 +248,8 @@ test('an FPV drone searches a hex: the bar with both odds fits a phone', async (
   await tapHex(page, spot.hex - 2 * before.width);
   await expect(page.locator('.mbtext b')).toHaveText(/^Find \d+/);
   await expect(page.locator('.mbtext .then')).toHaveText(/^then hit \d+/);
-  expect(await page.getByTestId('find-chance').count()).toBeGreaterThan(0);
+  // The map draws its labels in the next frame, after the bar.
+  await expect(page.getByTestId('find-chance').first()).toBeVisible();
 
   // The slim bar stays slim: text, cross and button beside each other.
   const bar = await page.locator('.dock.modebar').boundingBox();

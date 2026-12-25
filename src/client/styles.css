@@ -1218,7 +1218,8 @@ button.down {
   gap: 8px;
 }
 
-.btnrow > .btn {
+.btnrow > .btn,
+.btnrow > .tgl:only-child {
   flex: 1 1 auto;
 }
 
