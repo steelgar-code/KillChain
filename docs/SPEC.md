@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 35),
+This is the complete description of the game **as it works today** (Build 36),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -296,7 +296,7 @@ Every game unit (not trucks) has a deployment state (section 5):
 
 | State | Where it is | Acts? |
 | --- | --- | --- |
-| Reserve | Waiting at the warehouse in planning (a new unit) | No |
+| Reserve | Waiting at the warehouse for its order to begin (a new unit) | No |
 | Packing | Standing on its hex for 1 turn before it travels | No |
 | Travelling | On the road like a truck | No |
 | Digging in | Standing on its destination for the rest of its arrival turn | No |
@@ -328,7 +328,7 @@ fight or ask for supply (section 5.7).
 
 | Refund | Amount |
 | --- | --- |
-| Placement order cancelled in planning | Full price |
+| Placement order cancelled before it begins | Full price |
 | Game unit returned to base (arrives at the warehouse) | Full price (drone stock is not refunded) |
 | Crates a truck brings back (recalled, target lost, surplus after delivery, wave cleared) | 2 per crate |
 | Game unit or truck destroyed | Nothing; cargo on a destroyed truck is lost |
@@ -350,8 +350,8 @@ income arrives. The player can:
   convoy;
 - undo any of the above (section 8.6).
 
-Orders for game units can only be given in planning. During a wave game
-units cannot be moved or removed.
+During a wave game units can be bought and moved too (5.8); return orders
+are given in planning only.
 
 ### 5.2 Placement orders (new game units)
 
@@ -383,8 +383,8 @@ units cannot be moved or removed.
 
 - One order per game unit: a new move order replaces the old one; giving the
   same destination or a second return order is refused.
-- A destination must be buildable, have no game unit standing on it, and
-  not be another order's destination.
+- A destination must be buildable, have no game unit and no spotted ground
+  enemy unit standing on it, and not be another order's destination.
 - A move or return order given to a recon wing cancels its pending UAV order,
   and a wing with such an order cannot get UAV orders (it packs up at wave
   start).
@@ -442,6 +442,26 @@ While in reserve, packing, travelling or digging in, a game unit:
 - asks for no supply, and no truck is sent to it.
 
 Hold fire and Priority can still be toggled, and UAV timers keep ticking.
+
+### 5.8 Orders during a wave
+
+In the player's turn of a wave, game units are bought (5.2) and moved (5.3) as
+in planning. The price is paid at once.
+
+- **When it begins:** at the next upkeep, when a bought truck joins as well.
+  From there 5.6 applies as from wave start: a new game unit drives in that
+  turn's logistics step, a moving one packs up for that turn first. For a trip
+  of one turn, ordered in turn 5: a new game unit is ready in turn 7, a moved
+  one in turn 8.
+- **Until it begins** a deployed game unit still acts, in the enemy turn too, and
+  the order can be changed or cancelled for free (a new game unit gives its full
+  price back).
+- **After that** it cannot be cancelled. The destination of a packing or
+  travelling game unit can still be changed, also for one on its way back to
+  base; a game unit that digs in takes no orders.
+- A recon wing that packs up brings its flying UAV back as after a recall (8.3).
+- A truck on its way to a game unit that leaves turns back (6.6).
+- Orders that have not begun when the wave ends stay as orders for the next wave.
 
 ## 6. Logistics
 
@@ -693,7 +713,8 @@ The player sees only what their sensors know. The engine's player view
 
 | Action | When | Effect |
 | --- | --- | --- |
-| Place, move, return, cancel order | Planning | Section 5 |
+| Place, move, cancel order | Any | Section 5; during a wave 5.8 |
+| Return to base | Planning | 5.4 |
 | START WAVE | Planning | Section 11.1 |
 | Strike (enemy unit or revealed mine) | Wave | Resolved at once (8.2) |
 | Search a hex with an FPV drone | Wave | Resolved at once (8.2.1) |
@@ -1259,7 +1280,7 @@ Turn 1 has no upkeep: no income, no timers.
 | 5. — | No step (kept for numbering). |
 | 6. Turn +1 | The new turn begins. |
 | 7. Spawn | Up to 2 queued enemy units appear (10.2). |
-| 8. Upkeep | +5 income (capped); UAV timers (flying UAVs lose a turn, except those launched in step 1b; a UAV out of flight time lands and recharges for 3 turns; recharging UAVs count down and become ready); FPV launch counts reset; trucks bought last turn join; packing game units start travelling; digging-in game units are ready. |
+| 8. Upkeep | +5 income (capped); UAV timers (flying UAVs lose a turn, except those launched in step 1b; a UAV out of flight time lands and recharges for 3 turns; recharging UAVs count down and become ready); FPV launch counts reset; trucks bought last turn join; packing game units start travelling; digging-in game units are ready; orders given in the last turn begin (5.8). |
 | 9. Detection | Enemy units in spawn order, then hidden mines in planting order (section 7). |
 | 10. Logistics | Dispatch idle trucks (6.4), then move every truck in transit in id order (deliveries, returns, mines, ambushes, truck traffic), then move every travelling game unit in id order (5.6). |
 | 11. End check | Warehouse at 0 hits: defeat. No fighting enemy unit on the map or in the queue: wave cleared (section 12). |
@@ -1328,6 +1349,10 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   `+ Outpost 6`, `+ Truck 6`); arm a kind, tap hexes to place orders with
   timing tags; selected game units offer Move, Cancel order and Return to
   base.
+- **Units (during a wave):** the `Units` button on the left above Trucks opens the same
+  rail to buy game units; the sheet of a game unit offers Move, Change
+  destination and Cancel order. Orders show the turn the game unit is ready
+  (`Outpost 2 ordered · ready T8`). End turn closes the rail.
 - **Trucks overview:** `Order truck N` first (cost, when it comes; a line when the fleet is
   complete), each truck's state and cargo, the request queue with Priority stars, units
   without a truck route, Hold convoy.
@@ -1393,7 +1418,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   threat).
 - **Keyboard (desktop):** Enter (START WAVE / END TURN), 1 to 9 (choose a
   target), Space (STRIKE or SEARCH), A (Auto-strike), Esc (back one level), Z or Ctrl+Z (Undo), T
-  (trucks), L (field log), M (map), F (fit), + and − (zoom).
+  (trucks), U (units, during a wave), L (field log), M (map), F (fit), + and − (zoom).
 - **Autosave** after every action; a reload restores the game, the field log
   and the settings.
 - **App and offline play (DESIGN.md 6.28):** the game can be installed from the browser

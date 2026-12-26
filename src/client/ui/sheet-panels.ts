@@ -9,20 +9,20 @@
  *   (Your turn / Enemy turn / Planning).
  * - Wave intel brief (opens at the start of every planning phase, and from
  *   `W3/10 · T16`): count, kinds with NEW marks, approach sides (DESIGN.md 6.8).
- * - Planning with nothing selected: the Orders rail (chips with costs from
- *   the rules and a status line confirming the last order).
+ * - Orders rail (planning with nothing selected; Units during a wave): chips
+ *   with costs from the rules and a status line confirming the last order.
  *
  * @module
  */
-import type { RankedRequest } from '../../core/index.ts';
+import { orderPending, type RankedRequest } from '../../core/index.ts';
 import type { GameController, LogEntry } from '../controller.ts';
 import { txt } from '../i18n/index.ts';
+import { orderText, unitTravelTurns } from '../orders.ts';
 import {
   enemyKindName,
   enemyLetter,
   enemyRole,
   intelLine,
-  moveTimingText,
   returnTimingText,
   ruleText,
   sectorName,
@@ -31,7 +31,7 @@ import {
 } from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
-import { sheetHead, siteLine, unitCost, unitTravelTurns, type SheetContent } from './sheet-kit.ts';
+import { sheetHead, siteLine, unitCost, type SheetContent } from './sheet-kit.ts';
 import { truckEta } from './sheet-units.ts';
 import { button, note, planLine, sectionLabel, tag, toggle } from './widgets.ts';
 
@@ -44,6 +44,8 @@ export function panelSheet(c: GameController): SheetContent | null {
       return logSheet(c);
     case 'wave':
       return waveSheet(c);
+    case 'units':
+      return ordersSheet(c);
     default:
       return null;
   }
@@ -396,13 +398,13 @@ function waveSheet(c: GameController): SheetContent {
 }
 
 // ---------------------------------------------------------------------------
-// Planning: the Orders rail
+// The Orders rail
 // ---------------------------------------------------------------------------
 
 /**
  * The status line of the Orders rail: the confirmation of the last order,
- * with the unit's current timing (`Outpost 1 ordered · travel 1 · dig in 1`),
- * else a hint for the armed type or the next step.
+ * with the unit's current timing ({@link orderText}), else a hint for the
+ * armed type or the next step.
  */
 export function railStatus(c: GameController): string {
   const v = c.view;
@@ -411,32 +413,34 @@ export function railStatus(c: GameController): string {
   if (note !== null) {
     const u = note.unitId !== null ? v.units.find((x) => x.id === note.unitId) : undefined;
     if (u && note.action !== 'launchMission' && note.action !== 'cancelUavOrder') {
-      const turns = unitTravelTurns(v, u.kind, u.route);
       const name = c.name(u.id);
-      if (u.deploy === 'reserve') return txt.plan.ordered(name, moveTimingText(turns, false));
       if (u.destination === v.warehouse) {
+        const turns = unitTravelTurns(v, u.kind, u.route);
         return txt.plan.returns(name, returnTimingText(turns, unitCost(v, u.kind)));
       }
-      if (u.destination !== null) return txt.plan.moves(name, moveTimingText(turns, true));
+      const ordered = orderText(v, u, name);
+      if (ordered !== null) return ordered;
     }
     if (note.text !== '') return note.text;
   }
   if (mode.kind === 'build') {
     return txt.plan.tapFor(mode.unit);
   }
-  const orders = v.units.filter((u) => u.destination !== null).length;
+  const orders = v.units.filter(orderPending).length;
   return orders > 0 ? txt.plan.set(orders) : txt.plan.start;
 }
 
 /**
- * The planning sheet with nothing selected: the Orders rail, chips with
- * costs from the rules (`+ FPV spot 8`, ..., `+ Truck 6`) and one status
- * line. A unit chip arms that type (it stays armed after each placement);
- * the truck chip buys a truck.
+ * The Orders rail: chips with costs from the rules (`+ FPV spot 8`, ...,
+ * `+ Truck 6`) and one status line. A unit chip arms that type (it stays
+ * armed after each placement); the truck chip buys a truck. In planning it is
+ * the sheet with nothing selected; during a wave the Units button opens it
+ * (DESIGN.md 6.31).
  */
-export function planningSheet(c: GameController): SheetContent {
+export function ordersSheet(c: GameController): SheetContent {
   const v = c.view;
   const mode = c.mode;
+  const planning = v.phase === 'planning';
   const kinds = (Object.keys(v.rules.units) as (keyof typeof v.rules.units)[]).filter(
     (k) => unitCost(v, k) > 0,
   );
@@ -498,11 +502,21 @@ export function planningSheet(c: GameController): SheetContent {
   );
   return {
     kind: 'planning',
-    head: sheetHead({
-      title: txt.plan.title(v.wave),
-      frag: intelLine(v),
-      info: [txt.plan.info, ruleText('planning', v.rules)],
-    }),
+    head: planning
+      ? sheetHead({
+          title: txt.plan.title(v.wave),
+          frag: intelLine(v),
+          info: [txt.plan.info, ruleText('planning', v.rules)],
+        })
+      : sheetHead({
+          title: txt.plan.buyTitle,
+          frag: txt.plan.buySub,
+          info: [txt.plan.buyTitle, ruleText('waveOrders', v.rules)],
+          close: () => {
+            c.cancelMode();
+            c.closePanel();
+          },
+        }),
     body: [
       h(
         'div',

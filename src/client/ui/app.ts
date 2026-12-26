@@ -37,7 +37,7 @@ import { h, renderInto, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { renderBriefCard, renderOverlay } from './overlay.ts';
 import { renderModal, type MenuState } from './modals.ts';
-import { panelSheet, planningSheet } from './sheet-panels.ts';
+import { ordersSheet, panelSheet } from './sheet-panels.ts';
 import type { SheetContent } from './sheet-kit.ts';
 import { selectionSheet } from './sheet-units.ts';
 import {
@@ -491,7 +491,7 @@ export function mountUi(
     if (panel) return panel;
     const sel = selectionSheet(c);
     if (sel) return sel;
-    return c.view.phase === 'planning' ? planningSheet(c) : null;
+    return c.view.phase === 'planning' ? ordersSheet(c) : null;
   }
 
   // ---- dock --------------------------------------------------------------
@@ -516,7 +516,7 @@ export function mountUi(
       );
     if (mode.kind === 'move') {
       return [
-        text(txt.mode.move(c.name(mode.unitId)), txt.mode.moveSub),
+        text(txt.mode.move(c.name(mode.unitId)), txt.mode.moveSub(c.view.phase === 'wave')),
         button(txt.common.cancel, {
           key: 'mode-cancel',
           icon: 'close',
@@ -625,9 +625,10 @@ export function mountUi(
   }
 
   /**
-   * The buttons above the dock while nothing is selected: a wing that waits
-   * for the player, and the round auto-strike button (DESIGN.md 6.22) on the
-   * right, above END TURN.
+   * The buttons above the dock while nothing is selected: Units on the left
+   * (buy game units during the wave, DESIGN.md 6.31), a wing that waits for
+   * the player, and the round auto-strike button (6.22) on the right, above
+   * END TURN.
    */
   function renderAbove(): Child[] {
     if (c.autoStriking) {
@@ -640,7 +641,29 @@ export function mountUi(
     }
     if (c.view.phase !== 'wave' || c.followUp) return [];
     if (c.selection !== null || c.panel !== 'none' || c.mode.kind !== 'none') return [];
-    return [...renderWaiting(), renderAuto()];
+    return [renderUnits(), ...renderWaiting(), renderAuto()];
+  }
+
+  /** Opens the Orders rail during a wave. */
+  function renderUnits(): Child {
+    return h(
+      'button',
+      {
+        class: 'btn secondary unitsbtn',
+        key: 'units',
+        attrs: {
+          type: 'button',
+          'aria-label': txt.dock.unitsInfo,
+          title: txt.dock.unitsTip,
+          'aria-keyshortcuts': 'U',
+        },
+        onClick: () => {
+          c.togglePanel('units');
+        },
+      },
+      icon('plus', 18),
+      h('small', null, txt.dock.units),
+    );
   }
 
   /** The auto-strike button: only while an FPV spot can strike an enemy unit. */
@@ -1244,6 +1267,9 @@ export function mountUi(
         return true;
       case 't':
         c.togglePanel('trucks');
+        return true;
+      case 'u':
+        if (c.view.phase === 'wave') c.togglePanel('units');
         return true;
       case 'l':
         c.togglePanel('log');

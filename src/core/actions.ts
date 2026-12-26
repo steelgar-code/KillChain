@@ -17,6 +17,7 @@ import {
   cancelUnitOrder,
   destinationProblem,
   isReturning,
+  orderPending,
   orderMove,
   orderReturn,
   placeUnit,
@@ -55,13 +56,15 @@ import {
 /** Every player action (JSON-serializable; a replay is a list of these). */
 export type Action =
   /**
-   * Planning: placement order for a new unit on a hex, paid now; the unit
-   * sets off from the warehouse when the wave starts (DESIGN.md 6.6).
+   * Placement order for a new unit on a hex, paid now; the unit sets off from
+   * the warehouse when the wave starts (DESIGN.md 6.6), or, ordered during a
+   * wave, on the next turn (6.31).
    */
   | { readonly type: 'place'; readonly unit: UnitKind; readonly hex: HexIndex }
   /**
-   * Planning: move order to a hex (free to change or cancel). For a unit
-   * still in reserve it changes its placement hex (DESIGN.md 6.6).
+   * Move order to a hex, free to change or cancel until it begins (DESIGN.md
+   * 6.6, 6.31). For a unit still in reserve it changes its placement hex; one
+   * already on its way goes on to the new hex.
    */
   | { readonly type: 'moveUnit'; readonly unitId: number; readonly hex: HexIndex }
   /**
@@ -70,7 +73,7 @@ export type Action =
    */
   | { readonly type: 'returnUnit'; readonly unitId: number }
   /**
-   * Planning: cancel a unit's order. A unit in reserve is dropped with a full
+   * Cancel a unit's order before it begins. A unit in reserve is dropped with a full
    * refund; a move or return order is removed (DESIGN.md 6.6).
    */
   | { readonly type: 'cancelUnitOrder'; readonly unitId: number }
@@ -157,6 +160,8 @@ export type RejectReason =
   | 'notDeployed'
   /** The unit has no move, return or placement order to cancel. */
   | 'noUnitOrder'
+  /** The unit already packs up or travels: its order can only be changed (DESIGN.md 6.31). */
+  | 'orderBegun'
   /** No detected enemy with that id (hidden and missing enemies look the same). */
   | 'enemyNotVisible'
   /** No revealed mine on that hex (hidden mines and empty hexes look the same). */
@@ -284,7 +289,6 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
   const planning = state.phase === 'planning';
   switch (action.type) {
     case 'place': {
-      if (!planning) return 'notPlanning';
       if (!isHexIndex(grid, action.hex)) return 'invalidHex';
       const problem = destinationProblem(state, rules, action.hex);
       if (problem !== null) return problem;
@@ -292,9 +296,9 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       return null;
     }
     case 'moveUnit': {
-      if (!planning) return 'notPlanning';
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
+      if (u.deploy === 'diggingIn') return 'unitNotReady';
       if (!isHexIndex(grid, action.hex)) return 'invalidHex';
       if (u.destination === action.hex) return 'orderUnchanged';
       return destinationProblem(state, rules, action.hex);
@@ -307,10 +311,10 @@ export function checkAction(state: GameState, action: Action): RejectReason | nu
       return isReturning(state, u) ? 'orderUnchanged' : null;
     }
     case 'cancelUnitOrder': {
-      if (!planning) return 'notPlanning';
       const u = needUnit(state, action.unitId);
       if (typeof u === 'string') return u;
-      return u.destination === null ? 'noUnitOrder' : null;
+      if (u.destination === null) return 'noUnitOrder';
+      return orderPending(u) ? null : 'orderBegun';
     }
     case 'startWave':
       return planning ? null : 'notPlanning';

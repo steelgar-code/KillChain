@@ -4,6 +4,8 @@
  * - deployment orders: a placement is shown on its hex with its route and
  *   timing tag, its hex can be changed for free and it can be cancelled for
  *   a full refund; a new unit drives out when the wave starts and gets ready;
+ * - orders during a wave (DESIGN.md 6.31): the Units button opens the Orders
+ *   rail, Move is in the unit's sheet, and both begin when the turn ends;
  * - UAV missions (DESIGN.md 6.15): points are tapped while the slim bar
  *   replaces the dock, the UAV launches and flies between them by itself, and
  *   Go to spot is an order that puts the mission on hold;
@@ -47,6 +49,42 @@ function wingOf(v: PlayerView): Extract<PlayerView['units'][number], { kind: 're
   if (wing?.kind !== 'recon') throw new Error('no recon wing');
   return wing;
 }
+
+test('buys and moves game units during a wave', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize(PHONE);
+  await freshGame(page, 'e2e-wave-orders');
+  await place(page, 'outpost', 5, 9);
+  await startWave(page);
+  await untilReady(page);
+  await clearSelection(page);
+  const before = await view(page);
+  expect(before.phase).toBe('wave');
+
+  // The Units button opens the Orders rail; the order is paid now.
+  await keyed(page, 'units').click();
+  await keyed(page, 'build-outpost').click();
+  const hex = nearest(await targets(page), before.width, 3, 10);
+  await tapHex(page, hex);
+  await expect(page.getByTestId('rail-status')).toContainText(/Outpost 2 ordered · ready T\d+/);
+  expect((await view(page)).supply).toBe(before.supply - 6);
+  await keyed(page, 'sheet-close').click();
+
+  // The first one moves: it still stands ready until the turn ends.
+  const unit = before.units[0];
+  if (!unit) throw new Error('no unit');
+  await selectUnit(page, unit.id);
+  await keyed(page, 'move-unit').click();
+  await tapHex(page, nearest(await targets(page), before.width, 6, 10));
+  await expect(page.locator('.notice')).toContainText(/Outpost 1 will move · ready T\d+/);
+  expect((await view(page)).units.map((u) => u.deploy)).toEqual(['ready', 'reserve']);
+
+  await endTurn(page);
+  const after = await view(page);
+  expect(after.units[0]?.deploy).toBe('packing');
+  expect(['travelling', 'diggingIn']).toContain(after.units[1]?.deploy);
+  expect(errors).toEqual([]);
+});
 
 test('a placement is an order: moved, cancelled, then driven out when the wave starts', async ({
   page,

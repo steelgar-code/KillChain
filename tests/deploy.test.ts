@@ -19,7 +19,8 @@ import { isMinable } from '../src/core/mines.ts';
 import { sweepTargetHex } from '../src/core/scout.ts';
 import type { GameState, QueuedEnemy } from '../src/core/state.ts';
 import { view } from '../src/core/view.ts';
-import { BASE_RULES } from '../src/data/index.ts';
+import { recallRechargeTurns } from '../src/core/uav.ts';
+import { BASE_RULES, UNIT_KINDS } from '../src/data/index.ts';
 import {
   ALWAYS,
   NEVER,
@@ -212,17 +213,9 @@ describe('6.6 orders in planning', () => {
     expect(reason(s, { type: 'cancelUnitOrder', unitId: 99 })).toBe('unknownUnit');
   });
 
-  it('orders are given in planning only', () => {
+  it('a return order is given in planning only', () => {
     const s = wave({ units: [{ kind: 'outpost', at: [3, 9] }] });
-    const actions: Action[] = [
-      { type: 'place', unit: 'outpost', hex: hexOf(s, 4, 9) },
-      { type: 'moveUnit', unitId: 1, hex: hexOf(s, 4, 9) },
-      { type: 'returnUnit', unitId: 1 },
-      { type: 'cancelUnitOrder', unitId: 1 },
-    ];
-    for (const a of actions) {
-      expect(reason(s, a)).toBe('notPlanning');
-    }
+    expect(reason(s, { type: 'returnUnit', unitId: 1 })).toBe('notPlanning');
   });
 
   it('a move or return order drops the recon wing’s UAV order; it cannot get a new one', () => {
@@ -275,6 +268,170 @@ describe('6.6 orders in planning', () => {
     expect(kinds(1)).toEqual(['cancelUnitOrder', 'togglePriority']);
     expect(kinds(2)).toEqual(['returnUnit', 'toggleHold']);
     expect(kinds(3)).toEqual(['cancelUnitOrder', 'toggleHold']);
+  });
+});
+
+describe('6.31 orders during a wave', () => {
+  const deployOf = (s: GameState): string | undefined => s.units[0]?.deploy;
+
+  it('a new unit is paid now, sets off at the next upkeep and is ready like one from planning', () => {
+    const s = wave({ supply: 20 });
+    const r = act(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 10) });
+    expect(r.state.supply).toBe(20 - BASE_RULES.units.outpost.cost);
+    expect(r.state.units[0]).toMatchObject({ deploy: 'reserve', hex: s.map.warehouse });
+    const t2 = endTurn(r.state);
+    expect(eventsOf(t2.events, 'deploymentBegun')).toMatchObject([
+      { unitKind: 'outpost', packing: false },
+    ]);
+    // 3 hexes of field: it arrives in the logistics step of the same turn.
+    expect(t2.state.units[0]).toMatchObject({ deploy: 'diggingIn', hex: hexOf(s, 5, 10) });
+    expect(deployOf(endTurn(t2.state).state)).toBe('ready');
+  });
+
+  it('cancelling it before the end of the turn gives the full price back', () => {
+    const s = wave({ supply: 20 });
+    const r = act(s, { type: 'place', unit: 'fpv', hex: hexOf(s, 5, 10) });
+    const unitId = r.state.units[0]?.id ?? 0;
+    const back = act(r.state, { type: 'cancelUnitOrder', unitId });
+    expect(back.state.units).toEqual([]);
+    expect(back.state.supply).toBe(20);
+  });
+
+  it('a unit that moves still acts this turn, then packs up for a turn', () => {
+    const s = wave({
+      units: [{ kind: 'fpv', at: [2, 9], stock: 3 }],
+      enemies: [{ kind: 'infantry', at: [2, 6], detected: true }],
+    });
+    const r = act(s, { type: 'moveUnit', unitId: 1, hex: hexOf(s, 5, 9) });
+    expect(r.state.units[0]).toMatchObject({ deploy: 'ready', destination: hexOf(s, 5, 9) });
+    const enemyId = s.enemies[0]?.id ?? 0;
+    expect(reason(r.state, { type: 'strike', unitId: 1, enemyId })).toBeNull();
+    const t2 = endTurn(r.state);
+    expect(t2.state.units[0]).toMatchObject({ deploy: 'packing', hex: hexOf(s, 2, 9) });
+    expect(reason(t2.state, { type: 'strike', unitId: 1, enemyId })).toBe('unitNotReady');
+    const t3 = endTurn(t2.state);
+    expect(t3.state.units[0]).toMatchObject({ deploy: 'diggingIn', hex: hexOf(s, 5, 9) });
+    expect(deployOf(endTurn(t3.state).state)).toBe('ready');
+  });
+
+  it('an outpost with a move order still fires in the enemy turn before it packs up', () => {
+    const s = wave({
+      units: [{ kind: 'outpost', at: [5, 8], holdFire: false }],
+      enemies: [{ kind: 'infantry', at: [5, 7], detected: true }],
+    });
+    const r = act(s, { type: 'moveUnit', unitId: 1, hex: hexOf(s, 5, 10) });
+    const t2 = endTurn(r.state);
+    expect(eventsOf(t2.events, 'outpostFired').length).toBeGreaterThan(0);
+  });
+
+  it('an order can be cancelled only until it begins; then it can still be changed', () => {
+    const s = wave({ units: [{ kind: 'outpost', at: [2, 9] }] });
+    const r = act(s, { type: 'moveUnit', unitId: 1, hex: hexOf(s, 5, 9) });
+    expect(act(r.state, { type: 'cancelUnitOrder', unitId: 1 }).state.units[0]).toMatchObject({
+      deploy: 'ready',
+      destination: null,
+    });
+    const t2 = endTurn(r.state).state;
+    expect(reason(t2, { type: 'cancelUnitOrder', unitId: 1 })).toBe('orderBegun');
+    const changed = act(t2, { type: 'moveUnit', unitId: 1, hex: hexOf(s, 3, 9) }).state;
+    expect(changed.units[0]).toMatchObject({ deploy: 'packing', destination: hexOf(s, 3, 9) });
+    const t3 = endTurn(changed).state;
+    expect(t3.units[0]).toMatchObject({ deploy: 'diggingIn', hex: hexOf(s, 3, 9) });
+    expect(reason(t3, { type: 'moveUnit', unitId: 1, hex: hexOf(s, 5, 9) })).toBe('unitNotReady');
+  });
+
+  it('a wing that packs up brings its UAV back, as after a recall', () => {
+    const at = hexOf(wave(), 5, 6);
+    const s = wave({
+      units: [{ kind: 'recon', at: [5, 9], uav: { status: 'flying', center: at, turnsLeft: 4 } }],
+    });
+    const r = act(s, { type: 'moveUnit', unitId: 1, hex: hexOf(s, 3, 9) });
+    const wing = endTurn(r.state);
+    // The upkeep took one turn of flight first.
+    const rechargeTurns = recallRechargeTurns(BASE_RULES.units.recon, 3);
+    expect(eventsOf(wing.events, 'uavRecalled')).toEqual([
+      { type: 'uavRecalled', unitId: 1, rechargeTurns },
+    ]);
+    expect(wing.state.units[0]).toMatchObject({
+      deploy: 'packing',
+      uav: { status: 'recharging', turnsLeft: rechargeTurns },
+    });
+  });
+
+  it('a truck on its way to a unit that leaves turns back', () => {
+    const s = wave({
+      units: [{ kind: 'fpv', at: [5, 6], stock: 0 }],
+      trucks: [{ at: [5, 10], status: 'outbound', target: [5, 6], cargo: 2 }],
+    });
+    const r = act(s, { type: 'moveUnit', unitId: 1, hex: hexOf(s, 3, 9) });
+    const t2 = endTurn(r.state);
+    expect(eventsOf(t2.events, 'truckTurnedBack')).toMatchObject([{ reason: 'targetLost' }]);
+  });
+
+  it('orders still open when the wave ends stay as orders for the next wave', () => {
+    const s = wave({
+      queue: [],
+      supply: 20,
+      units: [
+        { kind: 'fpv', at: [2, 9], stock: 3 },
+        { kind: 'outpost', at: [7, 9] },
+      ],
+      enemies: [{ kind: 'infantry', at: [2, 7], detected: true, hp: 1 }],
+    });
+    let r = act(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 10) });
+    r = act(r.state, { type: 'moveUnit', unitId: 2, hex: hexOf(s, 8, 10) });
+    r = act(r.state, { type: 'strike', unitId: 1, enemyId: s.enemies[0]?.id ?? 0 }, ALWAYS);
+    expect(r.state.phase).toBe('planning');
+    expect(r.state.units.map((u) => [u.deploy, u.destination !== null])).toEqual([
+      ['ready', false],
+      ['ready', true],
+      ['reserve', true],
+    ]);
+  });
+
+  it('no order leads to a spotted enemy unit, and hidden ones are not given away', () => {
+    const s = wave({
+      enemies: [
+        { kind: 'infantry', at: [5, 8], detected: true },
+        { kind: 'infantry', at: [6, 8] },
+        { kind: 'scout', at: [7, 8], detected: true },
+      ],
+    });
+    const place = (col: number): string | null =>
+      reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, col, 8) });
+    expect(place(5)).toBe('hexOccupied');
+    expect(place(6)).toBeNull();
+    expect(place(7)).toBeNull();
+    expect(view(s).buildable).not.toContain(hexOf(s, 5, 8));
+  });
+
+  it('legal actions agree with the checks during a wave', () => {
+    const s = wave({
+      supply: 9,
+      units: [
+        { kind: 'fpv', at: [5, 13], deploy: 'reserve', to: [5, 10] },
+        { kind: 'outpost', at: [3, 9] },
+        { kind: 'outpost', at: [7, 9], deploy: 'packing', to: [8, 9] },
+        { kind: 'outpost', at: [8, 11], deploy: 'diggingIn' },
+        { kind: 'outpost', at: [1, 11], to: [2, 12] },
+      ],
+    });
+    const legal = legalActions(s);
+    for (const a of legal) expect(checkAction(s, a)).toBeNull();
+    const kinds = (id: number): string[] => [
+      ...new Set(legal.filter((a) => 'unitId' in a && a.unitId === id).map((a) => a.type)),
+    ];
+    expect(kinds(1)).toEqual(expect.arrayContaining(['moveUnit', 'cancelUnitOrder']));
+    expect(kinds(2)).toContain('moveUnit');
+    expect(kinds(2)).not.toContain('cancelUnitOrder');
+    expect(kinds(3)).toContain('moveUnit');
+    expect(kinds(3)).not.toContain('cancelUnitOrder');
+    expect(kinds(4)).not.toContain('moveUnit');
+    expect(kinds(5)).toContain('cancelUnitOrder');
+    expect(legal.some((a) => a.type === 'returnUnit')).toBe(false);
+    expect(new Set(legal.flatMap((a) => (a.type === 'place' ? [a.unit] : [])))).toEqual(
+      new Set(UNIT_KINDS.filter((k) => BASE_RULES.units[k].cost <= 9)),
+    );
   });
 });
 

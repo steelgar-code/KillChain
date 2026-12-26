@@ -28,10 +28,11 @@ import type {
   TruckView,
   UnitView,
 } from '../../core/index.ts';
-import { recallRechargeTurns, withCover } from '../../core/index.ts';
+import { orderPending, recallRechargeTurns, withCover } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { txt } from '../i18n/index.ts';
 import { aaThreatAt, followedBy, nextArea, uavReach, type ReconView } from '../missions.ts';
+import { truckTravelTurns, unitBadgeText, unitTravelTurns } from '../orders.ts';
 import { isHiddenOutpost } from '../render/symbols.ts';
 import {
   bestSpot,
@@ -53,7 +54,6 @@ import {
   moveTimingText,
   noStrikeText,
   pct,
-  readyBadgeText,
   returnTimingText,
   ruleText,
   streakStatusText,
@@ -76,9 +76,7 @@ import {
   sheetHead,
   siteLine,
   terrainAt,
-  truckTravelTurns,
   unitCost,
-  unitTravelTurns,
   type SheetContent,
 } from './sheet-kit.ts';
 import { button, choice, note, pipRow, sectionLabel, status, tag, toggle } from './widgets.ts';
@@ -98,7 +96,8 @@ export function selectionSheet(c: GameController): SheetContent | null {
     case 'unit': {
       const u = v.units.find((x) => x.id === sel.id);
       if (!u) return null;
-      if (v.phase === 'planning') return planningUnitSheet(c, u);
+      // A unit still in reserve is only an order, during a wave too.
+      if (v.phase === 'planning' || u.deploy === 'reserve') return planningUnitSheet(c, u);
       // An FPV spot (or a hidden outpost) with a chosen target: the target
       // panel (DESIGN.md 6.9, 6.10).
       const chosen = c.chosenStrike();
@@ -177,8 +176,7 @@ function readinessText(c: GameController, u: UnitView): string | null {
   const status = deployStatusText(u, v.warehouse);
   if (status === null) return null;
   if (v.phase !== 'wave') return status;
-  const turns = u.deploy === 'diggingIn' ? 0 : unitTravelTurns(v, u.kind, u.route);
-  const badge = readyBadgeText(u, v.turn, turns, v.warehouse);
+  const badge = unitBadgeText(v, u);
   return badge !== null && badge !== status ? `${status} · ${badge}` : status;
 }
 
@@ -437,22 +435,20 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
       ),
     );
   }
-  if (v.phase === 'wave' && !notReady(u)) {
+  if (v.phase === 'wave') {
+    const search = button(txt.fpv.search, {
+      key: 'scout',
+      tier: 'secondary',
+      icon: 'search',
+      sub: txt.fpv.searchSub,
+      disabledReason: c.reasonText({ type: 'scout', unitId: u.id, hex: u.hex }),
+      onClick: () => {
+        c.beginScout(u.id);
+      },
+    });
     body.push(
-      h(
-        'div',
-        { class: 'btnrow' },
-        button(txt.fpv.search, {
-          key: 'scout',
-          tier: 'secondary',
-          icon: 'search',
-          sub: txt.fpv.searchSub,
-          disabledReason: c.reasonText({ type: 'scout', unitId: u.id, hex: u.hex }),
-          onClick: () => {
-            c.beginScout(u.id);
-          },
-        }),
-      ),
+      h('div', { class: 'btnrow' }, notReady(u) ? null : search, moveButtons(c, u)),
+      truckNote(c, u),
     );
   }
   body.push(supplyLine(c, u, u.stock, fpv.maxStock));
@@ -470,6 +466,42 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
     }),
     body,
   };
+}
+
+/**
+ * Move orders during a wave (DESIGN.md 6.31): Move, or Change destination for
+ * a unit with an order or on its way, and Cancel order until it begins.
+ */
+function moveButtons(c: GameController, u: UnitView): Child[] {
+  if (u.deploy === 'diggingIn') return [];
+  const probe = c.view.buildable[0] ?? c.view.warehouse;
+  const canMove = c.legalActions().some((a) => a.type === 'moveUnit' && a.unitId === u.id);
+  return [
+    button(u.destination === null ? txt.plan.move : txt.plan.changeDestination, {
+      key: 'move-unit',
+      icon: 'move',
+      disabledReason: canMove
+        ? null
+        : (c.reasonText({ type: 'moveUnit', unitId: u.id, hex: probe }) ??
+          txt.explain.noFreeHexMove),
+      onClick: () => {
+        c.beginMove(u.id);
+      },
+    }),
+    orderPending(u)
+      ? button(txt.plan.cancel, {
+          key: 'cancel-unit-order',
+          icon: 'cancel',
+          onClick: () => c.dispatch({ type: 'cancelUnitOrder', unitId: u.id }),
+        })
+      : null,
+  ];
+}
+
+/** The truck on its way to a unit that is about to leave turns back. */
+function truckNote(c: GameController, u: UnitView): Child {
+  if (!orderPending(u) || u.servedBy === null) return null;
+  return note(txt.plan.truckBack(c.name(u.servedBy)));
 }
 
 /** `Point 2 of 4` of a wing's mission, or `its area` for another hex. */
@@ -797,7 +829,12 @@ function reconSheet(c: GameController, u: ReconView): SheetContent {
       info: [txt.names.unit.recon, ruleText('recon', c.view.rules)],
       close: closer(c),
     }),
-    body: [...reconOrders(c, u), wingSettings(c, u)],
+    body: [
+      ...reconOrders(c, u),
+      h('div', { class: 'btngrid' }, moveButtons(c, u)),
+      truckNote(c, u),
+      wingSettings(c, u),
+    ],
   };
 }
 
@@ -838,6 +875,7 @@ function outpostSheet(c: GameController, u: UnitOf<'outpost'>): SheetContent {
         ? [sectionLabel(txt.outpost.surprise), targetList(c, u.id, targets)]
         : null,
       holdToggle(c, u),
+      h('div', { class: 'btngrid' }, moveButtons(c, u)),
     ],
   };
 }
@@ -913,7 +951,7 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
   if (u.kind === 'fpv') extras.push(priorityToggle(c, u));
   if (u.kind === 'outpost') extras.push(holdToggle(c, u));
   if (u.kind === 'recon') extras.push(...reconOrders(c, u), wingSettings(c, u));
-  const status = deployStatusText(u, v.warehouse) ?? txt.plan.ready(terrainAt(v, u.hex));
+  const status = readinessText(c, u) ?? txt.plan.ready(terrainAt(v, u.hex));
   return {
     kind: 'planning-unit',
     head: sheetHead({
@@ -1035,6 +1073,15 @@ function warehouseSheet(c: GameController): SheetContent {
             c.togglePanel('trucks');
           },
         }),
+        v.phase === 'wave'
+          ? button(txt.dock.unitsInfo, {
+              key: 'open-units',
+              icon: 'plus',
+              onClick: () => {
+                c.togglePanel('units');
+              },
+            })
+          : null,
       ),
     ],
   };

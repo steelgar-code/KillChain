@@ -701,8 +701,10 @@ export function returnTimingText(turns: number | null, refund: number): string {
 }
 
 /**
- * Map badge of a unit that is not ready during a wave: `ready T18`,
- * `digging in`, `home T9` for a return, `no route`; `null` for a ready unit.
+ * Map badge of a unit that is not ready during a wave, or that has an order
+ * for the next turn: `ready T18`, `digging in`, `home T9` for a return, `no
+ * route`; `null` for a ready unit without an order. A new unit travels from
+ * the next turn on, one that moves packs up for a turn first (DESIGN.md 6.31).
  */
 export function readyBadgeText(
   unit: Pick<UnitView, 'deploy' | 'destination' | 'route'>,
@@ -713,11 +715,15 @@ export function readyBadgeText(
   switch (unit.deploy) {
     case 'diggingIn':
       return txt.badge.diggingIn;
+    case 'reserve':
+    case 'ready':
     case 'packing':
     case 'travelling': {
+      if (unit.destination === null) return null;
       if (turns === null || !Number.isFinite(turns)) return txt.badge.noRoute;
-      if (unit.destination === warehouse) return txt.badge.home(turn + turns);
-      return txt.badge.ready(turn + turns + 1);
+      const arrives = turn + turns + (unit.deploy === 'ready' ? 1 : 0);
+      if (unit.destination === warehouse) return txt.badge.home(arrives);
+      return txt.badge.ready(arrives + 1);
     }
     default:
       return null;

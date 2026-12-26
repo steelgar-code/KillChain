@@ -60,6 +60,7 @@ import type { AnimationSpeed } from './effects.ts';
 import { txt } from './i18n/index.ts';
 import { Labels } from './labels.ts';
 import { reconWing } from './missions.ts';
+import { orderText } from './orders.ts';
 import { SaveSlot, type KeyValueStore, type LogSide } from './save.ts';
 import { randomSeed } from './seed.ts';
 import {
@@ -97,7 +98,7 @@ export type UiMode =
    * searches; `confirmScout` launches the drone.
    */
   | { readonly kind: 'scout'; readonly unitId: number; readonly hex: HexIndex | null }
-  /** Planning: tapping a hex orders this unit there (DESIGN.md 6.6). */
+  /** Tapping a hex orders this unit there (DESIGN.md 6.6, 6.31). */
   | { readonly kind: 'move'; readonly unitId: number };
 
 /**
@@ -143,7 +144,7 @@ export interface LogEntry extends LogLine {
  * cards: nothing under them can be used until they are closed.
  */
 export type Panel =
-  'none' | 'trucks' | 'log' | 'wave' | 'brief' | 'menu' | 'help' | 'newGame' | 'intro';
+  'none' | 'trucks' | 'units' | 'log' | 'wave' | 'brief' | 'menu' | 'help' | 'newGame' | 'intro';
 
 /** The panels that open as a modal card. */
 const MODAL_PANELS: ReadonlySet<Panel> = new Set<Panel>(['menu', 'help', 'newGame', 'intro']);
@@ -301,6 +302,14 @@ const RAIL_ACTIONS: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'buyTruck',
   'launchMission',
   'cancelUavOrder',
+]);
+
+/** Orders the rail confirms during a wave, where the Units button opens it (DESIGN.md 6.31). */
+const WAVE_RAIL_ACTIONS: ReadonlySet<Action['type']> = new Set<Action['type']>([
+  'place',
+  'moveUnit',
+  'cancelUnitOrder',
+  'buyTruck',
 ]);
 
 /** Planning actions after which the unit sheet gives way to the Orders rail. */
@@ -640,14 +649,13 @@ export class GameController {
   }
 
   /**
-   * The game unit just placed or moved in planning, on the hex it was ordered
-   * to, until something else is done: the map shows what it reaches from there
+   * The game unit just placed or moved, on the hex it was ordered to, until something else is done: the map shows what it reaches from there
    * and the Orders rail what the terrain does (DESIGN.md 6.25).
    */
   get placed(): { readonly id: number; readonly kind: UnitKind; readonly hex: HexIndex } | null {
     const note = this.#railNote;
     if (note === null || (note.action !== 'place' && note.action !== 'moveUnit')) return null;
-    if (this.#view.phase !== 'planning' || this.#selection !== null || this.#pill !== null) {
+    if (this.#view.phase === 'over' || this.#selection !== null || this.#pill !== null) {
       return null;
     }
     const unit = this.#view.units.find((u) => u.id === note.unitId);
@@ -902,7 +910,11 @@ export class GameController {
     if (this.#alerts.length > 0 || this.#view.phase !== 'wave') this.#auto = null;
     this.#notice = null;
     this.#pill = null;
-    if (before.phase === 'planning' && RAIL_ACTIONS.has(action.type)) {
+    const inWave = before.phase === 'wave' && this.#view.phase === 'wave';
+    if (
+      (before.phase === 'planning' && RAIL_ACTIONS.has(action.type)) ||
+      (inWave && WAVE_RAIL_ACTIONS.has(action.type))
+    ) {
       // The Orders rail confirms the order; a placement keeps its type armed.
       const lines = this.#log.slice(-1);
       this.#railNote = {
@@ -919,6 +931,14 @@ export class GameController {
     }
     if (before.phase === 'planning' && BACK_TO_RAIL.has(action.type)) {
       this.#selection = null;
+    }
+    if (inWave && action.type === 'moveUnit') {
+      // The unit's sheet closes, like the wing's after Go to spot: a short
+      // message says when the unit is ready.
+      this.#selection = null;
+      const unit = this.#view.units.find((u) => u.id === action.unitId);
+      const text = unit ? orderText(this.#view, unit, this.name(unit.id)) : null;
+      if (text !== null) this.#setNotice(text, 'neutral');
     }
     // A launched mission or a new spot for the UAV needs nothing more: the
     // wing's sheet closes, at once for Launch mission and Go to spot, and when
@@ -957,7 +977,12 @@ export class GameController {
     if (action.type === 'endTurn' || action.type === 'startWave') {
       this.#target = null;
     }
-    if (action.type === 'startWave') this.#railNote = null;
+    if (action.type === 'endTurn' || action.type === 'startWave') {
+      // Nothing stays armed for the next turn: a tap must not buy by accident.
+      if (this.#mode.kind === 'build' || this.#mode.kind === 'move') this.#mode = NO_MODE;
+      if (this.#panel === 'units') this.#panel = 'none';
+      this.#railNote = null;
+    }
     if (action.type === 'startWave') {
       const st = before.stats;
       this.#waveStart = { kills: st.kills, lost: st.unitsLost + st.trucksLost };
@@ -1290,6 +1315,7 @@ export class GameController {
     else if (from === 'brief' || MODAL_PANELS.has(from)) this.#trail.unshift(from);
     else this.#trail = [];
     this.#panel = panel;
+    if (panel === 'units') this.#railNote = null;
     if (panel === 'log') this.#feedSeen = this.#nextId - 1;
     this.#pill = null;
     this.#mode = NO_MODE;

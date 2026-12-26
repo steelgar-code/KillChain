@@ -86,13 +86,15 @@ function tickUnits(ctx: Ctx, justLaunched: ReadonlySet<number>): void {
 
 /**
  * Step 8, upkeep: fixed income (DESIGN.md 6.1), unit timers, trucks join,
- * deployments advance (DESIGN.md 6.6, 5.35).
+ * deployments advance and the orders of the last turn begin (DESIGN.md 6.6,
+ * 5.35, 6.31).
  */
 function upkeep(ctx: Ctx, justLaunched: ReadonlySet<number>): void {
   collectIncome(ctx);
   tickUnits(ctx, justLaunched);
   joinOrderedTrucks(ctx);
   advanceDeployments(ctx);
+  beginDeployments(ctx);
 }
 
 /**

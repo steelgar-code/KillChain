@@ -2432,6 +2432,18 @@ button.down {
   color: var(--brass);
 }
 
+/* Units: a small square button on the left, above Trucks. */
+.waiting .unitsbtn {
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 56px;
+  min-height: 48px;
+  margin-inline: 0 auto;
+  padding: 4px 8px;
+  border-color: var(--hairline-btn);
+}
+
 /* Auto-strike: a round red button on the right, above END TURN. */
 .waiting .roundbtn {
   margin-inline: auto 4px;

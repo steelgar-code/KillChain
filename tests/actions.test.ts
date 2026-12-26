@@ -317,9 +317,9 @@ describe('place (DESIGN 2.1, 6.6)', () => {
     expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 11) })).toBeNull();
   });
 
-  it('is planning-only', () => {
+  it('is possible during a wave too (DESIGN.md 6.31)', () => {
     const s = scenario();
-    expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 10) })).toBe('notPlanning');
+    expect(reason(s, { type: 'place', unit: 'outpost', hex: hexOf(s, 5, 10) })).toBeNull();
   });
 });
 

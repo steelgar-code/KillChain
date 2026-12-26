@@ -77,4 +77,13 @@ export interface QuestionText {
 
 /** Topics of the (i) popovers. */
 export type RuleTopic =
-  'strike' | 'recon' | 'outpost' | 'deploy' | 'planning' | 'trucks' | 'wave' | 'mine' | 'warehouse';
+  | 'strike'
+  | 'recon'
+  | 'outpost'
+  | 'deploy'
+  | 'planning'
+  | 'waveOrders'
+  | 'trucks'
+  | 'wave'
+  | 'mine'
+  | 'warehouse';

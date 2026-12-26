@@ -701,7 +701,7 @@ describe('reject reasons', () => {
 
   it('covers every reason the engine can return', () => {
     // Compile-time list: adding a reason to the engine breaks the type of `reject`.
-    expect(reasons).toHaveLength(40);
+    expect(reasons).toHaveLength(41);
     expect(new Set(Object.values(en.reject)).size).toBe(reasons.length);
   });
 
@@ -927,7 +927,12 @@ describe('scouts, sappers, mines and strikes', () => {
     expect(readyBadgeText({ ...unit, destination: 99 }, 16, 2, 99)).toBe('home T18');
     expect(readyBadgeText({ ...unit, deploy: 'diggingIn' }, 16, 0, 99)).toBe('digging in');
     expect(readyBadgeText(unit, 16, null, 99)).toBe('no route');
-    expect(readyBadgeText({ ...unit, deploy: 'ready' }, 16, 1, 99)).toBeNull();
+    // Orders given during a wave (6.31): from the next turn on, a move packs up first.
+    expect(readyBadgeText({ ...unit, deploy: 'reserve' }, 16, 1, 99)).toBe('ready T18');
+    expect(readyBadgeText({ ...unit, deploy: 'ready' }, 16, 1, 99)).toBe('ready T19');
+    expect(
+      readyBadgeText({ deploy: 'ready', destination: null, route: null }, 16, null, 99),
+    ).toBeNull();
   });
 
   it('describes the streak protection status of an FPV spot', () => {

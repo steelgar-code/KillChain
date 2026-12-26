@@ -52,10 +52,10 @@ const events: EventTexts = {
     `${c.unitKind(e.unitKind)} placement cancelled (+${e.refund} supply).`,
   unitOrdered: (e, c) =>
     e.order === 'place'
-      ? `${c.unit(e.unitId)} will deploy to its new hex when the wave starts.`
+      ? `${c.unit(e.unitId)} will deploy to its new hex.`
       : e.order === 'move'
-        ? `${c.unit(e.unitId)} will move when the wave starts (planned).`
-        : `${c.unit(e.unitId)} will return to base when the wave starts (planned).`,
+        ? `${c.unit(e.unitId)} ordered to move.`
+        : `${c.unit(e.unitId)} will return to base when the wave starts.`,
   unitOrderCancelled: (e, c) => `Order of ${c.unit(e.unitId)} cancelled.`,
   deploymentBegun: (e, c) =>
     e.packing
@@ -229,6 +229,7 @@ const reject: Readonly<Record<RejectReason, string>> = {
   destinationTaken: 'Another unit is already heading to that hex.',
   notDeployed: 'This unit is not deployed yet: cancel its placement instead.',
   noUnitOrder: 'This unit has no order to cancel.',
+  orderBegun: 'This unit is already on its way: change its destination instead.',
   enemyNotVisible: 'That enemy is not in sight.',
   mineNotVisible: 'No known mine there.',
   unknownTruck: 'That truck no longer exists.',
@@ -297,9 +298,11 @@ const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
   outpost: ({ units: { outpost } }) =>
     `Spots enemy units next to it (surely when it fires) and, less surely, 2 hexes away; forest blocks its view. On Hold fire (the default) it stays hidden, but it stops nobody. Firing, it pins adjacent enemy units and shoots (${pct(outpost.hitChance)}, ${pct(outpost.armoredHitChance)} against armor) but reveals itself. A hidden outpost can open with a surprise attack (+${pct(outpost.surpriseBonus)}). ${outpost.maxHp} HP, heals between waves.`,
   deploy: ({ units: { fpv } }) =>
-    `Orders are given in planning and carried out when the wave starts. A moved unit packs up for 1 turn, travels ${plural(fpv.travelMovePoints, 'move point')} a turn like a truck, then digs in for 1 turn. Until it is ready it does nothing, and on the road it is as exposed as a truck.`,
+    `Buy and move units in planning or during a wave. Orders begin with the wave, or on the next turn. A moved unit packs up for 1 turn, travels ${plural(fpv.travelMovePoints, 'move point')} a turn like a truck, then digs in for 1 turn. Until it is ready it does nothing, and on the road it is as exposed as a truck.`,
   planning: () =>
     'Pick a unit, then tap a marked hex. The price is paid now; changing the hex or cancelling is free until the wave starts. New units drive out from the warehouse and dig in for a turn.',
+  waveOrders: () =>
+    'Pick a unit, then tap a marked hex. The price is paid now; until you end the turn you can change the hex or cancel for free. The unit then drives out from the warehouse and digs in for a turn.',
   trucks: ({ logistics: l }) =>
     `A truck carries ${crates(l.truckCapacity)} (one drone each, ${l.crateCost} supply when loaded). Idle trucks leave on their own at the end of the turn, priority units first, then the emptiest FPV spots. Trucks route around enemy units you can see; a hidden one on the route destroys the truck.`,
   wave: ({ intel, ai }) =>
@@ -392,7 +395,7 @@ const howToPlay = (
         },
         {
           term: 'Deployment',
-          text: `New units drive from the warehouse (${r.units.fpv.travelMovePoints} move/turn) and dig in. Moving units pack up first. Units are exposed on the road.`,
+          text: `Buy and move units in planning or during a wave. New units drive from the warehouse (${r.units.fpv.travelMovePoints} move/turn) and dig in; moving units pack up first. The road is risky.`,
         },
         {
           term: 'Fog of war',
@@ -438,7 +441,7 @@ const howToPlay = (
         { term: 'Map', text: 'Drag to pan · Pinch/scroll to zoom · Map icon for minimap/Fit.' },
         {
           term: 'Keys',
-          text: '`Enter` End/Start · `1–9` Target · `Space` Strike · `A` Auto-strike · `Z` Undo · `T` Trucks · `L` Log · `M` Map · `F` Fit · `Esc` Back.',
+          text: '`Enter` End/Start · `1–9` Target · `Space` Strike · `A` Auto-strike · `Z` Undo · `T` Trucks · `U` Units · `L` Log · `M` Map · `F` Fit · `Esc` Back.',
         },
       ],
     },
@@ -884,6 +887,9 @@ export const en = {
     trucksTip: 'Trucks (key: T)',
     trucksInfo: (idle: number, all: number, cut: boolean): string =>
       `Trucks: ${idle} of ${all} idle${cut ? '; a game unit has no truck route' : ''}`,
+    units: 'Units',
+    unitsTip: 'Buy game units (key: U)',
+    unitsInfo: 'Buy units',
     undo: 'Undo',
     undoNothing:
       'Nothing to undo. Orders and other actions with no dice roll can be undone; strikes, End turn and Start wave cannot.',
@@ -893,7 +899,8 @@ export const en = {
   },
   mode: {
     move: (name: string): string => `Tap a hex for ${name}`,
-    moveSub: 'free to change until the wave starts',
+    moveSub: (wave: boolean): string =>
+      wave ? 'free to change until you end the turn' : 'free to change until the wave starts',
     spot: 'Tap the new spot',
     within: (name: string, range: number): string => `${name} · within ${hexes(range)}`,
     point: (n: number): string => `Tap point ${n}`,
@@ -1107,6 +1114,9 @@ export const en = {
     cancel: 'Cancel order',
     return: 'Return to base',
     ready: (terrain: string): string => `ready · ${terrain}`,
+    buyTitle: 'Buy units',
+    buySub: 'set off when you end the turn',
+    truckBack: (truck: string): string => `${truck} turns back when this unit leaves.`,
   },
 
   /** What the terrain does for a game unit placed on it. */

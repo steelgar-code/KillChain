@@ -27,6 +27,7 @@
 import type { EnemyView, HexIndex, PlayerView, UnitView } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { txt } from '../i18n/index.ts';
+import { unitBadgeText, unitTravelTurns } from '../orders.ts';
 import type { MapScene } from '../render/renderer.ts';
 import type { Point } from '../render/layout.ts';
 import type { Rect } from '../render/camera.ts';
@@ -35,17 +36,10 @@ import { terrainEffects } from '../site.ts';
 import { strikeTargets, type StrikeTarget } from '../targets.ts';
 import { hexCenter } from '../render/layout.ts';
 import { NAME_SIZE } from '../render/symbols.ts';
-import {
-  enemyLetter,
-  moveTimingText,
-  pct,
-  readyBadgeText,
-  returnTimingText,
-  enemyKindName,
-} from '../text.ts';
+import { enemyLetter, moveTimingText, pct, returnTimingText, enemyKindName } from '../text.ts';
 import { h } from './dom.ts';
 import { icon, miniDiamond } from './icons.ts';
-import { effectList, terrainAt, unitCost, unitTravelTurns } from './sheet-kit.ts';
+import { effectList, terrainAt, unitCost } from './sheet-kit.ts';
 
 /** Zoom (hex radius) from which every unit that is not ready shows its badge. */
 export const BADGE_ZOOM = 34;
@@ -247,15 +241,14 @@ function targetName(v: PlayerView, t: StrikeTarget): string {
 
 /** The timing badge of a game unit, or `null`. */
 export function badgeText(v: PlayerView, u: UnitView): string | null {
-  const turns = unitTravelTurns(v, u.kind, u.route);
   if (v.phase === 'planning') {
+    const turns = unitTravelTurns(v, u.kind, u.route);
     if (u.deploy === 'reserve') return moveTimingText(turns, false);
     if (u.destination === null) return null;
     if (u.destination === v.warehouse) return returnTimingText(turns, unitCost(v, u.kind));
     return moveTimingText(turns, true);
   }
-  if (v.phase !== 'wave') return null;
-  return readyBadgeText(u, v.turn, turns, v.warehouse);
+  return v.phase === 'wave' ? unitBadgeText(v, u) : null;
 }
 
 /** The screen box of a timing badge centred at `at` (24 px tall, width from the text). */
@@ -299,7 +292,8 @@ function badges(c: GameController, v: PlayerView, scene: MapScene): Item[] {
   const out: Item[] = [];
   const placed: Rect[] = [];
   for (const u of v.units) {
-    if (u.id !== selId && !(all && u.deploy !== 'ready' && u.deploy !== 'reserve')) continue;
+    // While planning only the selected unit shows its timing; there are many orders.
+    if (u.id !== selId && !(all && v.phase === 'wave')) continue;
     const text = badgeText(v, u);
     const p = scene.units.get(u.id);
     if (text === null || !p) continue;

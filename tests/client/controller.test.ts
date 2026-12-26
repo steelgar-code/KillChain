@@ -188,10 +188,32 @@ describe('build mode', () => {
     poor.beginBuild('recon');
     expect(poor.mode.kind).toBe('none');
     expect(poor.notice?.text).toBe('Not enough supply (needs 10).');
+  });
 
-    const inWave = controllerFor({ phase: 'wave' });
-    inWave.beginBuild('outpost');
-    expect(inWave.notice?.text).toBe('Only possible while planning between waves.');
+  it('buys during a wave: the type stays armed until the turn ends (DESIGN.md 6.31)', () => {
+    const c = controllerFor({ supply: 30, queue: [{ kind: 'infantry', sector: 'N' }] });
+    c.togglePanel('units');
+    c.beginBuild('outpost');
+    c.tapHex(at(c, 5, 10));
+    expect(c.view.units[0]).toMatchObject({ deploy: 'reserve', destination: at(c, 5, 10) });
+    expect(c.placed).toMatchObject({ kind: 'outpost', hex: at(c, 5, 10) });
+    expect(c.panel).toBe('units');
+    expect(c.mode).toEqual({ kind: 'build', unit: 'outpost' });
+    c.dispatch({ type: 'endTurn' });
+    expect(c.mode.kind).toBe('none');
+    expect(c.panel).toBe('none');
+    expect(c.placed).toBeNull();
+  });
+
+  it('undoes a unit bought during a wave', () => {
+    const c = controllerFor({ supply: 30, queue: [{ kind: 'infantry', sector: 'N' }] });
+    c.togglePanel('units');
+    c.beginBuild('outpost');
+    c.tapHex(at(c, 5, 10));
+    expect(c.view.supply).toBeLessThan(30);
+    c.undo();
+    expect(c.view.units).toEqual([]);
+    expect(c.view.supply).toBe(30);
   });
 
   it('leaves build mode when the wave starts', () => {
@@ -224,7 +246,7 @@ describe('deployment orders (DESIGN.md 6.6)', () => {
     expect(c.mode.kind).toBe('none');
     expect(c.view.units[0]?.destination).toBe(at(c, 3, 8));
     expect(c.view.units[0]?.route?.at(-1)).toBe(at(c, 3, 8));
-    expect(c.log.at(-1)?.text).toBe('Outpost 1 will move when the wave starts (planned).');
+    expect(c.log.at(-1)?.text).toBe('Outpost 1 ordered to move.');
   });
 
   it('move mode toggles off and explains why a unit cannot move', () => {
@@ -232,10 +254,21 @@ describe('deployment orders (DESIGN.md 6.6)', () => {
     c.beginMove(1);
     c.beginMove(1);
     expect(c.mode.kind).toBe('none');
-    const inWave = controllerFor({ units: [{ kind: 'outpost', at: [5, 7] }] });
-    inWave.beginMove(1);
-    expect(inWave.mode.kind).toBe('none');
-    expect(inWave.notice?.text).toBe('Only possible while planning between waves.');
+    const digging = controllerFor({
+      units: [{ kind: 'outpost', at: [5, 7], deploy: 'diggingIn' }],
+    });
+    digging.beginMove(1);
+    expect(digging.mode.kind).toBe('none');
+    expect(digging.notice?.text).toMatch(/^Not ready/);
+  });
+
+  it('a move during a wave closes the sheet and says when the unit is ready (DESIGN.md 6.31)', () => {
+    const c = controllerFor({ units: [{ kind: 'outpost', at: [5, 9] }] });
+    c.beginMove(1);
+    c.tapHex(at(c, 5, 10));
+    expect(c.selection).toBeNull();
+    // Turn 1: it packs up in turn 2, travels in turn 3 and is ready in turn 4.
+    expect(c.notice).toMatchObject({ text: 'Outpost 1 will move · ready T4', tone: 'neutral' });
   });
 
   it('leaves move mode when the wave starts', () => {

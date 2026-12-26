@@ -10,7 +10,7 @@
  */
 import { UNIT_KINDS } from '../data/index.ts';
 import type { Action } from './actions.ts';
-import { freeDestinations, isReturning } from './deploy.ts';
+import { freeDestinations, isReturning, orderPending } from './deploy.ts';
 import { followCenter } from './follow.ts';
 import { getGrid, hexDistance, hexesWithin } from './hex.ts';
 import { fleetSize } from './logistics.ts';
@@ -30,29 +30,32 @@ export function legalActions(state: GameState): Action[] {
   const planning = state.phase === 'planning';
   const out: Action[] = [];
 
-  if (planning) {
-    // Deployment orders (DESIGN.md 6.6): destinations are free hexes, which
-    // excludes every unit's current destination.
-    const free = freeDestinations(state, rules, grid);
-    for (const unit of UNIT_KINDS) {
-      if (state.supply < rules.units[unit].cost) {
-        continue;
-      }
-      for (const hex of free) {
-        out.push({ type: 'place', unit, hex });
-      }
+  // Deployment orders (DESIGN.md 6.6, 6.31): destinations are free hexes,
+  // which excludes every unit's current destination.
+  const free = freeDestinations(state, rules, grid);
+  for (const unit of UNIT_KINDS) {
+    if (state.supply < rules.units[unit].cost) {
+      continue;
     }
-    for (const u of state.units) {
+    for (const hex of free) {
+      out.push({ type: 'place', unit, hex });
+    }
+  }
+  for (const u of state.units) {
+    if (u.deploy !== 'diggingIn') {
       for (const hex of free) {
         out.push({ type: 'moveUnit', unitId: u.id, hex });
       }
-      if (u.deploy !== 'reserve' && !isReturning(state, u)) {
-        out.push({ type: 'returnUnit', unitId: u.id });
-      }
-      if (u.destination !== null) {
-        out.push({ type: 'cancelUnitOrder', unitId: u.id });
-      }
     }
+    if (planning && u.deploy !== 'reserve' && !isReturning(state, u)) {
+      out.push({ type: 'returnUnit', unitId: u.id });
+    }
+    if (orderPending(u)) {
+      out.push({ type: 'cancelUnitOrder', unitId: u.id });
+    }
+  }
+
+  if (planning) {
     out.push({ type: 'startWave' });
   } else {
     const fpv = rules.units.fpv;

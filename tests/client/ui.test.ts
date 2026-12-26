@@ -1160,7 +1160,35 @@ describe('wave', () => {
     const wave = fromScenario({ units: [wing], queue: later });
     mount(wave);
     wave.select(null);
-    expect(text('.waiting')).toBe('Wing 1: UAV waits for launch');
+    expect(text('.waiting')).toBe('UnitsWing 1: UAV waits for launch');
+  });
+
+  it('buys units during a wave with the Units button (DESIGN.md 6.31)', () => {
+    const c = fromScenario({ supply: 30, units: [], queue: later });
+    mount(c);
+    c.select(null);
+    buttonNamed('Units').click();
+    expect(text('.sheet')).toContain('set off when you end the turn');
+    buttonNamed('Outpost').click();
+    c.tapHex(10 * c.view.width + 5);
+    expect(text('[data-testid="rail-status"]')).toMatch(/^Outpost 1 ordered · ready T\d+$/);
+    root.querySelector<HTMLButtonElement>('.sheet [aria-label="Close"]')?.click();
+    expect(c.panel).toBe('none');
+    expect(c.mode.kind).toBe('none');
+  });
+
+  it('moves a unit during a wave from its sheet, and the order can be cancelled', () => {
+    const c = fromScenario({ units: [{ kind: 'outpost', at: [5, 9] }], queue: later });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    buttonNamed('Move').click();
+    expect(c.mode).toEqual({ kind: 'move', unitId: 1 });
+    expect(text('.mbtext')).toContain('free to change until you end the turn');
+    c.tapHex(10 * c.view.width + 5);
+    c.select({ kind: 'unit', id: 1 });
+    expect(text('.frag')).toMatch(/^move ordered · ready T\d+$/);
+    buttonNamed('Cancel order').click();
+    expect(c.view.units[0]?.destination).toBeNull();
   });
 
   it('shows the next step and the mission settings in planning too', () => {

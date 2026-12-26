@@ -1237,6 +1237,36 @@ income, so supply on big maps is tighter than before. No balance runs were made.
 below the queue. It is now the first: a wide brass button with the cost and when the truck
 comes. With a full fleet a line says so instead.
 
+### 6.31 Buying and moving during a wave (Build 36, owner)
+
+The owner's request: "allow user to buy new and move existing units during the wave, not
+just on planning stage, same as user already can buy trucks". It replaces the rule of 6.6
+that orders are given in planning only.
+
+- **Same timing as from planning.** An order given during a wave begins at the next
+  upkeep, when a bought truck joins too (step 8, before detection and logistics). From
+  there it runs like an order at wave start: a new game unit drives out in the same
+  turn's logistics step; one that moves packs up for a turn, then drives. For a trip of
+  one turn, ordered in turn 5: a new unit is ready in turn 7, a moved one in turn 8.
+- **Until then nothing has happened yet.** The unit still acts this turn and in the enemy
+  turn (an outpost fires, a UAV flies), and the order can be changed, cancelled or undone
+  for free; a new unit gives its full price back.
+- **On its way** (packing or travelling) an order cannot be cancelled, but the destination
+  can be changed. A unit that digs in takes no orders until it is ready.
+- **A recon wing** that packs up brings its flying UAV back, as after a recall.
+- **A truck** on its way to a unit that leaves turns back and its crates are refunded.
+- **Destinations:** as in planning, and never a hex with a spotted ground enemy unit. A
+  hidden one is not given away: the hex can be chosen.
+- **Orders that have not begun when a wave ends** stay as orders for the next wave.
+- **Return to base stays a planning order.** The full refund on arrival would make it a
+  way to save the price of any unit about to be lost. The owner did not ask for it.
+- **Screen:** a small `Units` button above Trucks (key U) opens the Orders rail during a
+  wave; `Move`, `Change destination` and `Cancel order` are in the unit's sheet. Instead
+  of steps, orders show the turn the unit is ready (`Outpost 2 ordered · ready T8`). End
+  turn closes the rail, so a tap in the next turn never buys by accident.
+- **Balance:** not checked with the simulator's bots, which still order units in planning
+  only. Supply left during a wave is worth more now.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:

@@ -154,10 +154,10 @@ if (target && target.strikers[0] !== undefined) {
 
 | Action | Phase | Notes |
 | --- | --- | --- |
-| `{ type: 'place', unit, hex }` | planning | Placement order: costs the unit's price; the unit waits in reserve until the wave starts (DESIGN.md 6.6). |
-| `{ type: 'moveUnit', unitId, hex }` | planning | Move order (free); for a unit in reserve, a new placement hex. |
+| `{ type: 'place', unit, hex }` | any | Placement order: costs the unit's price; the unit waits in reserve until the wave starts (DESIGN.md 6.6) or, during a wave, until the next upkeep (6.31). |
+| `{ type: 'moveUnit', unitId, hex }` | any | Move order (free); for a unit in reserve, a new placement hex. |
 | `{ type: 'returnUnit', unitId }` | planning | Return order for a deployed unit: full refund when it reaches the warehouse. |
-| `{ type: 'cancelUnitOrder', unitId }` | planning | Drops a unit in reserve (full refund) or removes a move or return order. |
+| `{ type: 'cancelUnitOrder', unitId }` | any | Drops a unit in reserve (full refund) or removes a move or return order, until the order begins. |
 | `{ type: 'startWave' }` | planning | Deployments begin, planned UAV orders fly, then turn 1's spawn, detection and logistics. |
 | `{ type: 'strike', unitId, enemyId }` | wave | FPV spot at a detected enemy in range; resolved at once. |
 | `{ type: 'strikeMine', unitId, hex }` | wave | FPV spot at a revealed mine in range; a hit clears it (DESIGN.md 5.28). |
@@ -218,7 +218,8 @@ validates the action, runs it, and returns the copy and its events.
 
 Step 1 is the player's actions before `endTurn`. `startWave` begins the
 deployment orders (`beginDeployments`: units in reserve set off, units with
-an order pack up), carries out the UAV orders given in planning, then runs
+an order pack up; the upkeep of every turn does the same for orders given
+during the turn, DESIGN.md 6.31), carries out the UAV orders given in planning, then runs
 steps 7, 9, 10 and 11 for turn 1. `endCheck` also runs after each strike;
 when a wave is cleared, `clearWave` applies the between-waves rules
 (DESIGN.md 2.6; deployments still under way finish at once, 5.35; mines and

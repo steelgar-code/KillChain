@@ -2,17 +2,20 @@
  * Deployment of game units (DESIGN.md 6.6, turn counting in 5.35).
  *
  * Game units no longer appear or move instantly. Every change is an
- * **order** given in planning:
+ * **order**, given in planning or, except for a return order, during a wave
+ * (DESIGN.md 6.31):
  *
  * - **placement order** (`place`): a new unit, paid when ordered, waits in
- *   reserve at the warehouse; cancelling it in planning refunds the full
- *   price, and its hex can be changed for free;
+ *   reserve at the warehouse; until it sets off, cancelling it refunds the
+ *   full price, and its hex can be changed for free;
  * - **move order** (`moveUnit`): a deployed unit goes to another hex;
  * - **return order** (`returnUnit`): a deployed unit drives back to the
  *   warehouse and its full price is refunded when it arrives.
  *
  * When the wave starts, new units set off from the warehouse at once; units
- * with a move or return order spend the first turn packing up. Travelling
+ * with a move or return order spend the first turn packing up. Orders given
+ * during a wave begin the same way at the next upkeep, as a bought truck
+ * joins the fleet: until then the unit still acts. Travelling
  * units move in the logistics step after the trucks (DESIGN.md 2.5 step 10),
  * like trucks: `travelMovePoints` per turn of vehicle terrain cost, routed
  * over what the player knows and re-routed before every step. A unit that
@@ -35,19 +38,34 @@ import { truckCostField } from './knowledge.ts';
 import { isBuildableHex } from './map-gen.ts';
 import { detonateHiddenMine } from './mines.ts';
 import { findPath, type CostField } from './pathfinding.ts';
-import { groundEnemiesAt, isStanding, unitAt } from './queries.ts';
+import { groundEnemiesAt, isAirborne, isStanding, unitAt } from './queries.ts';
 import { moveCost } from './rules.ts';
 import type { Enemy, GameState, PlayerUnit } from './state.ts';
-import { cancelUavOrder } from './uav.ts';
+import { cancelUavOrder, recallUav } from './uav.ts';
 import { leaveWreck } from './wrecks.ts';
 
 /** Why a hex cannot be the destination of an order now (DESIGN.md 6.6). */
 export type DestinationProblem = 'notBuildable' | 'hexOccupied' | 'destinationTaken';
 
 /**
+ * True while a unit's order has not begun: it waits for the start of the wave
+ * or, during a wave, for the next upkeep. Until then it can be cancelled.
+ */
+export function orderPending(unit: Pick<PlayerUnit, 'deploy' | 'destination'>): boolean {
+  return unit.destination !== null && (unit.deploy === 'reserve' || unit.deploy === 'ready');
+}
+
+/** Hexes with a spotted ground enemy unit; hidden ones are not given away. */
+function spottedOnGround(state: GameState, rules: Rules): Set<HexIndex> {
+  return new Set(
+    state.enemies.filter((e) => e.detected && !isAirborne(rules, e.kind)).map((e) => e.hex),
+  );
+}
+
+/**
  * Checks a hex as the destination of a placement or move order: it must be
- * buildable, no unit may stand on it, and no other order may lead there.
- * The caller checks that the hex is on the map.
+ * buildable, no unit and no spotted ground enemy unit may stand on it, and no
+ * other order may lead there. The caller checks that the hex is on the map.
  */
 export function destinationProblem(
   state: GameState,
@@ -55,7 +73,7 @@ export function destinationProblem(
   hex: HexIndex,
 ): DestinationProblem | null {
   if (!isBuildableHex(state.map, rules, hex)) return 'notBuildable';
-  if (unitAt(state, hex)) return 'hexOccupied';
+  if (unitAt(state, hex) || spottedOnGround(state, rules).has(hex)) return 'hexOccupied';
   if (state.units.some((u) => u.destination === hex)) return 'destinationTaken';
   return null;
 }
@@ -65,7 +83,7 @@ export function destinationProblem(
  * {@link destinationProblem}).
  */
 export function freeDestinations(state: GameState, rules: Rules, grid: Grid): HexIndex[] {
-  const taken = new Set<HexIndex>();
+  const taken = spottedOnGround(state, rules);
   for (const u of state.units) {
     if (isStanding(u)) taken.add(u.hex);
     if (u.destination !== null) taken.add(u.destination);
@@ -191,7 +209,7 @@ export function placeUnit(ctx: Ctx, kind: UnitKind, hex: HexIndex): void {
 
 /**
  * A move or return order replaces the recon wing's pending UAV order: a wing
- * that packs up at wave start cannot launch (DESIGN.md 5.35).
+ * that packs up cannot launch (DESIGN.md 5.35).
  */
 function dropUavOrderOf(ctx: Ctx, unit: PlayerUnit): void {
   if (unit.kind === 'recon') cancelUavOrder(ctx, unit);
@@ -199,7 +217,8 @@ function dropUavOrderOf(ctx: Ctx, unit: PlayerUnit): void {
 
 /**
  * Move order (DESIGN.md 6.6): sends a unit to `hex`. For a unit in reserve
- * this changes its placement hex for free. The caller has validated it.
+ * this changes its placement hex for free; one that is packing or on the road
+ * during a wave goes on to the new hex (6.31). The caller has validated it.
  */
 export function orderMove(ctx: Ctx, unit: PlayerUnit, hex: HexIndex): void {
   const replaced = unit.destination;
@@ -238,7 +257,7 @@ export function orderReturn(ctx: Ctx, unit: PlayerUnit): void {
 }
 
 /**
- * Cancels a unit's order in planning (DESIGN.md 6.6): a unit in reserve is
+ * Cancels a unit's order before it begins (DESIGN.md 6.6): a unit in reserve is
  * dropped and its full price refunded (the supply cap applies); a move or
  * return order is simply removed. The caller has validated it.
  */
@@ -269,13 +288,16 @@ export function cancelUnitOrder(ctx: Ctx, unit: PlayerUnit): void {
 }
 
 /**
- * Wave start (DESIGN.md 5.35): units in reserve set off from the warehouse
- * (they travel in turn 1's logistics step); units with a move or return
- * order start packing up (they travel from turn 2 on).
+ * Wave start, and every upkeep for the orders given during the turn (DESIGN.md
+ * 5.35, 6.31): units in reserve set off from the warehouse (they travel in
+ * this turn's logistics step); units with a move or return order start
+ * packing up (they travel from the next turn on). The UAV of a wing that
+ * packs up comes back, as after a recall.
  */
 export function beginDeployments(ctx: Ctx): void {
   for (const u of ctx.s.units) {
-    if (u.destination === null) continue;
+    if (u.destination === null || !orderPending(u)) continue;
+    if (u.kind === 'recon') recallUav(ctx, u);
     const packing = u.deploy !== 'reserve';
     u.deploy = packing ? 'packing' : 'travelling';
     emit(ctx, {

@@ -40,6 +40,10 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
   const destinations = new Set<number>();
   const standing = (d: string): boolean => d === 'ready' || d === 'packing' || d === 'diggingIn';
   const followed = new Set<number>();
+  // Orders of the last turn have begun when the wave or a new turn starts
+  // (DESIGN.md 6.31); those given since then wait for the next one.
+  const begun =
+    s.phase === 'wave' && events.some((e) => e.type === 'waveStarted' || e.type === 'turnStarted');
   for (const u of s.units) {
     if (terrainAt(u.hex) === 'river') fail(`unit ${u.id} on river`);
     if (standing(u.deploy)) {
@@ -50,12 +54,12 @@ export function checkInvariants(s: GameState, events: readonly GameEvent[]): voi
     const dest = u.destination;
     switch (u.deploy) {
       case 'reserve':
-        if (s.phase !== 'planning') fail(`unit ${u.id} in reserve outside planning`);
+        if (begun) fail(`unit ${u.id} still in reserve at the start of a turn`);
         if (u.hex !== s.map.warehouse) fail(`reserve unit ${u.id} not at the warehouse`);
         if (dest === null || dest === s.map.warehouse) fail(`reserve unit ${u.id} destination`);
         break;
       case 'ready':
-        if (s.phase === 'wave' && dest !== null) fail(`ready unit ${u.id} with an order in a wave`);
+        if (begun && dest !== null) fail(`the order of unit ${u.id} has not begun`);
         if (dest === u.hex) fail(`unit ${u.id} ordered to its own hex`);
         break;
       case 'packing':

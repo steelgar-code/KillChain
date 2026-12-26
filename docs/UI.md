@@ -22,7 +22,7 @@ implements. Rules are in DESIGN.md; this file only covers presentation.
 | A. Top bar | Top safe area, about 44 px, one row | `W3/10 · T16` (tap: wave info, composition and approach sides), supply `26/30 +5`, warehouse integrity as 3 pips, Map button (minimap with Fit inside), Menu. |
 | B. Event feed | Top-left, over the map | The latest 2 important events over a soft left-edge dark gradient scrim, the older line fading. A small toggle hides and shows it (hidden state: `Events · 3 new`, counting only important events since the player last viewed the feed or the field log). Tapping it opens the field log as the bottom sheet. |
 | C. Map | Full bleed, behind everything | Pan, pinch-zoom, tap to select. Approach glow and chevrons on the entry sides; small arrows at the screen edge point to detected enemy units outside the view. |
-| D. Bottom sheet | Above the dock, one at a time | See section 3. Nothing selected: the Orders rail in planning, no sheet during a wave. |
+| D. Bottom sheet | Above the dock, one at a time | See section 3. Nothing selected: the Orders rail in planning, no sheet during a wave (the Units button opens the rail). |
 | E. Dock | Bottom safe area, about 54 px | Trucks button showing idle/total (`1/2`) with a warning dot when a unit has no truck route; Undo; the primary END TURN (START WAVE in planning). |
 
 ## 3. Bottom sheet states
@@ -114,6 +114,14 @@ explanations sit behind an (i) popover.
   the chosen action is complete (the new hex picked for Move, an order
   cancelled, Return to base or a UAV order given) the sheet returns to the
   Orders rail on its own, which confirms the order.
+- **During a wave (DESIGN.md 6.31):** the rail is titled `Buy units`, with `set off when
+  you end the turn` and a close button; it stays open between orders and closes at End
+  turn. In the sheet of a game unit, `Move` (`Change destination` with an order or on the
+  way) and `Cancel order` are plain buttons beside the others; they wrap to a row of
+  their own when the text does not fit. Orders show the turn the unit is ready (`ready
+  T8`) instead of the steps, in the rail, the sheet and the map badge. After a move the
+  sheet closes and a short notice confirms it (`Wing 1 will move · ready T8`). A note says
+  when a truck on its way to the unit will turn back.
 - **Terrain tap:** with nothing armed, tapping plain terrain shows a
   popup at the hex: the name with a Details chevron that opens the full terrain
   sheet, and under it one line per effect with a light blue icon (`UAV finds
@@ -174,6 +182,9 @@ explanations sit behind an (i) popover.
   `Wing 2: UAV has no mission` or `2 UAVs wait for you`, during a wave while
   nothing is selected; it opens the wing. The sheet of a wing closes when its
   mission is launched or a new spot is chosen for its UAV (Go to spot).
+- **Units (DESIGN.md 6.31):** a small button, 56 x 48 px, on the left above Trucks: a plus
+  and `Units`. During a wave while nothing is selected, in the same row as the waiting UAV
+  button and Auto-strike; it opens the Orders rail.
 - **Auto-strike (DESIGN.md 6.22):** a round Alert Crimson button, 62 px, at the lower
   right above END TURN, in reach of the thumb: a crosshair, `AUTO`, and the number of
   enemy units in reach on a light badge. It stands beside the waiting UAV button, under the
@@ -286,7 +297,7 @@ explanations sit behind an (i) popover.
   Signal Brass; truck routes are dashed Cartography Blue. UAV routes, planned UAV
   areas and a wing's range are thin dashed light blue lines (light brick in a
   known AA range), what an outpost sees a thin dashed green one.
-- **A unit just placed** in planning: its area is tinted and outlined, and the rims
+- **A unit just placed** or moved, until something else is done: its area is tinted and outlined, and the rims
   of the free hexes are fainter meanwhile.
 - **Threat rings** appear only in context: AA ranges when a recon wing or an
   AA team is selected; EW cover when an FPV spot is selected or acting.
@@ -417,7 +428,7 @@ The client follows this document, with these differences:
   else clear the selection.
 - **Keyboard (desktop):** Enter for START WAVE / END TURN, 1 to 9 to choose
   a target of the selected FPV spot, Space for STRIKE, A for Auto-strike, Z or Ctrl+Z for Undo,
-  T for Trucks, L for the field log, M for the map popover, F for Fit, + and
+  T for Trucks, U for Units (during a wave), L for the field log, M for the map popover, F for Fit, + and
   - to zoom.
 - **Intel brief and Area cleared card:** NEW tags in Signal Brass (not
   Crimson, which is kept for commit and threat). The regular intel sheet has

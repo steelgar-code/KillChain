@@ -113,6 +113,15 @@ export function isLastFlightTurn(uav: UavState): boolean {
   return uav.status === 'flying' && uav.turnsLeft <= 1;
 }
 
+/** Brings a wing's flying UAV back: it recharges for less than after a full flight. */
+export function recallUav(ctx: Ctx, wing: ReconWing): void {
+  if (wing.uav.status !== 'flying') return;
+  const rechargeTurns = recallRechargeTurns(ctx.rules.units.recon, wing.uav.turnsLeft);
+  wing.uav = { status: 'recharging', turnsLeft: rechargeTurns };
+  endFlight(wing);
+  emit(ctx, { type: 'uavRecalled', unitId: wing.id, rechargeTurns });
+}
+
 /** Recharge turns after a recall with `turnsLeft` of battery (original spec, "Recon wing"). */
 export function recallRechargeTurns(
   recon: Pick<ReconDef, 'recallRecharge'>,
@@ -201,14 +210,9 @@ export function executeUavOrders(ctx: Ctx): Set<number> {
         setTarget(ctx, u, { enemyId, enemyKind, hex: at, lost: false });
         break;
       }
-      case 'recall': {
-        if (uav.status !== 'flying') break;
-        const rechargeTurns = recallRechargeTurns(recon, uav.turnsLeft);
-        u.uav = { status: 'recharging', turnsLeft: rechargeTurns };
-        endFlight(u);
-        emit(ctx, { type: 'uavRecalled', unitId: u.id, rechargeTurns });
+      case 'recall':
+        recallUav(ctx, u);
         break;
-      }
     }
   }
   return launched;

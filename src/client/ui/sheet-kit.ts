@@ -2,17 +2,11 @@
  * Building blocks of the bottom sheet (docs/UI.md section 3): the sheet
  * head (glyph, title, one-line stat fragment, (i), close), option rows with
  * timing tags, and small read helpers over the player's view (unit costs,
- * travel turns, AA ranges) shared by the sheet modules.
+ * AA ranges) shared by the sheet modules.
  *
  * @module
  */
-import {
-  travelTurns,
-  type HexIndex,
-  type PlayerView,
-  type UnitKind,
-  type UnitView,
-} from '../../core/index.ts';
+import type { HexIndex, PlayerView, UnitKind, UnitView } from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
 import { txt } from '../i18n/index.ts';
 import { siteEffects, type TerrainEffect } from '../site.ts';
@@ -87,32 +81,6 @@ export function unitCost(v: PlayerView, kind: string): number {
 /** Display name of the terrain on a hex. */
 export function terrainAt(v: PlayerView, hex: HexIndex): string {
   return terrainName(v.terrain[hex] ?? 'field');
-}
-
-/** Move points a unit of this kind travels per turn (DESIGN.md 6.6). */
-export function travelPoints(v: PlayerView, kind: string): number {
-  const def = (
-    v.rules.units as unknown as Record<string, { travelMovePoints?: number } | undefined>
-  )[kind];
-  return def?.travelMovePoints ?? v.rules.logistics.truckMovePoints;
-}
-
-/** Wave turns a unit needs for a route (`null`: no route). */
-export function unitTravelTurns(
-  v: PlayerView,
-  kind: string,
-  route: readonly HexIndex[] | null,
-): number | null {
-  if (route === null) return null;
-  const n = travelTurns(v.rules, v.terrain, travelPoints(v, kind), route);
-  return Number.isFinite(n) ? n : null;
-}
-
-/** Wave turns a truck needs for its route (`null`: no route). */
-export function truckTravelTurns(v: PlayerView, route: readonly HexIndex[] | null): number | null {
-  if (route === null) return null;
-  const n = travelTurns(v.rules, v.terrain, v.rules.logistics.truckMovePoints, route);
-  return Number.isFinite(n) ? n : null;
 }
 
 /** True if the unit is not ready (packing, travelling, digging in). */

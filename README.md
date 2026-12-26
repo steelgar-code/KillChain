@@ -7,7 +7,7 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 35) on top of the deterministic
+Status: playable one-screen game (Build 36) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
@@ -64,7 +64,7 @@ The game can be installed as an app (on Android it asks once; otherwise Menu, In
 the game, or the browser's own menu) and plays offline after the first visit.
 
 Keys on a desktop: Enter (START WAVE / END TURN), 1 to 9 (choose a target),
-Space (STRIKE or SEARCH), Esc (back), Z or Ctrl+Z (undo), T (trucks), L (field log),
+Space (STRIKE or SEARCH), Esc (back), Z or Ctrl+Z (undo), T (trucks), U (units, during a wave), L (field log),
 M (map), F (fit), + and - (zoom).
 
 | Wave intel | Planning orders | Trucks | Field log | Glossary |

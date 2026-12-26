@@ -47,6 +47,7 @@ deploys every push to the work branch).
 | P1 | Installable app with offline play and one question on Android (DESIGN.md 6.28), on the branch `claude/fpv-scouting-and-cover` | Done (Build 33) |
 | D1 | Difficulty levels, 15 waves on Hard with escorted armor, Survival mode (DESIGN.md 6.29), on the branch `claude/fpv-scouting-and-cover`; balance runs still open | Done (Build 34) |
 | E1 | March far from the base and three attack plans with an intel hint (DESIGN.md 6.30), on the branch `claude/fpv-scouting-and-cover` | Done (Build 35) |
+| O1 | Buying and moving game units during a wave (DESIGN.md 6.31), on the branch `claude/fpv-scouting-and-cover` | Done (Build 36) |
 | T2 | Two wings that share a route and take turns (DESIGN.md 7.4) | Proposed, waits for the owner |
 | Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, sound, tutorial, a menu for seeds; backlog in DESIGN.md section 7 | Planned |
 
