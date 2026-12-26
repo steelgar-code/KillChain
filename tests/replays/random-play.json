@@ -4,12 +4,12 @@
   "seed": "golden-4",
   "options": {},
   "expected": {
-    "hash": "eba12ac7596f6779",
+    "hash": "b1da2291fa1984ed",
     "outcome": "defeat",
     "wave": 1,
-    "turn": 19,
-    "kills": 2,
-    "actions": 40
+    "turn": 17,
+    "kills": 1,
+    "actions": 38
   },
   "actions": [
     {"type":"startWave"},
@@ -49,8 +49,6 @@
     {"type":"endTurn"},
     {"type":"endTurn"},
     {"type":"strike","unitId":9,"enemyId":7},
-    {"type":"endTurn"},
-    {"type":"endTurn"},
     {"type":"endTurn"}
   ]
 }

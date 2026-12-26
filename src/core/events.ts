@@ -12,7 +12,7 @@
  *
  * @module
  */
-import type { EnemyKind, SectorId, UnitKind } from '../data/index.ts';
+import type { EnemyKind, SectorId, UnitKind, UnitRank } from '../data/index.ts';
 import type { HexIndex } from './hex.ts';
 import type { GameState, Outcome, UavOrder } from './state.ts';
 
@@ -209,6 +209,13 @@ export type GameEvent =
       enemyId: number | null;
     }
   | { type: 'uavLanded'; unitId: number; rechargeTurns: number }
+  /**
+   * The UAV was lost in an accident on its way down, at the end of its flight
+   * or after a recall (DESIGN.md 6.32). `center`: the area it came from.
+   */
+  | { type: 'uavCrashed'; unitId: number; hex: HexIndex; center: HexIndex }
+  /** The unit reached a new rank (DESIGN.md 6.32). */
+  | { type: 'unitPromoted'; unitId: number; rank: UnitRank }
   | { type: 'uavReady'; unitId: number }
   | { type: 'enemySpawned'; enemyId: number; enemyKind: EnemyKind; hex: HexIndex; sector: SectorId }
   | {

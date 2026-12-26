@@ -24,11 +24,13 @@ import {
   migrateV10ToV11,
   migrateV11ToV12,
   migrateV12ToV13,
+  migrateV13ToV14,
   MIGRATIONS,
   SaveError,
   serialize,
 } from '../src/core/save.ts';
 import { STATE_VERSION, type GameState } from '../src/core/state.ts';
+import { BASE_RULES } from '../src/data/index.ts';
 
 /** Plays `steps` actions, always picking the n-th legal action round-robin. */
 function play(state: GameState, steps: number): GameState {
@@ -127,6 +129,7 @@ describe('rejecting bad saves', () => {
  * is.
  */
 const MIGRATED_FIELDS = [
+  'xp',
   'hp',
   'holdFire',
   'attacked',
@@ -162,9 +165,9 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 13 with migrations from versions 1 to 12', () => {
-    expect(STATE_VERSION).toBe(13);
-    expect(Object.keys(MIGRATIONS)).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1)));
+  it('is at version 14 with migrations from versions 1 to 13', () => {
+    expect(STATE_VERSION).toBe(14);
+    expect(Object.keys(MIGRATIONS)).toEqual(Array.from({ length: 13 }, (_, i) => String(i + 1)));
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
@@ -177,13 +180,14 @@ describe('migrations', () => {
     expect(MIGRATIONS[10]).toBe(migrateV10ToV11);
     expect(MIGRATIONS[11]).toBe(migrateV11ToV12);
     expect(MIGRATIONS[12]).toBe(migrateV12ToV13);
+    expect(MIGRATIONS[13]).toBe(migrateV13ToV14);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(13);
+    expect(s.version).toBe(14);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -206,7 +210,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(13);
+    expect(next.version).toBe(14);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -218,6 +222,19 @@ describe('migrations', () => {
     const noMap = migrateV1ToV2({ version: 1, stats: 'x' });
     expect(noMap['truckTraffic']).toEqual([]);
     expect(noMap['stats']).toBe('x');
+  });
+
+  it('version 13 to 14: the units of a running game are Veterans (DESIGN.md 6.32)', () => {
+    const units = ['fpv', 'recon', 'outpost'].map((kind, id) => ({ id, kind }));
+    const v14 = migrateV13ToV14({ version: 13, units });
+    expect(v14['version']).toBe(14);
+    const { thresholds } = BASE_RULES.experience;
+    expect(v14['units']).toEqual([
+      { id: 0, kind: 'fpv', xp: thresholds.fpv.veteran },
+      { id: 1, kind: 'recon', xp: thresholds.recon.veteran },
+      { id: 2, kind: 'outpost', xp: thresholds.outpost.veteran },
+    ]);
+    expect(migrateV13ToV14({ version: 13, units: 'x' })['units']).toBe('x');
   });
 
   it('version 2 to 3: drops village raids, no pending orders, no taskedTurn (Slice 2)', () => {

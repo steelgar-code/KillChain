@@ -438,6 +438,21 @@ describe('scheduleEffects', () => {
       enemyKind: 'raider',
       hitsLeft,
     });
+    // Landing accidents and new ranks read at the unit (DESIGN.md 6.32).
+    const unit = AFTER.units[0];
+    if (!unit) throw new Error('no unit');
+    const own = scheduleEffects(
+      [
+        { type: 'uavCrashed', unitId: unit.id, hex: unit.hex, center: 30 },
+        { type: 'unitPromoted', unitId: unit.id, rank: 'trained' },
+      ],
+      AFTER,
+      0,
+    );
+    expect(texts(own).map((t) => [t.hex, t.text, t.tone])).toEqual([
+      [unit.hex, 'UAV LOST', 'bad'],
+      [unit.hex, 'TRAINED', 'good'],
+    ]);
     const lost = (unitId: number, hex: number): GameEvent => ({
       type: 'outpostDestroyed',
       unitId,

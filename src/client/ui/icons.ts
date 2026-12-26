@@ -107,6 +107,14 @@ export function starLine(size = 14): SVGSVGElement {
   );
 }
 
+/** The chevrons of a rank, `n` of 3 lit (DESIGN.md 6.32). */
+export function rankIcon(n: number, size = 18): SVGSVGElement {
+  const rows = [17, 12, 7].map(
+    (y, i) => `<path d="M5 ${y}l7 -4.5l7 4.5"${i < n ? '' : ' opacity="0.25"'}/>`,
+  );
+  return svg('0 0 24 24', size, 'ic ic-rank', rows.join(''));
+}
+
 /** Unit glyphs centred on (0, 0), about 18 px across, white on the tile. */
 const GLYPHS: Readonly<Record<string, string>> = {
   fpv: '<g stroke="#fff" fill="none" stroke-linecap="round"><path d="M-5.5,-5.5L5.5,5.5M5.5,-5.5L-5.5,5.5" stroke-width="2"/><circle cx="-5.6" cy="-5.6" r="3" stroke-width="1.6"/><circle cx="5.6" cy="-5.6" r="3" stroke-width="1.6"/><circle cx="5.6" cy="5.6" r="3" stroke-width="1.6"/><circle cx="-5.6" cy="5.6" r="3" stroke-width="1.6"/></g><rect x="-2" y="-2" width="4" height="4" fill="#fff"/>',

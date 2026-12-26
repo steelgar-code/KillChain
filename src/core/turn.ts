@@ -41,36 +41,38 @@ import { runDetection } from './detection.ts';
 import { addSupply, collectIncome } from './economy.ts';
 import { joinOrderedTrucks, lullRestock, returnAllTrucks, runLogistics } from './logistics.ts';
 import { clearMinefields } from './mines.ts';
+import { gainXp } from './experience.ts';
 import { endFlight, noteFollowing } from './mission.ts';
+import { isReady } from './queries.ts';
 import { rulesFor } from './rules.ts';
-import { resetUavOrders, executeUavOrders, placeAutoOrders } from './uav.ts';
+import { executeUavOrders, landUav, placeAutoOrders, resetUavOrders } from './uav.ts';
 import { prepareWave, spawnEnemies, waveFought, withdrawSupport } from './waves.ts';
 import { coolWrecks } from './wrecks.ts';
 
 /**
- * Upkeep timers of recon wings and FPV spots (step 8). UAVs launched in this
+ * Upkeep of the units (step 8): timers of recon wings and FPV spots, and the
+ * experience of the turn for flying UAVs and outposts in position (DESIGN.md
+ * 6.32). UAVs launched in this
  * turn's step 1b (`justLaunched`) keep their battery: flight time counts from
  * arrival (DESIGN.md 6.3).
  */
 function tickUnits(ctx: Ctx, justLaunched: ReadonlySet<number>): void {
-  const recon = ctx.rules.units.recon;
+  const { gain } = ctx.rules.experience;
   for (const u of ctx.s.units) {
     if (u.kind === 'fpv') {
       u.launches = 0;
       u.searched = null;
-    } else if (u.kind === 'recon') {
+    } else if (u.kind === 'outpost') {
+      if (isReady(u)) gainXp(ctx, u, gain.watchTurn);
+    } else {
       if (u.uav.status === 'flying' && justLaunched.has(u.id)) {
         continue;
       }
       if (u.uav.status === 'flying') {
+        gainXp(ctx, u, gain.airTurn);
         const turnsLeft = u.uav.turnsLeft - 1;
-        if (turnsLeft <= 0) {
-          u.uav = { status: 'recharging', turnsLeft: recon.rechargeTurns };
-          endFlight(u);
-          emit(ctx, { type: 'uavLanded', unitId: u.id, rechargeTurns: recon.rechargeTurns });
-        } else {
-          u.uav = { ...u.uav, turnsLeft };
-        }
+        if (turnsLeft <= 0) landUav(ctx, u);
+        else u.uav = { ...u.uav, turnsLeft };
       } else if (u.uav.status === 'recharging') {
         const turnsLeft = u.uav.turnsLeft - 1;
         if (turnsLeft <= 0) {

@@ -29,7 +29,7 @@
  */
 import { txt } from '../i18n/index.ts';
 import type { EnemyView, LastSeenMarker, TruckView, UnitView, Wreck } from '../../core/index.ts';
-import { rechargeProgress } from '../text.ts';
+import { chevrons, rechargeProgress } from '../text.ts';
 import { MAP } from '../theme.ts';
 import { roundRectPath, type Ctx2D } from './draw.ts';
 import type { Point } from './layout.ts';
@@ -492,6 +492,7 @@ export function drawUnitTags(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaint
     else if (pc.num !== null) smallTag(ctx, b * 0.8, h * 0.8, String(pc.num), MAP.tagOwn);
     if (look === 'notReady') hourglassBadge(ctx, b * 0.8, -h - 4);
     else if (unit.kind !== 'outpost' && unit.priority) star(ctx, b * 0.8, -h - 4, 6);
+    rankMark(ctx, -b * 1.02, 0, chevrons(unit.rank));
   });
   local(ctx, p, k, alpha, () => {
     if (unit.kind === 'fpv') {
@@ -517,6 +518,30 @@ export function drawUnitTags(ctx: Ctx2D, unit: UnitView, p: Point, pc: UnitPaint
       lostBadge(ctx, -b * 0.8, -h - 6);
     });
   }
+}
+
+/**
+ * The rank of a unit (DESIGN.md 6.32): one to three brass chevrons in a
+ * column around (x, y), local units. A Newbie has none.
+ */
+function rankMark(ctx: Ctx2D, x: number, y: number, n: number): void {
+  if (n <= 0) return;
+  const step = 4.2;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const cy = y + ((n - 1) / 2 - i) * step;
+    ctx.moveTo(x - 4.5, cy + 1.6);
+    ctx.lineTo(x, cy - 1.6);
+    ctx.lineTo(x + 4.5, cy + 1.6);
+  }
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 4.4;
+  ctx.strokeStyle = MAP.badge;
+  ctx.stroke();
+  ctx.lineWidth = 1.9;
+  ctx.strokeStyle = MAP.brass;
+  ctx.stroke();
 }
 
 /** A light brick dot (local units): the enemy knows where this outpost is. */

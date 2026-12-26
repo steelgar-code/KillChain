@@ -14,11 +14,13 @@
 import {
   getGrid,
   hexDistance,
+  hitChanceOn,
   outpostHitChance,
   type EnemyView,
   type HexIndex,
   type PlayerView,
   type StrikeOdds,
+  type UnitRank,
   type UnitView,
 } from '../core/index.ts';
 
@@ -52,7 +54,29 @@ function surpriseChance(view: PlayerView, unit: UnitView, enemy: EnemyView): num
   if (view.rules.enemies[enemy.kind].movement === 'air') return null;
   const grid = getGrid(view.width, view.height);
   if (hexDistance(grid, unit.hex, enemy.hex) !== 1) return null;
-  return outpostHitChance(view.rules, enemy.kind, view.terrain[enemy.hex] ?? 'field', true);
+  const terrain = view.terrain[enemy.hex] ?? 'field';
+  return outpostHitChance(view.rules, enemy.kind, terrain, true, unit.rank);
+}
+
+/**
+ * What the rank of a unit changes in its shown chance on a target, against a
+ * Veteran (DESIGN.md 6.32): below 0 for a Newbie, 0 for a Veteran.
+ */
+export function rankPoints(view: PlayerView, unitId: number, ref: TargetRef): number {
+  const { rules } = view;
+  const unit = view.units.find((u) => u.id === unitId);
+  const odds = targetOdds(view, ref);
+  if (unit === undefined || odds === null) return 0;
+  if (unit.kind === 'fpv') {
+    const veteran = { ...unit, xp: rules.experience.thresholds.fpv.veteran };
+    const by = (spot: typeof unit): number => hitChanceOn(rules, spot, odds.cover, odds.jammed);
+    return by(unit) - by(veteran);
+  }
+  const enemy = ref.kind === 'enemy' ? view.enemies.find((e) => e.id === ref.id) : undefined;
+  if (unit.kind !== 'outpost' || enemy === undefined) return 0;
+  const terrain = view.terrain[enemy.hex] ?? 'field';
+  const by = (rank: UnitRank): number => outpostHitChance(rules, enemy.kind, terrain, true, rank);
+  return by(unit.rank) - by('veteran');
 }
 
 /**

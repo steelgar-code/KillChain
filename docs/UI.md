@@ -268,7 +268,9 @@ explanations sit behind an (i) popover.
   the front, and all tags on top of it, so no piece hides a tag.
 - **Player units:** a blue number tag at the lower right of the base and stock
   pips below. Pips are filled green when a truck can reach the unit and hollow
-  orange with a slash when not (shape and color both differ). Units are
+  orange with a slash when not (shape and color both differ). One to three brass
+  chevrons at the left of the base show the rank: Trained, Veteran, Elite; a Newbie
+  has none (DESIGN.md 6.32). Units are
   numbered per kind: `FPV 4`, `Wing 1`, `Truck 1`. A spot that has launched all
   it can this turn is a grey, paler piece on its blue base.
 - **Enemy units:** a red letter tag at the front of the base, HP pips above.
@@ -348,6 +350,15 @@ explanations sit behind an (i) popover.
   sheet shows a progress bar `Recharging · 1 of 3 · ready T19` instead of a
   disabled Launch button. Timers come from the player's view; the arc's
   whole is the rules' recharge turns (or more, for a longer recharge).
+
+- **Experience (DESIGN.md 6.32):** every unit's panel has a line with the three
+  chevrons of its rank (the ones not reached yet are faint), the rank's name and the way
+  to the next one (`Newbie 2/3 to Trained`), and under it the unit's chance in the open
+  next to a Veteran's (`Hit chance 53% in the open (Veteran 75%)`); a wing also shows the
+  risk of a landing accident. A Veteran needs no second line. In the target panel a line
+  says what the rank of the chosen unit changes (`Newbie: hit chance −22%`). A new rank
+  floats over the unit in green (`TRAINED`) and is a line in the feed; a UAV lost on
+  landing flies home and reads `UAV LOST`, and is part of the losses notice.
 
 ## 5. Color tokens
 

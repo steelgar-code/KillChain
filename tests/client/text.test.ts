@@ -241,6 +241,8 @@ const SAMPLES: { readonly [K in GameEventType]: readonly EventOfType<K>[] } = {
   turnStarted: [{ type: 'turnStarted', wave: 1, turn: 3 }],
   uavDown: [{ type: 'uavDown', unitId: 2, center: 40, enemyId: null }],
   uavLanded: [{ type: 'uavLanded', unitId: 2, rechargeTurns: 3 }],
+  uavCrashed: [{ type: 'uavCrashed', unitId: 2, hex: 30, center: 40 }],
+  unitPromoted: [{ type: 'unitPromoted', unitId: 1, rank: 'trained' }],
   uavReady: [{ type: 'uavReady', unitId: 2 }],
   enemySpawned: [{ type: 'enemySpawned', enemyId: 9, enemyKind: 'raider', hex: 2, sector: 'N' }],
   enemyMoved: [
@@ -530,6 +532,7 @@ describe('field log', () => {
       [
         // Losses of UAVs, game units and trucks.
         'uavDown',
+        'uavCrashed',
         'unitAmbushed',
         'unitMined',
         'unitOverrun',
@@ -552,6 +555,8 @@ describe('field log', () => {
         'outpostRevealed',
         'minePlanted',
         'mineRevealed',
+        // A unit reached a new rank (DESIGN.md 6.32).
+        'unitPromoted',
         // A new UAV waits for supply.
         'uavOrderWaiting',
         // A UAV watches enemy units; a new one that waits for an order (DESIGN.md 6.15).

@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 36),
+This is the complete description of the game **as it works today** (Build 37),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -257,7 +257,7 @@ on the screen: `FPV 4`, `Wing 1`, `Outpost 2`, `Truck 1`.
   - **flying**: loitering over a centre hex with some turns of flight left;
     it spots enemy units and hidden mines within 2 hexes of the centre;
   - **recharging**: on the ground for some turns, then ready;
-  - **lost**: shot down; it stays lost until a truck delivers a replacement
+  - **lost**: shot down, or lost in a landing accident (3.8); it stays lost until a truck delivers a replacement
     (2 crates). A lost UAV is either *not ordered* or *ordered* (a supply
     request exists).
 - UAV orders (launch, re-task, recall) are carried out at the start of the
@@ -304,6 +304,43 @@ Every game unit (not trucks) has a deployment state (section 5):
 
 A game unit that is not ready is **idle**: it does not spot, strike, launch,
 fight or ask for supply (section 5.7).
+
+### 3.8 Experience
+
+Every game unit (not trucks) gains experience by doing its job; its rank follows by
+itself. All chances in this document are those of a **Veteran**; the other ranks multiply
+them:
+
+| Rank | Rolls the unit makes | Rolls against the unit | UAV lost on landing |
+| --- | ---: | ---: | ---: |
+| Newbie (every new unit) | ×0.7 | ×1.3 | 15% |
+| Trained | ×0.94 | ×1.05 | 3% |
+| Veteran | ×1 | ×1 | no roll |
+| Elite | ×1.04 | ×0.95 | no roll |
+
+| Unit | Gains | Trained | Veteran | Elite |
+| --- | --- | ---: | ---: | ---: |
+| FPV spot | 1 per launch (strike, search or mine), hit or miss | 3 | 10 | 25 |
+| Recon wing | 1 per turn its UAV is in the air (at upkeep) | 8 | 30 | 75 |
+| Outpost | 1 per turn it is ready (at upkeep), 10 more per turn of fighting | 8 | 70 | 180 |
+
+- **Rolls the unit makes:** an FPV spot's rolls to hit and to find, a UAV's and an
+  outpost's rolls to spot (not the sure spots), an outpost's shots.
+- **Rolls against the unit:** enemy attacks on an outpost, AA fire at the wing's UAV.
+- **Order:** jamming and cover change the chance first, then the rank, rounded to a whole
+  percent, then the streak bonus of an FPV spot (8.2). When spotting, jamming and the
+  watched rule (7.1) come after the rank. A rank never lifts a chance above 95%.
+- **A turn of fighting** is one in which the outpost fires, is next to a ground enemy unit
+  while firing, or made its surprise attack. It counts if the outpost survives it.
+- **Landing accident:** rolled when a UAV lands with an empty battery and when it is
+  recalled, also because its wing packs up. The UAV is lost as after AA fire (6.11). There
+  is no roll when a cleared wave brings it home.
+- Experience stays with the unit when it moves, between waves and when a wing loses its
+  UAV. It is gone when the unit is destroyed or returned to base. The warehouse has no
+  rank and spots like a Veteran.
+- **On the screen:** one to three chevrons on the unit's base (a Newbie has none), the
+  rank with the way to the next one in its panel, and what the rank changes in the target
+  panel. See UI.md section 3.
 
 ## 4. Supply and economy
 
@@ -1274,13 +1311,13 @@ Turn 1 has no upkeep: no income, no timers.
 | --- | --- |
 | 1. Player turn | Before END TURN: strikes, searches and surprise attacks resolve at once (with an end check after each); orders, toggles, purchases and recalls. |
 | 1b. UAV orders | New UAVs are ordered for the wings that lost theirs (6.11). Then every pending launch, re-task and recall is carried out, and wings without an order fly their mission, in unit order (8.3). |
-| 2. AA fire | Each flying UAV is checked against every AA team within 3 hexes of its loiter centre, 30% each; the first success downs it. |
+| 2. AA fire | Each flying UAV is checked against every AA team within 3 hexes of its loiter centre, 30% each (by the wing's rank, 3.8); the first success downs it. |
 | 3. Enemy movement | In spawn order (section 9): pinned units skip; banks fill; steps with bumps, making way, warehouse hits and overruns; scout drones reveal outposts and may leave; sappers plant mines. |
 | 4. Outpost combat | Firing outposts with adjacent ground enemy units reveal themselves and shoot; then every ground enemy unit next to a firing outpost attacks it, hitting 65% of the time, less in cover (8.4). |
 | 5. — | No step (kept for numbering). |
 | 6. Turn +1 | The new turn begins. |
 | 7. Spawn | Up to 2 queued enemy units appear (10.2). |
-| 8. Upkeep | +5 income (capped); UAV timers (flying UAVs lose a turn, except those launched in step 1b; a UAV out of flight time lands and recharges for 3 turns; recharging UAVs count down and become ready); FPV launch counts reset; trucks bought last turn join; packing game units start travelling; digging-in game units are ready; orders given in the last turn begin (5.8). |
+| 8. Upkeep | +5 income (capped); experience of flying UAVs and ready outposts (3.8); UAV timers (flying UAVs lose a turn, except those launched in step 1b; a UAV out of flight time lands, with the risk of an accident (3.8), and recharges for 3 turns; recharging UAVs count down and become ready); FPV launch counts reset; trucks bought last turn join; packing game units start travelling; digging-in game units are ready; orders given in the last turn begin (5.8). |
 | 9. Detection | Enemy units in spawn order, then hidden mines in planting order (section 7). |
 | 10. Logistics | Dispatch idle trucks (6.4), then move every truck in transit in id order (deliveries, returns, mines, ambushes, truck traffic), then move every travelling game unit in id order (5.6). |
 | 11. End check | Warehouse at 0 hits: defeat. No fighting enemy unit on the map or in the queue: wave cleared (section 12). |
@@ -1312,7 +1349,7 @@ to come withdraw, the marks of destroyed units disappear, and:
   9. The next wave's planning begins: its queue and intel are prepared and
      the Area cleared card opens.
 
-Kept across waves: danger memory (decayed), revealed outposts, Hold fire,
+Kept across waves: the experience of every unit, danger memory (decayed), revealed outposts, Hold fire,
 Priority and Hold convoy settings, FPV stock and dud
 streaks, lost UAVs and their requests, the fleet, supply and warehouse hits.
 
@@ -1449,7 +1486,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   reads the player view and visible events (enforced by ESLint). Buttons are
   enabled from `legalActions`; the client never re-implements a rule.
 - **Saves and migrations:** the whole state as JSON with a `version`
-  (currently **13**); one migration per version step (1→2→…→13) upgrades old
+  (currently **14**); one migration per version step (1→2→…→14) upgrades old
   saves. The browser autosaves to `localStorage` after every action; a
   corrupt or unreadable save starts a new game.
 - **Golden replays:** `tests/replays/*.json` store a seed, an action list
@@ -1518,17 +1555,7 @@ The backlog from DESIGN.md section 7, in priority order. None is scheduled.
 
 ### 16.1 Unit experience
 
-Game units gain experience automatically (no manual upgrades), which improves
-their spotting and success chances:
-
-- FPV spots gain it per strike;
-- recon wings per turn their UAV spends in the air;
-- outposts slowly with time deployed and quickly with each encounter with
-  enemy units.
-
-Recon wings also get a chance of losing their UAV on a flight (a dice roll)
-that drops quickly with experience. Levels apply automatically and every
-bonus is shown in the odds.
+Built, see 3.8.
 
 ### 16.2 Upgrade picks
 

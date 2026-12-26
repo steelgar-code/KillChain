@@ -1267,17 +1267,64 @@ that orders are given in planning only.
 - **Balance:** not checked with the simulator's bots, which still order units in planning
   only. Supply left during a wave is worth more now.
 
+### 6.32 Unit experience (Build 37, owner)
+
+The owner's idea of section 7, item 1, with their correction of the first proposal: today's
+chances are those of a **Veteran**; "only Elite would slightly improve probabilities, while
+Newbie and Trained would actually be penalized". A Newbie "is quite heavily penalized and
+prone to loss, but should transition to Trained fast"; "in the beginning experience builds
+fast and has strong effect, later on it builds slow, and changes are gradually declining".
+
+- **Four ranks** by experience. The rank multiplies chances, and applies by itself:
+
+| Rank | Rolls the unit makes | Rolls against it | UAV lost on landing |
+| --- | ---: | ---: | ---: |
+| Newbie (every new unit) | ×0.7 | ×1.3 | 15% |
+| Trained | ×0.94 | ×1.05 | 3% |
+| Veteran (the numbers of the rules) | ×1 | ×1 | none |
+| Elite | ×1.04 | ×0.95 | none |
+
+- **Its own rolls:** strikes, searches and mine clearing of an FPV spot; what a wing's UAV
+  spots; what an outpost spots and hits, surprise attacks included. **Against it:** enemy
+  units attacking an outpost, AA fire at a wing's UAV.
+- **A factor, not points:** it keeps low chances playable. Examples for Newbie, Trained,
+  Veteran and Elite: 75% becomes 53 / 71 / 75 / 78, a jammed 40% becomes 28 / 38 / 40 / 42;
+  an enemy unit's 65% against an outpost becomes 85 / 68 / 65 / 62.
+- **Order:** jamming and cover, then the rank, then the bonus after misses (+15). The
+  result is a whole percent, so the shown chance is the rolled one. A rank never lifts a
+  chance above 95%.
+- **Experience:**
+
+| Unit | Gains | Trained | Veteran | Elite |
+| --- | --- | ---: | ---: | ---: |
+| FPV spot | 1 per launch, hit or miss, search or strike | 3 | 10 | 25 |
+| Recon wing | 1 per turn its UAV is in the air | 8 | 30 | 75 |
+| Outpost | 1 per turn in position, 10 more per turn of fighting | 8 | 70 | 180 |
+
+- **Pace:** Trained within the first wave, Veteran after 2 to 3 waves, Elite after 6 to 7.
+  Measured in 662 bot games: per wave an FPV spot launches 3.5 to 4 drones, a UAV flies 12
+  to 13 turns, an outpost stands 18 to 20 turns and fires 0.8 times. The first flight of a
+  new wing (6 turns) always lands as a Newbie.
+- **Landing accident:** one roll when a UAV lands or is recalled (also when its wing packs
+  up). A lost UAV is ordered again like one lost to AA fire. UAVs that come home because
+  the wave was cleared are safe.
+- **Kept** when the unit moves, between waves and when the wing loses its UAV; gone with
+  the unit. Trucks and the warehouse have no rank (the warehouse spots like a Veteran).
+- **Shown:** one to three brass chevrons on the base (a Newbie has none); in the unit's
+  panel the rank, the way to the next one and its chance in the open next to a Veteran's;
+  in the target panel what the rank takes or adds (`Newbie: hit chance −22%`). A new rank
+  floats over the unit and is a line in the feed, without a popup. Terrain popups and the
+  glossary keep the Veteran's numbers and say so.
+- **Saved games:** units of a running game become Veterans, so nothing changes for them.
+- **Harder start.** The simulator run of the CI (200 games per bot, same seeds; bots that
+  do not plan for ranks): the balanced bot wins 20.5% instead of 32.5% and loses 57 games
+  in wave 1 instead of 33. No numbers were tuned for it; the balance pass has to.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:
 
-1. **Unit experience** (automatic, no manual upgrades). Units gain
-   experience that improves their detection and success chances. FPV spots
-   gain it per strike; recon wings per turn their UAV spends in the air;
-   outposts (the player's infantry) slowly with time deployed and quickly
-   with each encounter with enemy units. Recon wings also get a chance of
-   losing their UAV on a flight (a dice roll) that drops quickly with
-   experience. Levels apply automatically; every bonus is shown in the odds.
+1. **Unit experience**: built, see 6.32.
 2. **Upgrade picks**: pick 1 of 3 global upgrades after waves 3, 6 and 9
    (list in section 3).
 3. **Decoy unit** (section 3). Skipped for now by the owner.
@@ -1390,29 +1437,4 @@ one wing leaves its route unwatched a third of the time.
 
 ### 7.5 Unit experience
 
-**Proposal, not built** (item 1; the numbers wait for the owner's yes).
-
-- **Four ranks:** New, Trained, Veteran, Elite. A unit gains experience by doing its
-  job and the rank applies by itself.
-- **One bonus for all kinds:** +4, +8 and +12 percentage points on every roll the unit
-  makes itself, never above 95%. FPV spots: strikes and searches. Recon wings: the UAV's
-  spotting. Outposts: spotting and shots.
-
-| Unit | Gains | Trained | Veteran | Elite |
-| --- | --- | ---: | ---: | ---: |
-| FPV spot | 1 per strike or search, hit or miss | 4 | 10 | 20 |
-| Recon wing | 1 per turn its UAV is in the air | 12 | 36 | 60 |
-| Outpost | 1 per turn it is ready, 10 more per turn it fights | 25 | 75 | 140 |
-
-- **Pace:** about 1, 3 and 5 waves. Measured in 662 bot games: per wave an FPV spot strikes
-  3.5 to 4 times, a UAV flies 12 to 13 turns, an outpost is ready 18 to 20 turns and fires
-  0.8 times. A unit lives 3 to 4 waves on average.
-- **UAV accidents:** when a UAV comes back to recharge, one roll decides whether it is
-  lost: 10% New, 5% Trained, 2% Veteran, 0% Elite. A new one is ordered as after a loss to
-  AA (4 supply and a truck trip).
-- **Kept** when the unit moves, between waves and when the wing loses its UAV; gone with
-  the unit.
-- **Shown:** one to three brass chevrons on the unit's base on the map; the rank and the
-  progress in its sheet (`Veteran · 14 of 20 strikes`); the bonus as part of the shown
-  chance; a line in the event feed for a new rank, no popup.
-- **Balance:** makes the player stronger; the balance pass has to weigh it.
+Built in Build 37 with the owner's corrections, see 6.32.

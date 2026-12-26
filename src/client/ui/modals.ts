@@ -478,7 +478,10 @@ function helpBody(c: GameController, tab: HelpTab): Child {
   const g = glossary(v.rules, c.kindsInPlay);
   switch (tab) {
     case 'units':
-      return entries(g.own, (id) => piecePicture(OWN_PIECES[id], 'own', 54));
+      return [
+        entries(g.own, (id) => piecePicture(OWN_PIECES[id], 'own', 54)),
+        helpList(g.ownNotes),
+      ];
     case 'enemies':
       return entries(g.enemies, (id) => enemyPicture(id, 54));
     case 'terrain':

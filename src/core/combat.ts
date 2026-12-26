@@ -6,9 +6,10 @@
  *
  * @module
  */
-import type { EnemyKind, Rules, TerrainId } from '../data/index.ts';
+import type { EnemyKind, Rules, TerrainId, UnitRank } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { roundOdds, withCover } from './cover.ts';
+import { chanceAgainst, gainXp, ownChance, rankOf } from './experience.ts';
 import { releaseFollowers } from './follow.ts';
 import { hexDistance, hexesWithin, type Grid, type HexIndex } from './hex.ts';
 import { endFlight } from './mission.ts';
@@ -59,7 +60,7 @@ export function damageEnemy(
 }
 
 /**
- * FPV hit chance against a target hex, before streak protection: 0.75, or
+ * FPV hit chance of a Veteran against a target hex, before streak protection: 0.75, or
  * 0.40 if an EW truck is within 3 hexes (original spec, "Formulas"), less the
  * cover of the hex if the target is `covered` (a ground enemy unit, not a mine
  * or a flying one; DESIGN.md 6.23). With `onlyDetected` only jammers the
@@ -77,9 +78,12 @@ export function strikeChance(
   return baseChance(rules, covered ? (state.map.terrain[target] ?? 'field') : null, jammed);
 }
 
-type HitRules = Pick<Rules, 'units' | 'terrain' | 'cover'>;
+type HitRules = Pick<Rules, 'units' | 'terrain' | 'cover' | 'experience'>;
 
-/** FPV hit chance on a target on `terrain` (`null`: no cover) before streak protection. */
+/** What the hit chance of an FPV spot depends on, besides its target. */
+type Striker = Pick<FpvSpot, 'kind' | 'dudStreak' | 'xp'>;
+
+/** FPV hit chance of a Veteran on a target on `terrain` (`null`: no cover) before streak protection. */
 function baseChance(rules: HitRules, terrain: TerrainId | null, jammed: boolean): number {
   const fpv = rules.units.fpv;
   const chance = jammed ? fpv.jammedHitChance : fpv.hitChance;
@@ -88,19 +92,24 @@ function baseChance(rules: HitRules, terrain: TerrainId | null, jammed: boolean)
 
 /**
  * Hit chance of a strike from `spot` at a target on `terrain` (`null`: a mine
- * or a flying enemy unit, without cover), streak protection included.
+ * or a flying enemy unit, without cover), its rank (DESIGN.md 6.32) and
+ * streak protection included.
  */
 export function hitChanceOn(
   rules: HitRules,
-  spot: Pick<FpvSpot, 'dudStreak'>,
+  spot: Striker,
   terrain: TerrainId | null,
   jammed: boolean,
 ): number {
-  return withStreak(rules, spot, baseChance(rules, terrain, jammed));
+  return forSpot(rules, spot, baseChance(rules, terrain, jammed));
 }
 
-/** Adds the spot's {@link streakBonus}, up to `streakProtection.maxChance`. */
-function withStreak(rules: HitRules, spot: Pick<FpvSpot, 'dudStreak'>, base: number): number {
+/**
+ * A Veteran's chance for this spot: times its rank's factor, plus its
+ * {@link streakBonus} up to `streakProtection.maxChance`.
+ */
+function forSpot(rules: HitRules, spot: Striker, chance: number): number {
+  const base = ownChance(rules, rankOf(rules, spot), chance);
   const bonus = streakBonus(rules, spot);
   if (bonus <= 0) {
     return base;
@@ -120,8 +129,8 @@ export function streakBonus(rules: Pick<Rules, 'units'>, spot: Pick<FpvSpot, 'du
 }
 
 /**
- * Hit chance of a strike from `spot` at `target`: {@link strikeChance} plus
- * the spot's {@link streakBonus}, capped at `streakProtection.maxChance`
+ * Hit chance of a strike from `spot` at `target`: {@link strikeChance} for the
+ * spot's rank (DESIGN.md 6.32) plus its {@link streakBonus}, capped at `streakProtection.maxChance`
  * (the cap never lowers a chance that is already above it). With
  * `onlyDetected` this is the chance the player is shown.
  */
@@ -129,12 +138,12 @@ export function fpvHitChance(
   state: GameState,
   rules: Rules,
   grid: Grid,
-  spot: Pick<FpvSpot, 'dudStreak'>,
+  spot: Striker,
   target: HexIndex,
   covered: boolean,
   onlyDetected: boolean,
 ): number {
-  return withStreak(rules, spot, strikeChance(state, rules, grid, target, covered, onlyDetected));
+  return forSpot(rules, spot, strikeChance(state, rules, grid, target, covered, onlyDetected));
 }
 
 /** Outcome of one FPV drone launched at a hex. */
@@ -152,6 +161,11 @@ export interface DroneShot {
 export function launchDrone(spot: FpvSpot): void {
   spot.stock--;
   spot.launches++;
+}
+
+/** The launched drone has done its job: the spot gains experience, hit or miss. */
+export function finishLaunch(ctx: Ctx, spot: FpvSpot): void {
+  gainXp(ctx, spot, ctx.rules.experience.gain.launch);
 }
 
 /**
@@ -179,6 +193,7 @@ export function rollHit(ctx: Ctx, spot: FpvSpot, target: HexIndex, covered: bool
 export function resolveStrike(ctx: Ctx, spot: FpvSpot, enemy: Enemy): void {
   launchDrone(spot);
   strikeWith(ctx, spot, enemy, spot.hex);
+  finishLaunch(ctx, spot);
 }
 
 /**
@@ -210,7 +225,8 @@ export function strikeWith(ctx: Ctx, spot: FpvSpot, enemy: Enemy, from: HexIndex
 
 /**
  * Turn step 2, AA fire: each flying UAV is checked against every AA team
- * within range of its loiter centre (30% each); the first success downs it.
+ * within range of its loiter centre (30% each, by the wing's rank); the first
+ * success downs it.
  */
 export function aaFire(ctx: Ctx): void {
   for (const u of ctx.s.units) {
@@ -218,12 +234,13 @@ export function aaFire(ctx: Ctx): void {
       continue;
     }
     const center = u.uav.center;
+    const rank = rankOf(ctx.rules, u);
     for (const e of ctx.s.enemies) {
       const aa = ctx.rules.enemies[e.kind].antiAir;
       if (!aa || hexDistance(ctx.grid, e.hex, center) > aa.range) {
         continue;
       }
-      if (ctx.rng.chance(aa.chance)) {
+      if (ctx.rng.chance(chanceAgainst(ctx.rules, rank, aa.chance))) {
         u.uav = { status: 'lost', ordered: false };
         endFlight(u);
         emit(ctx, { type: 'uavDown', unitId: u.id, center, enemyId: e.id });
@@ -281,7 +298,7 @@ function revealByFiring(ctx: Ctx, o: Outpost): void {
 function outpostShot(ctx: Ctx, o: Outpost, target: Enemy, surprise: boolean): void {
   const def = ctx.rules.units.outpost;
   const terrain = ctx.s.map.terrain[target.hex] ?? 'field';
-  const chance = outpostHitChance(ctx.rules, target.kind, terrain, surprise);
+  const chance = outpostHitChance(ctx.rules, target.kind, terrain, surprise, rankOf(ctx.rules, o));
   const hit = ctx.rng.chance(chance);
   const kills = hit && target.hp <= def.damage;
   emit(ctx, {
@@ -302,17 +319,33 @@ function outpostShot(ctx: Ctx, o: Outpost, target: Enemy, surprise: boolean): vo
 
 /**
  * Hit chance of an outpost's shot at a ground enemy unit on `terrain`; a
- * surprise attack adds its bonus, then the target's cover counts.
+ * surprise attack adds its bonus, then the target's cover and the outpost's
+ * rank count.
  */
 export function outpostHitChance(
-  rules: Pick<Rules, 'units' | 'enemies' | 'terrain' | 'cover'>,
+  rules: Pick<Rules, 'units' | 'enemies' | 'terrain' | 'cover' | 'experience'>,
   target: EnemyKind,
   terrain: TerrainId,
   surprise: boolean,
+  rank: UnitRank,
 ): number {
   const def = rules.units.outpost;
   const base = rules.enemies[target].armored ? def.armoredHitChance : def.hitChance;
-  return withCover(rules, surprise ? Math.min(1, base + def.surpriseBonus) : base, terrain);
+  const chance = withCover(rules, surprise ? Math.min(1, base + def.surpriseBonus) : base, terrain);
+  return ownChance(rules, rank, chance);
+}
+
+/**
+ * Chance that an enemy unit of `kind` hits an outpost of `rank` on `terrain`:
+ * the outpost has the cover of its own hex.
+ */
+export function outpostRisk(
+  rules: Pick<Rules, 'enemies' | 'terrain' | 'cover' | 'experience'>,
+  kind: EnemyKind,
+  terrain: TerrainId,
+  rank: UnitRank,
+): number {
+  return chanceAgainst(rules, rank, withCover(rules, rules.enemies[kind].hitChance, terrain));
 }
 
 /**
@@ -336,16 +369,21 @@ export function surpriseAttack(ctx: Ctx, o: Outpost, target: Enemy): void {
  * fire) with an adjacent ground enemy reveals itself and shoots the lowest-HP
  * neighbour (ties: spawn order) at 55%, or 30% against armor. Then each
  * ground enemy next to a firing outpost attacks the first such outpost for its
- * damage value. Cover lowers both rolls (DESIGN.md 6.23). Outposts do not engage flying enemies (scout drones;
+ * damage value. Cover (DESIGN.md 6.23) and the outpost's rank (6.32) change
+ * both rolls; outposts that fought gain experience. Outposts do not engage flying enemies (scout drones;
  * DESIGN.md 5.27), and idle outposts neither fire nor draw fire
  * (DESIGN.md 5.35).
  */
 export function outpostCombat(ctx: Ctx): void {
   const outposts = ctx.s.units.filter((u): u is Outpost => u.kind === 'outpost' && isFiring(u));
+  const fought: Outpost[] = [];
   for (const o of outposts) {
     const adjacent = ctx.s.enemies.filter(
       (e) => !isAirborne(ctx.rules, e.kind) && hexDistance(ctx.grid, e.hex, o.hex) === 1,
     );
+    if (adjacent.length > 0 || o.attacked) {
+      fought.push(o);
+    }
     if (adjacent.length === 0 || o.attacked) {
       continue;
     }
@@ -365,13 +403,12 @@ export function outpostCombat(ctx: Ctx): void {
   }
   for (const e of ctx.s.enemies.filter((x) => !isAirborne(ctx.rules, x.kind))) {
     const o = firingOutpostNear(ctx.s, ctx.grid, e.hex);
-    const def = ctx.rules.enemies[e.kind];
-    const { damage } = def;
+    const { damage } = ctx.rules.enemies[e.kind];
     if (!o || damage <= 0) {
       continue;
     }
-    // The outpost has the cover of its own hex.
-    const hitChance = withCover(ctx.rules, def.hitChance, ctx.s.map.terrain[o.hex] ?? 'field');
+    const terrain = ctx.s.map.terrain[o.hex] ?? 'field';
+    const hitChance = outpostRisk(ctx.rules, e.kind, terrain, rankOf(ctx.rules, o));
     if (!ctx.rng.chance(hitChance)) {
       emit(ctx, {
         type: 'outpostMissed',
@@ -397,5 +434,8 @@ export function outpostCombat(ctx: Ctx): void {
     if (o.hp <= 0) {
       destroyOutpost(ctx, o);
     }
+  }
+  for (const o of fought) {
+    if (o.hp > 0) gainXp(ctx, o, ctx.rules.experience.gain.fight);
   }
 }

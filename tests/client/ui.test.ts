@@ -1367,7 +1367,7 @@ describe('wave', () => {
     c.select({ kind: 'unit', id: 1 });
     expect(text('.aawarn')).toBe('UAV in danger: in AA range · 30% a turn');
     c.select({ kind: 'unit', id: 2 });
-    expect(text('.frag')).toBe('UAV shot down');
+    expect(text('.frag')).toBe('UAV lost');
     expect(sheet()).toContain('A new UAV is ordered at End turn · 4 supply.');
     expect(buttonNamed('Wait for order').getAttribute('aria-checked')).toBe('true');
     // No switch and no button: it is always ordered (DESIGN.md 6.15).
@@ -1732,6 +1732,72 @@ describe('FPV scouting (DESIGN.md 6.24)', () => {
     mount(empty);
     empty.select({ kind: 'unit', id: 1 });
     expect(keyed('scout')?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it("a unit's panel shows its rank, the next one and what it changes (DESIGN.md 6.32)", () => {
+    const at = (col: number, row: number): number => row * 11 + col;
+    const c = fromScenario({
+      ...spec,
+      units: [
+        { kind: 'fpv', at: [5, 9], rank: 'newbie' },
+        {
+          kind: 'recon',
+          at: [4, 11],
+          rank: 'newbie',
+          uav: { status: 'flying', center: at(5, 4), turnsLeft: 4 },
+        },
+        { kind: 'outpost', at: [7, 9], rank: 'newbie' },
+        { kind: 'fpv', at: [2, 9] },
+        { kind: 'fpv', at: [8, 9], rank: 'elite' },
+      ],
+      enemies: [
+        { kind: 'infantry', at: [5, 6], detected: true },
+        { kind: 'aa', at: [5, 5], detected: true },
+      ],
+    });
+    mount(c);
+    c.select({ kind: 'unit', id: 1 });
+    expect(text('.line.rank')).toBe('Newbie0/3 to Trained');
+    expect(sheet()).toContain('Hit chance 53% in the open (Veteran 75%)');
+    // The (i) text tells how to gain it, with its markup drawn.
+    document.querySelector<HTMLElement>('.sheet .ibtn.info')?.click();
+    const pop = document.querySelector('.popcard');
+    expect(pop?.textContent).toContain('Experience: 1 for every launch, hit or miss.');
+    expect(pop?.textContent).not.toContain('**');
+    expect(pop?.querySelector('p b')?.textContent).toBe('Search');
+    c.select({ kind: 'unit', id: 2 });
+    expect(sheet()).toContain('Spots 63% in the open (Veteran 90%) · landing accident 15%');
+    // The danger is that of this wing.
+    expect(text('.aawarn')).toContain('39% a turn');
+    c.select({ kind: 'unit', id: 3 });
+    expect(sheet()).toContain('In the open: hits 39%, is hit 85% (Veteran 55% and 65%)');
+    c.select({ kind: 'unit', id: 4 });
+    expect(text('.line.rank')).toBe('Veteran10/25 to Elite');
+    expect(sheet()).not.toContain('in the open');
+    c.select({ kind: 'unit', id: 5 });
+    expect(text('.line.rank')).toBe('Elitehighest rank');
+    expect(sheet()).toContain('Hit chance 78% in the open (Veteran 75%)');
+  });
+
+  it('the target panel says what the rank of the chosen unit changes', () => {
+    const c = fromScenario({
+      ...spec,
+      units: [
+        { kind: 'fpv', at: [5, 9], rank: 'newbie' },
+        { kind: 'fpv', at: [4, 9] },
+        { kind: 'outpost', at: [5, 7], rank: 'newbie', holdFire: true },
+      ],
+      enemies: [{ kind: 'infantry', at: [5, 6], detected: true }],
+    });
+    mount(c);
+    const enemy = c.view.enemies[0]?.id ?? 0;
+    c.chooseStrike(1, { kind: 'enemy', id: enemy });
+    expect(sheet()).toContain('Newbie: hit chance −22%');
+    expect(sheet()).toContain('53%');
+    c.chooseStrike(2, { kind: 'enemy', id: enemy });
+    expect(sheet()).not.toContain('Veteran: hit chance');
+    c.chooseStrike(3, { kind: 'enemy', id: enemy });
+    expect(sheet()).toContain('Newbie: hit chance −22%');
   });
 
   it('the target panel says how much the cover takes', () => {

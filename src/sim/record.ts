@@ -129,6 +129,7 @@ export class GameRecorder {
         this.bought++;
         break;
       case 'uavDown':
+      case 'uavCrashed':
         this.uavLost++;
         break;
       default:

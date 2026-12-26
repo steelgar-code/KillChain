@@ -153,6 +153,7 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
     hex: s.map.warehouse,
     deploy: 'reserve',
     destination,
+    xp: 0,
   } as const;
   switch (kind) {
     case 'fpv':

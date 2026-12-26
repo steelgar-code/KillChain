@@ -977,6 +977,17 @@ svg.mini.target .mini-letter {
   color: var(--quiet);
 }
 
+.rankblock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.line.rank svg {
+  flex: none;
+  color: var(--brass);
+}
+
 .bnote {
   margin-left: auto;
   color: var(--quiet);

@@ -61,6 +61,8 @@ Labels in **bold** were given by the owner.
 | Difficulty | Складність | Easy / Normal / Hard | Легко / Звичайно / Важко |
 | Likely plan: Raid | Імовірний план: Рейд | Assault / Breakthrough | Штурм / Прорив |
 | March | Марш | Attack plan | План атаки |
+| Newbie / Trained | Новачок / Навчений | Veteran / Elite | Ветеран / Еліта |
+| Landing accident | Аварія при посадці | Experience | Досвід |
 | Survival | Виживання | Continue in Survival? | Продовжити у «Виживанні»? |
 
 The letters on the map are unique per kind. Three names start with П, so

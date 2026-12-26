@@ -42,8 +42,8 @@ describe('cover (DESIGN.md 6.23)', () => {
   ] as const)('%s: strikes %f (%f jammed), outposts %f (%f armor)', (t, fpv, jam, shot, armor) => {
     expect(withCover(R, R.units.fpv.hitChance, t)).toBe(fpv);
     expect(withCover(R, R.units.fpv.jammedHitChance, t)).toBe(jam);
-    expect(outpostHitChance(R, 'infantry', t, false)).toBe(shot);
-    expect(outpostHitChance(R, 'armor', t, false)).toBe(armor);
+    expect(outpostHitChance(R, 'infantry', t, false, 'veteran')).toBe(shot);
+    expect(outpostHitChance(R, 'armor', t, false, 'veteran')).toBe(armor);
   });
 
   it('counts for a strike, before streak protection, and the view names the terrain', () => {
@@ -96,7 +96,7 @@ describe('cover (DESIGN.md 6.23)', () => {
   });
 
   it('counts for a surprise attack (55% + 20%, less 20 points in a village)', () => {
-    expect(outpostHitChance(R, 'infantry', 'field', true)).toBe(0.75);
-    expect(outpostHitChance(R, 'infantry', 'village', true)).toBe(0.55);
+    expect(outpostHitChance(R, 'infantry', 'field', true, 'veteran')).toBe(0.75);
+    expect(outpostHitChance(R, 'infantry', 'village', true, 'veteran')).toBe(0.55);
   });
 });

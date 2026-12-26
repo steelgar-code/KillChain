@@ -12,10 +12,11 @@
  *
  * @module
  */
-import type { EnemyKind, GameMode, Rules, SectorId, TerrainId } from '../data/index.ts';
+import type { EnemyKind, GameMode, Rules, SectorId, TerrainId, UnitRank } from '../data/index.ts';
 import { fpvHitChance, strikeChance, streakBonus } from './combat.ts';
 import { getGrid, hexDistance, type HexIndex } from './hex.ts';
 import { deployRoute, freeDestinations } from './deploy.ts';
+import { nextRank, rankOf } from './experience.ts';
 import {
   coverage,
   lastSeenMarkers,
@@ -71,6 +72,13 @@ export interface UnitDeployment {
   readonly route: readonly HexIndex[] | null;
 }
 
+/** How experienced a unit is (DESIGN.md 6.32); its `xp` is in the state fields. */
+export interface UnitExperience {
+  readonly rank: UnitRank;
+  /** The rank after this one and the experience it takes; `null` at the last one. */
+  readonly nextRank: { readonly rank: UnitRank; readonly xp: number } | null;
+}
+
 /** Extra view fields of an FPV spot. */
 export interface FpvExtras {
   /**
@@ -93,9 +101,9 @@ export interface ReconExtras {
  * can draw the planned area.
  */
 export type UnitView =
-  | (Readonly<FpvSpot> & UnitLogistics & UnitDeployment & FpvExtras)
-  | (Readonly<ReconWing> & UnitLogistics & UnitDeployment & ReconExtras)
-  | (Readonly<Outpost> & UnitLogistics & UnitDeployment);
+  | (Readonly<FpvSpot> & UnitLogistics & UnitDeployment & UnitExperience & FpvExtras)
+  | (Readonly<ReconWing> & UnitLogistics & UnitDeployment & UnitExperience & ReconExtras)
+  | (Readonly<Outpost> & UnitLogistics & UnitDeployment & UnitExperience);
 
 /** A truck with the route it would drive now. */
 export interface TruckView extends Readonly<Truck> {
@@ -224,6 +232,8 @@ export function view(state: GameState): PlayerView {
       reachable: reachable(at),
       servedBy: servingTruck(state, u.id),
       route: deployRoute(state, rules, grid, u, truckCost),
+      rank: rankOf(rules, u),
+      nextRank: nextRank(rules, u),
     };
     switch (u.kind) {
       case 'fpv':

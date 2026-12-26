@@ -23,10 +23,12 @@ import type {
 } from '../../src/core/state.ts';
 import {
   ENEMIES,
+  EXPERIENCE,
   MAP_SIZES,
   type EnemyKind,
   type GameMode,
   type TerrainId,
+  type UnitRank,
 } from '../../src/data/index.ts';
 
 /** (col, row) offset coordinates. */
@@ -49,6 +51,8 @@ const TERRAIN_CHARS: Readonly<Record<string, TerrainId>> = {
 export interface DeploySpec {
   deploy?: DeployStatus;
   to?: At | 'base' | null;
+  /** Rank (default Veteran, whose chances are those of the data tables; DESIGN.md 6.32). */
+  rank?: UnitRank;
 }
 
 /** A unit to place in a scenario. */
@@ -185,6 +189,7 @@ export function scenario(spec: ScenarioSpec = {}): GameState {
     const deploy = u.deploy ?? 'ready';
     const base = {
       id: s.nextId++,
+      xp: EXPERIENCE.thresholds[u.kind][u.rank ?? 'veteran'],
       hex: deploy === 'reserve' ? map.warehouse : at(u.at),
       deploy,
       destination:

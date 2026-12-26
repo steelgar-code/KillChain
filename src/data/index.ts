@@ -8,6 +8,7 @@
 import { AI } from './ai.ts';
 import { ECONOMY } from './economy.ts';
 import { ENEMIES } from './enemies.ts';
+import { EXPERIENCE } from './experience.ts';
 import { LOGISTICS } from './logistics.ts';
 import { COVER, SENSORS } from './sensors.ts';
 import { TERRAIN } from './terrain.ts';
@@ -21,6 +22,7 @@ export * from './map.ts';
 export { AI } from './ai.ts';
 export { ECONOMY } from './economy.ts';
 export { ENEMIES, ENEMY_KINDS } from './enemies.ts';
+export { EXPERIENCE, UNIT_RANKS } from './experience.ts';
 export { LOGISTICS } from './logistics.ts';
 export { GAME_MODES, MODES } from './modes.ts';
 export type { ModeDef } from './modes.ts';
@@ -52,6 +54,7 @@ export const BASE_RULES: Rules = deepFreeze({
   logistics: LOGISTICS,
   sensors: SENSORS,
   cover: COVER,
+  experience: EXPERIENCE,
   ai: AI,
   waves: WAVES,
   growth: null,

@@ -69,7 +69,9 @@ export function searchOdds(view: PlayerView, unitId: number, hex: HexIndex): Sea
   const kind = marker ?? 'infantry';
   const flies = rules.enemies[kind].movement === 'air';
   const spot = view.units.find((u) => u.id === unitId);
-  const dudStreak = spot?.kind === 'fpv' ? spot.dudStreak : 0;
+  if (spot?.kind !== 'fpv') {
+    return { find: new Map(), marker, findRange: [0, 0], hitRange: [0, 0] };
+  }
   // No enemy unit hides where a game unit stands.
   const taken = new Set([view.warehouse, ...view.units.map((u) => u.hex)]);
   const find = new Map<HexIndex, number>();
@@ -78,8 +80,8 @@ export function searchOdds(view: PlayerView, unitId: number, hex: HexIndex): Sea
     const terrain = view.terrain[h] ?? 'field';
     if (!flies && (!rules.terrain[terrain].passable || taken.has(h))) continue;
     const jammed = jammedAt(view, h);
-    find.set(h, findChance(rules, kind, terrain, marker !== null, jammed));
-    hit.push(hitChanceOn(rules, { dudStreak }, flies ? null : terrain, jammed));
+    find.set(h, findChance(rules, kind, terrain, marker !== null, jammed, spot.rank));
+    hit.push(hitChanceOn(rules, spot, flies ? null : terrain, jammed));
   }
   const range = (all: readonly number[]): ChanceRange =>
     all.length === 0 ? [0, 0] : [Math.min(...all), Math.max(...all)];

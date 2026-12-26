@@ -145,7 +145,7 @@ re-implementing rules. "Per game" averages are over games that did not error.
 | Kill share | `enemyKilled` events by `fpv` or `outpost`. |
 | Unit losses | `unitOverrun` by unit kind plus `outpostDestroyed`; trucks from `truckOverrun` and `truckAmbushed`. |
 | Trucks | `truckDelivered`, `truckAmbushed`, `truckOverrun`, `truckBought` per game. |
-| UAVs shot down | `uavDown` events. |
+| UAVs lost | `uavDown` and `uavCrashed` events (AA fire and landing accidents). |
 | Kill heat map | `enemyKilled` hexes per wave, summed over games. Maps are generated per seed, so the picture blends many maps; the warehouse is always on the bottom row. |
 | Kill-zone movement | Per wave: centroid of kills, its distance from the previous wave's, and the cosine similarity of the two kill distributions (1 = same zones). The enemy-memory mechanic should push similarity down in later waves; the baseline shows it barely does against these bots. |
 

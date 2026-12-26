@@ -122,8 +122,8 @@ describe('FPV scouting (DESIGN.md 6.24)', () => {
     ['forest', 'F', 'armor', 0.3, 0.5],
     ['field', '.', 'armor', 0.6, 0.75],
   ] as const)('on %s (%s) finds %s with %f, %f with a marker', (t, ch, kind, plain, marked) => {
-    expect(findChance(R, kind, t, false, false)).toBe(plain);
-    expect(findChance(R, kind, t, true, false)).toBe(marked);
+    expect(findChance(R, kind, t, false, false, 'veteran')).toBe(plain);
+    expect(findChance(R, kind, t, true, false, 'veteran')).toBe(marked);
     const map = openMap().map((r, i) => (i === 6 ? `.....${ch}.....` : r));
     const found = (roll: number, seen: boolean): boolean => {
       const s = scenario(
@@ -143,7 +143,7 @@ describe('FPV scouting (DESIGN.md 6.24)', () => {
   });
 
   it('an EW truck nearby lowers the find chance (x0.6) and jams the hit', () => {
-    expect(findChance(R, 'infantry', 'field', false, true)).toBe(0.3);
+    expect(findChance(R, 'infantry', 'field', false, true, 'veteran')).toBe(0.3);
     const s = scenario(
       spec({
         enemies: [
@@ -158,7 +158,7 @@ describe('FPV scouting (DESIGN.md 6.24)', () => {
   });
 
   it('a flying enemy unit has no cover from forest', () => {
-    expect(findChance(R, 'scout', 'forest', false, false)).toBe(0.5);
+    expect(findChance(R, 'scout', 'forest', false, false, 'veteran')).toBe(0.5);
   });
 
   it('is offered on every hex in range, during a wave, by a spot that can launch', () => {

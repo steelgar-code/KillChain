@@ -9,6 +9,8 @@
  *   (DESIGN.md 6.23): `near` for a quiet outpost next to it, `far` for an
  *   outpost or the warehouse 2 hexes away with a view of the hex (forest
  *   between them blocks it), `uav` for a flying UAV within its loiter radius;
+ * - an outpost's and a UAV's chance is multiplied by its unit's rank factor
+ *   (DESIGN.md 6.32); the warehouse counts as a Veteran;
  * - every rolled chance is multiplied by 0.6 if an EW truck is within 3 hexes
  *   of the enemy;
  * - an enemy unit in sight since the last turn is watched: the chance to miss
@@ -27,9 +29,10 @@
  *
  * @module
  */
-import type { SpotChances, TerrainId } from '../data/index.ts';
+import type { SpotChances, TerrainId, UnitRank } from '../data/index.ts';
 import { isFiring } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
+import { ownChance, rankOf } from './experience.ts';
 import { hexDistance, type HexIndex } from './hex.ts';
 import { isAirborne, isJammed, isReady } from './queries.ts';
 import type { SpotCause } from './events.ts';
@@ -41,6 +44,13 @@ import type { Enemy } from './state.ts';
 interface GroundSensor {
   readonly hex: HexIndex;
   readonly sure: 'all' | 'ground' | 'none';
+  readonly rank: UnitRank;
+}
+
+/** A flying UAV: the centre of its area and the rank of its wing. */
+interface UavSensor {
+  readonly hex: HexIndex;
+  readonly rank: UnitRank;
 }
 
 /** Something to find: where it is, its chances, and whether it flies. */
@@ -58,19 +68,23 @@ function groundSensors(ctx: Ctx): GroundSensor[] {
   const out: GroundSensor[] = [];
   for (const u of ctx.s.units) {
     if (u.kind === 'outpost' && isReady(u)) {
-      out.push({ hex: u.hex, sure: isFiring(u) ? 'ground' : 'none' });
+      out.push({
+        hex: u.hex,
+        sure: isFiring(u) ? 'ground' : 'none',
+        rank: rankOf(ctx.rules, u),
+      });
     }
   }
-  out.push({ hex: ctx.s.map.warehouse, sure: 'all' });
+  out.push({ hex: ctx.s.map.warehouse, sure: 'all', rank: 'veteran' });
   return out;
 }
 
-/** Loiter centres of flying UAVs, in unit order. */
-function uavCenters(ctx: Ctx): HexIndex[] {
-  const out: HexIndex[] = [];
+/** Flying UAVs, in unit order. */
+function uavSensors(ctx: Ctx): UavSensor[] {
+  const out: UavSensor[] = [];
   for (const u of ctx.s.units) {
     if (u.kind === 'recon' && u.uav.status === 'flying') {
-      out.push(u.uav.center);
+      out.push({ hex: u.uav.center, rank: rankOf(ctx.rules, u) });
     }
   }
   return out;
@@ -122,7 +136,7 @@ function rollSpot(
   ctx: Ctx,
   what: Hidden,
   ground: readonly GroundSensor[],
-  uavs: readonly HexIndex[],
+  uavs: readonly UavSensor[],
   watched = false,
 ): boolean {
   const { grid, rules } = ctx;
@@ -137,21 +151,22 @@ function rollSpot(
     }
   }
   const jam = jamFactor(ctx, hex);
-  const spots = (chance: number): boolean => {
-    const p = chance * jam;
+  const spots = (chance: number, rank: UnitRank): boolean => {
+    const p = ownChance(rules, rank, chance) * jam;
     return ctx.rng.chance(watched ? 1 - (1 - p) * sensors.watchedLossMultiplier : p);
   };
   for (const g of ground) {
     const d = hexDistance(grid, g.hex, hex);
     if (d > sensors.groundRange) continue;
     if (d <= sensors.groundSureRange) {
-      if (spots(chances.near)) return true;
+      if (spots(chances.near, g.rank)) return true;
     } else if (flies || groundSees(rules, grid, ctx.s.map.terrain, g.hex, hex)) {
-      if (spots(chances.far)) return true;
+      if (spots(chances.far, g.rank)) return true;
     }
   }
-  for (const c of uavs) {
-    if (hexDistance(grid, c, hex) <= units.recon.loiterRadius && spots(chances.uav)) return true;
+  for (const u of uavs) {
+    if (hexDistance(grid, u.hex, hex) > units.recon.loiterRadius) continue;
+    if (spots(chances.uav, u.rank)) return true;
   }
   return false;
 }
@@ -167,7 +182,7 @@ function terrainAt(ctx: Ctx, hex: HexIndex): TerrainId {
  */
 export function runDetection(ctx: Ctx): void {
   const ground = groundSensors(ctx);
-  const uavs = uavCenters(ctx);
+  const uavs = uavSensors(ctx);
   for (const e of ctx.s.enemies) {
     if (rollSpot(ctx, hiddenEnemy(ctx, e), ground, uavs, e.detected)) {
       markDetected(ctx, e, 'sensor');

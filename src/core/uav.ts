@@ -20,6 +20,7 @@
  * @module
  */
 import { emit, type Ctx } from './context.ts';
+import { rankOf } from './experience.ts';
 import { followCenter } from './follow.ts';
 import type { HexIndex } from './hex.ts';
 import { endFlight, followOf, missionPlans, setAutoLaunch, setTarget } from './mission.ts';
@@ -116,10 +117,37 @@ export function isLastFlightTurn(uav: UavState): boolean {
 /** Brings a wing's flying UAV back: it recharges for less than after a full flight. */
 export function recallUav(ctx: Ctx, wing: ReconWing): void {
   if (wing.uav.status !== 'flying') return;
-  const rechargeTurns = recallRechargeTurns(ctx.rules.units.recon, wing.uav.turnsLeft);
-  wing.uav = { status: 'recharging', turnsLeft: rechargeTurns };
+  const turns = recallRechargeTurns(ctx.rules.units.recon, wing.uav.turnsLeft);
+  comeDown(ctx, wing, 'uavRecalled', turns);
+}
+
+/** The battery is empty: the UAV lands and recharges. */
+export function landUav(ctx: Ctx, wing: ReconWing): void {
+  comeDown(ctx, wing, 'uavLanded', ctx.rules.units.recon.rechargeTurns);
+}
+
+/**
+ * The UAV comes down and recharges. The UAV of an inexperienced wing may be
+ * lost in an accident instead (DESIGN.md 6.32), like one that is shot down.
+ */
+function comeDown(
+  ctx: Ctx,
+  wing: ReconWing,
+  type: 'uavLanded' | 'uavRecalled',
+  rechargeTurns: number,
+): void {
+  if (wing.uav.status !== 'flying') return;
+  const { center } = wing.uav;
+  const { accident } = ctx.rules.experience.ranks[rankOf(ctx.rules, wing)];
   endFlight(wing);
-  emit(ctx, { type: 'uavRecalled', unitId: wing.id, rechargeTurns });
+  // Without a risk there is no roll.
+  if (accident > 0 && ctx.rng.chance(accident)) {
+    wing.uav = { status: 'lost', ordered: false };
+    emit(ctx, { type: 'uavCrashed', unitId: wing.id, hex: wing.hex, center });
+    return;
+  }
+  wing.uav = { status: 'recharging', turnsLeft: rechargeTurns };
+  emit(ctx, { type, unitId: wing.id, rechargeTurns });
 }
 
 /** Recharge turns after a recall with `turnsLeft` of battery (original spec, "Recon wing"). */

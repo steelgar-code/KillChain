@@ -12,6 +12,7 @@
  *
  * @module
  */
+import { UNIT_RANKS } from '../core/index.ts';
 import type {
   Action,
   EnemyKind,
@@ -26,6 +27,7 @@ import type {
   SectorId,
   TruckView,
   UavState,
+  UnitRank,
   UnitView,
 } from '../core/index.ts';
 import {
@@ -88,6 +90,11 @@ export function shortUnitName(kind: string): string {
 /** Display name of a unit kind, e.g. "Hidden outpost". */
 export function unitKindName(kind: string): string {
   return entry(txt.names.unitFull, kind) ?? capitalize(kind);
+}
+
+/** Number of chevrons of a rank: none for a Newbie, three for Elite (DESIGN.md 6.32). */
+export function chevrons(rank: UnitRank): number {
+  return UNIT_RANKS.indexOf(rank);
 }
 
 /** Display name of an enemy kind, e.g. "AA team". */
@@ -187,6 +194,8 @@ export const EVENT_TONE: {
   turnStarted: 'turn',
   uavDown: 'bad',
   uavLanded: 'neutral',
+  uavCrashed: 'bad',
+  unitPromoted: 'good',
   uavReady: 'good',
   enemySpawned: null,
   enemyMoved: null,
@@ -274,6 +283,8 @@ export const EVENT_IMPORTANT: { readonly [K in GameEventType]: EventImportance<K
   turnStarted: false,
   uavDown: true,
   uavLanded: false,
+  uavCrashed: true,
+  unitPromoted: true,
   uavReady: false,
   enemySpawned: false,
   enemyMoved: false,
@@ -350,6 +361,8 @@ function lossText(ev: GameEvent, ctx: TextContext): string | null {
   switch (ev.type) {
     case 'uavDown':
       return txt.alert.lostUav(ctx.unit(ev.unitId));
+    case 'uavCrashed':
+      return txt.alert.crashedUav(ctx.unit(ev.unitId));
     case 'outpostDestroyed':
       return txt.alert.destroyed(ctx.unit(ev.unitId));
     case 'unitOverrun':
@@ -381,7 +394,7 @@ export function startWaveQuestion(supply: number): QuestionText {
 
 /**
  * Notice popups for the visible events of one action (DESIGN.md 6.9): every
- * UAV shot down and every game unit or truck destroyed, merged into one
+ * UAV lost and every game unit or truck destroyed, merged into one
  * `Losses this turn` notice (with the wings a new UAV is ordered for), then
  * one notice per new UAV that starts waiting for supply.
  */
@@ -392,7 +405,7 @@ export function alertTexts(events: readonly GameEvent[], ctx: TextContext): Aler
   for (const ev of events) {
     const loss = lossText(ev, ctx);
     if (loss !== null) losses.push(loss);
-    if (ev.type === 'uavDown') reorders.push(ctx.unit(ev.unitId));
+    if (ev.type === 'uavDown' || ev.type === 'uavCrashed') reorders.push(ctx.unit(ev.unitId));
   }
   if (losses.length > 0) {
     out.push({

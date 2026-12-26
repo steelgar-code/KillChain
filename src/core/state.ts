@@ -40,8 +40,9 @@ import type { Seed } from './rng.ts';
  * Version 8 added UAV missions (DESIGN.md 6.15). Version 9 dropped the
  * auto-order setting: a lost UAV is always ordered again (DESIGN.md 6.15).
  * Version 12 added the game mode and endless waves (DESIGN.md 6.29).
+ * Version 14 added the experience of game units (DESIGN.md 6.32).
  */
-export const STATE_VERSION = 13;
+export const STATE_VERSION = 14;
 
 /** Options a game is created with. */
 export interface GameOptions {
@@ -121,6 +122,8 @@ export interface UnitBase {
    * packing or travelling; `null` while digging in.
    */
   destination: HexIndex | null;
+  /** Experience; it sets the unit's rank (DESIGN.md 6.32). */
+  xp: number;
 }
 
 /** FPV drone launch spot. */

@@ -41,6 +41,8 @@ export type OwnId = 'fpv' | 'recon' | 'outpost' | 'truck' | 'warehouse';
 /** The glossary's three lists. */
 export interface Glossary {
   readonly own: readonly GlossaryEntry<OwnId>[];
+  /** What experience changes (DESIGN.md 6.32). */
+  readonly ownNotes: readonly HelpItem[];
   readonly enemies: readonly GlossaryEntry<EnemyKind>[];
   readonly terrain: readonly GlossaryEntry<TerrainId>[];
   /** What holds for every terrain. */
@@ -197,6 +199,7 @@ export function glossary(rules: PlayerRules, kinds: ReadonlySet<EnemyKind>): Glo
   const { sensors } = rules;
   return {
     own: ownEntries(rules),
+    ownNotes: txt.glossary.ranks(rules.experience),
     enemies: Object.values(rules.enemies)
       .filter((d) => kinds.has(d.kind))
       .map((d) => enemyEntry(d, rules)),

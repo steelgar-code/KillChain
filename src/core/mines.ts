@@ -22,7 +22,7 @@
  * @module
  */
 import type { Rules } from '../data/index.ts';
-import { launchDrone, rollHit } from './combat.ts';
+import { finishLaunch, launchDrone, rollHit } from './combat.ts';
 import { emit, type Ctx } from './context.ts';
 import type { MineRevealCause } from './events.ts';
 import { hexDistance, type Grid, type HexIndex } from './hex.ts';
@@ -215,6 +215,7 @@ export function resolveMineStrike(ctx: Ctx, spot: FpvSpot, mine: Mine): void {
     outcome: shot.hit ? 'cleared' : 'dud',
     possibleJamming: !shot.hit && shot.actual < shot.shown,
   });
+  finishLaunch(ctx, spot);
 }
 
 /**

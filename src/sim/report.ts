@@ -332,7 +332,7 @@ export function toMarkdown(report: SimReport): string {
   }
   L.push('', '## Kills and losses', '');
   L.push(
-    '| Strategy | FPV kills | Outpost kills | Lost FPV | Lost recon | Lost outpost | Lost truck | UAVs shot down |',
+    '| Strategy | FPV kills | Outpost kills | Lost FPV | Lost recon | Lost outpost | Lost truck | UAVs lost |',
   );
   L.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
   for (const b of report.bots) {

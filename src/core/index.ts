@@ -55,6 +55,8 @@ export type { CargoKind, RankedRequest, SupplyRequest } from './logistics.ts';
 export { ReplayError, canonicalJson, replay, stateHash } from './replay.ts';
 export type { Seed } from './rng.ts';
 export { isStanding } from './queries.ts';
+export { chanceAgainst, ownChance, rankOf } from './experience.ts';
+export type { Experienced } from './experience.ts';
 export { findChance } from './scouting.ts';
 export { groundSight } from './sight.ts';
 export { canContinue, firstWaves, kindsInPlay, moveCost, rulesFor, waveDef } from './rules.ts';
@@ -95,7 +97,7 @@ export type {
   WaveIntel,
   Wreck,
 } from './state.ts';
-export { hitChanceOn, isFiring, outpostHitChance } from './combat.ts';
+export { hitChanceOn, isFiring, outpostHitChance, outpostRisk } from './combat.ts';
 export { withCover } from './cover.ts';
 export { view } from './view.ts';
 export type {
@@ -108,6 +110,7 @@ export type {
   StrikeOdds,
   TruckView,
   UnitDeployment,
+  UnitExperience,
   UnitLogistics,
   UnitView,
 } from './view.ts';
@@ -123,6 +126,7 @@ export {
   MAP_LIMITS,
   MAP_SIZES,
   UNIT_KINDS,
+  UNIT_RANKS,
   kindsIn,
 } from '../data/index.ts';
 export type {
@@ -139,4 +143,5 @@ export type {
   TerrainId,
   UnitDef,
   UnitKind,
+  UnitRank,
 } from '../data/index.ts';

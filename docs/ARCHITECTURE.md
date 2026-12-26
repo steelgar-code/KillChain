@@ -32,6 +32,7 @@ the sources with no build step). The future headless simulator can import
 | `data/types.ts` | Types of every rules table (`Rules`, `TerrainDef`, `EnemyDef`, ...). |
 | `data/terrain.ts`, `units.ts`, `enemies.ts` | Terrain, player unit and enemy definitions. |
 | `data/economy.ts`, `logistics.ts`, `sensors.ts`, `ai.ts`, `waves.ts` | Economy, trucks, detection, AI weights, waves, spawning and intel numbers. |
+| `data/experience.ts` | Ranks of game units: factors, thresholds and experience gains (DESIGN.md 6.32). |
 | `data/modes.ts` | Difficulty levels and Survival: what each changes (DESIGN.md 6.29). |
 | `data/map.ts` | Map size presets: dimensions, generation parameters, zones, validation. |
 | `data/index.ts` | `BASE_RULES` (deep-frozen), `modeRules` (the rules of a mode, derived once) and re-exports. |
@@ -51,6 +52,7 @@ the sources with no build step). The future headless simulator can import
 | `core/detection.ts` | Detection rolls (enemies, then hidden mines); UAVs see their area only here (DESIGN.md 6.3). |
 | `core/combat.ts` | Strikes (`launchDrone`, `rollHit`, `strikeWith`; streak protection), outpost combat, AA fire, damage and danger memory. |
 | `core/cover.ts` | `withCover`: what the terrain of the target takes off a hit chance (DESIGN.md 6.23). |
+| `core/experience.ts` | `rankOf`, `ownChance` and `chanceAgainst` (what a rank makes of a chance), `gainXp` (DESIGN.md 6.32). |
 | `core/sight.ts` | `groundSight`: the hexes an outpost or the warehouse has a view of; forest blocks it (DESIGN.md 6.23). |
 | `core/scouting.ts` | FPV scouting: `findChance`, `scoutWithDrone` (search an area, strike what is found; DESIGN.md 6.24). |
 | `core/ai.ts` | Enemy goals (warehouse, hunt, escort, sweep, truck routes), movement with the move-point bank, pinning, bumps, overruns. |
@@ -287,7 +289,7 @@ animation. Groups:
   `truckBought`, `truckRecalled`;
 - turn resolution: `uavLaunched`, `uavRetasked`, `uavRecalled` (UAV orders
   carried out at the start of `endTurn` or at `startWave`), `turnStarted`,
-  `uavDown`, `uavLanded`, `uavReady`, `uavFollowing`, `uavTargetLost`,
+  `uavDown`, `uavLanded`, `uavCrashed`, `unitPromoted`, `uavReady`, `uavFollowing`, `uavTargetLost`,
   `uavFollowEnded` (`cause: gone | lost | outOfReach`),
   `enemySpawned`, `enemyMoved`, `enemySpotted` (`cause: sensor | ambush | scout`),
   `enemyKilled`, `enemyLeft` (a scout flew off the map), `supportWithdrew`
@@ -366,7 +368,8 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   area an FPV spot searched this turn; version 11 replaced `ReconWing.watching`
   with `follow`, the enemy unit its UAV follows; version 12 added `options.mode` and
   `endless`: older games are Normal; version 13 added `intel.plan` and
-  `QueuedEnemy.turn`, the attack plan of a wave).
+  `QueuedEnemy.turn`, the attack plan of a wave; version 14 added `UnitBase.xp`:
+  units of an older game are Veterans).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an

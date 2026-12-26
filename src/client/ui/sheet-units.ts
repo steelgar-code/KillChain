@@ -26,16 +26,25 @@ import type {
   HexIndex,
   PlayerView,
   TruckView,
+  UnitRank,
   UnitView,
 } from '../../core/index.ts';
-import { orderPending, recallRechargeTurns, withCover } from '../../core/index.ts';
+import {
+  chanceAgainst,
+  orderPending,
+  outpostRisk,
+  ownChance,
+  recallRechargeTurns,
+  withCover,
+} from '../../core/index.ts';
 import type { GameController } from '../controller.ts';
-import { txt } from '../i18n/index.ts';
+import { txt, type RuleTopic } from '../i18n/index.ts';
 import { aaThreatAt, followedBy, nextArea, uavReach, type ReconView } from '../missions.ts';
 import { truckTravelTurns, unitBadgeText, unitTravelTurns } from '../orders.ts';
 import { isHiddenOutpost } from '../render/symbols.ts';
 import {
   bestSpot,
+  rankPoints,
   spotOptions,
   targetOdds,
   type SpotOption,
@@ -43,6 +52,7 @@ import {
   type TargetRef,
 } from '../targets.ts';
 import {
+  chevrons,
   deployStatusText,
   lastFlightTurn,
   rechargeProgress,
@@ -67,7 +77,7 @@ import {
 } from '../text.ts';
 import { terrainEffects } from '../site.ts';
 import { h, type Child } from './dom.ts';
-import { icon, miniDiamond, miniMine, miniTile } from './icons.ts';
+import { icon, miniDiamond, miniMine, miniTile, rankIcon } from './icons.ts';
 import {
   closer,
   effectList,
@@ -145,6 +155,62 @@ function targetGlyph(c: GameController, t: StrikeTarget, chosen: boolean): SVGSV
   if (t.kind === 'mine') return miniMine(22);
   const e = c.view.enemies.find((x) => x.id === t.id);
   return miniDiamond(e ? enemyLetter(e.kind) : '?', 22, chosen);
+}
+
+/**
+ * The unit's rank and how far the next one is, then what the rank changes: its
+ * chances in the open next to a Veteran's (DESIGN.md 6.32).
+ */
+function rankLines(v: PlayerView, u: UnitView): HTMLElement {
+  const { rank, nextRank } = u;
+  const say = txt.rank;
+  return h(
+    'div',
+    { class: 'rankblock' },
+    h(
+      'p',
+      { class: 'line rank' },
+      rankIcon(chevrons(rank)),
+      h('b', null, txt.names.rank[rank]),
+      h(
+        'span',
+        null,
+        nextRank === null
+          ? say.top
+          : say.progress(u.xp, nextRank.xp, txt.names.rank[nextRank.rank]),
+      ),
+    ),
+    rank === 'veteran' ? null : note(rankEffect(v, u)),
+  );
+}
+
+/** The chances of a unit in the open next to a Veteran's, and its landing accidents. */
+function rankEffect(v: PlayerView, u: UnitView): string {
+  const { rules } = v;
+  const say = txt.rank;
+  switch (u.kind) {
+    case 'fpv': {
+      const { hitChance } = rules.units.fpv;
+      return say.fpv(ownChance(rules, u.rank, hitChance), hitChance);
+    }
+    case 'recon': {
+      const { uav } = rules.terrain.field.spot.quiet;
+      const { accident } = rules.experience.ranks[u.rank];
+      const spots = say.recon(ownChance(rules, u.rank, uav), uav);
+      return accident > 0 ? `${spots} · ${say.accident(accident)}` : spots;
+    }
+    case 'outpost': {
+      const { hitChance } = rules.units.outpost;
+      const own = ownChance(rules, u.rank, hitChance);
+      const risk = (rank: UnitRank): number => outpostRisk(rules, 'infantry', 'field', rank);
+      return say.outpost(own, risk(u.rank), hitChance, risk('veteran'));
+    }
+  }
+}
+
+/** The (i) text of a unit: what it does, and how it gains experience. */
+function unitRules(v: PlayerView, topic: RuleTopic, kind: UnitView['kind']): string {
+  return `${ruleText(topic, v.rules)} ${txt.rank.gains[kind](v.rules.experience)}`;
 }
 
 /** Supply line of a unit: pips and `3/4 drones · a truck can reach it`. */
@@ -232,6 +298,12 @@ function targetSheet(
     const open = odds.jammed ? jammedHitChance : hitChance;
     const points = open - withCover(v.rules, open, odds.cover);
     body.push(h('p', { class: 'line' }, txt.target.cover(terrainName(odds.cover), points)));
+  }
+  const points = spotId === null ? 0 : Math.round(rankPoints(v, spotId, ref) * 100);
+  const shooter = v.units.find((u) => u.id === spotId);
+  if (chosen !== null && points !== 0 && shooter !== undefined) {
+    const line = txt.target.rank(txt.names.rank[shooter.rank], points);
+    body.push(h('p', { class: 'line' }, line));
   }
   if (v.phase !== 'wave') return { kind: 'target', head, body };
   const options = spotOptions(v, ref);
@@ -414,7 +486,7 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
   const v = c.view;
   const fpv = v.rules.units.fpv;
   const name = c.name(u.id);
-  const info: [string, string] = [txt.names.unit.fpv, ruleText('strike', v.rules)];
+  const info: [string, string] = [txt.names.unit.fpv, unitRules(v, 'strike', 'fpv')];
   const launched = u.launches >= fpv.launchesPerTurn;
   const targets = v.phase === 'wave' ? c.strikeTargets(u.id) : [];
   const streak = streakStatusText(u, v.rules);
@@ -454,6 +526,7 @@ function fpvSheet(c: GameController, u: UnitOf<'fpv'>): SheetContent {
   body.push(supplyLine(c, u, u.stock, fpv.maxStock));
   if (streak !== null)
     body.push(h('p', { class: 'line' }, u.streakBonus > 0 ? status(streak, 'good') : streak));
+  body.push(rankLines(v, u));
   body.push(priorityToggle(c, u));
   return {
     kind: 'fpv',
@@ -606,12 +679,13 @@ function dangerLine(v: PlayerView, u: ReconView): Child {
   const hex = nextArea(u);
   const aa = hex === null ? null : aaThreatAt(v, hex);
   if (aa === null) return null;
+  const chance = chanceAgainst(v.rules, u.rank, aa);
   const stays = u.uav.status === 'flying' && u.uav.center === hex;
   return h(
     'p',
     { class: 'aawarn', attrs: { role: 'note' } },
     icon('warn', 16),
-    stays ? txt.recon.dangerNow(aa) : txt.recon.dangerNext(aa),
+    stays ? txt.recon.dangerNow(chance) : txt.recon.dangerNext(chance),
   );
 }
 
@@ -826,13 +900,14 @@ function reconSheet(c: GameController, u: ReconView): SheetContent {
       title: c.name(u.id),
       frag: wingFrag(c, u),
       stacked: true,
-      info: [txt.names.unit.recon, ruleText('recon', c.view.rules)],
+      info: [txt.names.unit.recon, unitRules(c.view, 'recon', 'recon')],
       close: closer(c),
     }),
     body: [
       ...reconOrders(c, u),
       h('div', { class: 'btngrid' }, moveButtons(c, u)),
       truckNote(c, u),
+      rankLines(c.view, u),
       wingSettings(c, u),
     ],
   };
@@ -865,7 +940,7 @@ function outpostSheet(c: GameController, u: UnitOf<'outpost'>): SheetContent {
         pipRow(u.hp, op.maxHp, 'hp'),
         ` ${u.hp}/${op.maxHp} · ${u.revealed ? txt.outpost.revealed : txt.outpost.hidden} · ${terrainAt(v, u.hex)}`,
       ],
-      info: [txt.names.unit.outpost, ruleText('outpost', v.rules)],
+      info: [txt.names.unit.outpost, unitRules(v, 'outpost', 'outpost')],
       close: closer(c),
     }),
     body: [
@@ -876,6 +951,7 @@ function outpostSheet(c: GameController, u: UnitOf<'outpost'>): SheetContent {
         : null,
       holdToggle(c, u),
       h('div', { class: 'btngrid' }, moveButtons(c, u)),
+      rankLines(v, u),
     ],
   };
 }
@@ -969,6 +1045,7 @@ function planningUnitSheet(c: GameController, u: UnitView): SheetContent {
       home ? null : siteLine(v, u.kind, u.destination ?? u.hex),
       h('div', { class: 'orows' }, rows),
       ...extras,
+      rankLines(v, u),
     ],
   };
 }

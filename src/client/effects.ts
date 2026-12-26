@@ -702,6 +702,19 @@ export function scheduleEffects(
       case 'uavLanded':
         flyHome(at, ev.unitId);
         break;
+      case 'uavCrashed': {
+        // It comes home, but does not land well.
+        flyHome(at, ev.unitId);
+        const down = motion && before ? at + timing.flightMs : at;
+        burst(down, ev.hex, 'bad');
+        text(down, ev.hex, txt.map.fx.uavLost, 'bad');
+        break;
+      }
+      case 'unitPromoted': {
+        const unit = after.units.find((u) => u.id === ev.unitId);
+        if (unit) text(at, unit.hex, txt.names.rank[ev.rank].toUpperCase(), 'good');
+        break;
+      }
       case 'waveCleared':
         // Every UAV still in the air comes home.
         for (const [id, u] of [...uavs]) flyHome(Math.max(at, u.at), id);

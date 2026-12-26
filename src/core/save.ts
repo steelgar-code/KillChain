@@ -242,6 +242,21 @@ export function migrateV12ToV13(raw: Record<string, unknown>): Record<string, un
   return { ...raw, version: 13, intel: isRecord(intel) ? { ...intel, plan: null } : intel };
 }
 
+/** Experience of a Veteran at version 14, per kind of unit. */
+const VETERAN_XP: Readonly<Record<string, number>> = { fpv: 10, recon: 30, outpost: 70 };
+
+/**
+ * Version 13 to version 14 (DESIGN.md 6.32): units get experience. Those of a
+ * running game become Veterans, so their chances stay as they were.
+ */
+export function migrateV13ToV14(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 14,
+    units: mapRecords(raw['units'], (u) => ({ ...u, xp: VETERAN_XP[String(u['kind'])] ?? 0 })),
+  };
+}
+
 /**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
@@ -259,6 +274,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   10: migrateV10ToV11,
   11: migrateV11ToV12,
   12: migrateV12ToV13,
+  13: migrateV13ToV14,
 };
 
 /**

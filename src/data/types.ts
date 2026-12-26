@@ -367,6 +367,39 @@ export interface CoverRules {
   readonly lowFactor: number;
 }
 
+/** How experienced a game unit is (DESIGN.md 6.32). */
+export type UnitRank = 'newbie' | 'trained' | 'veteran' | 'elite';
+
+/** What a rank changes against a Veteran, whose chances the other tables hold. */
+export interface RankDef {
+  /** Multiplies the chances of the rolls the unit makes itself. */
+  readonly own: number;
+  /** Multiplies the chances of the rolls against the unit. */
+  readonly against: number;
+  /** Chance that a UAV is lost when it lands or is recalled. */
+  readonly accident: number;
+}
+
+/** Unit experience (DESIGN.md 6.32). */
+export interface ExperienceRules {
+  readonly ranks: Readonly<Record<UnitRank, RankDef>>;
+  /** A rank never raises a chance above this. */
+  readonly maxChance: number;
+  /** Experience each rank takes, per kind of unit. */
+  readonly thresholds: Readonly<Record<UnitKind, Readonly<Record<UnitRank, number>>>>;
+  /** Experience gained by one launch, turn in the air, ready turn or turn of fighting. */
+  readonly gain: {
+    /** FPV: a drone launched at a target or to search. */
+    readonly launch: number;
+    /** Recon wing: a turn with the UAV in the air. */
+    readonly airTurn: number;
+    /** Outpost: a turn in position. */
+    readonly watchTurn: number;
+    /** Outpost: a turn it fires or is fired at (on top of `watchTurn`). */
+    readonly fight: number;
+  };
+}
+
 /** Enemy movement and memory (original spec, "Enemy AI and pathfinding"). */
 export interface AiRules {
   /** Danger added at distance 0, 1, 2, ... from a killed enemy. */
@@ -491,6 +524,7 @@ export interface Rules {
   readonly logistics: LogisticsRules;
   readonly sensors: SensorRules;
   readonly cover: CoverRules;
+  readonly experience: ExperienceRules;
   readonly ai: AiRules;
   readonly waves: readonly WaveDef[];
   /** How the waves go on after the planned ones; `null`: the last one wins the game. */

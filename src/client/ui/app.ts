@@ -45,6 +45,7 @@ import {
   INFO_EVENT,
   button,
   iconButton,
+  rich,
   roundButton,
   type InfoDetail,
 } from './widgets.ts';
@@ -821,7 +822,7 @@ export function mountUi(
             },
           }),
         ),
-        h('p', null, d.text),
+        h('p', null, rich(d.text)),
       ),
     ];
   }

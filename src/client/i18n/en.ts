@@ -20,6 +20,7 @@ import type {
   RejectReason,
   TerrainId,
   UnitKind,
+  UnitRank,
 } from '../../core/index.ts';
 import type { SectorId } from '../../core/index.ts';
 import { article, capitalize, inSentence, pct, plural } from './format.ts';
@@ -32,6 +33,14 @@ import type {
   RuleTopic,
   TextContext,
 } from './types.ts';
+
+/** Ranks of game units (DESIGN.md 6.32). */
+const rankNames = {
+  newbie: 'Newbie',
+  trained: 'Trained',
+  veteran: 'Veteran',
+  elite: 'Elite',
+} satisfies Readonly<Record<UnitRank, string>>;
 
 const hexes = (n: number): string => plural(n, 'hex', 'hexes');
 const turns = (n: number): string => plural(n, 'turn');
@@ -152,6 +161,8 @@ const events: EventTexts = {
   uavDown: (e, c) => `AA fire shot down the UAV of ${c.unit(e.unitId)}.`,
   uavLanded: (e, c) =>
     `UAV of ${c.unit(e.unitId)} out of battery: recharging ${turns(e.rechargeTurns)}.`,
+  uavCrashed: (e, c) => `UAV of ${c.unit(e.unitId)} lost in a landing accident.`,
+  unitPromoted: (e, c) => `${c.unit(e.unitId)}: new rank, ${rankNames[e.rank]}.`,
   uavReady: (e, c) => `UAV of ${c.unit(e.unitId)} ready to launch.`,
   enemySpotted: (e, c) => `${c.enemy(e.enemyKind)} spotted.`,
   enemyKilled: (e, c) => `Outpost killed the ${inSentence(c.enemy(e.enemyKind))}.`,
@@ -401,6 +412,10 @@ const howToPlay = (
           term: 'Fog of war',
           text: `See only inside a UAV ring or within ${hexes(r.sensors.groundRange)} of an outpost/warehouse.`,
         },
+        {
+          term: 'Experience',
+          text: 'Units learn by doing: Newbie, Trained, Veteran, Elite (chevrons on the base). Newbies miss more and are lost more easily; the first rank comes fast.',
+        },
         { term: 'Supply', text: `${income} **Max ${e.supplyCap}** (extra is lost).` },
         {
           term: 'Supply routes',
@@ -456,7 +471,7 @@ const glossary = {
       return `Strikes any spotted target in range. Uses 1 drone per shot. After ${misses(sp.duds)} in a row, gets **+${pct(sp.bonus)} hit chance** until it hits. *Search a hex* sends a drone to find and strike hidden enemies. Destroyed if overrun.`;
     },
     recon: ({ units: { recon } }: PlayerRules): string =>
-      `Launches a UAV to reveal enemies. Flies a route (up to ${plural(recon.missionPoints, 'point')}) and pauses over contacts unless set to *Fly through*. Use *Go to spot* for quick detours. Auto-reorders if shot down. Destroyed if overrun.`,
+      `Launches a UAV to reveal enemies. Flies a route (up to ${plural(recon.missionPoints, 'point')}) and pauses over contacts unless set to *Fly through*. Use *Go to spot* for quick detours. Auto-reorders a lost UAV. Destroyed if overrun.`,
     outpost: ({ units: { outpost } }: PlayerRules): string =>
       `Blocks and pins adjacent enemies. Starts hidden on *Hold fire*: switch it off to shoot and pin, revealing it. Hidden outposts get one **surprise attack** (+${pct(outpost.surpriseBonus)} hit). Moving hides it again. Heals between waves.`,
     truck: (_r: PlayerRules): string =>
@@ -487,6 +502,26 @@ const glossary = {
     ford: 'The only way across the river on the ground. Slows everyone.',
     river: 'Blocks all ground units. Drones and UAVs fly over it.',
   } satisfies Readonly<Record<TerrainId, string>>,
+  /** What experience changes, under the player's units. */
+  ranks: ({ ranks, thresholds: t, gain }: PlayerRules['experience']): HelpItem[] => {
+    const takes = (rank: UnitRank): string =>
+      `From ${plural(t.fpv[rank], 'launch', 'launches')} (FPV), ${turns(t.recon[rank])} in the air (wing), ${plural(t.outpost[rank], 'point')} (outpost: ${gain.watchTurn} a turn, ${gain.fight} more for a turn of fighting).`;
+    const effect = (rank: UnitRank): string => {
+      const r = ranks[rank];
+      const accident = r.accident > 0 ? `, landing accident ${pct(r.accident)}` : '';
+      return `Own chances ×${r.own}, chances to be hit ×${r.against}${accident}.`;
+    };
+    return [
+      {
+        term: 'Experience',
+        text: 'Units learn by doing and keep it until they are destroyed. All chances here are a Veteran’s.',
+      },
+      { term: rankNames.newbie, text: `Every new unit. ${effect('newbie')}` },
+      { term: rankNames.trained, text: `${effect('trained')} ${takes('trained')}` },
+      { term: rankNames.veteran, text: `The chances shown here. ${takes('veteran')}` },
+      { term: rankNames.elite, text: `${effect('elite')} ${takes('elite')}` },
+    ];
+  },
   infantryLikes: 'Infantry prefers it.',
   notes: (jammed: number, watched: number): HelpItem[] => [
     {
@@ -575,6 +610,7 @@ export const en = {
       recon: 'Recon wing',
       outpost: 'Hidden outpost',
     } satisfies Readonly<Record<UnitKind, string>>,
+    rank: rankNames as Readonly<Record<UnitRank, string>>,
     truck: 'Truck',
     warehouse: 'Warehouse',
     mine: 'Mine',
@@ -698,6 +734,7 @@ export const en = {
     lossesTitle: 'Losses this turn',
     losses: (list: readonly string[]): string => `${list.join(', ')}.`,
     lostUav: (wing: string): string => `UAV of ${wing} (AA fire)`,
+    crashedUav: (wing: string): string => `UAV of ${wing} (landing accident)`,
     destroyed: (name: string): string => `${name} (destroyed)`,
     overrun: (name: string): string => `${name} (overrun)`,
     ambushed: (name: string): string => `${name} (ambushed)`,
@@ -1144,6 +1181,8 @@ export const en = {
     jammed: 'A spotted EW team jams strikes here',
     cover: (terrain: string, points: number): string =>
       `Cover: ${inSentence(terrain)}, hit chance −${pct(points)}`,
+    rank: (rank: string, points: number): string =>
+      `${rank}: hit chance ${points < 0 ? '−' : '+'}${Math.abs(points)}%`,
     inReach: 'Game units in reach',
     launched: (name: string): string => `${name} has already launched this turn.`,
     strike: (chance: number): string => `STRIKE ${pct(chance)}`,
@@ -1203,7 +1242,7 @@ export const en = {
     noMission: 'No mission',
     inAir: 'UAV in the air',
     recharging: 'UAV recharging',
-    down: 'UAV shot down',
+    down: 'UAV lost',
     waitsSupply: 'Waits for supply',
     ordered: 'New one ordered',
     hintPoints: 'Choose points on the map: the UAV flies from one to the next, one turn each.',
@@ -1232,12 +1271,33 @@ export const en = {
     auto: 'Auto-launch',
     wait: 'Wait for order',
     ifLost: (cost: number): string =>
-      `If shot down, a new UAV is ordered by itself · ${cost} supply`,
+      `If the UAV is lost, a new one is ordered by itself · ${cost} supply`,
     newWaits: (cost: number): string =>
       `The new UAV waits until there is enough supply (${cost} supply).`,
     newOnTruck: 'A truck brings the new UAV.',
     newOrdered: (planning: boolean, cost: number): string =>
       `A new UAV is ordered at ${planning ? 'Start wave' : 'End turn'} · ${cost} supply.`,
+  },
+  /** A unit's rank in its panel (DESIGN.md 6.32); chances in the open. */
+  rank: {
+    progress: (xp: number, need: number, next: string): string => `${xp}/${need} to ${next}`,
+    top: 'highest rank',
+    fpv: (own: number, base: number): string =>
+      `Hit chance ${pct(own)} in the open (Veteran ${pct(base)})`,
+    recon: (own: number, base: number): string =>
+      `Spots ${pct(own)} in the open (Veteran ${pct(base)})`,
+    accident: (chance: number): string => `landing accident ${pct(chance)}`,
+    /** How a unit gains experience, after its rule text. */
+    gains: {
+      fpv: ({ gain, thresholds: t }) =>
+        `**Experience:** ${gain.launch} for every launch, hit or miss. The chances above are a Veteran’s (${t.fpv.veteran} experience).`,
+      recon: ({ gain, thresholds: t }) =>
+        `**Experience:** ${gain.airTurn} for every turn the UAV is in the air. A wing below Veteran (${t.recon.veteran} experience) may lose its UAV in a landing accident.`,
+      outpost: ({ gain, thresholds: t }) =>
+        `**Experience:** ${gain.watchTurn} for every turn in position, ${gain.fight} more for a turn of fighting. The chances above are a Veteran’s (${t.outpost.veteran} experience).`,
+    } satisfies Readonly<Record<UnitKind, (e: PlayerRules['experience']) => string>>,
+    outpost: (own: number, risk: number, base: number, baseRisk: number): string =>
+      `In the open: hits ${pct(own)}, is hit ${pct(risk)} (Veteran ${pct(base)} and ${pct(baseRisk)})`,
   },
   outpost: {
     holdFire: 'Hold fire',
@@ -1305,6 +1365,7 @@ export const en = {
       lost: 'LOST',
       contact: 'CONTACT',
       uavDown: 'UAV DOWN',
+      uavLost: 'UAV LOST',
       targetLost: 'TARGET LOST',
       warehouseHit: 'WAREHOUSE HIT',
       ambush: 'AMBUSH',
