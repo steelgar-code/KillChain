@@ -15,6 +15,9 @@
  * No console or page errors are allowed.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { GameController } from '../src/client/controller.ts';
+import { MemoryStore, SAVE_KEY } from '../src/client/save.ts';
+import { scenario } from '../tests/helpers/scenario.ts';
 import {
   DESKTOP,
   PHONE,
@@ -22,6 +25,7 @@ import {
   endTurn,
   freshGame,
   keyed,
+  loadSave,
   planMission,
   mainButton,
   panel,
@@ -52,6 +56,18 @@ async function checkTargets(page: Page, size: { width: number; height: number })
 
 function camera(page: Page): Promise<{ size: number; x: number; y: number } | null> {
   return page.evaluate(() => window.__KILLCHAIN__?.camera() ?? null);
+}
+
+/** The camera once it stands still. */
+async function restingCamera(page: Page): ReturnType<typeof camera> {
+  let last = await camera(page);
+  for (let same = 0; same < 3;) {
+    await page.waitForTimeout(100);
+    const now = await camera(page);
+    same = JSON.stringify(now) === JSON.stringify(last) ? same + 1 : 0;
+    last = now;
+  }
+  return last;
 }
 
 for (const [name, size] of [
@@ -230,7 +246,7 @@ test('the map pans, zooms and fits', async ({ page }) => {
   await freshGame(page, 'e2e-camera');
   // The briefing covers the map until it is closed.
   await keyed(page, 'plan-wave').click();
-  const start = await camera(page);
+  const start = await restingCamera(page);
   if (!start) throw new Error('no camera');
   // Drag pans (and does not select anything).
   await page.mouse.move(200, 400);
@@ -260,6 +276,38 @@ test('the map pans, zooms and fits', async ({ page }) => {
     expect(p?.x ?? -1).toBeGreaterThanOrEqual(0);
     expect(p?.x ?? 1e9).toBeLessThanOrEqual(PHONE.width);
   }
+  expect(errors).toEqual([]);
+});
+
+test('planning opens with the warehouse in view', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize(PHONE);
+  // The next End turn clears the wave.
+  const seed = 'e2e-planning';
+  const spec = { wave: 2, turn: 4, trucks: [], enemies: [], queue: [] };
+  const store = new MemoryStore();
+  const c = new GameController({ store, initialState: { ...scenario(spec), seed } });
+  c.dispatch({ type: 'toggleHoldConvoy' });
+  await loadSave(page, seed, SAVE_KEY, store.getItem(SAVE_KEY) ?? '');
+  // Far away from the warehouse, zoomed in.
+  await page.mouse.move(195, 200);
+  await page.mouse.wheel(0, -900);
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(195, 200);
+    await page.mouse.down();
+    await page.mouse.move(195, 560, { steps: 4 });
+    await page.mouse.up();
+  }
+  const { warehouse } = await view(page);
+  const at = (): Promise<number> =>
+    page.evaluate((h) => window.__KILLCHAIN__?.hexToClient(h)?.y ?? -1, warehouse);
+  expect(await at()).toBeGreaterThan(PHONE.height);
+  await expect(keyed(page, 'trucks')).toHaveClass(/none/);
+  await endTurn(page);
+  await keyed(page, 'plan-wave').click();
+  const top = async (): Promise<number> => (await sheet(page).boundingBox())?.y ?? 0;
+  await expect.poll(async () => (await at()) < (await top())).toBe(true);
+  expect(await at()).toBeGreaterThan(60);
   expect(errors).toEqual([]);
 });
 
@@ -303,7 +351,7 @@ test('the menu cards cover the game: nothing under them reacts, and they fit', a
   await page.setViewportSize(small);
   await freshGame(page, 'e2e-modal');
   await keyed(page, 'plan-wave').click();
-  const start = await camera(page);
+  const start = await restingCamera(page);
   await keyed(page, 'menu').click();
   const card = page.locator('.modalcard');
   await expect(card).toHaveAttribute('data-modal', 'menu');

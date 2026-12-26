@@ -463,6 +463,7 @@ bar, an event feed, one bottom sheet at a time (a right-side panel from
 | `i18n/index.ts` | `txt`: the texts of the current language, and `setLanguage`. Read `txt` when drawing, never at module load. |
 | `language.ts` | Which language to start in (stored choice, browser, English) and remembering a switch. |
 | `install.ts` | `InstallOffer`: keeps the browser's `beforeinstallprompt` event for the Menu and decides when the one question on Android is due (stored under `killchain.install`); `startOffline` registers the service worker (builds only, not in a frame). |
+| `fleet.ts` | `fleetState`: no trucks, one on order, or units waiting for a free truck, for the Trucks button (DESIGN.md 6.33). |
 | `text.ts` | Chooses among the texts: `EVENT_TONE` and `EVENT_IMPORTANT` (which events are logged, and how), reject messages with numbers, notices, timing tags, status lines, names by kind. No words of its own; `tests/client/i18n-source.test.ts` fails on a text outside `i18n`. |
 | `glossary.ts` | The glossary's entries for game units, enemy units and terrain, with their numbers from the rules. |
 | `effects.ts` | Pure timeline of map effects from visible events, plus the `EffectQueue`. |

@@ -16,6 +16,7 @@
  */
 import { orderPending, type RankedRequest } from '../../core/index.ts';
 import type { GameController, LogEntry } from '../controller.ts';
+import { fleetState } from '../fleet.ts';
 import { txt } from '../i18n/index.ts';
 import { orderText, unitTravelTurns } from '../orders.ts';
 import {
@@ -33,7 +34,7 @@ import { h } from './dom.ts';
 import { icon, miniDiamond, miniTile, starLine } from './icons.ts';
 import { sheetHead, siteLine, unitCost, type SheetContent } from './sheet-kit.ts';
 import { truckEta } from './sheet-units.ts';
-import { button, note, planLine, sectionLabel, tag, toggle } from './widgets.ts';
+import { button, note, planLine, sectionLabel, status, tag, toggle } from './widgets.ts';
 
 /** The sheet of an open panel, or `null` for none. */
 export function panelSheet(c: GameController): SheetContent | null {
@@ -193,6 +194,15 @@ function trucksSheet(c: GameController): SheetContent {
         : null,
     );
   });
+  const fleet = fleetState(v);
+  const lack =
+    fleet.kind === 'none'
+      ? status(txt.trucks.none, 'bad')
+      : fleet.kind === 'ordered'
+        ? status(txt.trucks.firstOrdered, 'warn')
+        : fleet.kind === 'short'
+          ? status(txt.trucks.short(fleet.waiting, f.trucks + f.onOrder < f.max), 'warn')
+          : null;
   const queue = v.requests.map((r, i) => requestRow(c, r, i, statuses[i] ?? ''));
   const nextTruck = f.trucks + f.onOrder + 1;
   return {
@@ -205,6 +215,7 @@ function trucksSheet(c: GameController): SheetContent {
       close: closePanel(c),
     }),
     body: [
+      lack ? h('p', { class: `line ${fleet.kind === 'none' ? 'bad' : 'warn'}` }, lack) : null,
       // First and in brass: it was easy to miss below the list (DESIGN.md 6.30).
       nextTruck > f.max
         ? note(txt.trucks.full(f.max))

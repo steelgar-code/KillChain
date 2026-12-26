@@ -160,6 +160,8 @@ export interface WaveReport {
   readonly bonus: number;
   /** Drones restocked. */
   readonly drones: number;
+  /** Supply the restock took from the pool (free in survival). */
+  readonly restockCost: number;
   /** Outposts healed back to full. */
   readonly healed: number;
   /** Trucks called back to the warehouse. */
@@ -192,6 +194,7 @@ export function waveReport(
   let wave = before.wave;
   let bonus = 0;
   let drones = 0;
+  let restockCost = 0;
   let trucksBack = 0;
   let newUavs = 0;
   let repaired = false;
@@ -210,6 +213,7 @@ export function waveReport(
       newUavs += e.uavs;
     } else if (cleared && e.type === 'lullRestock') {
       drones += e.drones;
+      restockCost += e.cost;
     } else if (cleared && e.type === 'truckReturned') {
       trucksBack++;
     }
@@ -230,6 +234,7 @@ export function waveReport(
     wave,
     bonus,
     drones,
+    restockCost,
     healed,
     trucksBack,
     uavsReady,

@@ -568,8 +568,8 @@ describe('2.6 between waves', () => {
     expect(r.state.trucks.every((t) => t.status === 'idle' && t.hex === s.map.warehouse)).toBe(
       true,
     );
-    // 10 + refund 6 (3 crates) + bonus 5 = 21; restock: priority spot (now 0
-    // stock after the strike) first: 4 drones = 8, then spot 1: 4 drones = 8.
+    // 10 + refund 6 (3 crates) = 16; restock: priority spot (now 0 stock after
+    // the strike) first: 4 drones = 8, then spot 1: 4 drones = 8. Then +5.
     expect(eventsOf(r.events, 'truckReturned').map((e) => e.refund)).toEqual([4, 2]);
     expect(eventsOf(r.events, 'lullRestock')).toEqual([
       { type: 'lullRestock', unitId: 2, drones: 4, cost: 8 },
@@ -579,21 +579,34 @@ describe('2.6 between waves', () => {
     expect(unitAt(r.state, 8, 8)).toMatchObject({ hp: 2 });
   });
 
-  it('lull restock stops when the pool runs dry, priority spots first', () => {
+  it('lull restock stops when the pool runs dry, priority spots first, and leaves the wave bonus', () => {
     const s = scenario({
-      supply: 1,
+      supply: 7,
       units: [
         { kind: 'fpv', at: [5, 5], stock: 2 },
-        { kind: 'fpv', at: [3, 5], stock: 0, priority: true },
+        { kind: 'fpv', at: [3, 5], stock: 1, priority: true },
       ],
       enemies: [{ kind: 'infantry', at: [5, 4], detected: true }],
     });
-    // Strike from spot 1 (stock 2 -> 1); pool 1 + bonus 5 = 6: priority spot gets 3.
+    // Strike from spot 1 (stock 2 -> 1); the pool of 7 pays 3 drones for the
+    // priority spot. The rest and the bonus of 5 are left to plan with.
     const r = act(s, { type: 'strike', unitId: 1, enemyId: 4 }, () => 0);
     expect(eventsOf(r.events, 'lullRestock')).toEqual([
       { type: 'lullRestock', unitId: 2, drones: 3, cost: 6 },
     ]);
-    expect(r.state.supply).toBe(0);
+    expect(r.state.supply).toBe(1 + BASE_RULES.economy.waveBonus);
+  });
+
+  it('with an empty pool nothing is restocked: the wave bonus stays (DESIGN.md 6.33)', () => {
+    const s = scenario({
+      supply: 0,
+      units: [{ kind: 'fpv', at: [5, 5], stock: 1 }],
+      enemies: [{ kind: 'infantry', at: [5, 4], detected: true }],
+    });
+    const r = act(s, { type: 'strike', unitId: 1, enemyId: 3 }, () => 0);
+    expect(r.state.phase).toBe('planning');
+    expect(eventsOf(r.events, 'lullRestock')).toEqual([]);
+    expect(r.state.supply).toBe(BASE_RULES.economy.waveBonus);
   });
 
   it('trucks do not move during planning; the first logistics step runs at wave start', () => {

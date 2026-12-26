@@ -1084,6 +1084,7 @@ describe('wave intel brief (DESIGN.md 6.8)', () => {
     const r = c.report;
     expect(r).toMatchObject({ wave: 1, bonus: 5, healed: 1, uavsReady: 1, stopped: null });
     expect(r?.drones).toBeGreaterThan(0);
+    expect(r?.restockCost).toBe((r?.drones ?? 0) * c.view.rules.logistics.crateCost);
     // With the stats at the wave start, the card counts kills and losses.
     const before = view(scenario(spec));
     const after = { ...before, stats: { ...before.stats, kills: 4, unitsLost: 1, trucksLost: 1 } };

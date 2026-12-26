@@ -315,7 +315,7 @@ const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
   waveOrders: () =>
     'Pick a unit, then tap a marked hex. The price is paid now; until you end the turn you can change the hex or cancel for free. The unit then drives out from the warehouse and digs in for a turn. It starts as a Newbie.',
   trucks: ({ logistics: l }) =>
-    `A truck carries ${crates(l.truckCapacity)} (one drone each, ${l.crateCost} supply when loaded). Idle trucks leave on their own at the end of the turn, priority units first, then the emptiest FPV spots. Trucks route around enemy units you can see; a hidden one on the route destroys the truck.`,
+    `A truck carries ${crates(l.truckCapacity)} (one drone each, ${l.crateCost} supply when loaded). Idle trucks leave on their own at the end of the turn, priority units first, then the emptiest FPV spots. Trucks route around enemy units you can see; a hidden one on the route destroys the truck. The Trucks button is red without trucks and orange when units wait for a free one.`,
   wave: ({ intel, ai }) =>
     `Intel estimates the size of the next wave and the sides it comes from; one side may be wrong. The likely plan tells when the raiders come and is right ${pct(1 - intel.falsePlanChance)} of the time. Enemy units enter on the marked map edges and, on large maps, march ${ai.march.movePoints} hexes a turn until you spot them or they get close.`,
   mine: () =>
@@ -928,8 +928,11 @@ export const en = {
     newGame: 'NEW GAME',
     trucks: 'Trucks',
     trucksTip: 'Trucks (key: T)',
-    trucksInfo: (idle: number, all: number, cut: boolean): string =>
-      `Trucks: ${idle} of ${all} idle${cut ? '; a game unit has no truck route' : ''}`,
+    trucksNone: 'No trucks',
+    trucksOrdered: 'On order',
+    trucksWaiting: (n: number): string => `${n} waiting`,
+    trucksInfo: (idle: number, all: number, waiting: number, cut: boolean): string =>
+      `Trucks: ${idle} of ${all} idle${waiting > 0 ? `; ${plural(waiting, 'unit')} waiting for a free truck` : ''}${cut ? '; a game unit has no truck route' : ''}`,
     units: 'Units',
     unitsTip: 'Buy game units (key: U)',
     unitsInfo: 'Buy units',
@@ -984,7 +987,8 @@ export const en = {
     rewards: 'Rewards',
     reward: {
       supply: (n: number): string => `+${n} supply`,
-      drones: (n: number): string => `+${plural(n, 'drone')} restocked`,
+      drones: (n: number, cost: number): string =>
+        `+${plural(n, 'drone')} restocked${cost > 0 ? ` (−${cost} supply)` : ''}`,
       healed: (n: number): string => `${plural(n, 'outpost')} healed`,
       trucks: (n: number): string => `${plural(n, 'truck')} back`,
       uavs: (n: number): string => `${plural(n, 'UAV')} ready`,
@@ -1089,6 +1093,11 @@ export const en = {
     queue: 'Request queue',
     queueTip: 'tap a star for priority',
     queueEmpty: 'No game unit needs supply now.',
+    none: 'No trucks: nothing gets delivered.',
+    firstOrdered: 'Your truck arrives next turn.',
+    /** `more`: the fleet may still grow. */
+    short: (n: number, more: boolean): string =>
+      `${plural(n, 'unit')} waiting, no free truck.${more ? ' One more would help.' : ''}`,
     buy: (n: number): string => `Order truck ${n}`,
     cost: (n: number, planning: boolean): string =>
       `${n} supply · ${planning ? 'ready at once' : 'arrives next turn'}`,

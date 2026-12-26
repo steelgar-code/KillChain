@@ -94,7 +94,7 @@ export function rewardPills(r: WaveReport): string[] {
   const { reward } = txt.wave;
   const out: string[] = [];
   if (r.bonus > 0) out.push(reward.supply(r.bonus));
-  if (r.drones > 0) out.push(reward.drones(r.drones));
+  if (r.drones > 0) out.push(reward.drones(r.drones, r.restockCost));
   if (r.healed > 0) out.push(reward.healed(r.healed));
   if (r.trucksBack > 0) out.push(reward.trucks(r.trucksBack));
   if (r.uavsReady > 0) out.push(reward.uavs(r.uavsReady));

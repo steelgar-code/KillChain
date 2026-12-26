@@ -148,7 +148,7 @@ describe('shell', () => {
     const pills = [...root.querySelectorAll('.bc-rewards li')].map((li) => li.textContent);
     expect(pills[0]).toBe('+5 supply');
     expect(pills).toContain('1 outpost healed');
-    expect(pills.some((p) => /^\+\d+ drones? restocked$/.test(p))).toBe(true);
+    expect(pills.some((p) => /^\+\d+ drones? restocked \(−\d+ supply\)$/.test(p))).toBe(true);
     expect(text('.bc-label')).toBe('Wave 2 intel');
     // Wave 2 has raiders, so intel names its likely plan (DESIGN.md 6.30).
     const plan =
@@ -732,6 +732,54 @@ describe('auto-strike (DESIGN.md 6.22)', () => {
     expect(keyed('auto-strike')).toBeNull();
     near.select(null);
     expect(keyed('auto-strike')).not.toBeNull();
+  });
+});
+
+describe('the Trucks button (DESIGN.md 6.33)', () => {
+  const spec: ScenarioSpec = {
+    supply: 20,
+    units: [
+      { kind: 'fpv', at: [5, 9], stock: 0 },
+      { kind: 'fpv', at: [4, 10], stock: 1 },
+    ],
+    queue: [{ kind: 'infantry', sector: 'N' }],
+  };
+  const open = (over: ScenarioSpec): GameController => {
+    const c = new GameController({ initialState: scenario({ ...spec, ...over }), store: null });
+    mount(c);
+    return c;
+  };
+  const trucks = (): HTMLButtonElement | null => root.querySelector('.dock .trucks');
+
+  it('is red without trucks, and orange once one is on order', () => {
+    const c = open({ trucks: [] });
+    expect(trucks()?.textContent).toBe('0/0No trucks');
+    expect(trucks()?.classList).toContain('none');
+    trucks()?.click();
+    expect(root.querySelector('.sheet')?.textContent).toContain('No trucks: nothing gets deliv');
+    c.dispatch({ type: 'buyTruck' });
+    expect(trucks()?.textContent).toBe('0/0On order');
+    expect(trucks()?.classList).toContain('ordered');
+    expect(root.querySelector('.sheet')?.textContent).toContain('Your truck arrives next turn');
+  });
+
+  it('is orange while units wait for a free truck', () => {
+    open({ trucks: [{}] });
+    expect(trucks()?.textContent).toBe('1/11 waiting');
+    expect(trucks()?.classList).toContain('short');
+    expect(trucks()?.getAttribute('aria-label')).toBe(
+      'Trucks: 1 of 1 idle; 1 unit waiting for a free truck',
+    );
+    trucks()?.click();
+    expect(root.querySelector('.sheet')?.textContent).toContain(
+      '1 unit waiting, no free truck. One more would help.',
+    );
+  });
+
+  it('looks as always when there are enough', () => {
+    open({ trucks: [{}, {}] });
+    expect(trucks()?.textContent).toBe('2/2Trucks');
+    expect(trucks()?.classList).toContain('ok');
   });
 });
 

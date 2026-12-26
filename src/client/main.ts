@@ -54,6 +54,9 @@ import { applyCssVariables } from './theme.ts';
 import { mountUi } from './ui/app.ts';
 import { mountMapLayer } from './ui/map-layer.ts';
 
+/** Hexes around the warehouse that are in view when planning begins. */
+const PLANNING_AREA = 2;
+
 /** Read-only handle for tests and debugging (player-visible data only). */
 export interface DebugHandle {
   view(): PlayerView;
@@ -183,8 +186,20 @@ function boot(): void {
   // changes, pan the least needed once the chrome has been laid out.
   let lastSel = '';
   let lastMode = controller.mode;
+  let carded = controller.panel === 'brief';
   controller.onChange(() => {
     renderer.invalidate();
+    const card = controller.panel === 'brief';
+    if (carded && !card && controller.view.phase === 'planning') {
+      // The Area cleared card or the briefing has closed and planning begins:
+      // new units are placed around the warehouse, so show it (DESIGN.md 6.33).
+      const { width, height, warehouse } = controller.view;
+      const area = hexesWithin(getGrid(width, height), warehouse, PLANNING_AREA);
+      requestAnimationFrame(() => {
+        renderer.showArea(area);
+      });
+    }
+    carded = card;
     const { mode } = controller;
     if (mode !== lastMode && (mode.kind === 'aim' || mode.kind === 'plan')) {
       // Choosing UAV points: show the wing's whole reach.

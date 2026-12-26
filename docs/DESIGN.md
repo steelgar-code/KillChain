@@ -1332,6 +1332,22 @@ fast and has strong effect, later on it builds slow, and changes are gradually d
   200 games. With the Trained start of Build 39 it loses 31 games in wave 1, as before the
   ranks, and wins 21%. The rest is left to the balance pass.
 
+### 6.33 Planning after a wave (Build 40, owner)
+
+- **The wave bonus is the player's.** "Level planning has 0 resources … at least level bonus
+  should be available": the +5 came before the lull restock, which then spent the whole
+  pool on drones. The restock now comes first and the bonus after it, so planning starts
+  with at least 5. With an empty pool nothing is restocked; trucks do it in the wave. The
+  Area cleared card shows what the restock took (`+4 drones restocked (−8 supply)`).
+- **The warehouse is in view when planning begins.** When the Area cleared card or the
+  briefing closes, the map moves so that the warehouse and the 2 hexes around it are
+  visible; it stays as it is if they are already.
+- **The Trucks button shows a lack of trucks:** red with `No trucks`; orange with `On order`
+  while the first new one is on its way; orange with `2 waiting` when units need supply and
+  no truck is free for them. Only a lack that one more truck would solve counts: not units
+  without a route, a convoy on hold or an empty pool. The truck panel says the same in a
+  sentence above `Order truck`.
+
 ## 7. Future ideas (backlog, not scheduled)
 
 In priority order:

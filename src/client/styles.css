@@ -2304,6 +2304,29 @@ button.down {
   color: var(--quiet);
 }
 
+/* No trucks at all: as red as a strike. Units wait for a free one, or it is on order: orange. */
+.dock .trucks.none {
+  background: var(--crimson);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+
+.dock .trucks.none small {
+  color: #fff;
+}
+
+.dock .trucks.short,
+.dock .trucks.ordered {
+  border-color: var(--orange);
+}
+
+.dock .trucks.short small,
+.dock .trucks.ordered small,
+.dock .trucks.short .trow1,
+.dock .trucks.ordered .trow1 {
+  color: var(--orange);
+}
+
 .alertdot {
   position: absolute;
   top: -4px;

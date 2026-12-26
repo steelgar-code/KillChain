@@ -174,11 +174,11 @@ function restock(ctx: Ctx): void {
  * transit return and their cargo is refunded; units still packing, travelling
  * or digging in finish at once, and returning ones are refunded (DESIGN.md
  * 6.6); every mine is cleared and truck traffic is forgotten (DESIGN.md
- * 5.28); +5 wave bonus; outposts heal to full; flying and recharging UAVs are
+ * 5.28); outposts heal to full; flying and recharging UAVs are
  * ready again, pending UAV orders are dropped (DESIGN.md 5.33) and every wing
  * waits for the player's launch (6.22); FPV launch flags reset; danger memory
- * decays to 85%; lull restock (in survival a full restock instead of the
- * bonus and the lull restock); then planning for the next wave begins with
+ * decays to 85%; lull restock, then the +5 wave bonus (in survival a full
+ * restock instead of both); then planning for the next wave begins with
  * fresh intel (DESIGN.md 5.2 and 5.3).
  */
 function nextWave(ctx: Ctx, bonus: number): void {
@@ -187,7 +187,6 @@ function nextWave(ctx: Ctx, bonus: number): void {
   completeDeployments(ctx);
   clearMinefields(ctx);
   s.wrecks = [];
-  addSupply(ctx, bonus);
   for (const u of s.units) {
     if (u.kind === 'outpost') {
       u.hp = rules.units.outpost.maxHp;
@@ -204,6 +203,8 @@ function nextWave(ctx: Ctx, bonus: number): void {
   s.danger = s.danger.map((d) => d * rules.ai.dangerDecay);
   if (rules.economy.restock) restock(ctx);
   else lullRestock(ctx);
+  // After the restock: the bonus is the player's to plan with (DESIGN.md 6.33).
+  addSupply(ctx, bonus);
   s.wave++;
   s.phase = 'planning';
   s.turn = 0;

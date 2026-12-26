@@ -23,7 +23,7 @@ implements. Rules are in DESIGN.md; this file only covers presentation.
 | B. Event feed | Top-left, over the map | The latest 2 important events over a soft left-edge dark gradient scrim, the older line fading. A small toggle hides and shows it (hidden state: `Events · 3 new`, counting only important events since the player last viewed the feed or the field log). Tapping it opens the field log as the bottom sheet. |
 | C. Map | Full bleed, behind everything | Pan, pinch-zoom, tap to select. Approach glow and chevrons on the entry sides; small arrows at the screen edge point to detected enemy units outside the view. |
 | D. Bottom sheet | Above the dock, one at a time | See section 3. Nothing selected: the Orders rail in planning, no sheet during a wave (the Units button opens the rail). |
-| E. Dock | Bottom safe area, about 54 px | Trucks button showing idle/total (`1/2`) with a warning dot when a unit has no truck route; Undo; the primary END TURN (START WAVE in planning). |
+| E. Dock | Bottom safe area, about 54 px | Trucks button showing idle/total (`1/2`) with a warning dot when a unit has no truck route, red without trucks (`No trucks`), orange while the first one is on order or units wait for a free one (`2 waiting`; DESIGN.md 6.33); Undo; the primary END TURN (START WAVE in planning). |
 
 ## 3. Bottom sheet states
 
@@ -90,7 +90,8 @@ explanations sit behind an (i) popover.
   (dashed, tagged `Next turn`), a warning when it lies inside a known AA
   range, and Go to spot / Cancel order / Recall (DESIGN.md 6.3).
 - **Truck selected (tap on the map):** route, cargo, ETA, Recall.
-- **Trucks overview (Trucks button):** first a wide primary `Order truck 4`
+- **Trucks overview (Trucks button):** first, when trucks are missing, one line that says
+  so (`2 units waiting, no free truck. One more would help.`); then a wide primary `Order truck 4`
   (`6 supply · arrives next turn`; `Fleet complete: 4 trucks.` when full),
   then each truck's state and cargo, the request queue in dispatch order with
   tap-to-prioritise stars, units with no truck route, Hold convoy.
@@ -231,7 +232,7 @@ explanations sit behind an (i) popover.
   map, styled unlike the regular sheets so it stands out: a warm
   parchment-tinted header band in a brass double hairline frame with the
   title `AREA CLEARED · WAVE 1`; reward pills from the wave-clear events
-  (`+5 supply`, drones restocked, outposts healed, trucks back, UAVs ready; in
+  (`+5 supply`, drones restocked and what they cost, outposts healed, trucks back, UAVs ready; in
   Survival also new UAVs) in Field Green; one stats line (`Enemy units stopped: 3 · Your losses:
   0`; left out when the wave began before a reload). Below a divider, the
   next wave's intel: the estimated count, approach chips (Crimson outline), the

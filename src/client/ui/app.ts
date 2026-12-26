@@ -22,6 +22,7 @@
  */
 import { MAP_SIZES, type HexIndex } from '../../core/index.ts';
 import type { GameController, Question } from '../controller.ts';
+import { fleetState } from '../fleet.ts';
 import { setLanguage, txt, type LanguageId, type Texts } from '../i18n/index.ts';
 import type { InstallOffer } from '../install.ts';
 import { reconWing, waitingWings } from '../missions.ts';
@@ -718,6 +719,8 @@ export function mountUi(
     const v = c.view;
     const f = v.fleet;
     const cut = v.units.some((u) => !u.reachable);
+    const fleet = fleetState(v);
+    const waiting = fleet.kind === 'short' ? fleet.waiting : 0;
     const striking = c.chosenStrike() !== null;
     let label: string;
     let sub: string | undefined;
@@ -737,12 +740,12 @@ export function mountUi(
       h(
         'button',
         {
-          class: `btn secondary trucks${c.panel === 'trucks' ? ' on' : ''}`,
+          class: `btn secondary trucks ${fleet.kind}${c.panel === 'trucks' ? ' on' : ''}`,
           key: 'trucks',
           attrs: {
             type: 'button',
             'aria-pressed': String(c.panel === 'trucks'),
-            'aria-label': txt.dock.trucksInfo(f.idle, f.trucks, cut),
+            'aria-label': txt.dock.trucksInfo(f.idle, f.trucks, waiting, cut),
             title: txt.dock.trucksTip,
             'aria-keyshortcuts': 'T',
           },
@@ -751,7 +754,17 @@ export function mountUi(
           },
         },
         h('span', { class: 'trow1' }, icon('truck', 18), h('b', null, `${f.idle}/${f.trucks}`)),
-        h('small', null, txt.dock.trucks),
+        h(
+          'small',
+          null,
+          fleet.kind === 'none'
+            ? txt.dock.trucksNone
+            : fleet.kind === 'ordered'
+              ? txt.dock.trucksOrdered
+              : waiting > 0
+                ? txt.dock.trucksWaiting(waiting)
+                : txt.dock.trucks,
+        ),
         cut ? h('i', { class: 'alertdot', attrs: { 'aria-hidden': 'true' } }) : null,
       ),
       button(txt.dock.undo, {
