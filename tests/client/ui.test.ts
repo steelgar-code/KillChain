@@ -1757,12 +1757,14 @@ describe('FPV scouting (DESIGN.md 6.24)', () => {
     });
     mount(c);
     c.select({ kind: 'unit', id: 1 });
-    expect(text('.line.rank')).toBe('Newbie0/3 to Trained');
+    expect(text('.line.rank')).toBe('Newbie0/8 to Trained');
     expect(sheet()).toContain('Hit chance 53% in the open (Veteran 75%)');
     // The (i) text tells how to gain it, with its markup drawn.
     document.querySelector<HTMLElement>('.sheet .ibtn.info')?.click();
     const pop = document.querySelector('.popcard');
-    expect(pop?.textContent).toContain('Experience: 1 for every launch, hit or miss.');
+    expect(pop?.textContent).toContain(
+      'Experience: 1 for a turn with a launch, hit or miss, 0.5 for a quiet turn',
+    );
     expect(pop?.textContent).not.toContain('**');
     expect(pop?.querySelector('p b')?.textContent).toBe('Search');
     c.select({ kind: 'unit', id: 2 });
@@ -1772,7 +1774,7 @@ describe('FPV scouting (DESIGN.md 6.24)', () => {
     c.select({ kind: 'unit', id: 3 });
     expect(sheet()).toContain('In the open: hits 39%, is hit 85% (Veteran 55% and 65%)');
     c.select({ kind: 'unit', id: 4 });
-    expect(text('.line.rank')).toBe('Veteran10/25 to Elite');
+    expect(text('.line.rank')).toBe('Veteran30/75 to Elite');
     expect(sheet()).not.toContain('in the open');
     c.select({ kind: 'unit', id: 5 });
     expect(text('.line.rank')).toBe('Elitehighest rank');

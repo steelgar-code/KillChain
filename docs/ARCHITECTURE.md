@@ -369,7 +369,8 @@ If the state shape changes, bump `STATE_VERSION` and add a migration.
   with `follow`, the enemy unit its UAV follows; version 12 added `options.mode` and
   `endless`: older games are Normal; version 13 added `intel.plan` and
   `QueuedEnemy.turn`, the attack plan of a wave; version 14 added `UnitBase.xp`:
-  units of an older game are Veterans).
+  units of an older game are Veterans; version 15 put the experience of FPV spots on a
+  new scale, each keeps its rank).
 - Golden replays in `tests/replays/*.json` store a seed, options, an action
   list played by a deterministic bot, and the expected outcome, wave, turn,
   kills and `stateHash`. `tests/replays.test.ts` replays them. After an

@@ -257,6 +257,33 @@ export function migrateV13ToV14(raw: Record<string, unknown>): Record<string, un
   };
 }
 
+/** Experience of an FPV spot's ranks at versions 14 and 15, Newbie to Elite. */
+const FPV_RANKS_V14 = [0, 3, 10, 25] as const;
+const FPV_RANKS_V15 = [0, 8, 30, 75] as const;
+
+/** The experience at version 15 that is as far within its rank as `xp` was at version 14. */
+function rescaleFpvXp(xp: number): number {
+  const i = FPV_RANKS_V14.findLastIndex((from) => xp >= from);
+  const [from, next] = [FPV_RANKS_V14[i] ?? 0, FPV_RANKS_V14[i + 1]];
+  const [to, toNext] = [FPV_RANKS_V15[i] ?? 0, FPV_RANKS_V15[i + 1]];
+  if (next === undefined || toNext === undefined) return to + (xp - from);
+  return to + Math.floor(((xp - from) / (next - from)) * (toNext - to));
+}
+
+/**
+ * Version 14 to version 15 (DESIGN.md 6.32): FPV spots also learn on quiet
+ * turns and their ranks take more experience. Every spot keeps its rank.
+ */
+export function migrateV14ToV15(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    version: 15,
+    units: mapRecords(raw['units'], (u) =>
+      u['kind'] === 'fpv' && typeof u['xp'] === 'number' ? { ...u, xp: rescaleFpvXp(u['xp']) } : u,
+    ),
+  };
+}
+
 /**
  * Migrations by the version they upgrade *from*. When the state shape
  * changes: bump `STATE_VERSION` and add `MIGRATIONS[oldVersion]`.
@@ -275,6 +302,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   11: migrateV11ToV12,
   12: migrateV12ToV13,
   13: migrateV13ToV14,
+  14: migrateV14ToV15,
 };
 
 /**

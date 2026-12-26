@@ -505,7 +505,7 @@ const glossary = {
   /** What experience changes, under the player's units. */
   ranks: ({ ranks, thresholds: t, gain }: PlayerRules['experience']): HelpItem[] => {
     const takes = (rank: UnitRank): string =>
-      `From ${plural(t.fpv[rank], 'launch', 'launches')} (FPV), ${turns(t.recon[rank])} in the air (wing), ${plural(t.outpost[rank], 'point')} (outpost: ${gain.watchTurn} a turn, ${gain.fight} more for a turn of fighting).`;
+      `From ${plural(t.fpv[rank], 'point')} (FPV), ${t.recon[rank]} (wing), ${t.outpost[rank]} (outpost).`;
     const effect = (rank: UnitRank): string => {
       const r = ranks[rank];
       const accident = r.accident > 0 ? `, landing accident ${pct(r.accident)}` : '';
@@ -514,7 +514,7 @@ const glossary = {
     return [
       {
         term: 'Experience',
-        text: 'Units learn by doing and keep it until they are destroyed. All chances here are a Veteran’s.',
+        text: `Units learn by doing and keep it until they are destroyed. FPV: ${gain.launchTurn} point for a turn with a launch, ${gain.quietTurn} for a quiet one. Wing: ${gain.airTurn} for a turn with the UAV in the air. Outpost: ${gain.watchTurn} for a turn in position, ${gain.fight} more for a turn of fighting. All chances here are a Veteran’s.`,
       },
       { term: rankNames.newbie, text: `Every new unit. ${effect('newbie')}` },
       { term: rankNames.trained, text: `${effect('trained')} ${takes('trained')}` },
@@ -1290,7 +1290,7 @@ export const en = {
     /** How a unit gains experience, after its rule text. */
     gains: {
       fpv: ({ gain, thresholds: t }) =>
-        `**Experience:** ${gain.launch} for every launch, hit or miss. The chances above are a Veteran’s (${t.fpv.veteran} experience).`,
+        `**Experience:** ${gain.launchTurn} for a turn with a launch, hit or miss, ${gain.quietTurn} for a quiet turn in position. The chances above are a Veteran’s (${t.fpv.veteran} experience).`,
       recon: ({ gain, thresholds: t }) =>
         `**Experience:** ${gain.airTurn} for every turn the UAV is in the air. A wing below Veteran (${t.recon.veteran} experience) may lose its UAV in a landing accident.`,
       outpost: ({ gain, thresholds: t }) =>

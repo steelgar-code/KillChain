@@ -107,13 +107,13 @@ describe('FPV spots', () => {
     expect(view(streak).enemies[0]?.strikerChances).toEqual([0.68]);
   });
 
-  it('gain 1 for every launch, hit or miss, and report a new rank', () => {
+  it('gain 1 for a turn with a launch, hit or miss, and report a new rank', () => {
     let s = scenario(spec('newbie'));
     s = strike(s, justOver(0.53)).state;
     expect(s.units[0]?.xp).toBe(1);
     const u = s.units[0];
     if (u?.kind !== 'fpv') throw new Error('no FPV spot');
-    u.xp = 2;
+    u.xp = 7;
     u.launches = 0;
     const r = strike(s, 0);
     expect(eventsOf(r.events, 'unitPromoted')).toEqual([
@@ -121,8 +121,25 @@ describe('FPV spots', () => {
     ]);
     expect(view(r.state).units[0]).toMatchObject({
       rank: 'trained',
-      nextRank: { rank: 'veteran', xp: 10 },
+      nextRank: { rank: 'veteran', xp: 30 },
     });
+  });
+
+  it('gain half a point for a quiet turn in position, never on top of a launch', () => {
+    const quiet = scenario(spec('newbie'));
+    const one = act(quiet, { type: 'endTurn' }, NEVER).state;
+    expect(one.units[0]?.xp).toBe(0.5);
+    expect(act(one, { type: 'endTurn' }, NEVER).state.units[0]?.xp).toBe(1);
+    // With a launch the turn is worth 1 in all.
+    const launched = strike(quiet, justOver(0.53)).state;
+    expect(act(launched, { type: 'endTurn' }, NEVER).state.units[0]?.xp).toBe(1);
+    // Without drones it still learns; on the road it does not.
+    const units = [
+      { kind: 'fpv', at: [5, 9], rank: 'newbie', stock: 0 },
+      { kind: 'fpv', at: [3, 9], rank: 'newbie', deploy: 'travelling', to: [3, 3] },
+    ] as const;
+    const after = act(scenario(spec('newbie', { units })), { type: 'endTurn' }, NEVER).state;
+    expect(after.units.map((u) => u.xp)).toEqual([0.5, 0]);
   });
 
   it('search with the chance of their rank, and learn from it too', () => {

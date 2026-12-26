@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 37),
+This is the complete description of the game **as it works today** (Build 38),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -320,7 +320,7 @@ them:
 
 | Unit | Gains | Trained | Veteran | Elite |
 | --- | --- | ---: | ---: | ---: |
-| FPV spot | 1 per launch (strike, search or mine), hit or miss | 3 | 10 | 25 |
+| FPV spot | 1 per turn with a launch (strike, search or mine), hit or miss; 0.5 per ready turn without one (at upkeep) | 8 | 30 | 75 |
 | Recon wing | 1 per turn its UAV is in the air (at upkeep) | 8 | 30 | 75 |
 | Outpost | 1 per turn it is ready (at upkeep), 10 more per turn of fighting | 8 | 70 | 180 |
 
@@ -330,6 +330,8 @@ them:
 - **Order:** jamming and cover change the chance first, then the rank, rounded to a whole
   percent, then the streak bonus of an FPV spot (8.2). When spotting, jamming and the
   watched rule (7.1) come after the rank. A rank never lifts a chance above 95%.
+- **An FPV spot** gains at most 1 per turn: the launch and the time are not added. It
+  learns on quiet turns with no drones left, too. Its panel shows whole points, rounded down.
 - **A turn of fighting** is one in which the outpost fires, is next to a ground enemy unit
   while firing, or made its surprise attack. It counts if the outpost survives it.
 - **Landing accident:** rolled when a UAV lands with an empty battery and when it is
@@ -1486,7 +1488,7 @@ The full specification is [`UI.md`](UI.md); this is a summary.
   reads the player view and visible events (enforced by ESLint). Buttons are
   enabled from `legalActions`; the client never re-implements a rule.
 - **Saves and migrations:** the whole state as JSON with a `version`
-  (currently **14**); one migration per version step (1→2→…→14) upgrades old
+  (currently **15**); one migration per version step (1→2→…→15) upgrades old
   saves. The browser autosaves to `localStorage` after every action; a
   corrupt or unreadable save starts a new game.
 - **Golden replays:** `tests/replays/*.json` store a seed, an action list

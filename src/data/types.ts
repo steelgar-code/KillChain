@@ -387,10 +387,12 @@ export interface ExperienceRules {
   readonly maxChance: number;
   /** Experience each rank takes, per kind of unit. */
   readonly thresholds: Readonly<Record<UnitKind, Readonly<Record<UnitRank, number>>>>;
-  /** Experience gained by one launch, turn in the air, ready turn or turn of fighting. */
+  /** Experience gained by one turn of each kind. */
   readonly gain: {
-    /** FPV: a drone launched at a target or to search. */
-    readonly launch: number;
+    /** FPV: a turn with a launch, at a target or to search. */
+    readonly launchTurn: number;
+    /** FPV: a turn in position without a launch (never on top of `launchTurn`). */
+    readonly quietTurn: number;
     /** Recon wing: a turn with the UAV in the air. */
     readonly airTurn: number;
     /** Outpost: a turn in position. */

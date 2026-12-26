@@ -51,15 +51,16 @@ import { coolWrecks } from './wrecks.ts';
 
 /**
  * Upkeep of the units (step 8): timers of recon wings and FPV spots, and the
- * experience of the turn for flying UAVs and outposts in position (DESIGN.md
- * 6.32). UAVs launched in this
- * turn's step 1b (`justLaunched`) keep their battery: flight time counts from
- * arrival (DESIGN.md 6.3).
+ * experience of the turn for flying UAVs, outposts in position and FPV spots
+ * that did not launch (DESIGN.md 6.32). UAVs launched in this turn's step 1b
+ * (`justLaunched`) keep their battery: flight time counts from arrival
+ * (DESIGN.md 6.3).
  */
 function tickUnits(ctx: Ctx, justLaunched: ReadonlySet<number>): void {
   const { gain } = ctx.rules.experience;
   for (const u of ctx.s.units) {
     if (u.kind === 'fpv') {
+      if (isReady(u) && u.launches === 0) gainXp(ctx, u, gain.quietTurn);
       u.launches = 0;
       u.searched = null;
     } else if (u.kind === 'outpost') {

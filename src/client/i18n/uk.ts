@@ -560,7 +560,7 @@ const glossary: Texts['glossary'] = {
   },
   ranks: ({ ranks, thresholds: t, gain }) => {
     const takes = (rank: UnitRank): string =>
-      `Від ${count(t.fpv[rank], ['запуску', 'запусків', 'запусків'])} (FPV), ${count(t.recon[rank], ['ходу', 'ходів', 'ходів'])} у повітрі (крило), ${count(t.outpost[rank], ['бала', 'балів', 'балів'])} (СП: ${gain.watchTurn} за хід, ще ${gain.fight} за хід бою).`;
+      `Від ${count(t.fpv[rank], ['бала', 'балів', 'балів'])} (FPV), ${t.recon[rank]} (крило), ${t.outpost[rank]} (СП).`;
     const effect = (rank: UnitRank): string => {
       const r = ranks[rank];
       const accident = r.accident > 0 ? `, аварія при посадці ${pct(r.accident)}` : '';
@@ -569,7 +569,7 @@ const glossary: Texts['glossary'] = {
     return [
       {
         term: 'Досвід',
-        text: 'Юніти вчаться в бою й зберігають досвід, поки їх не знищать. Усі шанси тут вказано для Ветерана.',
+        text: `Юніти вчаться в бою й зберігають досвід, поки їх не знищать. FPV: ${gain.launchTurn} бал за хід із запуском, ${comma(gain.quietTurn)} за спокійний. Крило: ${gain.airTurn} за хід БпЛА в повітрі. СП: ${gain.watchTurn} за хід на позиції, ще ${gain.fight} за хід бою. Усі шанси тут вказано для Ветерана.`,
       },
       { term: names.rank.newbie, text: `Кожен новий юніт. ${effect('newbie')}` },
       { term: names.rank.trained, text: `${effect('trained')} ${takes('trained')}` },
@@ -1185,7 +1185,7 @@ export const uk: Texts = {
     accident: (chance) => `аварія при посадці ${pct(chance)}`,
     gains: {
       fpv: ({ gain, thresholds: t }) =>
-        `**Досвід:** ${gain.launch} за кожен запуск, влучний чи ні. Шанси вище вказано для Ветерана (досвід ${t.fpv.veteran}).`,
+        `**Досвід:** ${gain.launchTurn} за хід із запуском, влучним чи ні, ${comma(gain.quietTurn)} за спокійний хід на позиції. Шанси вище вказано для Ветерана (досвід ${t.fpv.veteran}).`,
       recon: ({ gain, thresholds: t }) =>
         `**Досвід:** ${gain.airTurn} за кожен хід БпЛА у повітрі. Поки крило не Ветеран (досвід ${t.recon.veteran}), БпЛА може розбитися при посадці.`,
       outpost: ({ gain, thresholds: t }) =>

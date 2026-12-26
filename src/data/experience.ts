@@ -20,9 +20,9 @@ export const EXPERIENCE: ExperienceRules = {
   },
   maxChance: 0.95,
   thresholds: {
-    fpv: { newbie: 0, trained: 3, veteran: 10, elite: 25 },
+    fpv: { newbie: 0, trained: 8, veteran: 30, elite: 75 },
     recon: { newbie: 0, trained: 8, veteran: 30, elite: 75 },
     outpost: { newbie: 0, trained: 8, veteran: 70, elite: 180 },
   },
-  gain: { launch: 1, airTurn: 1, watchTurn: 1, fight: 10 },
+  gain: { launchTurn: 1, quietTurn: 0.5, airTurn: 1, watchTurn: 1, fight: 10 },
 };

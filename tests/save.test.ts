@@ -25,6 +25,7 @@ import {
   migrateV11ToV12,
   migrateV12ToV13,
   migrateV13ToV14,
+  migrateV14ToV15,
   MIGRATIONS,
   SaveError,
   serialize,
@@ -165,9 +166,9 @@ const MIGRATED_FIELDS = [
 const V1_SAVE = readFileSync(join(import.meta.dirname, 'fixtures', 'save-v1.json'), 'utf8');
 
 describe('migrations', () => {
-  it('is at version 14 with migrations from versions 1 to 13', () => {
-    expect(STATE_VERSION).toBe(14);
-    expect(Object.keys(MIGRATIONS)).toEqual(Array.from({ length: 13 }, (_, i) => String(i + 1)));
+  it('is at version 15 with migrations from versions 1 to 14', () => {
+    expect(STATE_VERSION).toBe(15);
+    expect(Object.keys(MIGRATIONS)).toEqual(Array.from({ length: 14 }, (_, i) => String(i + 1)));
     expect(MIGRATIONS[1]).toBe(migrateV1ToV2);
     expect(MIGRATIONS[2]).toBe(migrateV2ToV3);
     expect(MIGRATIONS[3]).toBe(migrateV3ToV4);
@@ -181,13 +182,14 @@ describe('migrations', () => {
     expect(MIGRATIONS[11]).toBe(migrateV11ToV12);
     expect(MIGRATIONS[12]).toBe(migrateV12ToV13);
     expect(MIGRATIONS[13]).toBe(migrateV13ToV14);
+    expect(MIGRATIONS[14]).toBe(migrateV14ToV15);
   });
 
   it('loads a version 1 save, adding the M3a fields with neutral values', () => {
     const before = JSON.parse(V1_SAVE) as Record<string, unknown>;
     expect(before['version']).toBe(1);
     const s = deserialize(V1_SAVE);
-    expect(s.version).toBe(14);
+    expect(s.version).toBe(15);
     const fpv = s.units.filter((u) => u.kind === 'fpv');
     expect(fpv.length).toBeGreaterThan(0);
     for (const u of fpv) expect(u.dudStreak).toBe(0);
@@ -210,7 +212,7 @@ describe('migrations', () => {
     const s = deserialize(V1_SAVE);
     expect(s.phase).toBe('wave');
     const next = play(s, 120);
-    expect(next.version).toBe(14);
+    expect(next.version).toBe(15);
     expect(stateHash(play(deserialize(V1_SAVE), 120))).toBe(stateHash(next));
   });
 
@@ -229,12 +231,23 @@ describe('migrations', () => {
     const v14 = migrateV13ToV14({ version: 13, units });
     expect(v14['version']).toBe(14);
     const { thresholds } = BASE_RULES.experience;
-    expect(v14['units']).toEqual([
+    // On today's scale: version 15 changed that of FPV spots.
+    expect(migrateV14ToV15(v14)['units']).toEqual([
       { id: 0, kind: 'fpv', xp: thresholds.fpv.veteran },
       { id: 1, kind: 'recon', xp: thresholds.recon.veteran },
       { id: 2, kind: 'outpost', xp: thresholds.outpost.veteran },
     ]);
     expect(migrateV13ToV14({ version: 13, units: 'x' })['units']).toBe('x');
+  });
+
+  it('version 14 to 15: FPV spots keep their rank on the new scale (DESIGN.md 6.32)', () => {
+    const spots = [0, 2, 3, 9, 10, 17, 25, 40].map((xp) => ({ kind: 'fpv', xp }));
+    const wing = { kind: 'recon', xp: 12 };
+    const v15 = migrateV14ToV15({ version: 14, units: [...spots, wing] });
+    expect(v15['version']).toBe(15);
+    expect((v15['units'] as { xp: number }[]).map((u) => u.xp)).toEqual([
+      0, 5, 8, 26, 30, 51, 75, 90, 12,
+    ]);
   });
 
   it('version 2 to 3: drops village raids, no pending orders, no taskedTurn (Slice 2)', () => {

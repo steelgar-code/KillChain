@@ -177,7 +177,7 @@ function rankLines(v: PlayerView, u: UnitView): HTMLElement {
         null,
         nextRank === null
           ? say.top
-          : say.progress(u.xp, nextRank.xp, txt.names.rank[nextRank.rank]),
+          : say.progress(Math.floor(u.xp), nextRank.xp, txt.names.rank[nextRank.rank]),
       ),
     ),
     rank === 'veteran' ? null : note(rankEffect(v, u)),

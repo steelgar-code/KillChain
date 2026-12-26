@@ -163,9 +163,12 @@ export function launchDrone(spot: FpvSpot): void {
   spot.launches++;
 }
 
-/** The launched drone has done its job: the spot gains experience, hit or miss. */
+/**
+ * The launched drone has done its job: the spot gains experience, hit or miss,
+ * once a turn. A turn without a launch counts at upkeep (DESIGN.md 6.32).
+ */
 export function finishLaunch(ctx: Ctx, spot: FpvSpot): void {
-  gainXp(ctx, spot, ctx.rules.experience.gain.launch);
+  if (spot.launches === 1) gainXp(ctx, spot, ctx.rules.experience.gain.launchTurn);
 }
 
 /**

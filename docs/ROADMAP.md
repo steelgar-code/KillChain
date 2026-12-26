@@ -48,7 +48,7 @@ deploys every push to the work branch).
 | D1 | Difficulty levels, 15 waves on Hard with escorted armor, Survival mode (DESIGN.md 6.29), on the branch `claude/fpv-scouting-and-cover`; balance runs still open | Done (Build 34) |
 | E1 | March far from the base and three attack plans with an intel hint (DESIGN.md 6.30), on the branch `claude/fpv-scouting-and-cover` | Done (Build 35) |
 | O1 | Buying and moving game units during a wave (DESIGN.md 6.31), on the branch `claude/fpv-scouting-and-cover` | Done (Build 36) |
-| X1 | Unit experience: four ranks and landing accidents (DESIGN.md 6.32), on the branch `claude/fpv-scouting-and-cover`; makes the start harder, balance runs still open | Done (Build 37) |
+| X1 | Unit experience: four ranks and landing accidents (DESIGN.md 6.32), on the branch `claude/fpv-scouting-and-cover`; makes the start harder, balance runs still open; FPV spots also learn on quiet turns | Done (Builds 37, 38) |
 | T2 | Two wings that share a route and take turns (DESIGN.md 7.4) | Proposed, waits for the owner |
 | Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, sound, tutorial, a menu for seeds; backlog in DESIGN.md section 7 | Planned |
 

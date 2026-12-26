@@ -1267,7 +1267,7 @@ that orders are given in planning only.
 - **Balance:** not checked with the simulator's bots, which still order units in planning
   only. Supply left during a wave is worth more now.
 
-### 6.32 Unit experience (Build 37, owner)
+### 6.32 Unit experience (Builds 37 and 38, owner)
 
 The owner's idea of section 7, item 1, with their correction of the first proposal: today's
 chances are those of a **Veteran**; "only Elite would slightly improve probabilities, while
@@ -1297,13 +1297,19 @@ fast and has strong effect, later on it builds slow, and changes are gradually d
 
 | Unit | Gains | Trained | Veteran | Elite |
 | --- | --- | ---: | ---: | ---: |
-| FPV spot | 1 per launch, hit or miss, search or strike | 3 | 10 | 25 |
+| FPV spot | 1 per turn with a launch, hit or miss, search or strike; 0.5 per quiet turn in position | 8 | 30 | 75 |
 | Recon wing | 1 per turn its UAV is in the air | 8 | 30 | 75 |
 | Outpost | 1 per turn in position, 10 more per turn of fighting | 8 | 70 | 180 |
 
+- **FPV spots learn by time too (Build 38, owner):** "last line of defense FPV unit may not
+  launch anything for long time"; at most one point per turn, so a launch and the time are
+  not added. The rank counts are the wing's. A quiet turn is worth half a point: with a
+  full one launches would not matter and a Veteran would take 1.5 waves. Build 37 counted
+  launches only (3 / 10 / 25). The panel shows whole points, rounded down.
 - **Pace:** Trained within the first wave, Veteran after 2 to 3 waves, Elite after 6 to 7.
   Measured in 662 bot games: per wave an FPV spot launches 3.5 to 4 drones, a UAV flies 12
-  to 13 turns, an outpost stands 18 to 20 turns and fires 0.8 times. The first flight of a
+  to 13 turns, an outpost stands 18 to 20 turns and fires 0.8 times. An FPV spot so gains
+  about 11 points per wave, one that never launches 9 to 10. The first flight of a
   new wing (6 turns) always lands as a Newbie.
 - **Landing accident:** one roll when a UAV lands or is recalled (also when its wing packs
   up). A lost UAV is ordered again like one lost to AA fire. UAVs that come home because
@@ -1315,10 +1321,12 @@ fast and has strong effect, later on it builds slow, and changes are gradually d
   in the target panel what the rank takes or adds (`Newbie: hit chance −22%`). A new rank
   floats over the unit and is a line in the feed, without a popup. Terrain popups and the
   glossary keep the Veteran's numbers and say so.
-- **Saved games:** units of a running game become Veterans, so nothing changes for them.
+- **Saved games:** units of a game from before Build 37 become Veterans, so nothing
+  changes for them. FPV spots of a Build 37 game keep their rank and their way to the next.
 - **Harder start.** The simulator run of the CI (200 games per bot, same seeds; bots that
   do not plan for ranks): the balanced bot wins 20.5% instead of 32.5% and loses 57 games
-  in wave 1 instead of 33. No numbers were tuned for it; the balance pass has to.
+  in wave 1 instead of 33. With Build 38: 16.5% and 60 games, the same within the noise of
+  200 games. No numbers were tuned for it; the balance pass has to.
 
 ## 7. Future ideas (backlog, not scheduled)
 

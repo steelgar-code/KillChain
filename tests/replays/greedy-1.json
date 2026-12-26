@@ -4,12 +4,12 @@
   "seed": "golden-1",
   "options": {},
   "expected": {
-    "hash": "215921677a1d9ad9",
+    "hash": "ff82e121d8cc224e",
     "outcome": "defeat",
     "wave": 2,
-    "turn": 26,
-    "kills": 7,
-    "actions": 74
+    "turn": 27,
+    "kills": 8,
+    "actions": 75
   },
   "actions": [
     {"type":"place","unit":"outpost","hex":82},
@@ -85,6 +85,7 @@
     {"type":"launchUav","unitId":13,"hex":71},
     {"type":"endTurn"},
     {"type":"strike","unitId":12,"enemyId":19},
+    {"type":"endTurn"},
     {"type":"endTurn"}
   ]
 }

@@ -353,7 +353,7 @@ explanations sit behind an (i) popover.
 
 - **Experience (DESIGN.md 6.32):** every unit's panel has a line with the three
   chevrons of its rank (the ones not reached yet are faint), the rank's name and the way
-  to the next one (`Newbie 2/3 to Trained`), and under it the unit's chance in the open
+  to the next one (`Newbie 2/8 to Trained`), and under it the unit's chance in the open
   next to a Veteran's (`Hit chance 53% in the open (Veteran 75%)`); a wing also shows the
   risk of a landing accident. A Veteran needs no second line. In the target panel a line
   says what the rank of the chosen unit changes (`Newbie: hit chance −22%`). A new rank
