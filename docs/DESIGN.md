@@ -1387,3 +1387,32 @@ one wing leaves its route unwatched a third of the time.
   best close together; the panel says so when the common area is small.
 - Left out for now: `Fly together` (a separate copy, both in the air at once).
   Two wings with own missions already do that.
+
+### 7.5 Unit experience
+
+**Proposal, not built** (item 1; the numbers wait for the owner's yes).
+
+- **Four ranks:** New, Trained, Veteran, Elite. A unit gains experience by doing its
+  job and the rank applies by itself.
+- **One bonus for all kinds:** +4, +8 and +12 percentage points on every roll the unit
+  makes itself, never above 95%. FPV spots: strikes and searches. Recon wings: the UAV's
+  spotting. Outposts: spotting and shots.
+
+| Unit | Gains | Trained | Veteran | Elite |
+| --- | --- | ---: | ---: | ---: |
+| FPV spot | 1 per strike or search, hit or miss | 4 | 10 | 20 |
+| Recon wing | 1 per turn its UAV is in the air | 12 | 36 | 60 |
+| Outpost | 1 per turn it is ready, 10 more per turn it fights | 25 | 75 | 140 |
+
+- **Pace:** about 1, 3 and 5 waves. Measured in 662 bot games: per wave an FPV spot strikes
+  3.5 to 4 times, a UAV flies 12 to 13 turns, an outpost is ready 18 to 20 turns and fires
+  0.8 times. A unit lives 3 to 4 waves on average.
+- **UAV accidents:** when a UAV comes back to recharge, one roll decides whether it is
+  lost: 10% New, 5% Trained, 2% Veteran, 0% Elite. A new one is ordered as after a loss to
+  AA (4 supply and a truck trip).
+- **Kept** when the unit moves, between waves and when the wing loses its UAV; gone with
+  the unit.
+- **Shown:** one to three brass chevrons on the unit's base on the map; the rank and the
+  progress in its sheet (`Veteran · 14 of 20 strikes`); the bonus as part of the shown
+  chance; a line in the event feed for a new rank, no popup.
+- **Balance:** makes the player stronger; the balance pass has to weigh it.
