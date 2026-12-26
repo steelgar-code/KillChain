@@ -11,7 +11,13 @@ import { aaFire, outpostHitChance, outpostRisk } from '../src/core/combat.ts';
 import { runDetection } from '../src/core/detection.ts';
 import { endCheck } from '../src/core/turn.ts';
 import { landUav } from '../src/core/uav.ts';
-import { BASE_RULES as R, UNIT_KINDS, UNIT_RANKS, type UnitRank } from '../src/data/index.ts';
+import {
+  BASE_RULES as R,
+  UNIT_KINDS,
+  UNIT_RANKS,
+  type UnitKind,
+  type UnitRank,
+} from '../src/data/index.ts';
 import {
   act,
   ALWAYS,
@@ -345,12 +351,20 @@ describe('outposts', () => {
 });
 
 describe('a unit', () => {
-  it('starts as a Newbie, also when bought in a wave', () => {
-    for (const phase of ['planning', 'wave'] as const) {
-      const s = scenario({ phase, queue });
-      const hex = view(s).buildable[0] ?? 0;
-      const r = act(s, { type: 'place', unit: 'outpost', hex });
-      expect(view(r.state).units[0]).toMatchObject({ xp: 0, rank: 'newbie' });
+  it('starts as Trained before wave 1, and as a Newbie when bought later', () => {
+    const place = (spec: ScenarioSpec, unit: UnitKind) => {
+      const s = scenario({ queue, ...spec });
+      const r = act(s, { type: 'place', unit, hex: view(s).buildable[0] ?? 0 });
+      // The rank it starts with is no promotion.
+      expect(eventsOf(r.events, 'unitPromoted')).toEqual([]);
+      return view(r.state).units[0];
+    };
+    for (const kind of UNIT_KINDS) {
+      const xp = R.experience.thresholds[kind].trained;
+      expect(place({ phase: 'planning', wave: 1 }, kind)).toMatchObject({ xp, rank: 'trained' });
+      const newbie = { xp: 0, rank: 'newbie' };
+      expect(place({ phase: 'wave', wave: 1 }, kind)).toMatchObject(newbie);
+      expect(place({ phase: 'planning', wave: 2 }, kind)).toMatchObject(newbie);
     }
   });
 

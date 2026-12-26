@@ -1267,7 +1267,7 @@ that orders are given in planning only.
 - **Balance:** not checked with the simulator's bots, which still order units in planning
   only. Supply left during a wave is worth more now.
 
-### 6.32 Unit experience (Builds 37 and 38, owner)
+### 6.32 Unit experience (Builds 37 to 39, owner)
 
 The owner's idea of section 7, item 1, with their correction of the first proposal: today's
 chances are those of a **Veteran**; "only Elite would slightly improve probabilities, while
@@ -1279,7 +1279,7 @@ fast and has strong effect, later on it builds slow, and changes are gradually d
 
 | Rank | Rolls the unit makes | Rolls against it | UAV lost on landing |
 | --- | ---: | ---: | ---: |
-| Newbie (every new unit) | ×0.7 | ×1.3 | 15% |
+| Newbie (units bought after wave 1 begins) | ×0.7 | ×1.3 | 15% |
 | Trained | ×0.94 | ×1.05 | 3% |
 | Veteran (the numbers of the rules) | ×1 | ×1 | none |
 | Elite | ×1.04 | ×0.95 | none |
@@ -1301,6 +1301,9 @@ fast and has strong effect, later on it builds slow, and changes are gradually d
 | Recon wing | 1 per turn its UAV is in the air | 8 | 30 | 75 |
 | Outpost | 1 per turn in position, 10 more per turn of fighting | 8 | 70 | 180 |
 
+- **First units are Trained (Build 39, owner):** units placed before wave 1 begins start as
+  Trained, because all of them being Newbies made the first waves much harder. Units bought
+  later, in a wave or in a later planning phase, start as Newbies.
 - **FPV spots learn by time too (Build 38, owner):** "last line of defense FPV unit may not
   launch anything for long time"; at most one point per turn, so a launch and the time are
   not added. The rank counts are the wing's. A quiet turn is worth half a point: with a
@@ -1326,7 +1329,8 @@ fast and has strong effect, later on it builds slow, and changes are gradually d
 - **Harder start.** The simulator run of the CI (200 games per bot, same seeds; bots that
   do not plan for ranks): the balanced bot wins 20.5% instead of 32.5% and loses 57 games
   in wave 1 instead of 33. With Build 38: 16.5% and 60 games, the same within the noise of
-  200 games. No numbers were tuned for it; the balance pass has to.
+  200 games. With the Trained start of Build 39 it loses 31 games in wave 1, as before the
+  ranks, and wins 21%. The rest is left to the balance pass.
 
 ## 7. Future ideas (backlog, not scheduled)
 

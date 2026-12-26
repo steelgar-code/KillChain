@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { checkAction, type Action } from '../src/core/actions.ts';
-import type { GameEvent } from '../src/core/events.ts';
+import { visibleEvents, type GameEvent } from '../src/core/events.ts';
 import { hexDistance } from '../src/core/hex.ts';
 import { legalActions } from '../src/core/legal.ts';
 import { noteFollowing } from '../src/core/mission.ts';
@@ -99,6 +99,17 @@ describe('by itself, on a mission', () => {
     r = end(s);
     expect(where(r.state)).toBe(second);
     expect(told(r.events)).toEqual([]);
+  });
+
+  it('does not name a unit it follows and loses in the same turn', () => {
+    const s = wave([wing()], [seen('raider', [5, 6])]);
+    const id = enemyId(s);
+    const r = end(s, NEVER);
+    expect(r.state.enemies.find((e) => e.id === id)?.detected).toBe(false);
+    expect(told(r.events)).toEqual(['1 follows raider', '1 lost raider']);
+    const shown = visibleEvents(r.events, r.state);
+    expect(told(shown)).toEqual(told(r.events));
+    expect(shown.find((e) => e.type === 'uavFollowing')).toMatchObject({ enemyId: null });
   });
 
   it('a mission of one point follows, too; Fly through does not', () => {

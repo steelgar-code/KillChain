@@ -311,9 +311,9 @@ const rules: Readonly<Record<RuleTopic, (r: PlayerRules) => string>> = {
   deploy: ({ units: { fpv } }) =>
     `Buy and move units in planning or during a wave. Orders begin with the wave, or on the next turn. A moved unit packs up for 1 turn, travels ${plural(fpv.travelMovePoints, 'move point')} a turn like a truck, then digs in for 1 turn. Until it is ready it does nothing, and on the road it is as exposed as a truck.`,
   planning: () =>
-    'Pick a unit, then tap a marked hex. The price is paid now; changing the hex or cancelling is free until the wave starts. New units drive out from the warehouse and dig in for a turn.',
+    'Pick a unit, then tap a marked hex. The price is paid now; changing the hex or cancelling is free until the wave starts. New units drive out from the warehouse and dig in for a turn. Units placed before wave 1 start as Trained, later ones as Newbies.',
   waveOrders: () =>
-    'Pick a unit, then tap a marked hex. The price is paid now; until you end the turn you can change the hex or cancel for free. The unit then drives out from the warehouse and digs in for a turn.',
+    'Pick a unit, then tap a marked hex. The price is paid now; until you end the turn you can change the hex or cancel for free. The unit then drives out from the warehouse and digs in for a turn. It starts as a Newbie.',
   trucks: ({ logistics: l }) =>
     `A truck carries ${crates(l.truckCapacity)} (one drone each, ${l.crateCost} supply when loaded). Idle trucks leave on their own at the end of the turn, priority units first, then the emptiest FPV spots. Trucks route around enemy units you can see; a hidden one on the route destroys the truck.`,
   wave: ({ intel, ai }) =>
@@ -516,8 +516,14 @@ const glossary = {
         term: 'Experience',
         text: `Units learn by doing and keep it until they are destroyed. FPV: ${gain.launchTurn} point for a turn with a launch, ${gain.quietTurn} for a quiet one. Wing: ${gain.airTurn} for a turn with the UAV in the air. Outpost: ${gain.watchTurn} for a turn in position, ${gain.fight} more for a turn of fighting. All chances here are a Veteran’s.`,
       },
-      { term: rankNames.newbie, text: `Every new unit. ${effect('newbie')}` },
-      { term: rankNames.trained, text: `${effect('trained')} ${takes('trained')}` },
+      {
+        term: rankNames.newbie,
+        text: `Every unit bought after wave 1 begins. ${effect('newbie')}`,
+      },
+      {
+        term: rankNames.trained,
+        text: `Units placed before wave 1 start here. ${effect('trained')} ${takes('trained')}`,
+      },
       { term: rankNames.veteran, text: `The chances shown here. ${takes('veteran')}` },
       { term: rankNames.elite, text: `${effect('elite')} ${takes('elite')}` },
     ];

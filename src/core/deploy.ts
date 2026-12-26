@@ -33,6 +33,7 @@ import type { Rules, TerrainId, UnitKind } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
 import { markDetected } from './detection.ts';
 import { addSupply, spendSupply } from './economy.ts';
+import { startXp } from './experience.ts';
 import type { Grid, HexIndex } from './hex.ts';
 import { truckCostField } from './knowledge.ts';
 import { isBuildableHex } from './map-gen.ts';
@@ -153,7 +154,7 @@ function newUnit(ctx: Ctx, kind: UnitKind, destination: HexIndex): PlayerUnit {
     hex: s.map.warehouse,
     deploy: 'reserve',
     destination,
-    xp: 0,
+    xp: startXp(rules, s, kind),
   } as const;
   switch (kind) {
     case 'fpv':

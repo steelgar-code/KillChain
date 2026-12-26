@@ -387,6 +387,8 @@ export interface ExperienceRules {
   readonly maxChance: number;
   /** Experience each rank takes, per kind of unit. */
   readonly thresholds: Readonly<Record<UnitKind, Readonly<Record<UnitRank, number>>>>;
+  /** Rank of a new unit: placed before wave 1 begins, or bought later. */
+  readonly startRank: { readonly beforeWave1: UnitRank; readonly later: UnitRank };
   /** Experience gained by one turn of each kind. */
   readonly gain: {
     /** FPV: a turn with a launch, at a target or to search. */

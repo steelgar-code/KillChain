@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 38),
+This is the complete description of the game **as it works today** (Build 39),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -313,7 +313,7 @@ them:
 
 | Rank | Rolls the unit makes | Rolls against the unit | UAV lost on landing |
 | --- | ---: | ---: | ---: |
-| Newbie (every new unit) | ×0.7 | ×1.3 | 15% |
+| Newbie | ×0.7 | ×1.3 | 15% |
 | Trained | ×0.94 | ×1.05 | 3% |
 | Veteran | ×1 | ×1 | no roll |
 | Elite | ×1.04 | ×0.95 | no roll |
@@ -330,6 +330,8 @@ them:
 - **Order:** jamming and cover change the chance first, then the rank, rounded to a whole
   percent, then the streak bonus of an FPV spot (8.2). When spotting, jamming and the
   watched rule (7.1) come after the rank. A rank never lifts a chance above 95%.
+- **Start:** a unit placed in the planning phase of wave 1 starts as Trained (with 8
+  experience), every unit bought later as a Newbie (with 0).
 - **An FPV spot** gains at most 1 per turn: the launch and the time are not added. It
   learns on quiet turns with no drones left, too. Its panel shows whole points, rounded down.
 - **A turn of fighting** is one in which the outpost fires, is next to a ground enemy unit

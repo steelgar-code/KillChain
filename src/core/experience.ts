@@ -8,7 +8,7 @@
  */
 import { UNIT_RANKS, type Rules, type UnitKind, type UnitRank } from '../data/index.ts';
 import { emit, type Ctx } from './context.ts';
-import type { PlayerUnit } from './state.ts';
+import type { GameState, PlayerUnit } from './state.ts';
 
 type XpRules = Pick<Rules, 'experience'>;
 
@@ -31,6 +31,17 @@ export function nextRank(
 ): { readonly rank: UnitRank; readonly xp: number } | null {
   const rank = UNIT_RANKS[UNIT_RANKS.indexOf(rankOf(rules, unit)) + 1];
   return rank === undefined ? null : { rank, xp: rules.experience.thresholds[unit.kind][rank] };
+}
+
+/** Experience of a new unit: the units placed before wave 1 start one rank higher. */
+export function startXp(
+  rules: XpRules,
+  state: Pick<GameState, 'phase' | 'wave'>,
+  kind: UnitKind,
+): number {
+  const { startRank, thresholds } = rules.experience;
+  const first = state.phase === 'planning' && state.wave === 1;
+  return thresholds[kind][first ? startRank.beforeWave1 : startRank.later];
 }
 
 /** `chance` times `factor` in whole percent; an increase stops at `maxChance`. */

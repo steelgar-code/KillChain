@@ -24,5 +24,6 @@ export const EXPERIENCE: ExperienceRules = {
     recon: { newbie: 0, trained: 8, veteran: 30, elite: 75 },
     outpost: { newbie: 0, trained: 8, veteran: 70, elite: 180 },
   },
+  startRank: { beforeWave1: 'trained', later: 'newbie' },
   gain: { launchTurn: 1, quietTurn: 0.5, airTurn: 1, watchTurn: 1, fight: 10 },
 };

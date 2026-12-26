@@ -164,7 +164,8 @@ export type GameEvent =
   | {
       type: 'uavFollowing';
       unitId: number;
-      enemyId: number;
+      /** `null` in player-visible events if it went out of sight in the same turn. */
+      enemyId: number | null;
       enemyKind: EnemyKind;
       hex: HexIndex;
       again: boolean;
@@ -448,6 +449,7 @@ export type EventOfType<T extends GameEventType> = Extract<GameEvent, { type: T 
  *   UAV downed, outpost revealed by a bump or a scout) are kept, because a
  *   friendly unit observed the contact (an outpost knows it was seen), but
  *   the id of a hidden enemy is replaced by `null` so it cannot be tracked;
+ *   so is the id of an enemy that a UAV began to follow and lost in one turn;
  * - everything else is kept unchanged (strikes and kills only ever involve
  *   enemies the player saw).
  */
@@ -482,6 +484,7 @@ export function visibleEvents(events: readonly GameEvent[], after: GameState): G
         }
         break;
       case 'uavDown':
+      case 'uavFollowing':
       case 'outpostBumped':
       case 'outpostFired':
       case 'outpostDamaged':

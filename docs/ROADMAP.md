@@ -37,18 +37,18 @@ deploys every push to the work branch).
 | 7c | Rest of DESIGN 6.10 and 6.14: auto-order at End turn, hidden and firing outpost looks, Hold fire on by default, surprise attack, infantry attacking nearby units, support units (AA, EW, scouts) that follow infantry or armor and do not keep a wave going, wreck marks, map sizes | Done (Build 10) |
 | M | UAV missions and a clearer select-location mode (DESIGN.md 6.15) | Done (Build 12) |
 | A | Turn playback and strike animations (DESIGN.md section 7, item 10) | Done (Builds 13 and 14) |
-| 7d | Finding chances and cover per terrain (DESIGN.md 6.23), FPV scouting (6.24), on the branch `claude/fpv-scouting-and-cover` | Done (Build 29); searched areas out of the fog, lighter UAV routes, area and terrain of a placed unit (6.25) in Build 30, terrain effects as lines with icons and at most one armor per hex (6.26) in Build 31, both after the owner's playtests |
+| 7d | Finding chances and cover per terrain (DESIGN.md 6.23), FPV scouting (6.24) | Done (Build 29); searched areas out of the fog, lighter UAV routes, area and terrain of a placed unit (6.25) in Build 30, terrain effects as lines with icons and at most one armor per hex (6.26) in Build 31, both after the owner's playtests |
 | 7e | Other candidates in DESIGN.md section 7, each confirmed by the owner first | Not started |
 | G | Faster map rendering and polished graphics (docs/RENDERING.md): quick zoom fix, style sample, GPU renderer, new art | Quick zoom fix done (Build 11); the owner's drawn pieces are in the game (Build 16); the new map engine for big maps after the owner's approval |
 | 8 | Balance pass (balanced bot at 52% of 200 quick games after 7a, but 31 of the losses are in waves 1 and 2, and wave 3 is easier than wave 2), full e2e run | After the weekly usage reset |
 | L1–L3 | Localization, Ukrainian first (docs/LOCALIZATION.md): all text in one place (Build 25), Ukrainian with its own font and a language switch (Build 26); the owner's review of the wording is open | Now |
 | T1 | Auto-strike and end the turn; UAVs start a wave by hand (DESIGN.md 6.22) | Done (Build 28) |
-| 7e | A wing follows an enemy unit (DESIGN.md 6.27), round auto-strike button, terrain wording, on the branch `claude/fpv-scouting-and-cover` | Done (Build 32) |
-| P1 | Installable app with offline play and one question on Android (DESIGN.md 6.28), on the branch `claude/fpv-scouting-and-cover` | Done (Build 33) |
-| D1 | Difficulty levels, 15 waves on Hard with escorted armor, Survival mode (DESIGN.md 6.29), on the branch `claude/fpv-scouting-and-cover`; balance runs still open | Done (Build 34) |
-| E1 | March far from the base and three attack plans with an intel hint (DESIGN.md 6.30), on the branch `claude/fpv-scouting-and-cover` | Done (Build 35) |
-| O1 | Buying and moving game units during a wave (DESIGN.md 6.31), on the branch `claude/fpv-scouting-and-cover` | Done (Build 36) |
-| X1 | Unit experience: four ranks and landing accidents (DESIGN.md 6.32), on the branch `claude/fpv-scouting-and-cover`; makes the start harder, balance runs still open; FPV spots also learn on quiet turns | Done (Builds 37, 38) |
+| 7e | A wing follows an enemy unit (DESIGN.md 6.27), round auto-strike button, terrain wording | Done (Build 32) |
+| P1 | Installable app with offline play and one question on Android (DESIGN.md 6.28) | Done (Build 33) |
+| D1 | Difficulty levels, 15 waves on Hard with escorted armor, Survival mode (DESIGN.md 6.29); balance runs still open | Done (Build 34) |
+| E1 | March far from the base and three attack plans with an intel hint (DESIGN.md 6.30) | Done (Build 35) |
+| O1 | Buying and moving game units during a wave (DESIGN.md 6.31) | Done (Build 36) |
+| X1 | Unit experience: four ranks and landing accidents (DESIGN.md 6.32); balance runs still open; FPV spots also learn on quiet turns; units placed before wave 1 start as Trained | Done (Builds 37 to 39) |
 | T2 | Two wings that share a route and take turns (DESIGN.md 7.4) | Proposed, waits for the owner |
 | Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, sound, tutorial, a menu for seeds; backlog in DESIGN.md section 7 | Planned |
 
