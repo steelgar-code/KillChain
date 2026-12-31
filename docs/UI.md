@@ -10,6 +10,7 @@ implements. Rules are in DESIGN.md; this file only covers presentation.
 - One game screen, no page scrolling. Only the map pans and pinch-zooms.
 - Phone portrait first (360 to 430 px wide, `100dvh`); desktop uses the same
   components, with the bottom sheet docked as a right-side panel.
+- Phone landscape has its own arrangement: the panels stand beside the map, see section 2.
 - Maps can be larger than the screen (DESIGN.md 6.7).
 - The map is the interface: the player selects their own game unit first,
   then what it does (DESIGN.md 6.2).
@@ -24,6 +25,26 @@ implements. Rules are in DESIGN.md; this file only covers presentation.
 | C. Map | Full bleed, behind everything | Pan, pinch-zoom, tap to select. Approach glow and chevrons on the entry sides; small arrows at the screen edge point to detected enemy units outside the view. |
 | D. Bottom sheet | Above the dock, one at a time | See section 3. Nothing selected: the Orders rail in planning, no sheet during a wave (the Units button opens the rail). |
 | E. Dock | Bottom safe area, about 54 px | Trucks button showing idle/total (`1/2`) with a warning dot when a unit has no truck route, red without trucks (`No trucks`), orange while the first one is on order or units wait for a free one (`2 waiting`; DESIGN.md 6.33); Undo; the primary END TURN (START WAVE in planning). |
+
+**Phone landscape (DESIGN.md 6.34).** On a low, wide screen (at most 500 px high and at
+least 560 px wide; `panelAtSide` in `app.ts`, the same numbers in `styles.css`):
+
+- The dock, the sheet and the buttons above them form one column on the right, 38% of the
+  width (288 to 350 px), at the full height. The map has the rest to itself, so a chosen
+  target and its panel are seen side by side.
+- The top bar ends where the column begins. The event feed stands in the free top of the
+  column, not over the map; an open sheet takes its place (HIT and MISS float over the map
+  in any case).
+- The waiting UAV gets a full row above Units and Auto; the slim mode bar has its text above
+  its buttons; an order's cost stands under its name.
+- An open (i) takes the place of the sheet and scrolls; its title and cross stay.
+- The minimap opens beside the column with its buttons at its right side.
+- Cards are up to 780 px wide with two columns: briefing (title and buttons, then the
+  forces), Menu (buttons, then settings), New game (difficulty, then map size), Area cleared
+  (rewards, then intel), end of the game (result, then statistics). How to play has its tabs
+  in the title line. Buttons that move the game on are always in view.
+- Below 760 px the top bar drops the arrow, below 700 px also the income; below 350 px of
+  height the briefing drops its second title.
 
 ## 3. Bottom sheet states
 

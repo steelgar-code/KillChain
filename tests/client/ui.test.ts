@@ -14,6 +14,7 @@ import {
   CLEARED_DELAY_MS,
   mountUi,
   NOTICE_MS,
+  panelAtSide,
   type UiShell,
 } from '../../src/client/ui/app.ts';
 import { badgeSpot, edgeOf, pillText } from '../../src/client/ui/map-layer.ts';
@@ -84,6 +85,31 @@ const keyed = (key: string): HTMLButtonElement | null =>
 function press(ui: UiShell, key: string, mods: Partial<KeyboardEvent> = {}): boolean {
   return ui.key({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
 }
+
+describe('where the panels stand (docs/UI.md section 2)', () => {
+  it('puts them beside the map on wide screens and on a phone held sideways', () => {
+    for (const [w, h] of [
+      [1440, 900],
+      [900, 1200],
+      [915, 412],
+      [800, 360],
+      [640, 320],
+    ] as const) {
+      expect(panelAtSide(w, h), `${w} x ${h}`).toBe(true);
+    }
+  });
+
+  it('keeps them below the map on an upright phone or tablet', () => {
+    for (const [w, h] of [
+      [390, 844],
+      [360, 480],
+      [768, 1024],
+      [540, 400],
+    ] as const) {
+      expect(panelAtSide(w, h), `${w} x ${h}`).toBe(false);
+    }
+  });
+});
 
 describe('shell', () => {
   it('opens on the briefing: game units, main enemy units and the first intel', () => {

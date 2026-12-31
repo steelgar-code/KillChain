@@ -445,7 +445,7 @@ no framework. It uses only the engine's public API (`src/core/index.ts`). The
 screen layout, panels, tokens and colors are specified in `docs/UI.md`: one
 game screen with no page scrolling, a pannable and zoomable map behind a top
 bar, an event feed, one bottom sheet at a time (a right-side panel from
-900 px wide) and a dock.
+900 px wide and on a phone held sideways, `panelAtSide` in `ui/app.ts`) and a dock.
 
 | Module | Role |
 | --- | --- |
@@ -537,7 +537,7 @@ than the generated one), pointer gestures, every event type and reject
 reason, controller modes, unit-first strikes, undo, UAV and deployment
 orders, the intel brief, dispatch and autosave round trips, effects timing,
 the sheets. `npm run e2e` (Playwright, kept out of `npm test`) builds and
-previews the app and, on a phone (390 x 844) and a desktop (1440 x 900)
+previews the app and, on a phone (390 x 844 and 800 x 360) and a desktop (1440 x 900)
 viewport, plays a game through the UI, checks the one-screen layout and
 touch targets, panning and zooming, Escape and undo, deployment and UAV
 orders and unit-first strikes, and fails on any console error; `npm run

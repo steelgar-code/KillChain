@@ -23,6 +23,7 @@ import type { GameEvent, PlayerView } from '../src/core/index.ts';
 import { BOTS } from '../src/sim/bots/index.ts';
 import {
   DESKTOP,
+  LANDSCAPE,
   PHONE,
   keyed,
   loadSave,
@@ -175,6 +176,42 @@ for (const [name, size] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('landscape phone: the target and its panel side by side', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize(LANDSCAPE);
+  await openScene(page, SEED, midWave);
+  await chooseTarget(page);
+  await settle(page);
+  const panel = await sheet(page).boundingBox();
+  const target = await page.evaluate(() => {
+    const k = window.__KILLCHAIN__;
+    const chosen = k?.target();
+    if (!k || chosen?.kind !== 'enemy') return null;
+    const hex = k.view().enemies.find((e) => e.id === chosen.id)?.hex;
+    return hex === undefined ? null : k.hexToClient(hex);
+  });
+  if (!panel || !target) throw new Error('no panel or no target');
+  // The panel stands beside the map: whole, and off the chosen target.
+  expect(panel.x).toBeGreaterThan(LANDSCAPE.width / 2);
+  expect(panel.y).toBeGreaterThanOrEqual(0);
+  expect(target.x).toBeLessThan(panel.x);
+  expect(target.y).toBeGreaterThan(0);
+  expect(target.y).toBeLessThan(LANDSCAPE.height);
+  await page.screenshot({ path: `${OUT}/landscape.png` });
+  // Nothing but the map lies on the target.
+  const over = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('.feed, .topbar, .col')?.className,
+    target,
+  );
+  expect(over).toBeUndefined();
+  // A long explanation takes the place of the panel and scrolls.
+  await keyed(page, 'info').click();
+  const pop = await page.locator('.pop').boundingBox();
+  expect(pop?.y).toBeGreaterThanOrEqual(0);
+  await expect(keyed(page, 'pop-close')).toBeInViewport();
+  expect(errors).toEqual([]);
+});
 
 test('desktop: a late wave with a scout drone', async ({ page }) => {
   const errors = trackErrors(page);

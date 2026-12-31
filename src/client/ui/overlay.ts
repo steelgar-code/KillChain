@@ -134,74 +134,82 @@ export function renderBriefCard(c: GameController): Child[] {
       ),
       h(
         'div',
-        { class: 'bc-body' },
+        { class: 'bc-body', attrs: { 'data-scroll': true } },
         h(
-          'ul',
-          { class: 'bc-rewards', attrs: { 'aria-label': txt.wave.rewards } },
-          rewardPills(r).map((p) => h('li', null, p)),
-        ),
-        stats ? h('p', { class: 'bc-stats' }, stats) : null,
-        h('hr', { class: 'bc-rule' }),
-        h('div', { class: 'bc-label' }, txt.wave.intel(wave)),
-        h(
-          'p',
-          { class: 'bc-count' },
-          h('b', null, txt.wave.aboutUnits(it.estimatedCount)),
-          it.sectors.length > 0 ? h('span', { class: 'mute' }, ` ${txt.wave.likelyFrom}`) : null,
-        ),
-        it.sectors.length > 0
-          ? h(
-              'ul',
-              { class: 'bc-sides', attrs: { 'aria-label': txt.wave.sides } },
-              it.sectors.map((s) => h('li', null, capitalize(sectorName(s)))),
-            )
-          : null,
-        planLine(v, 'bc-plan'),
-        it.kinds
-          .filter((k) => fresh.has(k))
-          .map((k) =>
-            h(
-              'div',
-              { class: 'bc-new' },
-              enemyPicture(k),
-              h(
-                'span',
-                { class: 'ktxt' },
-                h('b', null, enemyKindName(k)),
-                h('small', null, rich(enemyText(k, v.rules))),
-              ),
-              h('span', { class: 'newtag' }, txt.wave.new),
-            ),
+          'section',
+          { class: 'bc-part' },
+          h(
+            'ul',
+            { class: 'bc-rewards', attrs: { 'aria-label': txt.wave.rewards } },
+            rewardPills(r).map((p) => h('li', null, p)),
           ),
-        known.length > 0
-          ? h(
-              'p',
-              { class: 'bc-known' },
-              h('span', { class: 'mute' }, `${txt.wave.known} `),
-              known.map((k) =>
-                h('span', { class: 'kk' }, miniDiamond(enemyLetter(k), 18), enemyKindName(k)),
-              ),
-            )
-          : null,
-        h(
-          'div',
-          { class: 'btnrow' },
-          button(txt.over.log, {
-            key: 'brief-log',
-            icon: 'list',
-            onClick: () => {
-              c.togglePanel('log');
-            },
-          }),
-          button(txt.wave.plan(wave), {
-            key: 'plan-wave',
-            tier: 'primary',
-            icon: 'chevRight',
-            onClick: () => {
-              c.closePanel();
-            },
-          }),
+          stats ? h('p', { class: 'bc-stats' }, stats) : null,
         ),
+        h('hr', { class: 'bc-rule' }),
+        h(
+          'section',
+          { class: 'bc-part' },
+          h('div', { class: 'bc-label' }, txt.wave.intel(wave)),
+          h(
+            'p',
+            { class: 'bc-count' },
+            h('b', null, txt.wave.aboutUnits(it.estimatedCount)),
+            it.sectors.length > 0 ? h('span', { class: 'mute' }, ` ${txt.wave.likelyFrom}`) : null,
+          ),
+          it.sectors.length > 0
+            ? h(
+                'ul',
+                { class: 'bc-sides', attrs: { 'aria-label': txt.wave.sides } },
+                it.sectors.map((s) => h('li', null, capitalize(sectorName(s)))),
+              )
+            : null,
+          planLine(v, 'bc-plan'),
+          it.kinds
+            .filter((k) => fresh.has(k))
+            .map((k) =>
+              h(
+                'div',
+                { class: 'bc-new' },
+                enemyPicture(k),
+                h(
+                  'span',
+                  { class: 'ktxt' },
+                  h('b', null, enemyKindName(k)),
+                  h('small', null, rich(enemyText(k, v.rules))),
+                ),
+                h('span', { class: 'newtag' }, txt.wave.new),
+              ),
+            ),
+          known.length > 0
+            ? h(
+                'p',
+                { class: 'bc-known' },
+                h('span', { class: 'mute' }, `${txt.wave.known} `),
+                known.map((k) =>
+                  h('span', { class: 'kk' }, miniDiamond(enemyLetter(k), 18), enemyKindName(k)),
+                ),
+              )
+            : null,
+        ),
+      ),
+      h(
+        'footer',
+        { class: 'btnrow' },
+        button(txt.over.log, {
+          key: 'brief-log',
+          icon: 'list',
+          onClick: () => {
+            c.togglePanel('log');
+          },
+        }),
+        button(txt.wave.plan(wave), {
+          key: 'plan-wave',
+          tier: 'primary',
+          icon: 'chevRight',
+          onClick: () => {
+            c.closePanel();
+          },
+        }),
       ),
     ),
   ];

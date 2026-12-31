@@ -124,6 +124,14 @@ export const AUTO_STEP_MS = 400;
 /** Width from which the sheet docks as a right-side panel (matches `styles.css`). */
 export const WIDE = 900;
 
+/** A screen this low and at least this wide is a phone held sideways (matches `styles.css`). */
+export const LOW = { height: 500, width: 560 } as const;
+
+/** The panels stand on the right of the map, not below it (docs/UI.md section 2). */
+export function panelAtSide(width: number, height: number): boolean {
+  return width >= WIDE || (height <= LOW.height && width >= LOW.width);
+}
+
 /** Lines the event feed shows (important ones only). */
 export const FEED_LINES = 2;
 
@@ -1179,7 +1187,7 @@ export function mountUi(
     };
     const topRect = r(top);
     const topInset = topRect ? topRect.bottom + 4 : 0;
-    if (vw >= WIDE) {
+    if (panelAtSide(vw, vh)) {
       const colRect = r(col);
       return { top: topInset, right: colRect ? vw - colRect.left + 4 : 0, bottom: 0, left: 0 };
     }

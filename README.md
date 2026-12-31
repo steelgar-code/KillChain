@@ -7,12 +7,16 @@ spots, recon wings and hidden outposts, and keep them supplied with a small,
 vulnerable truck fleet. Enemy units have no fixed path: they remember where
 they took losses and route around them.
 
-Status: playable one-screen game (Build 41) on top of the deterministic
+Status: playable one-screen game (Build 42) on top of the deterministic
 rules engine; see docs/ROADMAP.md for what comes next.
 
 | Phone | Desktop |
 | --- | --- |
 | <img src="docs/screenshots/phone.png" alt="Kill Chain on a phone, mid-wave" width="260"> | <img src="docs/screenshots/desktop.png" alt="Kill Chain on a desktop, mid-wave" width="560"> |
+
+Held sideways, the panels stand beside the map:
+
+<img src="docs/screenshots/landscape.png" alt="Kill Chain on a phone in landscape: the target on the map, its panel on the right" width="560">
 
 ## How to play
 

@@ -20,6 +20,7 @@ import { MemoryStore, SAVE_KEY } from '../src/client/save.ts';
 import { scenario } from '../tests/helpers/scenario.ts';
 import {
   DESKTOP,
+  LANDSCAPE,
   PHONE,
   autoStrike,
   endTurn,
@@ -72,6 +73,7 @@ async function restingCamera(page: Page): ReturnType<typeof camera> {
 
 for (const [name, size] of [
   ['phone', PHONE],
+  ['landscape', LANDSCAPE],
   ['desktop', DESKTOP],
 ] as const) {
   test(`plays a game through the UI without errors (${name})`, async ({ page }) => {
@@ -215,6 +217,29 @@ test.describe('in Ukrainian', () => {
         return bar;
       });
       expect(right).toBeLessThanOrEqual(width);
+    }
+    // The same held sideways: the bar ends before the panel, nothing is pushed out of it.
+    for (const [width, height] of [
+      [800, 360],
+      [701, 330],
+      [667, 330],
+      [640, 320],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await restingCamera(page);
+      await checkTargets(page, { width, height });
+      const [bar, panel] = await page.locator('.wavepill b').evaluate((b) => {
+        const before = b.textContent;
+        b.textContent = 'Хв 10/10 · Хід 16';
+        const end = b.closest('.topbar')?.lastElementChild?.getBoundingClientRect().right ?? 0;
+        b.textContent = before;
+        return [end, document.querySelector('.dock')?.getBoundingClientRect().left ?? 0] as const;
+      });
+      expect(bar).toBeLessThanOrEqual(panel);
+      const cut = await page
+        .locator('.bbtn .lbl')
+        .evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).length);
+      expect(cut).toBe(0);
     }
     await page.setViewportSize(PHONE);
     for (const key of ['trucks', 'wave']) {

@@ -750,8 +750,11 @@ function batteryRow(c: GameController, u: ReconView): Child {
   );
 }
 
-/** Recon wing orders and its mission (DESIGN.md 6.3, 6.15), in a wave and in planning. */
-function reconOrders(c: GameController, u: ReconView): Child[] {
+/**
+ * Recon wing orders and its mission (DESIGN.md 6.3, 6.15), in a wave and in
+ * planning. `more` are the wing's other buttons, in the same grid.
+ */
+function reconOrders(c: GameController, u: ReconView, more: readonly Child[] = []): Child[] {
   const v = c.view;
   const { uav, order, plan } = u;
   const recon = v.rules.units.recon;
@@ -845,7 +848,7 @@ function reconOrders(c: GameController, u: ReconView): Child[] {
     missionHint(c, u),
     outOfRangeLine(v, u),
     dangerLine(v, u),
-    h('div', { class: 'btngrid' }, btns),
+    h('div', { class: 'btngrid' }, btns, more),
   ];
 }
 
@@ -904,8 +907,7 @@ function reconSheet(c: GameController, u: ReconView): SheetContent {
       close: closer(c),
     }),
     body: [
-      ...reconOrders(c, u),
-      h('div', { class: 'btngrid' }, moveButtons(c, u)),
+      ...reconOrders(c, u, moveButtons(c, u)),
       truckNote(c, u),
       rankLines(c.view, u),
       wingSettings(c, u),

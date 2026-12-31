@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 41),
+This is the complete description of the game **as it works today** (Build 42),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -1370,8 +1370,8 @@ streaks, lost UAVs and their requests, the fleet, supply and warehouse hits.
 The full specification is [`UI.md`](UI.md); this is a summary.
 
 - **One screen, no page scrolling**, phone portrait first; on a desktop the
-  bottom sheet is docked as a 380 px panel on the right. Only the map pans
-  and zooms (drag, pinch, wheel; Map button with minimap, Fit and zoom).
+  bottom sheet is docked as a 380 px panel on the right, on a phone held sideways as a
+  narrower one at the full height. Only the map pans and zooms (drag, pinch, wheel; Map button with minimap, Fit and zoom).
 - **Zones:** top bar (`W3/10 · T16` or `PLAN`, supply `26/30 +5`, warehouse
   pips, Map, Menu); event feed at the top left (latest important events,
   tap for the field log); the map; one bottom sheet at a time; the dock
@@ -1507,7 +1507,8 @@ The full specification is [`UI.md`](UI.md); this is a summary.
 - **Tests:** unit tests for every rule on hand-drawn maps with pinned dice;
   fuzz games with state invariants checked after every action; view
   invariance tests (hidden state never changes the view); client tests
-  (jsdom); Playwright end-to-end tests on a phone and a desktop viewport.
+  (jsdom); Playwright end-to-end tests on a phone (upright and
+  sideways) and a desktop viewport.
   `npm run check` runs typecheck, lint and tests.
 - **Simulator:** bots that see only the player view (`balanced`,
   `outpost-heavy`, `fpv-heavy`, `recon-heavy`, `random`, `passive`) play

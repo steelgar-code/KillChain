@@ -7,8 +7,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { PlayerView } from '../src/core/index.ts';
 
-/** Phone portrait and desktop viewports (docs/UI.md section 1). */
+/** Phone portrait, phone landscape and desktop viewports (docs/UI.md sections 1 and 2). */
 export const PHONE = { width: 390, height: 844 } as const;
+export const LANDSCAPE = { width: 800, height: 360 } as const;
 export const DESKTOP = { width: 1440, height: 900 } as const;
 
 /** Collects console errors and page errors of a page. */

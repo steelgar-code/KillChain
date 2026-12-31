@@ -181,96 +181,104 @@ function menuCard(c: GameController, menu: MenuState, onChange: () => void): HTM
     ],
     body: [
       h(
-        'div',
-        { class: 'menugrid' },
-        open('new-game', txt.menu.newGame, txt.menu.newGameSub, 'plus', () => {
-          c.togglePanel('newGame');
-        }),
-        open('help', txt.menu.help, txt.menu.helpSub, 'info', help('rules')),
-        open('glossary', txt.menu.glossary, txt.menu.glossarySub, 'list', help('units')),
-        open('briefing', txt.menu.briefing, txt.menu.briefingSub, 'star', () => {
-          c.togglePanel('intro');
-        }),
-        menu.install === null
-          ? null
-          : open('install', txt.install.title, txt.install.sub, 'install', menu.install),
-      ),
-      sectionLabel(txt.menu.onMap),
-      h(
-        'div',
-        { class: 'orows' },
-        toggle(txt.menu.memory, c.showMemory, {
-          key: 'memory',
-          sub: txt.menu.memorySub,
-          onClick: () => {
-            c.toggleMemory();
-          },
-        }),
-        c.kindsInPlay.has('sapper')
-          ? toggle(txt.menu.sapperRisk, c.showSapperRisk, {
-              key: 'sapper-risk',
-              sub: txt.menu.sapperRiskSub,
-              onClick: () => {
-                c.toggleSapperRisk();
-              },
-            })
-          : null,
-        toggle(txt.menu.feed, !c.feedHidden, {
-          key: 'feed',
-          sub: txt.menu.feedSub,
-          onClick: () => {
-            c.toggleFeed();
-          },
-        }),
-      ),
-      sectionLabel(txt.menu.settings),
-      h(
-        'div',
-        { class: 'orows' },
-        choice(
-          txt.menu.language,
-          LANGUAGE_IDS.map((id) => ({
-            key: `lang-${id}`,
-            label: LANGUAGES[id].ownName,
-            on: LANGUAGES[id] === txt,
-          })),
-          (key) => {
-            const id = LANGUAGE_IDS.find((x) => key === `lang-${x}`);
-            if (id) menu.language(id);
-          },
+        'section',
+        { class: 'm-part' },
+        h(
+          'div',
+          { class: 'menugrid' },
+          open('new-game', txt.menu.newGame, txt.menu.newGameSub, 'plus', () => {
+            c.togglePanel('newGame');
+          }),
+          open('help', txt.menu.help, txt.menu.helpSub, 'info', help('rules')),
+          open('glossary', txt.menu.glossary, txt.menu.glossarySub, 'list', help('units')),
+          open('briefing', txt.menu.briefing, txt.menu.briefingSub, 'star', () => {
+            c.togglePanel('intro');
+          }),
+          menu.install === null
+            ? null
+            : open('install', txt.install.title, txt.install.sub, 'install', menu.install),
         ),
-        toggle(txt.menu.alerts, c.pauseOnAlerts, {
-          key: 'pause-alerts',
-          sub: txt.menu.alertsSub,
-          onClick: () => {
-            c.togglePauseOnAlerts();
-          },
-        }),
-        choice(
-          txt.menu.animations,
-          ANIMATION_SPEEDS.map((speed) => ({
-            key: `anim-${speed}`,
-            label: txt.menu.speed[speed],
-            on: c.animation === speed,
-          })),
-          (key) => {
-            const speed = ANIMATION_SPEEDS.find((x) => key === `anim-${x}`);
-            if (speed) c.setAnimation(speed);
-          },
+        sectionLabel(txt.menu.onMap),
+        h(
+          'div',
+          { class: 'orows' },
+          toggle(txt.menu.memory, c.showMemory, {
+            key: 'memory',
+            sub: txt.menu.memorySub,
+            onClick: () => {
+              c.toggleMemory();
+            },
+          }),
+          c.kindsInPlay.has('sapper')
+            ? toggle(txt.menu.sapperRisk, c.showSapperRisk, {
+                key: 'sapper-risk',
+                sub: txt.menu.sapperRiskSub,
+                onClick: () => {
+                  c.toggleSapperRisk();
+                },
+              })
+            : null,
+          toggle(txt.menu.feed, !c.feedHidden, {
+            key: 'feed',
+            sub: txt.menu.feedSub,
+            onClick: () => {
+              c.toggleFeed();
+            },
+          }),
         ),
-        deviceReducesMotion() && c.animation !== 'off'
-          ? h('small', { class: 'setnote' }, txt.menu.reducedMotion)
-          : null,
-        toggle(txt.menu.readout, menu.readout, {
-          key: 'readout',
-          sub: txt.menu.readoutSub,
-          onClick: () => {
-            menu.readout = !menu.readout;
-            onChange();
-          },
-        }),
       ),
-      note(txt.menu.saved),
+      h(
+        'section',
+        { class: 'm-part' },
+        sectionLabel(txt.menu.settings),
+        h(
+          'div',
+          { class: 'orows' },
+          choice(
+            txt.menu.language,
+            LANGUAGE_IDS.map((id) => ({
+              key: `lang-${id}`,
+              label: LANGUAGES[id].ownName,
+              on: LANGUAGES[id] === txt,
+            })),
+            (key) => {
+              const id = LANGUAGE_IDS.find((x) => key === `lang-${x}`);
+              if (id) menu.language(id);
+            },
+          ),
+          toggle(txt.menu.alerts, c.pauseOnAlerts, {
+            key: 'pause-alerts',
+            sub: txt.menu.alertsSub,
+            onClick: () => {
+              c.togglePauseOnAlerts();
+            },
+          }),
+          choice(
+            txt.menu.animations,
+            ANIMATION_SPEEDS.map((speed) => ({
+              key: `anim-${speed}`,
+              label: txt.menu.speed[speed],
+              on: c.animation === speed,
+            })),
+            (key) => {
+              const speed = ANIMATION_SPEEDS.find((x) => key === `anim-${x}`);
+              if (speed) c.setAnimation(speed);
+            },
+          ),
+          deviceReducesMotion() && c.animation !== 'off'
+            ? h('small', { class: 'setnote' }, txt.menu.reducedMotion)
+            : null,
+          toggle(txt.menu.readout, menu.readout, {
+            key: 'readout',
+            sub: txt.menu.readoutSub,
+            onClick: () => {
+              menu.readout = !menu.readout;
+              onChange();
+            },
+          }),
+        ),
+        note(txt.menu.saved),
+      ),
     ],
   });
 }
@@ -362,48 +370,56 @@ function newGameCard(c: GameController, menu: MenuState, onChange: () => void): 
     title: txt.newGame.title,
     frag: txt.newGame.frag,
     body: [
-      sectionLabel(txt.newGame.mode),
       h(
-        'div',
-        { class: 'modegrid', attrs: { role: 'group', 'aria-label': txt.newGame.mode } },
-        GAME_MODES.map((id) =>
-          button(txt.names.mode[id], {
-            key: `mode-${id}`,
-            class: 'modebtn',
-            pressed: mode === id,
-            onClick: () => {
-              menu.mode = id;
-              onChange();
-            },
-          }),
-        ),
-      ),
-      h(
-        'div',
-        { class: 'modeinfo', attrs: { 'data-testid': 'mode-info' } },
+        'section',
+        { class: 'm-part' },
+        sectionLabel(txt.newGame.mode),
         h(
-          'b',
-          null,
-          txt.newGame.modeFacts(rules.economy, rules.growth === null ? rules.waves.length : null),
+          'div',
+          { class: 'modegrid', attrs: { role: 'group', 'aria-label': txt.newGame.mode } },
+          GAME_MODES.map((id) =>
+            button(txt.names.mode[id], {
+              key: `mode-${id}`,
+              class: 'modebtn',
+              pressed: mode === id,
+              onClick: () => {
+                menu.mode = id;
+                onChange();
+              },
+            }),
+          ),
         ),
-        h('p', null, txt.newGame.modeText[mode]),
+        h(
+          'div',
+          { class: 'modeinfo', attrs: { 'data-testid': 'mode-info' } },
+          h(
+            'b',
+            null,
+            txt.newGame.modeFacts(rules.economy, rules.growth === null ? rules.waves.length : null),
+          ),
+          h('p', null, txt.newGame.modeText[mode]),
+        ),
       ),
-      sectionLabel(txt.newGame.size),
       h(
-        'div',
-        { class: 'sizegrid', attrs: { role: 'group', 'aria-label': txt.newGame.size } },
-        presets.map(([id, m]) => pick(id, txt.names.mapSize[id], sizeText(m))),
-        pick('custom', txt.newGame.custom, txt.newGame.customSub),
+        'section',
+        { class: 'm-part' },
+        sectionLabel(txt.newGame.size),
+        h(
+          'div',
+          { class: 'sizegrid', attrs: { role: 'group', 'aria-label': txt.newGame.size } },
+          presets.map(([id, m]) => pick(id, txt.names.mapSize[id], sizeText(m))),
+          pick('custom', txt.newGame.custom, txt.newGame.customSub),
+        ),
+        size === 'custom'
+          ? h(
+              'div',
+              { class: 'sizesliders' },
+              sizeSlider(txt.newGame.columns, 'width', menu, relabel),
+              sizeSlider(txt.newGame.rows, 'height', menu, relabel),
+            )
+          : null,
+        note(txt.newGame.note),
       ),
-      size === 'custom'
-        ? h(
-            'div',
-            { class: 'sizesliders' },
-            sizeSlider(txt.newGame.columns, 'width', menu, relabel),
-            sizeSlider(txt.newGame.rows, 'height', menu, relabel),
-          )
-        : null,
-      note(txt.newGame.note),
     ],
     foot: startButton,
   });
