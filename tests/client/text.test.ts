@@ -853,18 +853,18 @@ describe('names and status texts', () => {
     expect(byTerm.get('Goal')).toBe('Survive 8 waves. Your warehouse can take **3 hits**.');
     expect(byTerm.get('Deployment')).toContain('(3 move/turn)');
     expect(byTerm.get('Supply')).toBe(
-      '**+5** per turn and per wave clear. **Max 30** (extra is lost).',
+      '**+5** per turn, **+8** per wave clear. **Max 30** (extra is lost).',
     );
     expect(byTerm.get('Enemy memory')).toContain(
       'look for easy targets or breaches in your defense',
     );
     expect(byTerm.get('Mines')).toContain('an FPV strike clears one');
     expect(byTerm.get('Keys')).toContain('`Enter` End/Start');
-    // Income and bonus are named apart when the rules differ.
-    const economy = { ...RULES.economy, waveBonus: 7 };
+    // Income and bonus are named together when they are the same.
+    const economy = { ...RULES.economy, waveBonus: RULES.economy.incomePerTurn };
     const other = howToPlay({ ...RULES, economy }, 8, new Set(ENEMY_KINDS));
     const supply = other.flatMap((p) => p.items).find((i) => i.term === 'Supply');
-    expect(supply?.text).toContain('**+5** per turn, **+7** per wave clear.');
+    expect(supply?.text).toContain('**+5** per turn and per wave clear.');
     expect(ruleText('strike', RULES)).toContain('After 2 misses in a row a spot gets +15%');
   });
 

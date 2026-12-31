@@ -35,14 +35,33 @@ import {
 } from './helpers.ts';
 
 const OUT = process.env['UPDATE_SCREENSHOTS'] ? 'docs/screenshots' : 'e2e/artifacts';
-const SEED = 'ridge-127';
-const LATE_SEED = 'late-e-33';
+/** First seeds of the scenes; the next ones are tried if a rules change moved a scene away. */
+const SEED = ['ridge', 127] as const;
+const LATE_SEED = ['late-e', 33] as const;
 
-/**
- * Plays `seed` with the balanced bot until `stop` holds, and returns the
- * controller's autosave text.
- */
-function botSave(seed: string, stop: (v: PlayerView) => boolean): string {
+/** Seeds tried for one scene; a game takes the bot well under a second. */
+const TRIES = 25;
+
+interface Scene {
+  readonly seed: string;
+  /** The controller's autosave text. */
+  readonly save: string;
+}
+
+/** The first game from `prefix-first` on in which the balanced bot reaches `stop`. */
+function findScene([prefix, first]: readonly [string, number], stop: Stop): Scene {
+  for (let i = first; i < first + TRIES; i++) {
+    const seed = `${prefix}-${i}`;
+    const save = botSave(seed, stop);
+    if (save !== null) return { seed, save };
+  }
+  throw new Error('scene not found');
+}
+
+type Stop = (v: PlayerView) => boolean;
+
+/** Plays `seed` with the balanced bot until `stop` holds; `null` if it never does. */
+function botSave(seed: string, stop: Stop): string | null {
   const store = new MemoryStore();
   const c = new GameController({ store, seed });
   const factory = BOTS['balanced'];
@@ -61,7 +80,12 @@ function botSave(seed: string, stop: (v: PlayerView) => boolean): string {
     const action = bot.decide({ view: c.view, legal: c.legalActions(), events });
     if (!c.dispatch(action)) throw new Error(`bot action rejected: ${action.type}`);
   }
-  throw new Error('scene not found');
+  return null;
+}
+
+async function openScene(page: Page, first: readonly [string, number], stop: Stop): Promise<void> {
+  const { seed, save } = findScene(first, stop);
+  await loadSave(page, seed, SAVE_KEY, save);
 }
 
 /** Mid-wave with spotted enemy units, one of them in reach of an FPV spot. */
@@ -101,7 +125,7 @@ for (const [name, size] of [
   test(`${name}: mid-wave${name === 'phone' ? ', trucks and field log' : ''}`, async ({ page }) => {
     const errors = trackErrors(page);
     await page.setViewportSize(size);
-    await loadSave(page, SEED, SAVE_KEY, botSave(SEED, midWave));
+    await openScene(page, SEED, midWave);
     await chooseTarget(page);
     await settle(page);
     await page.screenshot({ path: `${OUT}/${name}.png` });
@@ -122,7 +146,7 @@ for (const [name, size] of [
   test(`${name}: planning with orders`, async ({ page }) => {
     const errors = trackErrors(page);
     await page.setViewportSize(size);
-    await loadSave(page, SEED, SAVE_KEY, botSave(SEED, planning));
+    await openScene(page, SEED, planning);
     if (name === 'phone') {
       await keyed(page, 'wave').click();
       await expect(sheet(page)).toContainText('intel');
@@ -160,7 +184,7 @@ test('desktop: a late wave with a scout drone', async ({ page }) => {
     v.wave >= 7 &&
     v.enemies.length >= 4 &&
     v.enemies.some((e) => e.kind === 'scout');
-  await loadSave(page, LATE_SEED, SAVE_KEY, botSave(LATE_SEED, late));
+  await openScene(page, LATE_SEED, late);
   const v = await view(page);
   expect(v.totalWaves).toBe(10);
   const scout = v.enemies.find((e) => e.kind === 'scout');

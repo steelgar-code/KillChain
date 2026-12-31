@@ -385,13 +385,13 @@ describe('turn resolution (DESIGN.md 2.5)', () => {
     expect(st.wave).toBe(2);
     expect(st.turn).toBe(0);
     expect(st.warehouseHits).toBe(2);
-    expect(eventsOf(r.events, 'waveCleared')).toEqual([{ type: 'waveCleared', wave: 1, bonus: 5 }]);
-    // 10 + 5 income - 4 (UAV crates) + 4 refund + 5 bonus.
+    expect(eventsOf(r.events, 'waveCleared')).toEqual([{ type: 'waveCleared', wave: 1, bonus: 8 }]);
+    // 10 + 5 income - 4 (UAV crates) + 4 refund + 8 bonus.
     expect(eventsOf(r.events, 'truckDispatched')).toHaveLength(1);
     expect(eventsOf(r.events, 'truckReturned')).toEqual([
       { type: 'truckReturned', truckId: 5, refund: 4 },
     ]);
-    expect(st.supply).toBe(20);
+    expect(st.supply).toBe(23);
     expect(unitAt(st, 5, 5)).toMatchObject({ hp: 2 });
     expect(st.units.map((u) => (u.kind === 'recon' ? u.uav.status : null))).toEqual([
       null,

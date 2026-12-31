@@ -1,6 +1,6 @@
 # KillChain: game specification
 
-This is the complete description of the game **as it works today** (Build 40),
+This is the complete description of the game **as it works today** (Build 41),
 followed by the planned changes and the future ideas. It describes only the
 current rules; how they came to be is recorded in
 [`DESIGN.md`](DESIGN.md), the decision log. Where this document and the
@@ -85,7 +85,7 @@ gives the numbers of Normal; the others differ in this:
 | Income per turn | +7 | +5 | +4 | +5 |
 | Warehouse hits | 4 | 3 | 2 | 3 |
 | Waves | 10 | 10 | 15 | endless (10.1) |
-| After a cleared wave | lull restock, +5 | lull restock, +5 | lull restock, +5 | full restock (12) |
+| After a cleared wave | lull restock, +8 | lull restock, +8 | lull restock, +8 | full restock (12) |
 | Armor comes with an AA team or EW truck | no | no | from wave 5 | always (10.2) |
 
 After a win on Hard the player can **continue in Survival** (section 12).
@@ -354,9 +354,9 @@ them:
   (counted in the statistics as wasted).
 - **Income:** +5 at the upkeep of every wave turn from turn 2 on (turn 1 has
   no upkeep). No income in planning.
-- **Wave bonus:** +5 when a wave is cleared (not after the last one, which ends the
+- **Wave bonus:** +8 when a wave is cleared (not after the last one, which ends the
   game; in Survival a full restock instead). It is added after the lull restock (6.13), so
-  planning always starts with at least 5.
+  planning always starts with at least 8, enough for an FPV spot, an outpost or a truck.
 - Villages give nothing.
 
 | Price | Supply | Paid when |
@@ -1283,7 +1283,7 @@ At the start of every planning phase the wave intel opens on its own:
 
 When a wave is cleared the map stays clear for about 1.4 seconds, so the last
 hit is seen (a tap or Enter skips the pause); then a card opens above the
-dimmed map: `AREA CLEARED · WAVE n`, reward pills (`+5 supply`, drones
+dimmed map: `AREA CLEARED · WAVE n`, reward pills (`+8 supply`, drones
 restocked, outposts healed, trucks back, UAVs ready), a stats line (`Enemy
 units stopped: 3 · Your losses: 0`), and the next wave's intel (count, approach
 sides, likely plan, NEW kinds with their picture and glossary text, known kinds).
@@ -1355,7 +1355,7 @@ to come withdraw, the marks of destroyed units disappear, and:
      order (8.3.1).
   6. Danger memory decays to 85%.
   7. Lull restock (6.13).
-  8. +5 wave bonus (capped). In Survival, instead of steps 7 and 8, a **full restock**, free of charge: supply to the
+  8. +8 wave bonus (capped). In Survival, instead of steps 7 and 8, a **full restock**, free of charge: supply to the
      cap, every FPV spot to 4 drones, lost UAVs replaced. Lost trucks and warehouse hits
      stay as they are.
   9. The next wave's planning begins: its queue and intel are prepared and

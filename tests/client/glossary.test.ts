@@ -64,7 +64,7 @@ describe('the glossary (DESIGN.md 6.17)', () => {
       'Speed 3',
       'Max 4',
     ]);
-    expect(plates(all.own, 'warehouse')).toEqual(['Hits 3', 'Max 30 supply', '+5/turn', '+5/wave']);
+    expect(plates(all.own, 'warehouse')).toEqual(['Hits 3', 'Max 30 supply', '+5/turn', '+8/wave']);
   });
 
   it('gives the numbers of the enemy units', () => {

@@ -1082,7 +1082,7 @@ describe('wave intel brief (DESIGN.md 6.8)', () => {
     c.dispatch({ type: 'endTurn' });
     expect(c.panel).toBe('brief');
     const r = c.report;
-    expect(r).toMatchObject({ wave: 1, bonus: 5, healed: 1, uavsReady: 1, stopped: null });
+    expect(r).toMatchObject({ wave: 1, bonus: 8, healed: 1, uavsReady: 1, stopped: null });
     expect(r?.drones).toBeGreaterThan(0);
     expect(r?.restockCost).toBe((r?.drones ?? 0) * c.view.rules.logistics.crateCost);
     // With the stats at the wave start, the card counts kills and losses.

@@ -12,7 +12,8 @@ export const ECONOMY: EconomyRules = {
   startSupply: 30,
   supplyCap: 30,
   incomePerTurn: 5,
-  waveBonus: 5,
+  // Pays for one unit of the cheaper kinds or a truck on its own (DESIGN.md 6.33).
+  waveBonus: 8,
   warehouseHits: 3,
   restock: false,
 };

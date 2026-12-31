@@ -146,7 +146,7 @@ describe('shell', () => {
     vi.advanceTimersByTime(CLEARED_DELAY_MS);
     expect(text('.bc-head h2')).toBe('AREA CLEARED · WAVE 1');
     const pills = [...root.querySelectorAll('.bc-rewards li')].map((li) => li.textContent);
-    expect(pills[0]).toBe('+5 supply');
+    expect(pills[0]).toBe('+8 supply');
     expect(pills).toContain('1 outpost healed');
     expect(pills.some((p) => /^\+\d+ drones? restocked \(−\d+ supply\)$/.test(p))).toBe(true);
     expect(text('.bc-label')).toBe('Wave 2 intel');

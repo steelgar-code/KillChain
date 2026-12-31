@@ -1332,13 +1332,16 @@ fast and has strong effect, later on it builds slow, and changes are gradually d
   200 games. With the Trained start of Build 39 it loses 31 games in wave 1, as before the
   ranks, and wins 21%. The rest is left to the balance pass.
 
-### 6.33 Planning after a wave (Build 40, owner)
+### 6.33 Planning after a wave (Builds 40 and 41, owner)
 
 - **The wave bonus is the player's.** "Level planning has 0 resources … at least level bonus
   should be available": the +5 came before the lull restock, which then spent the whole
   pool on drones. The restock now comes first and the bonus after it, so planning starts
-  with at least 5. With an empty pool nothing is restocked; trucks do it in the wave. The
+  with at least the bonus. With an empty pool nothing is restocked; trucks do it in the wave. The
   Area cleared card shows what the restock took (`+4 drones restocked (−8 supply)`).
+- **The bonus is 8 (Build 41, owner), it was 5.** With an empty pool 5 bought nothing: an
+  outpost and a truck cost 6, an FPV spot 8. Now it always pays for one of them. The same
+  on Easy, Normal and Hard; Survival keeps its full restock. Earlier sections name the old 5.
 - **The warehouse is in view when planning begins.** When the Area cleared card or the
   briefing closes, the map moves so that the warehouse and the 2 hexes around it are
   visible; it stays as it is if they are already.

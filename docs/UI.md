@@ -232,7 +232,7 @@ explanations sit behind an (i) popover.
   map, styled unlike the regular sheets so it stands out: a warm
   parchment-tinted header band in a brass double hairline frame with the
   title `AREA CLEARED · WAVE 1`; reward pills from the wave-clear events
-  (`+5 supply`, drones restocked and what they cost, outposts healed, trucks back, UAVs ready; in
+  (`+8 supply`, drones restocked and what they cost, outposts healed, trucks back, UAVs ready; in
   Survival also new UAVs) in Field Green; one stats line (`Enemy units stopped: 3 · Your losses:
   0`; left out when the wave began before a reload). Below a divider, the
   next wave's intel: the estimated count, approach chips (Crimson outline), the

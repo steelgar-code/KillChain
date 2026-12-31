@@ -3,6 +3,7 @@
  * open field with the warehouse at (5, 13); trucks have 3 move points.
  */
 import { describe, expect, it } from 'vitest';
+import { checkAction } from '../src/core/actions.ts';
 import { createCtx, type Ctx } from '../src/core/context.ts';
 import { newGame } from '../src/core/game.ts';
 import { hexDistance } from '../src/core/hex.ts';
@@ -569,13 +570,13 @@ describe('2.6 between waves', () => {
       true,
     );
     // 10 + refund 6 (3 crates) = 16; restock: priority spot (now 0 stock after
-    // the strike) first: 4 drones = 8, then spot 1: 4 drones = 8. Then +5.
+    // the strike) first: 4 drones = 8, then spot 1: 4 drones = 8. Then +8.
     expect(eventsOf(r.events, 'truckReturned').map((e) => e.refund)).toEqual([4, 2]);
     expect(eventsOf(r.events, 'lullRestock')).toEqual([
       { type: 'lullRestock', unitId: 2, drones: 4, cost: 8 },
       { type: 'lullRestock', unitId: 1, drones: 4, cost: 8 },
     ]);
-    expect(r.state.supply).toBe(5);
+    expect(r.state.supply).toBe(8);
     expect(unitAt(r.state, 8, 8)).toMatchObject({ hp: 2 });
   });
 
@@ -589,7 +590,7 @@ describe('2.6 between waves', () => {
       enemies: [{ kind: 'infantry', at: [5, 4], detected: true }],
     });
     // Strike from spot 1 (stock 2 -> 1); the pool of 7 pays 3 drones for the
-    // priority spot. The rest and the bonus of 5 are left to plan with.
+    // priority spot. The rest and the wave bonus are left to plan with.
     const r = act(s, { type: 'strike', unitId: 1, enemyId: 4 }, () => 0);
     expect(eventsOf(r.events, 'lullRestock')).toEqual([
       { type: 'lullRestock', unitId: 2, drones: 3, cost: 6 },
@@ -607,6 +608,12 @@ describe('2.6 between waves', () => {
     expect(r.state.phase).toBe('planning');
     expect(eventsOf(r.events, 'lullRestock')).toEqual([]);
     expect(r.state.supply).toBe(BASE_RULES.economy.waveBonus);
+    // It pays for an FPV spot, an outpost or a truck on its own.
+    const hex = view(r.state).buildable[0] ?? 0;
+    for (const unit of ['fpv', 'outpost'] as const) {
+      expect(checkAction(r.state, { type: 'place', unit, hex })).toBeNull();
+    }
+    expect(checkAction(r.state, { type: 'buyTruck' })).toBeNull();
   });
 
   it('trucks do not move during planning; the first logistics step runs at wave start', () => {
