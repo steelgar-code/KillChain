@@ -50,7 +50,7 @@ deploys every push to the work branch).
 | O1 | Buying and moving game units during a wave (DESIGN.md 6.31) | Done (Build 36) |
 | X1 | Unit experience: four ranks and landing accidents (DESIGN.md 6.32); balance runs still open; FPV spots also learn on quiet turns; units placed before wave 1 start as Trained | Done (Builds 37 to 39) |
 | N1 | Planning after a wave: the bonus stays and is 8, the warehouse in view; Trucks button shows a lack of trucks (DESIGN.md 6.33) | Done (Builds 40, 41) |
-| W1 | Phone landscape: panels beside the map, cards in two columns (DESIGN.md 6.34) | Done (Build 42) |
+| W1 | Phone landscape: panels beside the map, cards in two columns (DESIGN.md 6.34) | Done (Builds 42, 43) |
 | T2 | Two wings that share a route and take turns (DESIGN.md 7.4) | Proposed, waits for the owner |
 | Later | Combat changes after the owner discussion (outposts and enemy units exchanging fire), crowded unit markers near the warehouse, sound, tutorial, a menu for seeds; backlog in DESIGN.md section 7 | Planned |
 

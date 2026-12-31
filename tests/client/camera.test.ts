@@ -13,6 +13,7 @@ import {
   EMPTY_RANGE,
   fieldBox,
   fieldOnScreen,
+  rightEdge,
   fitCamera,
   freeRect,
   hexInView,
@@ -220,6 +221,48 @@ describe('camera', () => {
     }
     // Off screen: the free area.
     expect(fieldOnScreen({ size: 20, x: 5000, y: 5000 }, 40, 48, PHONE)).toEqual(freeRect(PHONE));
+  });
+});
+
+describe('the marker of the east side', () => {
+  const SIDEWAYS: Viewport = {
+    width: 800,
+    height: 360,
+    insets: { top: 50, right: 316, bottom: 0, left: 0, gap: { from: 8, to: 190 } },
+  };
+  const covered: Viewport = {
+    ...SIDEWAYS,
+    insets: { ...SIDEWAYS.insets, gap: { from: 8, to: 40 } },
+  };
+  const zoomed = { size: 60, x: -100, y: -200 };
+
+  it('stands at the edge of the screen when the map runs on beside the panels', () => {
+    expect(rightEdge(zoomed, 11, 15, SIDEWAYS)).toEqual({ at: 800, from: 8, to: 190 });
+  });
+
+  it('stands at the edge of the map when that ends inside the column', () => {
+    const cam = { size: 40, x: -40, y: -100 };
+    const field = fieldRect(11, 15, cam);
+    const end = field.x + field.w;
+    expect(end).toBeGreaterThan(800 - 316);
+    expect(end).toBeLessThan(800);
+    expect(rightEdge(cam, 11, 15, SIDEWAYS)).toMatchObject({ from: 8, to: 190 });
+    expect(rightEdge(cam, 11, 15, SIDEWAYS).at).toBeCloseTo(end);
+    // Only just inside the column it stays below the top bar.
+    const near = { ...cam, x: cam.x - (end - 500) };
+    expect(rightEdge(near, 11, 15, SIDEWAYS)).toMatchObject({ from: 50, to: 190 });
+    expect(rightEdge(near, 11, 15, SIDEWAYS).at).toBeCloseTo(500);
+  });
+
+  it('stands at the panels when they cover the column, or the map ends before it', () => {
+    expect(rightEdge(zoomed, 11, 15, covered)).toEqual({ at: 484, from: 50, to: 360 });
+    const fit = fitCamera(11, 15, SIDEWAYS);
+    const edge = fieldOnScreen(fit, 11, 15, SIDEWAYS);
+    expect(rightEdge(fit, 11, 15, SIDEWAYS).at).toBeCloseTo(edge.x + edge.w);
+  });
+
+  it('stands at the edge of the screen with the panels below the map', () => {
+    expect(rightEdge(zoomed, 11, 15, PHONE).at).toBe(PHONE.width);
   });
 });
 

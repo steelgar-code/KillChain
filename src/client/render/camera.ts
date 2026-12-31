@@ -32,6 +32,14 @@ export interface Insets {
   readonly right: number;
   readonly bottom: number;
   readonly left: number;
+  /** The part of the column on the right where no panel covers the map, in CSS px from the top. */
+  readonly gap?: Span | undefined;
+}
+
+/** A stretch along a screen edge, in CSS px. */
+export interface Span {
+  readonly from: number;
+  readonly to: number;
 }
 
 /** The screen and the chrome over it. */
@@ -93,6 +101,37 @@ export function fieldOnScreen(cam: Camera, cols: number, rows: number, vp: Viewp
   const y1 = Math.min(free.y + free.h, cam.y + box.y + box.h);
   if (x1 - x0 < 40 || y1 - y0 < 40) return free;
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** Room a side's approach marker needs along the edge: chevrons and name, in CSS px. */
+const MARKER_ROOM = 40;
+/** How far the marker reaches in from its edge, in CSS px. */
+const MARKER_WIDTH = 48;
+
+/**
+ * Where the approach marker of the east side goes: the right end of the map
+ * the player sees. A map that runs on beside the panels ends at its own edge
+ * or at the screen's; where panels cover the whole column, at the panels.
+ */
+export function rightEdge(
+  cam: Camera,
+  cols: number,
+  rows: number,
+  vp: Viewport,
+): Span & { readonly at: number } {
+  const seen = fieldOnScreen(cam, cols, rows, vp);
+  const free = freeRect(vp);
+  const box = fieldBox(cols, rows, cam.size);
+  const end = Math.min(vp.width, cam.x + box.x + box.w);
+  const { gap } = vp.insets;
+  if (gap && end > free.x + free.w) {
+    // Near the column's edge the marker still reaches under the top bar.
+    const top = end - free.x - free.w < MARKER_WIDTH ? Math.max(gap.from, free.y) : gap.from;
+    const from = Math.max(top, cam.y + box.y);
+    const to = Math.min(gap.to, cam.y + box.y + box.h);
+    if (to - from >= MARKER_ROOM) return { at: end, from, to };
+  }
+  return { at: seen.x + seen.w, from: seen.y, to: seen.y + seen.h };
 }
 
 /** The camera as a layout for the drawing helpers (screen coordinates). */

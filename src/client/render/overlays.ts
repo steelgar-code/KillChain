@@ -1001,6 +1001,8 @@ export function drawNoRouteRim(ctx: Ctx2D, c: Point, size: number, pulse: number
 /** A screen edge where enemy units approach, and how far along it. */
 export interface ApproachSide {
   readonly side: 'left' | 'right' | 'top';
+  /** Where the edge is: x for left/right, y for top. */
+  readonly at: number;
   /** Span along the edge in CSS px (y for left/right, x for top). */
   readonly from: number;
   readonly to: number;
@@ -1010,8 +1012,8 @@ export interface ApproachSide {
 /**
  * The approach glow (docs/UI.md section 2, zone C): a crimson gradient along
  * each screen edge where intel says enemy units enter, with two inward
- * chevrons and the side's name. Drawn in screen space inside `rect` (the
- * part of the screen the chrome leaves free).
+ * chevrons and the side's name. Drawn in screen space; the names along the top
+ * stay inside `rect` (the part of the screen the chrome leaves free).
  */
 export function drawApproach(ctx: Ctx2D, rect: Rect, sides: readonly ApproachSide[]): void {
   const top = sides.filter((a) => a.side === 'top').sort((a, b) => a.from - b.from);
@@ -1042,7 +1044,7 @@ export function drawApproach(ctx: Ctx2D, rect: Rect, sides: readonly ApproachSid
       ctx.restore();
     };
     if (a.side === 'top') {
-      const y = rect.y;
+      const y = a.at;
       const g = ctx.createLinearGradient(0, y, 0, y + 34);
       g.addColorStop(0, MAP.glow);
       g.addColorStop(1, 'rgba(200, 70, 64, 0)');
@@ -1054,23 +1056,18 @@ export function drawApproach(ctx: Ctx2D, rect: Rect, sides: readonly ApproachSid
       mapLabelAt(ctx, starts[top.indexOf(a)] ?? cx + 12, y + 14, a.label, 'left');
     } else {
       const left = a.side === 'left';
-      const x0 = left ? rect.x : rect.x + rect.w - 28;
+      const x0 = left ? a.at : a.at - 28;
       const g = ctx.createLinearGradient(left ? x0 : x0 + 28, 0, left ? x0 + 28 : x0, 0);
       g.addColorStop(0, MAP.glow);
       g.addColorStop(1, 'rgba(200, 70, 64, 0)');
       ctx.fillStyle = g;
       ctx.fillRect(x0, a.from, 28, len);
-      const cy = (a.from + a.to) / 2;
-      const ex = left ? rect.x + 9 : rect.x + rect.w - 9;
+      // Chevrons and name stay inside a short span.
+      const cy = Math.max(a.from + 10, Math.min((a.from + a.to) / 2, a.to - 28));
+      const ex = left ? a.at + 9 : a.at - 9;
       chev(ex, cy, left ? 0 : Math.PI, 1);
       chev(ex + (left ? 7 : -7), cy, left ? 0 : Math.PI, 0.6);
-      mapLabelAt(
-        ctx,
-        left ? rect.x + 5 : rect.x + rect.w - 5,
-        cy + 20,
-        a.label,
-        left ? 'left' : 'right',
-      );
+      mapLabelAt(ctx, left ? a.at + 5 : a.at - 5, cy + 20, a.label, left ? 'left' : 'right');
     }
     ctx.restore();
   }

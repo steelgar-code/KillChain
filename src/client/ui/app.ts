@@ -73,6 +73,8 @@ export interface Insets {
   readonly right: number;
   readonly bottom: number;
   readonly left: number;
+  /** With the panels at the side: the part of their column above them, where the map is open. */
+  readonly gap?: { readonly from: number; readonly to: number } | undefined;
 }
 
 /**
@@ -1189,7 +1191,10 @@ export function mountUi(
     const topInset = topRect ? topRect.bottom + 4 : 0;
     if (panelAtSide(vw, vh)) {
       const colRect = r(col);
-      return { top: topInset, right: colRect ? vw - colRect.left + 4 : 0, bottom: 0, left: 0 };
+      if (!colRect) return { top: topInset, right: 0, bottom: 0, left: 0 };
+      const panels = [toast, pop, waiting, sheet, dock].map((el) => r(el)?.top ?? vh);
+      const gap = { from: colRect.top, to: Math.min(...panels) - 6 };
+      return { top: topInset, right: vw - colRect.left + 4, bottom: 0, left: 0, gap };
     }
     const sheetRect = r(sheet);
     const dockRect = r(dock);

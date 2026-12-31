@@ -1351,7 +1351,7 @@ fast and has strong effect, later on it builds slow, and changes are gradually d
   without a route, a convoy on hold or an empty pool. The truck panel says the same in a
   sentence above `Order truck`.
 
-### 6.34 A phone held sideways (Build 42, owner)
+### 6.34 A phone held sideways (Builds 42 and 43, owner)
 
 "Review and improve the app UI in landscape view." What the review found: below 900 px of width
 the sheet covered nearly the whole map (the strike panel hid its own target), the briefing
@@ -1360,6 +1360,7 @@ showed one and a half of its seven units, and the Area cleared card lost its but
 - **The map on the left, one column of panels on the right** at the full height, as on a
   desktop but narrower. Nothing opens over the map except the minimap. The event feed stands in
   the free top of the column and gives way to an open panel: over the low map it hid targets.
+  The marker of the east side stands at the right edge of the screen, not beside the column.
 - **Cards use the width:** two columns, so the buttons that move the game on are always in view.
 - Portrait and desktop keep their arrangement. One change for all: the wing's four orders
   (Go to spot, Edit mission, Recall, Move) share one grid, so its panel is a row shorter.

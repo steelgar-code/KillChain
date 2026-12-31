@@ -3238,6 +3238,8 @@ button.down {
     right: var(--gap);
     width: var(--side);
     max-width: none;
+    /* Room for the name of the east side at the edge of a zoomed-in map. */
+    padding-right: 48px;
   }
 
   .feedtgl {

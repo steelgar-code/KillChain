@@ -54,6 +54,7 @@ import {
   fieldOnScreen,
   fitCamera,
   freeRect,
+  rightEdge,
   hexesInRange,
   hexWorld,
   NO_INSETS,
@@ -434,7 +435,14 @@ export class MapRenderer {
   #refreshViewport(): void {
     const i = this.#insets();
     const o = this.#vp.insets;
-    if (i.top !== o.top || i.right !== o.right || i.bottom !== o.bottom || i.left !== o.left) {
+    if (
+      i.top !== o.top ||
+      i.right !== o.right ||
+      i.bottom !== o.bottom ||
+      i.left !== o.left ||
+      i.gap?.from !== o.gap?.from ||
+      i.gap?.to !== o.gap?.to
+    ) {
       this.#vp = { ...this.#vp, insets: i };
     }
   }
@@ -843,7 +851,8 @@ export class MapRenderer {
     if (v.phase !== 'over') {
       // The glow hugs the map's edges where the map is smaller than the screen.
       const edge = fieldOnScreen(cam, v.width, v.height, this.#vp);
-      drawApproach(ctx, edge, approachSides(v, layout, edge));
+      const east = rightEdge(cam, v.width, v.height, this.#vp);
+      drawApproach(ctx, edge, approachSides(v, layout, edge, east));
     }
 
     const scene: MapScene = {
@@ -1040,9 +1049,14 @@ function strikerPoints(ids: readonly number[], pos: ReadonlyMap<number, Point>):
  * Screen edges where intel says enemy units enter (the approach glow): north
  * sectors on the top edge, west and east on the side edges, placed along the
  * edge where the sector is (clamped to `free`: the free area, or the part of
- * it the map covers).
+ * it the map covers; the east side to `east`, see `rightEdge`).
  */
-export function approachSides(v: PlayerView, layout: HexLayout, free: Rect): ApproachSide[] {
+export function approachSides(
+  v: PlayerView,
+  layout: HexLayout,
+  free: Rect,
+  east: ReturnType<typeof rightEdge>,
+): ApproachSide[] {
   const out: ApproachSide[] = [];
   const s = layout.size;
   for (const id of v.intel.sectors) {
@@ -1052,8 +1066,9 @@ export function approachSides(v: PlayerView, layout: HexLayout, free: Rect): App
     const label = txt.names.sectorOnMap[id];
     if (id === 'W' || id === 'E') {
       const ys = pts.map((p) => p.y);
-      const span = clampSpan(Math.min(...ys) - s, Math.max(...ys) + s, free.y, free.y + free.h, 90);
-      out.push({ side: id === 'W' ? 'left' : 'right', ...span, label });
+      const edge = id === 'E' ? east : { at: free.x, from: free.y, to: free.y + free.h };
+      const span = clampSpan(Math.min(...ys) - s, Math.max(...ys) + s, edge.from, edge.to, 90);
+      out.push({ side: id === 'W' ? 'left' : 'right', at: edge.at, ...span, label });
     } else {
       const xs = pts.map((p) => p.x);
       const span = clampSpan(
@@ -1063,7 +1078,7 @@ export function approachSides(v: PlayerView, layout: HexLayout, free: Rect): App
         free.x + free.w,
         90,
       );
-      out.push({ side: 'top', ...span, label });
+      out.push({ side: 'top', at: free.y, ...span, label });
     }
   }
   return out;

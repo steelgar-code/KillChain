@@ -455,7 +455,10 @@ The client follows this document, with these differences:
   there (an enemy unit standing on a revealed mine).
 - **Approach glow:** hugs the map's edges where the map is smaller than the
   screen (desktop), and stays on during the wave, so the player still sees
-  where enemy units enter.
+  where enemy units enter. With the panels beside the map and the map zoomed in
+  under them, the east marker stands at the right edge of the screen above the
+  panels, not at the column (`rightEdge` in `camera.ts`); it stands against the
+  panels only when they leave less than 40 px free.
 - **Escape and taps on empty ground:** step back one level: drop the chosen
   target, else leave build, move or aim mode, else close the open panel,
   else clear the selection.
